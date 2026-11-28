@@ -4,10 +4,12 @@
 //! transpilation (type stripping only, no type checking), JSON and Wasm
 //! modules, import maps and an on-disk cache for remote modules.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::hash::Hasher;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use deno_ast::MediaType;
@@ -26,7 +28,15 @@ use deno_core::RequestedModuleType;
 use deno_core::ResolutionKind;
 use deno_core::error::ModuleLoaderError;
 use deno_core::futures::FutureExt;
+use deno_core::futures::future::LocalBoxFuture;
+use deno_core::futures::future::Shared;
 use deno_error::JsErrorBox;
+
+type Fetched = (Vec<u8>, Option<String>, Option<ModuleSpecifier>);
+type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, String>>>;
+/// Remote fetches in progress, so that concurrent imports of the same URL
+/// share one request.
+pub type InFlight = Rc<RefCell<HashMap<ModuleSpecifier, SharedFetch>>>;
 
 pub struct Loader {
   pub import_map: Arc<Option<import_map::ImportMap>>,
@@ -35,6 +45,7 @@ pub struct Loader {
   pub eval_source: Option<(ModuleSpecifier, Arc<String>)>,
   /// Resolves `blob:` URLs (e.g. `new Worker(URL.createObjectURL(blob))`).
   pub blob_store: Arc<deno_runtime::deno_web::BlobStore>,
+  pub in_flight: InFlight,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
@@ -48,53 +59,91 @@ fn cache_key(specifier: &ModuleSpecifier) -> String {
   format!("{:016x}", hasher.finish())
 }
 
+/// Fetches a remote module, through the on-disk cache.
+async fn fetch_remote(
+  specifier: ModuleSpecifier,
+  cache_dir: PathBuf,
+) -> Result<Fetched, String> {
+  let key = cache_key(&specifier);
+  let body_path = cache_dir.join(&key);
+  let type_path = cache_dir.join(format!("{key}.content-type"));
+  let found_path = cache_dir.join(format!("{key}.url"));
+  if body_path.exists() {
+    let body = std::fs::read(&body_path).map_err(|e| e.to_string())?;
+    let found = std::fs::read_to_string(&found_path)
+      .ok()
+      .and_then(|url| ModuleSpecifier::parse(&url).ok());
+    return Ok((body, std::fs::read_to_string(&type_path).ok(), found));
+  }
+  let response = reqwest::get(specifier.as_str())
+    .await
+    .map_err(|e| e.to_string())?
+    .error_for_status()
+    .map_err(|e| e.to_string())?;
+  // Relative imports of a module that was redirected resolve against the URL
+  // it ended up at (the response URL has no fragment; keep the requested one).
+  let found = ModuleSpecifier::parse(response.url().as_str())
+    .ok()
+    .map(|mut url| {
+      url.set_fragment(specifier.fragment());
+      url
+    })
+    .filter(|url| *url != specifier);
+  let content_type = response
+    .headers()
+    .get("content-type")
+    .and_then(|v| v.to_str().ok())
+    .map(String::from);
+  let body = response.bytes().await.map_err(|e| e.to_string())?.to_vec();
+  // The cache is best effort.
+  let _ = std::fs::create_dir_all(&cache_dir);
+  let _ = std::fs::write(&body_path, &body);
+  if let Some(ct) = &content_type {
+    let _ = std::fs::write(&type_path, ct);
+  }
+  if let Some(found) = &found {
+    let _ = std::fs::write(&found_path, found.as_str());
+  }
+  Ok((body, content_type, found))
+}
+
 async fn read_source(
   specifier: &ModuleSpecifier,
   cache_dir: &std::path::Path,
   blob_store: &deno_runtime::deno_web::BlobStore,
-) -> Result<(Vec<u8>, Option<String>), ModuleLoaderError> {
+  in_flight: &InFlight,
+) -> Result<Fetched, ModuleLoaderError> {
   match specifier.scheme() {
     "blob" => {
       let blob = blob_store
         .get_object_url(specifier.clone())
         .ok_or_else(|| err(format!("blob URL `{specifier}` not found")))?;
-      Ok((blob.read_all().await, Some(blob.media_type.clone())))
+      Ok((blob.read_all().await, Some(blob.media_type.clone()), None))
     }
     "file" => {
       let path = specifier.to_file_path().map_err(|_| err("bad file URL"))?;
-      Ok((std::fs::read(path).map_err(err)?, None))
+      Ok((std::fs::read(path).map_err(err)?, None, None))
     }
     "http" | "https" => {
-      let key = cache_key(specifier);
-      let body_path = cache_dir.join(&key);
-      let type_path = cache_dir.join(format!("{key}.content-type"));
-      if body_path.exists() {
-        let body = std::fs::read(&body_path).map_err(err)?;
-        return Ok((body, std::fs::read_to_string(&type_path).ok()));
-      }
-      let response = reqwest::get(specifier.as_str())
-        .await
-        .map_err(err)?
-        .error_for_status()
-        .map_err(err)?;
-      let content_type = response
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .map(String::from);
-      let body = response.bytes().await.map_err(err)?.to_vec();
-      // The cache is best effort.
-      let _ = std::fs::create_dir_all(cache_dir);
-      let _ = std::fs::write(&body_path, &body);
-      if let Some(ct) = &content_type {
-        let _ = std::fs::write(&type_path, ct);
-      }
-      Ok((body, content_type))
+      let fetch = {
+        let mut map = in_flight.borrow_mut();
+        map
+          .entry(specifier.clone())
+          .or_insert_with(|| {
+            fetch_remote(specifier.clone(), cache_dir.to_path_buf())
+              .boxed_local()
+              .shared()
+          })
+          .clone()
+      };
+      let result = fetch.await;
+      in_flight.borrow_mut().remove(specifier);
+      result.map_err(err)
     }
     "data" => {
       let data =
         deno_media_type::data_url::RawDataUrl::parse(specifier).map_err(err)?;
-      Ok((data.bytes.to_vec(), Some(data.mime_type.clone())))
+      Ok((data.bytes.to_vec(), Some(data.mime_type.clone()), None))
     }
     scheme => Err(err(format!("unsupported scheme `{scheme}`"))),
   }
@@ -160,6 +209,7 @@ impl ModuleLoader for Loader {
     let specifier = specifier.clone();
     let cache_dir = self.cache_dir.clone();
     let blob_store = self.blob_store.clone();
+    let in_flight = self.in_flight.clone();
     let eval_source = self
       .eval_source
       .as_ref()
@@ -167,19 +217,76 @@ impl ModuleLoader for Loader {
       .map(|(_, code)| code.as_bytes().to_vec());
     ModuleLoadResponse::Async(
       async move {
-        let (bytes, content_type) = match eval_source {
-          Some(bytes) => (bytes, None),
-          None => read_source(&specifier, &cache_dir, &blob_store).await?,
+        let (bytes, content_type, found) = match eval_source {
+          Some(bytes) => (bytes, None, None),
+          None => {
+            read_source(&specifier, &cache_dir, &blob_store, &in_flight).await?
+          }
         };
+        let found = found.unwrap_or_else(|| specifier.clone());
         let media_type = match content_type {
           Some(content_type) if specifier.scheme() != "file" => {
             let headers =
               HashMap::from([("content-type".to_string(), content_type)]);
-            MediaType::from_specifier_and_headers(&specifier, Some(&headers))
+            MediaType::from_specifier_and_headers(&found, Some(&headers))
           }
-          _ => MediaType::from_specifier(&specifier),
+          _ => MediaType::from_specifier(&found),
         };
-        let text = |bytes: Vec<u8>| String::from_utf8(bytes).map_err(err);
+        // Like browsers, decode leniently: invalid UTF-8 becomes U+FFFD and is
+        // then a syntax error for JS and JSON, or part of the text.
+        let text = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
+          Ok(String::from_utf8_lossy(&bytes).into_owned())
+        };
+        // `with { type: "text" | "bytes" }` imports any file as that type,
+        // whatever its extension or content type.
+        match options.requested_module_type {
+          RequestedModuleType::Text => {
+            let mut text = text(bytes)?;
+            if text.starts_with('\u{feff}') {
+              text.remove(0);
+            }
+            return Ok(ModuleSource::new_with_redirect(
+              ModuleType::Text,
+              ModuleSourceCode::String(text.into()),
+              &specifier,
+              &found,
+              None,
+            ));
+          }
+          RequestedModuleType::Bytes => {
+            return Ok(ModuleSource::new_with_redirect(
+              ModuleType::Bytes,
+              ModuleSourceCode::Bytes(bytes.into_boxed_slice().into()),
+              &specifier,
+              &found,
+              None,
+            ));
+          }
+          _ => {}
+        }
+        // A remote module served as something that is not JavaScript,
+        // TypeScript, JSON or Wasm (say `text/plain`) is not a module.
+        if media_type == MediaType::Unknown
+          && matches!(specifier.scheme(), "http" | "https")
+        {
+          return Err(err(format!(
+            "Expected a JavaScript or TypeScript module, but identified a Unknown module. Importing these types of modules is currently not supported.\n  Specifier: {specifier}"
+          )));
+        }
+        if matches!(
+          media_type,
+          MediaType::Css
+            | MediaType::Html
+            | MediaType::Markdown
+            | MediaType::Sql
+            | MediaType::SourceMap
+            | MediaType::Json5
+            | MediaType::Jsonc
+        ) {
+          return Err(err(format!(
+            "Expected a JavaScript or TypeScript module, but identified a {media_type:?} module. Importing these types of modules is currently not supported.\n  Specifier: {specifier}"
+          )));
+        }
         let (module_type, code) = match media_type {
           MediaType::Json => {
             if options.requested_module_type != RequestedModuleType::Json {
@@ -201,7 +308,7 @@ impl ModuleLoader for Loader {
           | MediaType::Cts
           | MediaType::Tsx
           | MediaType::Jsx => {
-            let js = transpile(&specifier, text(bytes)?, media_type)?;
+            let js = transpile(&found, text(bytes)?, media_type)?;
             (ModuleType::JavaScript, ModuleSourceCode::String(js.into()))
           }
           _ => (
@@ -209,7 +316,13 @@ impl ModuleLoader for Loader {
             ModuleSourceCode::String(text(bytes)?.into()),
           ),
         };
-        Ok(ModuleSource::new(module_type, code, &specifier, None))
+        Ok(ModuleSource::new_with_redirect(
+          module_type,
+          code,
+          &specifier,
+          &found,
+          None,
+        ))
       }
       .boxed_local(),
     )

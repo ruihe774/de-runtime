@@ -84,6 +84,7 @@ struct WorkerConfig {
   feature_checker: Arc<FeatureChecker>,
   unstable_features: Vec<i32>,
   no_legacy_abort: bool,
+  enable_raw_imports: bool,
   // Shared by the main worker and every Web Worker, so that blob URLs,
   // `BroadcastChannel`, `SharedArrayBuffer` and `WebAssembly.Module` work
   // across them.
@@ -130,6 +131,7 @@ impl WorkerConfig {
       feature_checker: Arc::new(feature_checker),
       unstable_features,
       no_legacy_abort: flags.unstable.contains(&"no-legacy-abort"),
+      enable_raw_imports: flags.unstable.contains(&"raw-imports"),
       blob_store: Arc::new(BlobStore::default()),
       broadcast_channel: Default::default(),
       shared_array_buffer_store: Default::default(),
@@ -146,6 +148,7 @@ impl WorkerConfig {
       cache_dir: self.cache_dir.clone(),
       eval_source,
       blob_store: self.blob_store.clone(),
+      in_flight: Default::default(),
     }
   }
 }
@@ -198,7 +201,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       maybe_main_module_blob: args.maybe_main_module_blob,
       maybe_coverage_dir: None,
       maybe_cpu_prof_config: None,
-      enable_raw_imports: false,
+      enable_raw_imports: config.enable_raw_imports,
       enable_stack_trace_arg_in_ops: false,
       wait_for_debugger_on_start: false,
       wait_for_page_wait_for_debugger: false,
@@ -272,6 +275,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
       create_web_worker_cb: create_web_worker_callback(config.clone()),
       extensions: vec![crate::test_ops::de_test_harness::init()],
+      enable_raw_imports: config.enable_raw_imports,
       ..Default::default()
     };
     let mut worker =
