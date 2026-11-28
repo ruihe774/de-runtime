@@ -31,6 +31,8 @@ use deno_error::JsErrorBox;
 pub struct Loader {
   pub import_map: Arc<Option<import_map::ImportMap>>,
   pub cache_dir: PathBuf,
+  /// Source of the virtual module run by `eval`, with its specifier.
+  pub eval_source: Option<(ModuleSpecifier, Arc<String>)>,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
@@ -148,9 +150,17 @@ impl ModuleLoader for Loader {
   ) -> ModuleLoadResponse {
     let specifier = specifier.clone();
     let cache_dir = self.cache_dir.clone();
+    let eval_source = self
+      .eval_source
+      .as_ref()
+      .filter(|(url, _)| *url == specifier)
+      .map(|(_, code)| code.as_bytes().to_vec());
     ModuleLoadResponse::Async(
       async move {
-        let (bytes, content_type) = read_source(&specifier, &cache_dir).await?;
+        let (bytes, content_type) = match eval_source {
+          Some(bytes) => (bytes, None),
+          None => read_source(&specifier, &cache_dir).await?,
+        };
         let media_type = match content_type {
           Some(content_type) if specifier.scheme() != "file" => {
             let headers =

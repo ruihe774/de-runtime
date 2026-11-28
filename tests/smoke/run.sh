@@ -38,6 +38,10 @@ check "perm: all denied"         0 "ok"            -- run permissions.ts denied
 check "perm: read-only"          0 "ok"            -- run --allow-read permissions.ts read-only
 check "perm: env scoped"         0 "ok"            -- run --allow-env=HOME permissions.ts env-scoped
 check "npm: is rejected"         1 "not supported" -- run "data:text/javascript,import 'npm:left-pad'"
+check "eval"                     0 "3"            -- eval -p "1 + 2"
+check "eval args"                0 "x y"          -- eval "console.log(Deno.args.join(' '))" x y
+check "test harness selftest"    0 "0 failed, 2 ignored" -- run -A ../harness/main.ts --quiet ../harness/selftest_test.ts
+check "test harness reports failures" 1 "1 passed, 4 failed" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 

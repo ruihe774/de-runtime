@@ -1,0 +1,340 @@
+// Copyright 2018-2026 the Deno authors. MIT license.
+
+// Runs the `Deno.test` cases of a single test file under de-runtime.
+//
+//   de-runtime run -A --import-map=import_map.json tests/harness/runner.ts \
+//     <test-file> [--filter=<substring>]
+//
+// `Deno.test` is a no-op outside `deno test`, so this script installs a
+// collecting implementation, imports the test file, runs the collected cases
+// one after another and reports each result as a line on stdout:
+//
+//   \n#$#$#{"type":"test","name":...,"status":"ok"|"failed"|"ignored",...}
+//
+// Supported: ignore/only, per-test `permissions` (needs the harness ops from
+// cli/test_ops.rs), steps, the exit sanitizer and the module-level hooks.
+//
+// NOT enforced: `sanitizeOps` and `sanitizeResources`. They are accepted and
+// ignored; the summary says so. Porting cli/tools/test/sanitizers.rs on top of
+// deno_core's RuntimeActivityStats would be needed to enforce them.
+
+const MARKER = "\n#$#$#";
+const encoder = new TextEncoder();
+
+function emit(event: Record<string, unknown>) {
+  const bytes = encoder.encode(MARKER + JSON.stringify(event) + "\n");
+  let written = 0;
+  while (written < bytes.byteLength) {
+    written += Deno.stdout.writeSync(bytes.subarray(written));
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+type Fn = (...args: any[]) => unknown;
+
+interface TestDef {
+  name: string;
+  fn: Fn;
+  ignore?: boolean;
+  only?: boolean;
+  permissions?: unknown;
+  sanitizeExit?: boolean;
+  // Accepted and ignored, see the header.
+  sanitizeOps?: boolean;
+  sanitizeResources?: boolean;
+}
+
+// Deno.test overloads: (def) | (name, fn) | (name, options, fn) |
+// (options, fn) | (fn).
+function parseArgs(
+  // deno-lint-ignore no-explicit-any
+  args: any[],
+  extra: Partial<TestDef> = {},
+): TestDef {
+  let def: Partial<TestDef>;
+  if (typeof args[0] === "string") {
+    if (args.length >= 3) {
+      def = { ...args[1], name: args[0], fn: args[2] };
+    } else {
+      def = { name: args[0], fn: args[1] };
+    }
+  } else if (typeof args[0] === "function") {
+    def = { name: args[0].name, fn: args[0] };
+  } else if (typeof args[1] === "function") {
+    def = { name: args[1].name, ...args[0], fn: args[1] };
+  } else {
+    def = { ...args[0] };
+  }
+  if (typeof def.fn !== "function") {
+    throw new TypeError("Deno.test requires a test function");
+  }
+  if (!def.name) throw new TypeError("The test name can't be empty");
+  return { ...def, ...extra } as TestDef;
+}
+
+// ---- permissions -----------------------------------------------------------
+
+// deno-lint-ignore no-explicit-any
+const ops = (Deno as any)[(Deno as any).internal]?.core?.ops;
+const canPledge = typeof ops?.op_pledge_test_permissions === "function";
+let warnedNoPledge = false;
+
+function pathFromUrl(p: unknown): unknown {
+  if (p instanceof URL) return decodeURIComponent(p.pathname);
+  return p;
+}
+
+// Mirrors `serializePermissions` in runtime/js/10_permissions.js.
+function serializePermissions(permissions: unknown): unknown {
+  if (typeof permissions !== "object" || permissions === null) {
+    return permissions;
+  }
+  // deno-lint-ignore no-explicit-any
+  const input = permissions as any;
+  // deno-lint-ignore no-explicit-any
+  const out: any = { __proto__: null };
+  for (const key of ["read", "write", "run", "ffi", "import"]) {
+    out[key] = Array.isArray(input[key])
+      ? input[key].map(pathFromUrl)
+      : input[key];
+  }
+  for (const key of ["env", "net", "sys"]) {
+    out[key] = Array.isArray(input[key]) ? input[key].slice() : input[key];
+  }
+  return out;
+}
+
+async function withPermissions<T>(
+  permissions: unknown,
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (!permissions) return await fn();
+  if (!canPledge) {
+    if (!warnedNoPledge) {
+      warnedNoPledge = true;
+      emit({ type: "warning", message: "permissions option not enforced" });
+    }
+    return await fn();
+  }
+  const token = ops.op_pledge_test_permissions(
+    serializePermissions(permissions),
+  );
+  try {
+    return await fn();
+  } finally {
+    ops.op_restore_test_permissions(token);
+  }
+}
+
+// ---- exit sanitizer --------------------------------------------------------
+
+const realExit = Deno.exit.bind(Deno);
+
+async function withExitSanitizer<T>(
+  sanitizeExit: boolean,
+  fn: () => Promise<T>,
+): Promise<T> {
+  // deno-lint-ignore no-explicit-any
+  const ns = Deno as any;
+  ns.exit = (code?: number) => {
+    if (!sanitizeExit) {
+      // Opted out of failing the test, but never exit silently.
+      emit({ type: "exit", code: code ?? 0 });
+      realExit(code ?? 0);
+    }
+    throw new Error(
+      `Test case attempted to exit with exit code: ${code ?? 0}`,
+    );
+  };
+  try {
+    const result = await fn();
+    if (sanitizeExit && Deno.exitCode !== undefined && Deno.exitCode !== 0) {
+      const code = Deno.exitCode;
+      Deno.exitCode = 0;
+      throw new Error(`Test case finished with exit code set to ${code}`);
+    }
+    return result;
+  } finally {
+    ns.exit = realExit;
+  }
+}
+
+// ---- Deno.test -------------------------------------------------------------
+
+const tests: TestDef[] = [];
+const hooks = {
+  beforeAll: [] as Fn[],
+  afterAll: [] as Fn[],
+  beforeEach: [] as Fn[],
+  afterEach: [] as Fn[],
+};
+
+function test(...args: unknown[]) {
+  tests.push(parseArgs(args));
+}
+test.ignore = (...args: unknown[]) => {
+  tests.push(parseArgs(args, { ignore: true }));
+};
+test.only = (...args: unknown[]) => {
+  tests.push(parseArgs(args, { only: true }));
+};
+for (const kind of Object.keys(hooks) as (keyof typeof hooks)[]) {
+  // deno-lint-ignore no-explicit-any
+  (test as any)[kind] = (fn: Fn) => hooks[kind].push(fn);
+}
+// Sanitizers are not enforced, so there is nothing to configure.
+// deno-lint-ignore no-explicit-any
+(test as any).sanitizer = () => {};
+// deno-lint-ignore no-explicit-any
+(Deno as any).test = test;
+
+// ---- running ---------------------------------------------------------------
+
+class TestContext {
+  name: string;
+  origin: string;
+  #parent: TestContext | null;
+  #pending = 0;
+  failedSteps = 0;
+  stepErrors: unknown[] = [];
+  stepsRun = 0;
+
+  constructor(name: string, origin: string, parent: TestContext | null) {
+    this.name = name;
+    this.origin = origin;
+    this.#parent = parent;
+  }
+
+  get pending() {
+    return this.#pending;
+  }
+
+  // deno-lint-ignore no-explicit-any
+  async step(...args: any[]): Promise<boolean> {
+    const def = parseArgs(args);
+    const child = new TestContext(def.name, this.origin, this);
+    this.stepsRun++;
+    if (def.ignore) return true;
+    this.#pending++;
+    try {
+      await def.fn(child);
+      if (child.pending > 0) {
+        throw new Error(
+          `Started test step "${child.name}" has unfinished sub-steps`,
+        );
+      }
+      if (child.failedSteps > 0) {
+        throw new Error(`${child.failedSteps} test step(s) failed.`);
+      }
+      return true;
+    } catch (e) {
+      this.failedSteps++;
+      this.stepErrors.push(
+        new Error(`step "${def.name}" failed: ${describeError(e)}`),
+      );
+      return false;
+    } finally {
+      this.#pending--;
+    }
+  }
+}
+
+// Failure currently attributed to the running test by uncaught errors.
+let currentErrors: unknown[] | null = null;
+
+function describeError(e: unknown): string {
+  if (e instanceof Error) return e.stack ?? `${e.name}: ${e.message}`;
+  return typeof e === "string" ? e : Deno.inspect(e);
+}
+
+globalThis.addEventListener("unhandledrejection", (ev) => {
+  if (currentErrors) {
+    ev.preventDefault();
+    currentErrors.push(ev.reason);
+  }
+});
+globalThis.addEventListener("error", (ev) => {
+  if (currentErrors) {
+    ev.preventDefault();
+    currentErrors.push(ev.error ?? ev.message);
+  }
+});
+
+async function runOne(def: TestDef, origin: string) {
+  const start = performance.now();
+  const errors: unknown[] = [];
+  currentErrors = errors;
+  const ctx = new TestContext(def.name, origin, null);
+  try {
+    for (const hook of hooks.beforeEach) await hook();
+    await withPermissions(
+      def.permissions,
+      () =>
+        withExitSanitizer(def.sanitizeExit !== false, async () => {
+          await def.fn(ctx);
+        }),
+    );
+    for (const hook of hooks.afterEach) await hook();
+    if (ctx.pending > 0) {
+      errors.push(new Error("Test finished with unawaited test steps"));
+    } else if (ctx.failedSteps > 0) {
+      errors.push(
+        new Error(`${ctx.failedSteps} test step(s) failed.`),
+        ...ctx.stepErrors,
+      );
+    }
+  } catch (e) {
+    errors.push(e);
+  }
+  // Give uncaught errors raised by the test's own tail a chance to surface.
+  await new Promise((r) => setTimeout(r, 0));
+  currentErrors = null;
+  emit({
+    type: "test",
+    name: def.name,
+    status: errors.length ? "failed" : "ok",
+    ms: Math.round(performance.now() - start),
+    error: errors.length ? errors.map(describeError).join("\n\n") : undefined,
+  });
+  return errors.length === 0;
+}
+
+async function main() {
+  const [file, ...rest] = Deno.args;
+  const filter = rest.find((a) => a.startsWith("--filter="))?.slice(9);
+  const origin = new URL(file, `file://${Deno.cwd()}/`).href;
+
+  try {
+    await import(origin);
+  } catch (e) {
+    emit({ type: "file-error", error: describeError(e) });
+    realExit(1);
+  }
+
+  const hasOnly = tests.some((t) => t.only);
+  let failed = 0, passed = 0, ignored = 0;
+  for (const hook of hooks.beforeAll) await hook();
+  for (const def of tests) {
+    if (filter && !def.name.includes(filter)) continue;
+    if (def.ignore || (hasOnly && !def.only)) {
+      ignored++;
+      emit({ type: "test", name: def.name, status: "ignored", ms: 0 });
+      continue;
+    }
+    if (await runOne(def, origin)) passed++;
+    else failed++;
+  }
+  for (const hook of hooks.afterAll) await hook();
+  emit({
+    type: "summary",
+    passed,
+    failed,
+    ignored,
+    only: hasOnly,
+    sanitizers: "ops/resources not enforced",
+  });
+  // Leaked handles would keep the event loop alive: exit explicitly.
+  realExit(failed > 0 || hasOnly ? 1 : 0);
+}
+
+await main();

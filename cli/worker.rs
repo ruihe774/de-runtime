@@ -78,6 +78,7 @@ fn create_web_worker_callback(
       module_loader: Rc::new(Loader {
         import_map: import_map.clone(),
         cache_dir: cache_dir.clone(),
+        eval_source: None,
       }),
       permissions: args.permissions,
       root_cert_store_provider: None,
@@ -121,7 +122,18 @@ fn create_web_worker_callback(
 
 /// Runs the script and returns the process exit code.
 pub fn run(flags: RunFlags) -> Result<i32, String> {
-  let main_module = resolve_entry(&flags.entry)?;
+  let main_module = if flags.eval.is_some() {
+    // A virtual module next to the working directory, as `deno eval` does.
+    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    ModuleSpecifier::from_file_path(cwd.join(&flags.entry))
+      .map_err(|_| "bad working directory".to_string())?
+  } else {
+    resolve_entry(&flags.entry)?
+  };
+  let eval_source = flags
+    .eval
+    .clone()
+    .map(|code| (main_module.clone(), Arc::new(code)));
   let import_map = Arc::new(
     flags
       .import_map
@@ -154,6 +166,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       module_loader: Rc::new(Loader {
         import_map: import_map.clone(),
         cache_dir: cache_dir.clone(),
+        eval_source,
       }),
       permissions,
       root_cert_store_provider: None,
@@ -171,6 +184,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       residual_lazy_js_sources: deno_snapshots::RESIDUAL_LAZY_JS,
       residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
       create_web_worker_cb: create_web_worker_callback(import_map, cache_dir),
+      extensions: vec![crate::test_ops::de_test_harness::init()],
       ..Default::default()
     };
     let mut worker =

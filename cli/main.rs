@@ -2,6 +2,7 @@
 
 mod flags;
 mod loader;
+mod test_ops;
 mod worker;
 
 fn main() {

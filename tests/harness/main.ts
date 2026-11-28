@@ -1,0 +1,205 @@
+// Copyright 2018-2026 the Deno authors. MIT license.
+
+// Runs test files through tests/harness/runner.ts, one process per file.
+//
+//   de-runtime run -A tests/harness/main.ts [options] <file|dir>...
+//
+//   --bin=<path>      de-runtime binary (default: $DE_RUNTIME or the debug build)
+//   --jobs=<n>        files run in parallel (default 4)
+//   --timeout=<sec>   per-file timeout (default 120)
+//   --filter=<text>   only run tests whose name contains <text>
+//   --quiet           only print failures
+//   --json=<file>     write all results as JSON
+
+const MARKER = "#$#$#";
+const root = new URL("../../", import.meta.url).pathname;
+
+interface TestResult {
+  file: string;
+  name: string;
+  status: "ok" | "failed" | "ignored";
+  ms: number;
+  error?: string;
+}
+interface FileResult {
+  file: string;
+  tests: TestResult[];
+  fileError?: string;
+  timedOut?: boolean;
+  exitCode: number | null;
+  warnings: string[];
+  stderr: string;
+  stdoutNoise: string;
+}
+
+const opts = {
+  bin: Deno.env.get("DE_RUNTIME") ?? `${root}target/debug/de-runtime`,
+  jobs: 4,
+  timeout: 120,
+  filter: undefined as string | undefined,
+  quiet: false,
+  json: undefined as string | undefined,
+};
+const targets: string[] = [];
+for (const arg of Deno.args) {
+  const m = arg.match(/^--([a-z]+)(?:=(.*))?$/);
+  if (!m) {
+    targets.push(arg);
+    continue;
+  }
+  const [, key, value] = m;
+  if (key === "bin") opts.bin = value;
+  else if (key === "jobs") opts.jobs = Number(value);
+  else if (key === "timeout") opts.timeout = Number(value);
+  else if (key === "filter") opts.filter = value;
+  else if (key === "quiet") opts.quiet = true;
+  else if (key === "json") opts.json = value;
+  else throw new Error(`unknown option --${key}`);
+}
+
+function collect(target: string): string[] {
+  const stat = Deno.statSync(target);
+  if (!stat.isDirectory) return [target];
+  const files: string[] = [];
+  for (const entry of Deno.readDirSync(target)) {
+    const path = `${target.replace(/\/$/, "")}/${entry.name}`;
+    if (entry.isDirectory) files.push(...collect(path));
+    else if (entry.name.endsWith("_test.ts")) files.push(path);
+  }
+  return files.sort();
+}
+
+async function runFile(file: string): Promise<FileResult> {
+  const args = [
+    "run",
+    "-A",
+    `--import-map=${root}import_map.json`,
+    `${root}tests/harness/runner.ts`,
+    file,
+  ];
+  if (opts.filter) args.push(`--filter=${opts.filter}`);
+  const child = new Deno.Command(opts.bin, {
+    args,
+    cwd: root,
+    stdout: "piped",
+    stderr: "piped",
+    env: { NO_COLOR: "1" },
+  }).spawn();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      child.kill("SIGKILL");
+    } catch { /* already exited */ }
+  }, opts.timeout * 1000);
+  const [out, err, status] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.status,
+  ]);
+  clearTimeout(timer);
+
+  const result: FileResult = {
+    file,
+    tests: [],
+    exitCode: status.code,
+    warnings: [],
+    stderr: err,
+    stdoutNoise: "",
+    timedOut,
+  };
+  const noise: string[] = [];
+  for (const line of out.split("\n")) {
+    if (!line.startsWith(MARKER)) {
+      if (line) noise.push(line);
+      continue;
+    }
+    const ev = JSON.parse(line.slice(MARKER.length));
+    if (ev.type === "test") {
+      result.tests.push({
+        file,
+        name: ev.name,
+        status: ev.status,
+        ms: ev.ms,
+        error: ev.error,
+      });
+    } else if (ev.type === "file-error") result.fileError = ev.error;
+    else if (ev.type === "warning") result.warnings.push(ev.message);
+  }
+  result.stdoutNoise = noise.join("\n");
+  return result;
+}
+
+// Test files are resolved against the caller's directory, but the runner
+// processes always run from the repository root.
+const files = targets.flatMap(collect).map((f) =>
+  f.startsWith("/") ? f : `${Deno.cwd()}/${f}`
+);
+if (files.length === 0) {
+  console.error("usage: main.ts [options] <file|dir>...");
+  Deno.exit(2);
+}
+
+const results: FileResult[] = [];
+let next = 0;
+await Promise.all(
+  Array.from({ length: Math.min(opts.jobs, files.length) }, async () => {
+    while (next < files.length) {
+      const file = files[next++];
+      const r = await runFile(file);
+      results.push(r);
+      report(r);
+    }
+  }),
+);
+
+function report(r: FileResult) {
+  const ok = r.tests.filter((t) => t.status === "ok").length;
+  const failed = r.tests.filter((t) => t.status === "failed");
+  const ignored = r.tests.filter((t) => t.status === "ignored").length;
+  const broken = r.fileError || r.timedOut ||
+    (r.tests.length === 0 && r.exitCode !== 0);
+  console.log(
+    `${broken || failed.length ? "FAIL" : "ok  "} ${r.file} ` +
+      `(${ok} passed, ${failed.length} failed, ${ignored} ignored)`,
+  );
+  if (r.fileError) console.log(indent(`load error: ${r.fileError}`));
+  if (r.timedOut) console.log(indent(`timed out after ${opts.timeout}s`));
+  if (r.tests.length === 0 && r.exitCode !== 0 && !r.fileError && !r.timedOut) {
+    console.log(indent(`exit code ${r.exitCode}\n${r.stderr.slice(-2000)}`));
+  }
+  for (const w of r.warnings) console.log(indent(`warning: ${w}`));
+  for (const t of failed) {
+    console.log(indent(`FAILED ${t.name}\n${indent(t.error ?? "")}`));
+  }
+  if (!opts.quiet) {
+    // Every test result, for diffing against another implementation.
+    for (const t of r.tests) console.log(indent(`${t.status} ${t.name}`));
+  }
+}
+
+function indent(s: string, by = "    ") {
+  return s.split("\n").map((l) => by + l).join("\n");
+}
+
+const all = results.flatMap((r) => r.tests);
+const failedFiles = results.filter((r) =>
+  r.fileError || r.timedOut || (r.tests.length === 0 && r.exitCode !== 0)
+);
+const count = (s: string) => all.filter((t) => t.status === s).length;
+console.log(
+  `\n${files.length} files, ${count("ok")} passed, ${count("failed")} failed, ` +
+    `${count("ignored")} ignored, ${failedFiles.length} files broken\n` +
+    `note: sanitizeOps / sanitizeResources are not enforced`,
+);
+if (opts.json) {
+  Deno.writeTextFileSync(
+    opts.json,
+    JSON.stringify(
+      results.sort((a, b) => a.file.localeCompare(b.file)),
+      null,
+      1,
+    ),
+  );
+}
+Deno.exit(count("failed") > 0 || failedFiles.length > 0 ? 1 : 0);
