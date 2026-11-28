@@ -261,6 +261,7 @@ globalThis.addEventListener("error", (ev) => {
 });
 
 async function runOne(def: TestDef, origin: string) {
+  emit({ type: "start", name: def.name });
   const start = performance.now();
   const errors: unknown[] = [];
   currentErrors = errors;

@@ -12,6 +12,9 @@ Remote `upstream` points to `denoland/deno`; the last merge base is `d196f635`.
   (`runtime/permissions/`).
 - `ext/` — extensions (Rust ops + JS). `libs/` — `deno_core` and friends.
 - `tests/smoke/` — end-to-end tests: `tests/smoke/run.sh [binary]`.
+- `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
+  `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).
+  `tests/util/vendor_std.py` regenerates the vendored `tests/util/std` and `import_map.json`.
 
 ## Commands
 
@@ -19,6 +22,8 @@ Remote `upstream` points to `denoland/deno`; the last merge base is `d196f635`.
 cargo check -p de-runtime              # fast compile check
 cargo build -p de-runtime              # debug binary, target/debug/de-runtime
 tests/smoke/run.sh                     # run the smoke tests against the debug binary
+cargo build -p test_server             # the server tests/harness/run.sh starts (not a default member)
+tests/harness/run.sh                   # upstream unit tests against the debug binary
 cargo fmt --all                        # rustfmt (see .rustfmt.toml: 2-space indent, width 80)
 cargo clippy -p de-runtime
 ```

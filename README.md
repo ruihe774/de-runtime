@@ -61,6 +61,10 @@ runtime/    deno_runtime: worker assembly, bootstrap JS, permissions (runtime/pe
 ext/        extensions (web, fetch, net, http, fs, io, os, process, crypto, websocket, tls, ...)
 libs/       deno_core, deno_ops, serde_v8, deno_v8 (rusty_v8 facade), ...
 tests/smoke end-to-end smoke tests (bash + TS)
+tests/unit  upstream's `Deno.test` conformance tests, restored unchanged from `d196f635`
+tests/harness  runner for tests/unit (`Deno.test` implementation, orchestrator, `run.sh`)
+tests/util  vendored deno_std subset (`vendor_std.py`) and the HTTP/TLS/WebSocket test server
+tests/testdata  fixtures used by tests/unit
 ```
 
 Crate names and directory layout are kept as in upstream so that fixes can be cherry-picked
@@ -71,6 +75,7 @@ Crate names and directory layout are kept as in upstream so that fixes can be ch
 ```bash
 cargo build --release -p de-runtime     # prebuilt V8 is downloaded by rusty_v8; no extra tools needed
 tests/smoke/run.sh target/release/de-runtime
+cargo build -p test_server && tests/harness/run.sh   # upstream unit tests (see tests/harness)
 ./target/release/de-runtime run -A script.ts
 ```
 
@@ -78,9 +83,12 @@ Needs a recent stable Rust (`rust-toolchain.toml` says `stable`) and a C toolcha
 
 ## Status and TODO
 
-This is an early fork; behaviour is verified by `tests/smoke` only, not by Deno's WPT / spec suites.
+This is an early fork. Behaviour is verified by `tests/smoke` and by the restored upstream unit tests
+(`tests/harness/run.sh`; tests for removed features still fail until a skip/expectations manifest lands).
+Deno's WPT and spec suites are not ported yet.
 
-- [ ] Port a subset of Deno's `tests/unit` and WPT runs to the new CLI.
+- [ ] Conformance tests: `tests/unit` runs (about 1900 passing); still to do: skip/expectations manifest and CI,
+      WPT, a slice of `tests/specs`, enforcing `sanitizeOps`/`sanitizeResources` (currently stubbed).
 - [ ] Remove the inert Deploy tunnel (`ext/net/tunnel.rs`, `deno_tunnel`) and decide on OpenTelemetry (`ext/telemetry`, ~165 call sites in `ext/http`).
 - [ ] Single-source the four duplicated extension lists (`runtime/{worker,web_worker,snapshot,snapshot_info}.rs`).
 - [ ] `--deny-*` / `--ignore-*` flags, prompts, `--allow-import` enforcement in the loader.

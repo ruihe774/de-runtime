@@ -82,6 +82,8 @@
     "@std/path/windows/to-namespaced-path": "./tests/util/std/path/windows/to_namespaced_path.ts",
     "@std/testing/snapshot": "./tests/util/std/testing/snapshot.ts",
     "@std/testing/types": "./tests/util/std/testing/types.ts",
-    "@std/testing/unstable-snapshot": "./tests/util/std/testing/unstable_snapshot.ts"
+    "@std/testing/unstable-snapshot": "./tests/util/std/testing/unstable_snapshot.ts",
+    "node:http2": "./tests/harness/shims/node_http2.ts",
+    "node:process": "./tests/harness/shims/node_process.ts"
   }
 }

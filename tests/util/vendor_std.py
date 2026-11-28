@@ -8,7 +8,8 @@
 
 It scans the test sources for `@std/...` specifiers, follows the imports of
 the std files they pull in, then rewrites `tests/util/std/` (only the files
-reached, plus the license) and `import_map.json` (only the specifiers used).
+reached, plus the license) and the `@std/*` entries of `import_map.json` (only
+the specifiers used); other entries in the import map are kept.
 Re-run it after a test starts importing another `@std/*` module, or to bump
 std. The checkout's commit is recorded in `tests/util/std/VERSION`.
 """
@@ -91,6 +92,13 @@ def main():
     f.write(f"https://github.com/denoland/deno_std {commit}\n")
 
   imports = {k: f"./{DEST}/{v}" for k, v in sorted(used.items())}
+  # Keep the hand-written entries (shims for `node:` modules, ...).
+  try:
+    old = json.load(open("import_map.json"))["imports"]
+  except FileNotFoundError:
+    old = {}
+  imports.update({k: v for k, v in old.items() if not k.startswith("@std/")})
+  imports = dict(sorted(imports.items()))
   with open("import_map.json", "w") as f:
     json.dump({"imports": imports}, f, indent=2)
     f.write("\n")
