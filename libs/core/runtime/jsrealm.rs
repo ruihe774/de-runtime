@@ -369,7 +369,7 @@ impl JsRealmInner {
     std::mem::take(&mut *state.js_wasm_streaming_cb.borrow_mut());
 
     {
-      let ctx = self.context().open(scope);
+      let ctx = unsafe { self.context().open(scope) };
       // SAFETY: Clear all embedder data
       unsafe {
         let ctx_state =

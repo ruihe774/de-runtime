@@ -1433,8 +1433,8 @@ pub fn wasm_streaming_callback<'a>(
 
   let undefined = v8::undefined(scope);
   let rid = serde_v8::to_v8(scope, streaming_rid).unwrap();
-  cb_handle
-    .open(scope)
+  unsafe { cb_handle
+    .open(scope) }
     .call(scope, undefined.into(), &[arg, rid]);
 }
 
