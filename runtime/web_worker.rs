@@ -13,7 +13,6 @@ use std::task::Poll;
 
 use deno_core::CancelHandle;
 use deno_core::CompiledWasmModuleStore;
-use deno_core::DetachedBuffer;
 use deno_core::Extension;
 use deno_core::FromV8;
 use deno_core::JsRuntime;
@@ -46,11 +45,8 @@ use deno_tls::TlsKeys;
 use deno_web::Blob;
 use deno_web::BlobStoreTrait;
 use deno_web::InMemoryBroadcastChannel;
-use deno_web::JsMessageData;
 use deno_web::MessagePort;
-use deno_web::Transferable;
 use deno_web::create_entangled_message_port;
-use deno_web::serialize_transferables;
 use log::debug;
 
 use crate::BootstrapOptions;
@@ -69,11 +65,6 @@ use crate::worker::SIGUSR2_RX;
 use crate::worker::create_op_metrics;
 use crate::worker::create_validate_import_attributes_callback;
 use crate::worker::request_builder_hook;
-
-pub struct WorkerMetadata {
-  pub buffer: DetachedBuffer,
-  pub transferables: Vec<Transferable>,
-}
 
 static WORKER_ID_COUNTER: AtomicU32 = AtomicU32::new(1);
 
@@ -107,9 +98,6 @@ pub enum WorkerThreadType {
   Classic,
   // Regular Web Worker
   Module,
-  // `node:worker_threads` worker, technically
-  // not a web worker, will be cleaned up in the future.
-  Node,
 }
 
 /// Events that are sent to host from child
@@ -389,7 +377,6 @@ pub struct WebWorkerOptions {
   pub stdio: Stdio,
   pub trace_ops: Option<Vec<String>>,
   pub close_on_idle: bool,
-  pub maybe_worker_metadata: Option<WorkerMetadata>,
   /// Captured root blob for `main_module`; paired with `main_module` when
   /// constructing the worker's internal handle.
   pub maybe_main_module_blob: Option<Arc<Blob>>,
@@ -416,15 +403,10 @@ pub struct WebWorker {
   poll_for_messages_fn: Option<v8::Global<v8::Value>>,
   has_message_event_listener_fn: Option<v8::Global<v8::Value>>,
   bootstrap_fn_global: Option<v8::Global<v8::Function>>,
-  // Consumed when `bootstrap_fn` is called
-  maybe_worker_metadata: Option<WorkerMetadata>,
   memory_trim_handle: Option<tokio::task::JoinHandle<()>>,
   maybe_coverage_dir: Option<PathBuf>,
   maybe_cpu_prof_config: Option<CpuProfilerConfig>,
   bootstrap_error: Option<CoreError>,
-  /// Set to `true` by the near-heap-limit callback when resource limits
-  /// are exceeded, so the error handler can emit `ERR_WORKER_OUT_OF_MEMORY`.
-  pub oom_triggered: Arc<AtomicBool>,
   wait_for_debugger_on_start: bool,
   wait_for_page_wait_for_debugger: bool,
 }
@@ -611,12 +593,6 @@ impl WebWorker {
       );
       let op_state = js_runtime.op_state();
       let mut op_state = op_state.borrow_mut();
-      if options.worker_type == WorkerThreadType::Node {
-        deno_web::locks::set_lock_client_id(
-          &mut op_state,
-          deno_web::locks::worker_lock_client_id(options.worker_id.as_u32()),
-        );
-      }
       op_state.put(internal_handle.clone());
       op_state.put(crate::ops::web_worker::WaitForWorkerDebuggerOnMessage(
         options.wait_for_page_wait_for_debugger,
@@ -658,12 +634,10 @@ impl WebWorker {
         has_message_event_listener_fn: None,
         bootstrap_fn_global: Some(bootstrap_fn_global),
         close_on_idle: options.close_on_idle,
-        maybe_worker_metadata: options.maybe_worker_metadata,
         memory_trim_handle: None,
         maybe_coverage_dir: options.maybe_coverage_dir,
         maybe_cpu_prof_config: options.maybe_cpu_prof_config,
         bootstrap_error: None,
-        oom_triggered: Arc::new(AtomicBool::new(false)),
         wait_for_debugger_on_start: options.wait_for_debugger_on_start,
         wait_for_page_wait_for_debugger: options
           .wait_for_page_wait_for_debugger,
@@ -685,34 +659,14 @@ impl WebWorker {
       let bootstrap_fn = self.bootstrap_fn_global.take().unwrap();
       let bootstrap_fn = v8::Local::new(scope, bootstrap_fn);
       let undefined = v8::undefined(scope);
-      let mut worker_data: v8::Local<v8::Value> = v8::undefined(scope).into();
-      if let Some(data) = self.maybe_worker_metadata.take() {
-        let js_transferables = serialize_transferables(
-          &mut op_state.borrow_mut(),
-          data.transferables,
-        );
-        let js_message_data = JsMessageData {
-          data: data.buffer,
-          transferables: js_transferables,
-        };
-        worker_data =
-          deno_core::serde_v8::to_v8(scope, js_message_data).unwrap();
-      }
       let name_str: v8::Local<v8::Value> =
         v8::String::new(scope, &self.name).unwrap().into();
       let id_str: v8::Local<v8::Value> =
         v8::String::new(scope, &format!("{}", self.id))
           .unwrap()
           .into();
-      let id: v8::Local<v8::Value> =
-        v8::Integer::new(scope, self.id.0 as i32).into();
-      let worker_type: v8::Local<v8::Value> =
-        self.worker_type.to_v8(scope).unwrap();
-      let result = bootstrap_fn.call(
-        scope,
-        undefined.into(),
-        &[args, name_str, id_str, id, worker_type, worker_data],
-      );
+      let result =
+        bootstrap_fn.call(scope, undefined.into(), &[args, name_str, id_str]);
 
       if result.is_none() {
         let error: CoreError = match scope.exception() {
@@ -1030,7 +984,7 @@ pub async fn run_web_worker(
   let mut maybe_cpu_profiler = worker.maybe_setup_cpu_profiler();
 
   let name = worker.name.to_string();
-  let mut internal_handle = worker.internal_handle.clone();
+  let internal_handle = worker.internal_handle.clone();
 
   // If the bootstrap failed, report it as a terminal error.
   if let Some(error) = worker.bootstrap_error.take() {
@@ -1104,129 +1058,14 @@ pub async fn run_web_worker(
   };
 
   if let Err(e) = result {
-    // For Node workers with OOM, skip script execution (V8 is terminated)
-    // and use a dedicated error type with exit code 1.
-    if internal_handle.worker_type == WorkerThreadType::Node
-      && worker.oom_triggered.load(Ordering::SeqCst)
-    {
-      let oom_error: CoreError = CoreErrorKind::JsBox(
-        deno_error::JsErrorBox::new(
-          "ERR_WORKER_OUT_OF_MEMORY",
-          "Worker terminated due to reaching memory limit: JS heap out of memory",
-        ),
-      )
-      .into_box();
-      internal_handle
-        .post_event(WorkerControlEvent::TerminalError(oom_error, 1))
-        .expect("Failed to post message to host");
-      return Ok(());
-    }
-
     print_worker_error(&e, &name, format_js_error_fn.as_deref());
 
-    // For Node workers, dispatch process 'exit' event before sending
-    // TerminalError so that exit handlers can run and modify the exit code.
-    // If _fatalException was monkey-patched to not be a function, exit
-    // with code 6 (kInvalidFatalExceptionMonkeyPatching) matching Node.js.
-    let exit_code = if internal_handle.worker_type == WorkerThreadType::Node {
-      let _ = worker.execute_script(
-        located_script_name!(),
-        r#"
-        if (typeof globalThis.process !== 'undefined') {
-          if (typeof globalThis.process._fatalException !== 'function') {
-            globalThis.process.exitCode = 6;
-          } else {
-            globalThis.process.exitCode = 1;
-            if (!globalThis.process._exiting) {
-              globalThis.process._exiting = true;
-              globalThis.process.emit("exit", globalThis.process.exitCode);
-            }
-          }
-        }
-        "#
-        .to_string()
-        .into(),
-      );
-      worker
-        .js_runtime
-        .op_state()
-        .borrow()
-        .try_borrow::<deno_os::ExitCode>()
-        .map(|e| e.get())
-        .unwrap_or(1)
-    } else {
-      1
-    };
-
-    // For Node workers, convert "Module not found" to Node-compatible
-    // "Cannot find module" format so it matches Node.js error behavior.
-    let e = if internal_handle.worker_type == WorkerThreadType::Node {
-      let msg = e.to_string();
-      if msg.starts_with("Module not found") {
-        #[allow(
-          clippy::disallowed_methods,
-          reason = "don't need the error or Wasm support here"
-        )]
-        let path = specifier.to_file_path().ok();
-        let display = path
-          .as_deref()
-          .map(|p| p.display().to_string())
-          .unwrap_or_else(|| specifier.to_string());
-        CoreErrorKind::JsBox(deno_error::JsErrorBox::new(
-          "Error",
-          format!("Cannot find module '{display}'"),
-        ))
-        .into_box()
-      } else {
-        e
-      }
-    } else {
-      e
-    };
-
-    // Exit code 6 means _fatalException was not a function. In Node.js
-    // this causes a clean exit without emitting 'error' on the parent Worker.
-    if exit_code == 6 {
-      let _ = internal_handle.post_event(WorkerControlEvent::Close(exit_code));
-      internal_handle.terminate();
-      return Ok(());
-    }
-
     internal_handle
-      .post_event(WorkerControlEvent::TerminalError(e, exit_code))
+      .post_event(WorkerControlEvent::TerminalError(e, 1))
       .expect("Failed to post message to host");
 
     // Failure to execute script is a terminal error, bye, bye.
     return Ok(());
-  }
-
-  // For Node workers that exit naturally (event loop idle), dispatch the
-  // process 'exit' event and send the final exit code to the parent.
-  // This matches Node.js behavior where SpinEventLoopInternal calls
-  // EmitProcessExitInternal before the worker thread ends.
-  if worker.worker_type == WorkerThreadType::Node
-    && !internal_handle.is_terminated()
-  {
-    let _ = worker.execute_script(
-      located_script_name!(),
-      r#"
-      if (typeof globalThis.process !== 'undefined' && !globalThis.process._exiting) {
-        globalThis.process._exiting = true;
-        globalThis.process.emit("exit", globalThis.process.exitCode ?? 0);
-      }
-      "#
-      .to_string()
-      .into(),
-    );
-    let exit_code = worker
-      .js_runtime
-      .op_state()
-      .borrow()
-      .try_borrow::<deno_os::ExitCode>()
-      .map(|e| e.get())
-      .unwrap_or(0);
-    let _ = internal_handle.post_event(WorkerControlEvent::Close(exit_code));
-    internal_handle.terminate();
   }
 
   debug!("Worker thread shuts down {}", &name);
