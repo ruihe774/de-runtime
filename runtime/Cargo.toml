@@ -92,7 +92,6 @@ nix.workspace = true
 
 [dev-dependencies]
 # Used in benchmark
-test_util.workspace = true
 
 [package.metadata.docs.rs]
 features = ["docsrs"]

@@ -1,9 +1,46 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-pub fn main() {
-  // We have a lib.rs and main.rs in order to be able
-  // to run tests without building a binary on the CI.
-  //
-  // Prefer to keep this file simple and mostly empty.
-  deno::main()
+mod flags;
+mod loader;
+mod worker;
+
+fn main() {
+  let args: Vec<String> = std::env::args().skip(1).collect();
+  let flags = match flags::parse(args) {
+    Ok(flags::Command::Run(flags)) => flags,
+    Ok(flags::Command::Help) => {
+      print!("{}", flags::USAGE);
+      return;
+    }
+    Ok(flags::Command::Version) => {
+      println!("de-runtime {}", env!("CARGO_PKG_VERSION"));
+      return;
+    }
+    Err(message) => {
+      eprintln!("error: {message}\n\n{}", flags::USAGE);
+      std::process::exit(2);
+    }
+  };
+
+  // Needed by the TLS stack (fetch, WebSocket, Deno.connectTls, ...).
+  let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
+  // Optional permission broker: every permission check is forwarded to the
+  // process listening on this Unix socket. The mechanism lives in
+  // `deno_permissions`; this is only its activation.
+  if let Ok(socket_path) = std::env::var("DENO_PERMISSION_BROKER_PATH") {
+    deno_runtime::deno_permissions::broker::set_broker(
+      deno_runtime::deno_permissions::broker::PermissionBroker::new(
+        socket_path,
+      ),
+    );
+  }
+
+  match worker::run(flags) {
+    Ok(code) => std::process::exit(code),
+    Err(message) => {
+      eprintln!("error: {message}");
+      std::process::exit(1);
+    }
+  }
 }

@@ -1,116 +1,77 @@
-# Deno
+# de-runtime
 
-[![](https://img.shields.io/crates/v/deno.svg)](https://crates.io/crates/deno)
-[![Twitter badge][]][Twitter link] [![Bluesky badge][]][Bluesky link]
-[![Discord badge][]][Discord link] [![YouTube badge][]][YouTube link]
+A minimal JavaScript/TypeScript runtime: the **core of [Deno](https://github.com/denoland/deno)**
+(Deno API + Web APIs + permissions) **without the cloud features**, with an
+in-house `run`-only CLI. It is a fork of `denoland/deno` made after the Deno team
+announced that the runtime will be discontinued
+([blog post](https://deno.com/blog/cloudflare)); [rusty_v8](https://github.com/denoland/rusty_v8)
+continues to be developed upstream, so the V8 binding is not maintained here.
 
-<img align="right" src="https://deno.land/logo.svg" height="150px" alt="the deno mascot dinosaur standing in the rain">
-
-[Deno](https://deno.com)
-([/ˈdiːnoʊ/](https://ipa-reader.com/?text=%CB%88di%CB%90no%CA%8A), pronounced
-`dee-no`) is a JavaScript, TypeScript, and WebAssembly runtime with secure
-defaults and a great developer experience. It's built on [V8](https://v8.dev/),
-[Rust](https://www.rust-lang.org/), and [Tokio](https://tokio.rs/).
-
-Learn more about the Deno runtime
-[in the documentation](https://docs.deno.com/runtime/manual).
-
-## Installation
-
-Install the Deno runtime on your system using one of the commands below. Note
-that there are a number of ways to install Deno - a comprehensive list of
-installation options can be found
-[here](https://docs.deno.com/runtime/manual/getting_started/installation).
-
-Shell (Mac, Linux):
-
-```sh
-curl -fsSL https://deno.land/install.sh | sh
+```
+de-runtime run [OPTIONS] <FILE|URL> [ARGS...]
 ```
 
-PowerShell (Windows):
+## What is in
 
-```powershell
-irm https://deno.land/install.ps1 | iex
+- **Engine:** `deno_core` / `deno_ops` / `serde_v8` on rusty_v8 152.x, startup snapshot (~10 ms start).
+- **Web APIs:** URL, URLPattern, streams, fetch, WebSocket, Web Workers, WebCrypto, Blob/File,
+  timers, EventTarget, MessageChannel, compression, BroadcastChannel (in-memory), console, ...
+- **`Deno.*`:** fs, io, os, process (`Deno.Command`), signals, net/tls, `Deno.serve`, permissions.
+- **Permissions:** the stock `deno_permissions` enforcement, `-A` / `--allow-*[=list]` flags, and
+  the experimental permission broker (`DENO_PERMISSION_BROKER_PATH`).
+- **Modules:** `file:`, `http(s):` (cached under `~/.cache/de-runtime`, override with
+  `DE_RUNTIME_DIR`) and `data:` specifiers, TS/TSX/JSX (type stripping, **no type checking**),
+  JSON and Wasm modules, import maps (`--import-map=FILE`).
+
+## What is out
+
+| Removed | Notes |
+|---|---|
+| Cloud / Deploy: KV, cron, Cache API, bundle, tunnel code paths, `deno deploy`, desktop | Deploy tunnel and OpenTelemetry code is still compiled in but inert (see TODO) |
+| Node compatibility: `node:*`, `npm:`, `process`, `Buffer`, `setImmediate`, `global` | Timers are the web implementation (numeric ids) |
+| Exotic: WebGPU, canvas/ImageBitmap, FFI, N-API, `node:sqlite`, `localStorage` | |
+| Tooling: lsp, lint, fmt, doc, test, bench, bundle, compile, publish, upgrade, task, repl, type checker | |
+| `jsr:` imports, lockfile, `deno.json` / `package.json` config | Not implemented yet |
+
+See [docs/feasibility-report.md](docs/feasibility-report.md) for the survey this fork is based on,
+[docs/cli-survey.md](docs/cli-survey.md) for what a fuller CLI would need, and
+[docs/no-node-spike.md](docs/no-node-spike.md) for how Node compat was removed.
+
+## Layout
+
+```
+cli/        the `de-runtime` binary: flags.rs, loader.rs (module loader), worker.rs
+snapshot/   build script that creates the V8 startup snapshot embedded in the binary
+runtime/    deno_runtime: worker assembly, bootstrap JS, permissions (runtime/permissions)
+ext/        extensions (web, fetch, net, http, fs, io, os, process, crypto, websocket, tls, ...)
+libs/       deno_core, deno_ops, serde_v8, deno_v8 (rusty_v8 facade), ...
+tests/smoke end-to-end smoke tests (bash + TS)
 ```
 
-[Homebrew](https://formulae.brew.sh/formula/deno) (Mac):
+Crate names and directory layout are kept as in upstream so that fixes can be cherry-picked
+(`git remote` `upstream` = `denoland/deno`).
 
-```sh
-brew install deno
+## Build and test
+
+```bash
+cargo build --release -p de-runtime     # prebuilt V8 is downloaded by rusty_v8; no extra tools needed
+tests/smoke/run.sh target/release/de-runtime
+./target/release/de-runtime run -A script.ts
 ```
 
-[Chocolatey](https://community.chocolatey.org/packages/deno) (Windows):
+Needs a recent stable Rust (`rust-toolchain.toml` says `stable`) and a C toolchain.
 
-```powershell
-choco install deno
-```
+## Status and TODO
 
-[WinGet](https://winstall.app/apps/DenoLand.Deno) (Windows):
+This is an early fork; behaviour is verified by `tests/smoke` only, not by Deno's WPT / spec suites.
 
-```powershell
-winget install --id=DenoLand.Deno
-```
+- [ ] Port a subset of Deno's `tests/unit` and WPT runs to the new CLI.
+- [ ] Remove the inert Deploy tunnel (`ext/net/tunnel.rs`, `deno_tunnel`) and decide on OpenTelemetry (`ext/telemetry`, ~165 call sites in `ext/http`).
+- [ ] Single-source the four duplicated extension lists (`runtime/{worker,web_worker,snapshot,snapshot_info}.rs`).
+- [ ] `--deny-*` / `--ignore-*` flags, prompts, `--allow-import` enforcement in the loader.
+- [ ] Audit the `unsafe` wrappers added for rusty_v8 152 (`Global::open`).
+- [ ] Optional tiers: `jsr:`/`npm:` resolution, lockfile, `--inspect`, V8 code cache, `--watch`.
 
-[Scoop](https://scoop.sh/#/apps?q=deno&id=678d8fb557b611df996989c675b1099630a5bbee)
-(Windows):
+## License
 
-```powershell
-scoop install main/deno
-```
-
-### Build and install from source
-
-Complete instructions for building Deno from source can be found
-[here](https://github.com/denoland/deno/blob/main/.github/CONTRIBUTING.md#building-from-source).
-
-## Your first Deno program
-
-Deno can be used for many different applications, but is most commonly used to
-build web servers. Create a file called `server.ts` and include the following
-TypeScript code:
-
-```ts
-Deno.serve((_req: Request) => {
-  return new Response("Hello, world!");
-});
-```
-
-Run your server with the following command:
-
-```sh
-deno run --allow-net server.ts
-```
-
-This should start a local web server on
-[http://localhost:8000](http://localhost:8000).
-
-Learn more about writing and running Deno programs
-[in the docs](https://docs.deno.com/runtime/manual).
-
-## Additional resources
-
-- **[Deno Docs](https://docs.deno.com)**: official guides and reference docs for
-  the Deno runtime, [Deno Deploy](https://deno.com/deploy), and beyond.
-- **[Deno Standard Library](https://jsr.io/@std)**: officially supported common
-  utilities for Deno programs.
-- **[JSR](https://jsr.io/)**: The open-source package registry for modern
-  JavaScript and TypeScript
-- **[Developer Blog](https://deno.com/blog)**: Product updates, tutorials, and
-  more from the Deno team.
-
-## Contributing
-
-We appreciate your help! To contribute, please read our
-[contributing instructions](.github/CONTRIBUTING.md).
-
-[Build status - Cirrus]: https://github.com/denoland/deno/workflows/ci/badge.svg?branch=main&event=push
-[Build status]: https://github.com/denoland/deno/actions
-[Twitter badge]: https://img.shields.io/twitter/follow/deno_land.svg?style=social&label=Follow
-[Twitter link]: https://twitter.com/intent/follow?screen_name=deno_land
-[Bluesky badge]: https://img.shields.io/badge/Follow-whitesmoke?logo=bluesky
-[Bluesky link]: https://bsky.app/profile/deno.land
-[YouTube badge]: https://img.shields.io/youtube/channel/subscribers/UCqC2G2M-rg4fzg1esKFLFIw?style=social
-[YouTube link]: https://www.youtube.com/@deno_land
-[Discord badge]: https://img.shields.io/discord/684898665143206084?logo=discord&style=social
-[Discord link]: https://discord.gg/deno
+MIT, see [LICENSE.md](LICENSE.md). Based on code Copyright 2018-2026 the Deno authors.

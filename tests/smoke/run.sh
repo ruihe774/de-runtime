@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Smoke tests for the de-runtime binary.
+#   tests/smoke/run.sh [path/to/de-runtime]     (default: target/debug/de-runtime)
+set -u
+cd "$(dirname "$0")"
+BIN="$(realpath "${1:-${DE_RUNTIME:-../../target/debug/de-runtime}}")"
+export DE_RUNTIME_DIR="$(mktemp -d)"
+pass=0; fail=0
+server_pid=""
+cleanup() { [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null; rm -rf "$DE_RUNTIME_DIR"; }
+trap cleanup EXIT
+
+# check <name> <expected exit code> <expected stdout substring> -- <args...>
+check() {
+  local name=$1 want_code=$2 want_out=$3; shift 4
+  local out code
+  out=$("$BIN" "$@" 2>&1); code=$?
+  if [ "$code" = "$want_code" ] && [[ "$out" == *"$want_out"* ]]; then
+    echo "ok   $name"; pass=$((pass + 1))
+  else
+    echo "FAIL $name (exit $code, want $want_code; want output containing: $want_out)"
+    echo "$out" | head -20 | sed 's/^/     | /'; fail=$((fail + 1))
+  fi
+}
+
+check "hello"                    0 "hi"            -- run hello.js
+check "web apis"                 0 "ok"            -- run -A web_apis.ts
+check "deno apis (+exit code)"   3 "ok"            -- run -A deno_apis.ts one two
+check "removed apis"             0 "ok"            -- run removed_apis.ts
+check "events"                   0 "main
+load
+timer
+beforeunload
+unload" -- run events.js
+check "modules/import map/json/data/tsx" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
+  -- run --import-map=modules/import_map.json modules/main.ts
+check "perm: all denied"         0 "ok"            -- run permissions.ts denied
+check "perm: read-only"          0 "ok"            -- run --allow-read permissions.ts read-only
+check "perm: env scoped"         0 "ok"            -- run --allow-env=HOME permissions.ts env-scoped
+check "npm: is rejected"         1 "not supported" -- run "data:text/javascript,import 'npm:left-pad'"
+check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
+check "missing file"             1 "error"         -- run does-not-exist.ts
+
+# Remote import: serve a TS module over HTTP with the runtime itself.
+"$BIN" run -A modules/remote_server.ts >/dev/null 2>&1 & server_pid=$!
+for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18431) 2>/dev/null && break; sleep 0.1; done
+check "remote import (+cache)"   0 "remote 7"      -- run modules/remote_main.ts
+kill "$server_pid" 2>/dev/null; server_pid=""; sleep 0.2
+check "remote import from cache" 0 "remote 7"      -- run modules/remote_main.ts
+
+echo; echo "passed: $pass, failed: $fail"
+[ "$fail" = 0 ]

@@ -1,4 +1,0 @@
-{
-  "args": "check --quiet subdir/mod.ts",
-  "output": ""
-}
