@@ -9,8 +9,6 @@ use deno_core::ExtensionFileSource;
 use deno_core::ExtensionFileSourceCode;
 use deno_core::snapshot::*;
 use deno_core::v8;
-use deno_resolver::npm::DenoInNpmPackageChecker;
-use deno_resolver::npm::NpmResolver;
 
 use crate::ops;
 use crate::ops::bootstrap::SnapshotOptions;
@@ -70,12 +68,6 @@ pub fn create_runtime_snapshot(
     deno_fs::deno_fs::lazy_init(),
     deno_os::deno_os::lazy_init(),
     deno_process::deno_process::lazy_init(),
-    deno_node_crypto::deno_node_crypto::lazy_init(),
-    deno_node::deno_node::lazy_init::<
-      DenoInNpmPackageChecker,
-      NpmResolver<sys_traits::impls::RealSys>,
-      sys_traits::impls::RealSys,
-    >(),
     ops::runtime::deno_runtime::lazy_init(),
     ops::worker_host::deno_worker_host::lazy_init(),
     ops::fs_events::deno_fs_events::lazy_init(),
@@ -104,22 +96,7 @@ pub fn create_runtime_snapshot(
           crate::transpile::maybe_transpile_source(specifier, source)
         }
       })),
-      with_runtime_cb: Some(Box::new(|rt| {
-        let isolate = rt.v8_isolate();
-        v8::scope!(scope, isolate);
-
-        let tmpl = deno_node::init_global_template(
-          scope,
-          deno_node::ContextInitMode::ForSnapshot,
-        );
-        let ctx = deno_node::create_v8_context(
-          scope,
-          tmpl,
-          deno_node::ContextInitMode::ForSnapshot,
-          std::ptr::null_mut(),
-        );
-        assert_eq!(scope.add_context(ctx), deno_node::VM_CONTEXT_INDEX);
-      })),
+      with_runtime_cb: None,
       skip_op_registration: false,
     },
     None,

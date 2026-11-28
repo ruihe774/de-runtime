@@ -34,18 +34,13 @@ use deno_core::v8;
 use deno_error::JsErrorBox;
 use deno_fs::FileSystem;
 use deno_io::Stdio;
-use deno_node::ExtNodeSys;
-use deno_node::NodeExtInitServices;
 use deno_os::ExitCode;
 use deno_permissions::PermissionsContainer;
-use deno_process::NpmProcessStateProviderRc;
 use deno_tls::RootCertStoreProvider;
 use deno_tls::TlsKeys;
 use deno_web::BlobStoreTrait;
 use deno_web::InMemoryBroadcastChannel;
 use log::debug;
-use node_resolver::InNpmPackageChecker;
-use node_resolver::NpmPackageFolderResolver;
 
 use crate::BootstrapOptions;
 use crate::FeatureChecker;
@@ -95,21 +90,6 @@ pub fn create_validate_import_attributes_callback(
     move |scope: &mut v8::PinScope<'_, '_>,
           attributes: &HashMap<String, String>,
           context: &deno_core::ImportAttributesContext| {
-      // If `module.registerHooks()` has installed user hooks, defer
-      // import-attribute validation to the user hooks so they can
-      // implement custom module types and attributes
-      // (e.g. `with { type: "x-css" }`). Without this, the builtin
-      // validator rejects anything outside the small allow-list before
-      // hooks ever get a chance to handle the import.
-      let op_state = JsRuntime::op_state_from(&*scope);
-      if let Ok(op_state) = op_state.try_borrow()
-        && let Some(registry) = op_state
-          .try_borrow::<deno_node::ops::module_hooks::LoaderHookRegistry>(
-        )
-        && registry.hooks_active.get()
-      {
-        return;
-      }
       let valid_attribute = |kind: &str| {
         matches!(kind, "json" | "text")
           || (enable_raw_imports.load(Ordering::Relaxed)
@@ -193,8 +173,6 @@ pub struct MainWorker {
   dispatch_load_event_fn_global: v8::Global<v8::Function>,
   dispatch_beforeunload_event_fn_global: v8::Global<v8::Function>,
   dispatch_unload_event_fn_global: v8::Global<v8::Function>,
-  dispatch_process_beforeexit_event_fn_global: v8::Global<v8::Function>,
-  dispatch_process_exit_event_fn_global: v8::Global<v8::Function>,
   memory_trim_handle: Option<tokio::task::JoinHandle<()>>,
 }
 
@@ -206,11 +184,7 @@ impl Drop for MainWorker {
   }
 }
 
-pub struct WorkerServiceOptions<
-  TInNpmPackageChecker: InNpmPackageChecker,
-  TNpmPackageFolderResolver: NpmPackageFolderResolver,
-  TExtNodeSys: ExtNodeSys,
-> {
+pub struct WorkerServiceOptions {
   pub blob_store: Arc<dyn BlobStoreTrait>,
   pub broadcast_channel: InMemoryBroadcastChannel,
   pub feature_checker: Arc<FeatureChecker>,
@@ -221,14 +195,6 @@ pub struct WorkerServiceOptions<
   /// If not provided runtime will error if code being
   /// executed tries to load modules.
   pub module_loader: Rc<dyn ModuleLoader>,
-  pub node_services: Option<
-    NodeExtInitServices<
-      TInNpmPackageChecker,
-      TNpmPackageFolderResolver,
-      TExtNodeSys,
-    >,
-  >,
-  pub npm_process_state_provider: Option<NpmProcessStateProviderRc>,
   pub permissions: PermissionsContainer,
   pub root_cert_store_provider: Option<Arc<dyn RootCertStoreProvider>>,
   pub fetch_dns_resolver: deno_fetch::dns::Resolver,
@@ -250,7 +216,6 @@ pub struct WorkerServiceOptions<
 
   /// V8 code cache for module and script source code.
   pub v8_code_cache: Option<Arc<dyn CodeCache>>,
-
 }
 
 pub struct WorkerOptions {
@@ -427,17 +392,9 @@ pub fn create_op_metrics(
 }
 
 impl MainWorker {
-  pub fn bootstrap_from_options<
-    TInNpmPackageChecker: InNpmPackageChecker + 'static,
-    TNpmPackageFolderResolver: NpmPackageFolderResolver + 'static,
-    TExtNodeSys: ExtNodeSys + 'static,
-  >(
+  pub fn bootstrap_from_options(
     main_module: &ModuleSpecifier,
-    services: WorkerServiceOptions<
-      TInNpmPackageChecker,
-      TNpmPackageFolderResolver,
-      TExtNodeSys,
-    >,
+    services: WorkerServiceOptions,
     options: WorkerOptions,
   ) -> Self {
     let (mut worker, bootstrap_options) =
@@ -446,20 +403,11 @@ impl MainWorker {
     worker
   }
 
-  fn from_options<
-    TInNpmPackageChecker: InNpmPackageChecker + 'static,
-    TNpmPackageFolderResolver: NpmPackageFolderResolver + 'static,
-    TExtNodeSys: ExtNodeSys + 'static,
-  >(
+  fn from_options(
     main_module: &ModuleSpecifier,
-    services: WorkerServiceOptions<
-      TInNpmPackageChecker,
-      TNpmPackageFolderResolver,
-      TExtNodeSys,
-    >,
+    services: WorkerServiceOptions,
     mut options: WorkerOptions,
   ) -> (Self, BootstrapOptions) {
-
     // Get our op metrics
     let op_metrics_factory_fn = create_op_metrics(options.trace_ops);
 
@@ -480,11 +428,8 @@ impl MainWorker {
 
       js_runtime
     } else {
-      let mut extensions = common_extensions::<
-        TInNpmPackageChecker,
-        TNpmPackageFolderResolver,
-        TExtNodeSys,
-      >(options.startup_snapshot.is_some(), false);
+      let mut extensions =
+        common_extensions(options.startup_snapshot.is_some(), false);
 
       extensions.extend(std::mem::take(&mut options.extensions));
 
@@ -585,12 +530,7 @@ impl MainWorker {
         deno_io::deno_io::args(Some(options.stdio)),
         deno_fs::deno_fs::args(services.fs.clone()),
         deno_os::deno_os::args(Some(exit_code.clone())),
-        deno_process::deno_process::args(services.npm_process_state_provider),
-        deno_node::deno_node::args::<
-          TInNpmPackageChecker,
-          TNpmPackageFolderResolver,
-          TExtNodeSys,
-        >(services.node_services, services.fs.clone()),
+        deno_process::deno_process::args(None),
         ops::runtime::deno_runtime::args(main_module.clone()),
         ops::worker_host::deno_worker_host::args(
           options.create_web_worker_cb.clone(),
@@ -612,9 +552,6 @@ impl MainWorker {
       state.put(services.feature_checker);
     }
 
-    // Register the uv_loop_t (created by deno_node extension state callback)
-    // The uv loop is auto-created and registered by JsRuntime::new_inner.
-
     if let Some(server) = get_inspector_server() {
       let inspector_url = server.register_inspector(
         main_module.to_string(),
@@ -630,8 +567,6 @@ impl MainWorker {
       dispatch_load_event_fn_global,
       dispatch_beforeunload_event_fn_global,
       dispatch_unload_event_fn_global,
-      dispatch_process_beforeexit_event_fn_global,
-      dispatch_process_exit_event_fn_global,
     ) = {
       let context = js_runtime.main_context();
       deno_core::scope!(scope, &mut js_runtime);
@@ -678,39 +613,11 @@ impl MainWorker {
         .unwrap();
       let dispatch_unload_event_fn =
         v8::Local::<v8::Function>::try_from(dispatch_unload_event_fn).unwrap();
-      let dispatch_process_beforeexit_event =
-        v8::String::new_external_onebyte_static(
-          scope,
-          b"dispatchProcessBeforeExitEvent",
-        )
-        .unwrap();
-      let dispatch_process_beforeexit_event_fn = bootstrap_ns
-        .get(scope, dispatch_process_beforeexit_event.into())
-        .unwrap();
-      let dispatch_process_beforeexit_event_fn =
-        v8::Local::<v8::Function>::try_from(
-          dispatch_process_beforeexit_event_fn,
-        )
-        .unwrap();
-      let dispatch_process_exit_event =
-        v8::String::new_external_onebyte_static(
-          scope,
-          b"dispatchProcessExitEvent",
-        )
-        .unwrap();
-      let dispatch_process_exit_event_fn = bootstrap_ns
-        .get(scope, dispatch_process_exit_event.into())
-        .unwrap();
-      let dispatch_process_exit_event_fn =
-        v8::Local::<v8::Function>::try_from(dispatch_process_exit_event_fn)
-          .unwrap();
       (
         v8::Global::new(scope, bootstrap_fn),
         v8::Global::new(scope, dispatch_load_event_fn),
         v8::Global::new(scope, dispatch_beforeunload_event_fn),
         v8::Global::new(scope, dispatch_unload_event_fn),
-        v8::Global::new(scope, dispatch_process_beforeexit_event_fn),
-        v8::Global::new(scope, dispatch_process_exit_event_fn),
       )
     };
 
@@ -724,8 +631,6 @@ impl MainWorker {
       dispatch_load_event_fn_global,
       dispatch_beforeunload_event_fn_global,
       dispatch_unload_event_fn_global,
-      dispatch_process_beforeexit_event_fn_global,
-      dispatch_process_exit_event_fn_global,
       memory_trim_handle: None,
     };
     (worker, options.bootstrap)
@@ -749,9 +654,6 @@ impl MainWorker {
       let op_state = self.js_runtime.op_state();
       let mut state = op_state.borrow_mut();
       state.put(options.clone());
-      if let Some((fd, serialization)) = options.node_ipc_init {
-        state.put(deno_node::ChildPipeFd(fd, serialization));
-      }
     }
 
     deno_core::scope!(scope, &mut self.js_runtime);
@@ -1016,22 +918,6 @@ impl MainWorker {
     Ok(())
   }
 
-  /// Dispatches process.emit("exit") event for node compat.
-  pub fn dispatch_process_exit_event(&mut self) -> Result<(), Box<JsError>> {
-    deno_core::scope!(scope, &mut self.js_runtime);
-    v8::tc_scope!(tc_scope, scope);
-    let dispatch_process_exit_event_fn =
-      v8::Local::new(tc_scope, &self.dispatch_process_exit_event_fn_global);
-    let undefined = v8::undefined(tc_scope);
-    dispatch_process_exit_event_fn.call(tc_scope, undefined.into(), &[]);
-    if let Some(exception) = tc_scope.exception() {
-      return Err(deno_core::exception_to_err(
-        tc_scope, exception, false, true,
-      ));
-    }
-    Ok(())
-  }
-
   /// Dispatches "beforeunload" event to the JavaScript runtime. Returns a boolean
   /// indicating if the event was prevented and thus event loop should continue
   /// running.
@@ -1051,38 +937,9 @@ impl MainWorker {
     let ret_val = ret_val.unwrap();
     Ok(ret_val.is_false())
   }
-
-  /// Dispatches process.emit("beforeExit") event for node compat.
-  pub fn dispatch_process_beforeexit_event(
-    &mut self,
-  ) -> Result<bool, Box<JsError>> {
-    deno_core::scope!(scope, &mut self.js_runtime);
-    v8::tc_scope!(tc_scope, scope);
-    let dispatch_process_beforeexit_event_fn = v8::Local::new(
-      tc_scope,
-      &self.dispatch_process_beforeexit_event_fn_global,
-    );
-    let undefined = v8::undefined(tc_scope);
-    let ret_val = dispatch_process_beforeexit_event_fn.call(
-      tc_scope,
-      undefined.into(),
-      &[],
-    );
-    if let Some(exception) = tc_scope.exception() {
-      return Err(deno_core::exception_to_err(
-        tc_scope, exception, false, true,
-      ));
-    }
-    let ret_val = ret_val.unwrap();
-    Ok(ret_val.is_true())
-  }
 }
 
-fn common_extensions<
-  TInNpmPackageChecker: InNpmPackageChecker + 'static,
-  TNpmPackageFolderResolver: NpmPackageFolderResolver + 'static,
-  TExtNodeSys: ExtNodeSys + 'static,
->(
+fn common_extensions(
   has_snapshot: bool,
   unconfigured_runtime: bool,
 ) -> Vec<Extension> {
@@ -1104,12 +961,6 @@ fn common_extensions<
     deno_fs::deno_fs::lazy_init(),
     deno_os::deno_os::lazy_init(),
     deno_process::deno_process::lazy_init(),
-    deno_node_crypto::deno_node_crypto::init(),
-    deno_node::deno_node::lazy_init::<
-      TInNpmPackageChecker,
-      TNpmPackageFolderResolver,
-      TExtNodeSys,
-    >(),
     // Ops from this crate
     ops::runtime::deno_runtime::lazy_init(),
     ops::worker_host::deno_worker_host::lazy_init(),
@@ -1226,18 +1077,8 @@ pub struct UnconfiguredRuntime {
 }
 
 impl UnconfiguredRuntime {
-  pub fn new<
-    TInNpmPackageChecker: InNpmPackageChecker + 'static,
-    TNpmPackageFolderResolver: NpmPackageFolderResolver + 'static,
-    TExtNodeSys: ExtNodeSys + 'static,
-  >(
-    options: UnconfiguredRuntimeOptions,
-  ) -> Self {
-    let mut extensions = common_extensions::<
-      TInNpmPackageChecker,
-      TNpmPackageFolderResolver,
-      TExtNodeSys,
-    >(true, true);
+  pub fn new(options: UnconfiguredRuntimeOptions) -> Self {
+    let mut extensions = common_extensions(true, true);
 
     extensions.extend(options.additional_extensions);
 

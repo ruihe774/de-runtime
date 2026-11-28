@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-import { core, primordials } from "ext:core/mod.js";
+import { core, internals, primordials } from "ext:core/mod.js";
 const { SafeArrayIterator } = primordials;
 
 const event = core.loadExtScript("ext:deno_web/02_event.js");
@@ -14,23 +14,17 @@ const loadEncoding = () =>
 const console = core.loadExtScript("ext:deno_web/01_console.js");
 const worker = core.loadExtScript("ext:runtime/11_workers.js");
 const performance = core.loadExtScript("ext:deno_web/15_performance.js");
-// `internals.kKeyObject` (set by this tiny, dependency-free node module) brands
-// WebCrypto CryptoKeys so node's crypto recognizes them (`00_crypto.js` below
-// reads it for `Crypto.registerSymbols`, and node's key bridge checks
-// `obj[kKeyObject]`). It used to be set as a side effect of the eager
-// `import "node:buffer"` chain; now that buffer/timers are deferred, set it
-// explicitly before crypto evaluates.
-core.loadExtScript("ext:deno_node/internal/crypto/constants.ts");
+// `internals.kKeyObject` brands WebCrypto CryptoKeys (`00_crypto.js` below
+// reads it for `Crypto.registerSymbols`). It used to be defined by
+// ext:deno_node/internal/crypto/constants.ts; without deno_node just mint it
+// here.
+internals.kKeyObject = Symbol("kKeyObject");
 // crypto is installed eagerly: evaluating 00_crypto.js at startup runs its
 // `registerCloneableResource("CryptoKey", ...)` side effect, which workers need
 // to deserialize a CryptoKey transferred via postMessage/workerData. The impl
 // is a thin cppgc port, so eager eval is cheap. `crypto.crypto` itself is a
 // getter that mints the cppgc Crypto instance lazily (see propGetterOnly below).
 const crypto = core.loadExtScript("ext:deno_crypto/00_crypto.js");
-// Eagerly register node host-object structured-clone deserializers (crypto
-// keys, histograms) so workers can resurrect them before the (deferred) node
-// modules load. The deserialization impls stay lazy. See the module comment.
-core.loadExtScript("ext:deno_node/02_register_cloneable.js");
 const url = core.loadExtScript("ext:deno_web/00_url.js");
 const loadUrlPattern = () =>
   core.loadExtScript("ext:deno_web/01_urlpattern.js");
@@ -77,17 +71,9 @@ const {
 } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
 const abortSignal = core.loadExtScript("ext:deno_web/03_abort_signal.js");
 const loadLocks = core.createLazyLoader("ext:deno_web/locks.js");
-// node:process is loaded lazily so its closure isn't pulled into the snapshot
-// build; the `process` global is installed via `propWritableLazyLoaded` below.
-const lazyProcessMod = core.createLazyLoader("node:process");
-// node:buffer and node:timers are loaded lazily so their closures (the node
-// internal foundation: internal/errors, internal/buffer, primordials,
-// internal_binding/*, internal/util/*, async_hooks, ~22 modules / ~700 SFIs)
-// are NOT pulled into the eager startup snapshot. The Buffer and node-timer
-// globals below are installed via propWritableLazyLoaded, so a plain `deno run`
-// that never touches them skips the deserialization entirely.
-const lazyBufferMod = core.createLazyLoader("node:buffer");
-const lazyTimersMod = core.createLazyLoader("node:timers");
+// Global timers are the web implementation (ext:deno_web/02_timers.js); they
+// used to be lazily loaded from node:timers.
+const timers = core.loadExtScript("ext:deno_web/02_timers.js");
 import { unstableIds } from "ext:runtime/90_deno_ns.js";
 
 let _imageDataMod;
@@ -274,14 +260,8 @@ const windowOrWorkerGlobalScope = {
   ),
   atob: core.propWritableLazyLoaded((m) => m.atob, loadBase64),
   btoa: core.propWritableLazyLoaded((m) => m.btoa, loadBase64),
-  clearInterval: core.propWritableLazyLoaded(
-    (m) => m.clearInterval,
-    lazyTimersMod,
-  ),
-  clearTimeout: core.propWritableLazyLoaded(
-    (m) => m.clearTimeout,
-    lazyTimersMod,
-  ),
+  clearInterval: core.propWritable(timers.clearInterval),
+  clearTimeout: core.propWritable(timers.clearTimeout),
   console: core.propNonEnumerable(
     new console.Console((msg, level) => core.print(msg, level > 1)),
   ),
@@ -301,20 +281,9 @@ const windowOrWorkerGlobalScope = {
     lazyEventSource,
   ),
   performance: core.propWritable(performance.performance),
-  process: core.propWritableLazyLoaded((m) => m.default, lazyProcessMod),
-  setImmediate: core.propWritableLazyLoaded(
-    (m) => m.setImmediate,
-    lazyTimersMod,
-  ),
-  clearImmediate: core.propWritableLazyLoaded(
-    (m) => m.clearImmediate,
-    lazyTimersMod,
-  ),
-  Buffer: core.propWritableLazyLoaded((m) => m.Buffer, lazyBufferMod),
-  global: core.propWritable(globalThis),
   reportError: core.propWritable(event.reportError),
-  setInterval: core.propWritableLazyLoaded((m) => m.setInterval, lazyTimersMod),
-  setTimeout: core.propWritableLazyLoaded((m) => m.setTimeout, lazyTimersMod),
+  setInterval: core.propWritable(timers.setInterval),
+  setTimeout: core.propWritable(timers.setTimeout),
   structuredClone: core.propWritable(messagePort.structuredClone),
   // Branding as a WebIDL object
   [webidl.brand]: core.propNonEnumerable(webidl.brand),

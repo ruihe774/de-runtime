@@ -8,7 +8,6 @@ pub use deno_http;
 pub use deno_inspector_server;
 pub use deno_io;
 pub use deno_net;
-pub use deno_node;
 pub use deno_os;
 pub use deno_permissions;
 pub use deno_process;

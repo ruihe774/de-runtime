@@ -44,13 +44,10 @@ deno_http.workspace = true
 deno_inspector_server.workspace = true
 deno_io.workspace = true
 deno_net.workspace = true
-deno_node.workspace = true
-deno_node_crypto.workspace = true
 deno_os.workspace = true
 deno_path_util.workspace = true
 deno_permissions.workspace = true
 deno_process.workspace = true
-deno_resolver = { workspace = true, features = ["sync"] }
 deno_signals.workspace = true
 deno_telemetry.workspace = true
 deno_terminal.workspace = true
@@ -67,7 +64,6 @@ http-body-util.workspace = true
 hyper.workspace = true
 libc.workspace = true
 log.workspace = true
-node_resolver = { workspace = true, features = ["sync"] }
 notify.workspace = true
 once_cell.workspace = true
 qbsdiff.workspace = true

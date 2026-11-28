@@ -3,8 +3,6 @@
 use std::sync::Arc;
 
 use deno_core::Extension;
-use deno_resolver::npm::DenoInNpmPackageChecker;
-use deno_resolver::npm::NpmResolver;
 
 use crate::ops;
 use crate::shared::runtime;
@@ -33,12 +31,6 @@ pub fn get_extensions_in_snapshot() -> Vec<Extension> {
     deno_fs::deno_fs::init(fs.clone()),
     deno_os::deno_os::init(Default::default()),
     deno_process::deno_process::init(Default::default()),
-    deno_node_crypto::deno_node_crypto::init(),
-    deno_node::deno_node::init::<
-      DenoInNpmPackageChecker,
-      NpmResolver<sys_traits::impls::RealSys>,
-      sys_traits::impls::RealSys,
-    >(None, fs.clone()),
     ops::runtime::deno_runtime::init("deno:runtime".parse().unwrap()),
     ops::worker_host::deno_worker_host::init(
       Arc::new(|_| unreachable!("not used in snapshot.")),

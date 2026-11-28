@@ -39,10 +39,7 @@ use deno_core::v8;
 use deno_error::JsErrorClass;
 use deno_fs::FileSystem;
 use deno_io::Stdio;
-use deno_node::ExtNodeSys;
-use deno_node::NodeExtInitServices;
 use deno_permissions::PermissionsContainer;
-use deno_process::NpmProcessStateProviderRc;
 use deno_terminal::colors;
 use deno_tls::RootCertStoreProvider;
 use deno_tls::TlsKeys;
@@ -55,8 +52,6 @@ use deno_web::Transferable;
 use deno_web::create_entangled_message_port;
 use deno_web::serialize_transferables;
 use log::debug;
-use node_resolver::InNpmPackageChecker;
-use node_resolver::NpmPackageFolderResolver;
 
 use crate::BootstrapOptions;
 use crate::FeatureChecker;
@@ -358,11 +353,7 @@ fn create_handles(
   (internal_handle, external_handle)
 }
 
-pub struct WebWorkerServiceOptions<
-  TInNpmPackageChecker: InNpmPackageChecker + 'static,
-  TNpmPackageFolderResolver: NpmPackageFolderResolver + 'static,
-  TExtNodeSys: ExtNodeSys + 'static,
-> {
+pub struct WebWorkerServiceOptions {
   pub blob_store: Arc<dyn BlobStoreTrait>,
   pub broadcast_channel: InMemoryBroadcastChannel,
   pub compiled_wasm_module_store: Option<CompiledWasmModuleStore>,
@@ -370,14 +361,6 @@ pub struct WebWorkerServiceOptions<
   pub fs: Arc<dyn FileSystem>,
   pub main_inspector_session_tx: MainInspectorSessionChannel,
   pub module_loader: Rc<dyn ModuleLoader>,
-  pub node_services: Option<
-    NodeExtInitServices<
-      TInNpmPackageChecker,
-      TNpmPackageFolderResolver,
-      TExtNodeSys,
-    >,
-  >,
-  pub npm_process_state_provider: Option<NpmProcessStateProviderRc>,
   pub permissions: PermissionsContainer,
   pub root_cert_store_provider: Option<Arc<dyn RootCertStoreProvider>>,
   pub shared_array_buffer_store: Option<SharedArrayBufferStore>,
@@ -448,9 +431,6 @@ pub struct WebWorker {
 
 impl Drop for WebWorker {
   fn drop(&mut self) {
-    // clean up the package.json thread local cache
-    node_resolver::PackageJsonThreadLocalCache::clear();
-
     if let Some(memory_trim_handle) = self.memory_trim_handle.take() {
       memory_trim_handle.abort();
     }
@@ -458,16 +438,8 @@ impl Drop for WebWorker {
 }
 
 impl WebWorker {
-  pub fn bootstrap_from_options<
-    TInNpmPackageChecker: InNpmPackageChecker + 'static,
-    TNpmPackageFolderResolver: NpmPackageFolderResolver + 'static,
-    TExtNodeSys: ExtNodeSys + 'static,
-  >(
-    services: WebWorkerServiceOptions<
-      TInNpmPackageChecker,
-      TNpmPackageFolderResolver,
-      TExtNodeSys,
-    >,
+  pub fn bootstrap_from_options(
+    services: WebWorkerServiceOptions,
     options: WebWorkerOptions,
   ) -> (Self, SendableWebWorkerHandle) {
     let (mut worker, handle, bootstrap_options) =
@@ -476,21 +448,12 @@ impl WebWorker {
     (worker, handle)
   }
 
-  pub fn from_options<
-    TInNpmPackageChecker: InNpmPackageChecker + 'static,
-    TNpmPackageFolderResolver: NpmPackageFolderResolver + 'static,
-    TExtNodeSys: ExtNodeSys + 'static,
-  >(
-    services: WebWorkerServiceOptions<
-      TInNpmPackageChecker,
-      TNpmPackageFolderResolver,
-      TExtNodeSys,
-    >,
+  pub fn from_options(
+    services: WebWorkerServiceOptions,
     mut options: WebWorkerOptions,
   ) -> (Self, SendableWebWorkerHandle, BootstrapOptions) {
     // Permissions: many ops depend on this
     let enable_testing_features = options.bootstrap.enable_testing_features;
-
 
     // NOTE(bartlomieju): ordering is important here, keep it in sync with
     // `runtime/worker.rs`, `runtime/web_worker.rs`, `runtime/snapshot_info.rs`
@@ -529,13 +492,7 @@ impl WebWorker {
       deno_io::deno_io::init(Some(options.stdio)),
       deno_fs::deno_fs::init(services.fs.clone()),
       deno_os::deno_os::init(Some(deno_os::ExitCode::default())),
-      deno_process::deno_process::init(services.npm_process_state_provider),
-      deno_node_crypto::deno_node_crypto::init(),
-      deno_node::deno_node::init::<
-        TInNpmPackageChecker,
-        TNpmPackageFolderResolver,
-        TExtNodeSys,
-      >(services.node_services, services.fs),
+      deno_process::deno_process::init(None),
       // Runtime ops that are always initialized for WebWorkers
       ops::runtime::deno_runtime::init(options.main_module.clone()),
       ops::worker_host::deno_worker_host::init(
