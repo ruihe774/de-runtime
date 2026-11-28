@@ -11,9 +11,6 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::Instant;
 
-use deno_cache::CacheImpl;
-use deno_cache::CreateCache;
-use deno_cache::SqliteBackedCache;
 use deno_core::CompiledWasmModuleStore;
 use deno_core::Extension;
 use deno_core::InspectorSessionKind;
@@ -34,13 +31,9 @@ use deno_core::SourceCodeCacheInfo;
 use deno_core::error::CoreError;
 use deno_core::error::JsError;
 use deno_core::v8;
-use deno_cron::CronHandler;
-use deno_cron::CronHandlerImpl;
 use deno_error::JsErrorBox;
 use deno_fs::FileSystem;
 use deno_io::Stdio;
-use deno_kv::dynamic::MultiBackendDbHandler;
-use deno_napi::DenoRtNativeAddonLoaderRc;
 use deno_node::ExtNodeSys;
 use deno_node::NodeExtInitServices;
 use deno_os::ExitCode;
@@ -220,7 +213,6 @@ pub struct WorkerServiceOptions<
 > {
   pub blob_store: Arc<dyn BlobStoreTrait>,
   pub broadcast_channel: InMemoryBroadcastChannel,
-  pub deno_rt_native_addon_loader: Option<DenoRtNativeAddonLoaderRc>,
   pub feature_checker: Arc<FeatureChecker>,
   pub fs: Arc<dyn FileSystem>,
   /// Implementation of `ModuleLoader` which will be
@@ -259,7 +251,6 @@ pub struct WorkerServiceOptions<
   /// V8 code cache for module and script source code.
   pub v8_code_cache: Option<Arc<dyn CodeCache>>,
 
-  pub bundle_provider: Option<Arc<dyn deno_bundle_runtime::BundleProvider>>,
 }
 
 pub struct WorkerOptions {
@@ -306,7 +297,6 @@ pub struct WorkerOptions {
   /// If Some, print a low-level trace output for ops matching the given patterns.
   pub trace_ops: Option<Vec<String>>,
 
-  pub cache_storage_dir: Option<std::path::PathBuf>,
   pub origin_storage_dir: Option<std::path::PathBuf>,
   pub stdio: Stdio,
   pub enable_raw_imports: bool,
@@ -329,7 +319,6 @@ impl Default for WorkerOptions {
       trace_ops: Default::default(),
       format_js_error_fn: Default::default(),
       origin_storage_dir: Default::default(),
-      cache_storage_dir: Default::default(),
       extensions: Default::default(),
       startup_snapshot: Default::default(),
       residual_lazy_js_sources: &[],
@@ -470,42 +459,6 @@ impl MainWorker {
     >,
     mut options: WorkerOptions,
   ) -> (Self, BootstrapOptions) {
-    fn create_cache_inner(options: &WorkerOptions) -> Option<CreateCache> {
-      if let Ok(var) = std::env::var("DENO_CACHE_LSC_ENDPOINT") {
-        let elems: Vec<_> = var.split(",").collect();
-        if elems.len() == 2 {
-          let endpoint = elems[0];
-          let token = elems[1];
-          use deno_cache::CacheShard;
-
-          let shard =
-            Rc::new(CacheShard::new(endpoint.to_string(), token.to_string()));
-          let create_cache_fn = move || {
-            let x = deno_cache::LscBackend::default();
-            x.set_shard(shard.clone());
-
-            Ok(CacheImpl::Lsc(x))
-          };
-          #[allow(
-            clippy::arc_with_non_send_sync,
-            reason = "fine because the Rc is in the return type"
-          )]
-          return Some(CreateCache(Arc::new(create_cache_fn)));
-        }
-      }
-
-      if let Some(storage_dir) = &options.cache_storage_dir {
-        let storage_dir = storage_dir.clone();
-        let create_cache_fn = move || {
-          let s = SqliteBackedCache::new(storage_dir.clone())?;
-          Ok(CacheImpl::Sqlite(s))
-        };
-        return Some(CreateCache(Arc::new(create_cache_fn)));
-      }
-
-      None
-    }
-    let create_cache = create_cache_inner(&options);
 
     // Get our op metrics
     let op_metrics_factory_fn = create_op_metrics(options.trace_ops);
@@ -524,15 +477,6 @@ impl MainWorker {
 
     let mut js_runtime = if let Some(u) = options.unconfigured_runtime {
       let js_runtime = u.hydrate(services.module_loader);
-
-      let op_state = js_runtime.op_state();
-      let current_handler =
-        op_state.borrow().borrow::<Rc<dyn CronHandler>>().clone();
-      if let Some(new_handler) = current_handler.maybe_reload() {
-        op_state
-          .borrow_mut()
-          .put::<Rc<dyn CronHandler>>(Rc::from(new_handler));
-      }
 
       js_runtime
     } else {
@@ -628,37 +572,11 @@ impl MainWorker {
           request_builder_hook: Some(request_builder_hook),
           ..Default::default()
         }),
-        deno_cache::deno_cache::args(create_cache),
         deno_websocket::deno_websocket::args(),
-        deno_webstorage::deno_webstorage::args(
-          options.origin_storage_dir.clone(),
-        ),
         deno_crypto::deno_crypto::args(options.seed),
-        deno_ffi::deno_ffi::args(services.deno_rt_native_addon_loader.clone()),
         deno_net::deno_net::args(
           services.root_cert_store_provider.clone(),
           options.unsafely_ignore_certificate_errors.clone(),
-        ),
-        deno_kv::deno_kv::args(
-          Box::new(MultiBackendDbHandler::remote_or_sqlite(
-            options.origin_storage_dir.clone(),
-            options.seed,
-            deno_kv::remote::HttpOptions {
-              user_agent: options.bootstrap.user_agent.clone(),
-              root_cert_store_provider: services
-                .root_cert_store_provider
-                .clone(),
-              unsafely_ignore_certificate_errors: options
-                .unsafely_ignore_certificate_errors
-                .clone(),
-              client_cert_chain_and_key: TlsKeys::Null,
-              proxy: None,
-            },
-          )),
-          deno_kv::KvConfig::builder().build(),
-        ),
-        deno_napi::deno_napi::args(
-          services.deno_rt_native_addon_loader.clone(),
         ),
         deno_http::deno_http::args(deno_http::Options {
           no_legacy_abort: options.bootstrap.no_legacy_abort,
@@ -677,9 +595,6 @@ impl MainWorker {
         ops::worker_host::deno_worker_host::args(
           options.create_web_worker_cb.clone(),
           options.format_js_error_fn.clone(),
-        ),
-        deno_bundle_runtime::deno_bundle_runtime::args(
-          services.bundle_provider.clone(),
         ),
       ])
       .unwrap();
@@ -1117,39 +1032,6 @@ impl MainWorker {
     Ok(())
   }
 
-  /// Runs pending NAPI ref/wrap finalizers by calling them directly while V8
-  /// is still alive. This matches Node.js behavior where `napi_env::DeleteMe()`
-  /// calls `RefTracker::FinalizeAll()` during environment teardown.
-  pub fn run_napi_ref_finalizers(&mut self) {
-    let finalizers = {
-      let op_state = self.js_runtime.op_state();
-      let op_state = op_state.borrow();
-      match op_state.try_borrow::<deno_napi::NapiState>() {
-        Some(s) => s.ref_tracker.borrow_mut().take_pending(),
-        None => return,
-      }
-    };
-    if finalizers.is_empty() {
-      return;
-    }
-
-    // Call each finalizer in reverse (LIFO) order within a proper HandleScope
-    // so native addon code can use NAPI functions during cleanup. LIFO matches
-    // Node.js's linked list behavior (head insertion → reverse iteration).
-    {
-      deno_core::scope!(scope, &mut self.js_runtime);
-      let _scope = v8::HandleScope::new(scope);
-      for f in finalizers.into_iter().rev() {
-        // SAFETY: The pointers (env, data, hint) were stored when the native
-        // addon called napi_wrap/napi_create_external/napi_add_finalizer and
-        // V8 is still alive (we have an active HandleScope).
-        unsafe {
-          (f.cb)(f.env, f.data, f.hint);
-        }
-      }
-    }
-  }
-
   /// Dispatches "beforeunload" event to the JavaScript runtime. Returns a boolean
   /// indicating if the event was prevented and thus event loop should continue
   /// running.
@@ -1212,27 +1094,17 @@ fn common_extensions<
     // Web APIs
     deno_webidl::deno_webidl::init(),
     deno_web::deno_web::lazy_init(),
-    deno_webgpu::deno_webgpu::init(),
-    deno_image::deno_image::init(),
-    deno_canvas::deno_canvas::init(),
     deno_fetch::deno_fetch::lazy_init(),
-    deno_cache::deno_cache::lazy_init(),
     deno_websocket::deno_websocket::lazy_init(),
-    deno_webstorage::deno_webstorage::lazy_init(),
     deno_crypto::deno_crypto::lazy_init(),
-    deno_ffi::deno_ffi::lazy_init(),
     deno_net::deno_net::lazy_init(),
     deno_tls::deno_tls::init(),
-    deno_kv::deno_kv::lazy_init(),
-    deno_cron::deno_cron::init(Box::new(CronHandlerImpl::create_from_env())),
-    deno_napi::deno_napi::lazy_init(),
     deno_http::deno_http::lazy_init(),
     deno_io::deno_io::lazy_init(),
     deno_fs::deno_fs::lazy_init(),
     deno_os::deno_os::lazy_init(),
     deno_process::deno_process::lazy_init(),
     deno_node_crypto::deno_node_crypto::init(),
-    deno_node_sqlite::deno_node_sqlite::init(),
     deno_node::deno_node::lazy_init::<
       TInNpmPackageChecker,
       TNpmPackageFolderResolver,
@@ -1245,8 +1117,6 @@ fn common_extensions<
     ops::permissions::deno_permissions::init(),
     ops::tty::deno_tty::init(),
     ops::http::deno_http_runtime::init(),
-    deno_bundle_runtime::deno_bundle_runtime::lazy_init(),
-    ops::desktop::deno_desktop::init(),
     ops::bootstrap::deno_bootstrap::init(
       has_snapshot.then(Default::default),
       unconfigured_runtime,

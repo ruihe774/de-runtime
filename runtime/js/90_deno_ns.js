@@ -11,7 +11,6 @@ import {
 const timers = core.loadExtScript("ext:deno_web/02_timers.js");
 const httpClient = core.loadExtScript("ext:deno_fetch/22_http_client.js");
 const console = core.loadExtScript("ext:deno_web/01_console.js");
-const ffi = core.loadExtScript("ext:deno_ffi/00_ffi.js");
 const net = core.loadExtScript("ext:deno_net/01_net.js");
 const tls = core.loadExtScript("ext:deno_net/02_tls.js");
 // `Deno.serve` is the eager loader chain into 22_body -> 06_streams (the
@@ -50,30 +49,7 @@ function lazyProcess() {
 }
 const signals = core.loadExtScript("ext:deno_os/40_signals.js");
 const tty = core.loadExtScript("ext:runtime/40_tty.js");
-// Deno.Kv is a niche API and pulls 06_streams. Defer.
-let _kvImpl;
-function lazyKv() {
-  return _kvImpl ?? (_kvImpl = core.loadExtScript("ext:deno_kv/01_db.ts"));
-}
-// `Deno.cron`, `Deno.UnsafeWindowSurface`, `Deno.telemetry` are rarely used
-// and their backing modules (`01_cron.ts`, `02_surface.js`, `telemetry.ts`)
-// are several KB of bytecode + closures each in the snapshot heap. Defer the
-// `loadExtScript()` calls so they don't materialize at snapshot build time:
-// only on first property access at runtime.
-let _cron;
-const lazyCron = () =>
-  _cron ?? (_cron = core.loadExtScript("ext:deno_cron/01_cron.ts"));
-let _surface;
-const lazySurface = () =>
-  _surface ??
-    (_surface = core.loadExtScript("ext:deno_canvas/02_surface.js"));
-let _telemetry;
-const lazyTelemetry = () =>
-  _telemetry ??
-    (_telemetry = core.loadExtScript("ext:deno_telemetry/telemetry.ts"));
 import { unstableIds } from "ext:deno_features/flags.js";
-const { loadWebGPU } = core.loadExtScript("ext:deno_webgpu/00_init.js");
-import { bundle } from "ext:deno_bundle_runtime/bundle.ts";
 
 const { ObjectDefineProperty, Float64Array } = primordials;
 
@@ -120,13 +96,6 @@ function defineLazyInternal(name, specifier) {
 defineLazyInternal("addTrailers", "ext:deno_http/00_serve.ts");
 defineLazyInternal("serveHttpOnListener", "ext:deno_http/00_serve.ts");
 defineLazyInternal("serveHttpOnConnection", "ext:deno_http/00_serve.ts");
-// `ext:deno_cron/01_cron.ts` registers `internals.formatToCronSchedule` /
-// `internals.parseScheduleToString` at module body. Now that cron is lazy
-// (see `lazyCron` below), expose these via the same accessor pattern so
-// `cron_test.ts` (which destructures them from `Deno[Deno.internal]`) and
-// any user code reaching in keep working.
-defineLazyInternal("formatToCronSchedule", "ext:deno_cron/01_cron.ts");
-defineLazyInternal("parseScheduleToString", "ext:deno_cron/01_cron.ts");
 // `ext:deno_http/02_websocket.ts`.
 defineLazyInternal(
   "buildCaseInsensitiveCommaValueFinder",
@@ -261,17 +230,9 @@ const denoNs = {
   spawn: undefined,
   spawnAndWait: undefined,
   spawnAndWaitSync: undefined,
-  dlopen: ffi.dlopen,
-  UnsafeCallback: ffi.UnsafeCallback,
-  UnsafePointer: ffi.UnsafePointer,
-  UnsafePointerView: ffi.UnsafePointerView,
-  UnsafeFnPointer: ffi.UnsafeFnPointer,
   umask: fs.umask,
   HttpClient: httpClient.HttpClient,
   createHttpClient: httpClient.createHttpClient,
-  get telemetry() {
-    return lazyTelemetry().telemetry;
-  },
 };
 
 core.defineGlobalProperties(denoNs, {
@@ -308,36 +269,6 @@ core.defineGlobalProperties(denoNs, {
 
 const denoNsUnstableById = { __proto__: null };
 
-denoNsUnstableById[unstableIds.bundle] = {
-  bundle,
-};
-
-// denoNsUnstableById[unstableIds.broadcastChannel] = { __proto__: null }
-
-denoNsUnstableById[unstableIds.cron] = {
-  get cron() {
-    return lazyCron().cron;
-  },
-};
-
-denoNsUnstableById[unstableIds.kv] = {
-  get openKv() {
-    return lazyKv().openKv;
-  },
-  get AtomicOperation() {
-    return lazyKv().AtomicOperation;
-  },
-  get Kv() {
-    return lazyKv().Kv;
-  },
-  get KvU64() {
-    return lazyKv().KvU64;
-  },
-  get KvListIterator() {
-    return lazyKv().KvListIterator;
-  },
-};
-
 denoNsUnstableById[unstableIds.net] = {
   listenDatagram: net.createListenDatagram(
     op_net_listen_udp,
@@ -370,18 +301,6 @@ core.defineGlobalProperties(denoNsUnstableById[unstableIds.net], {
 });
 
 // denoNsUnstableById[unstableIds.unsafeProto] = { __proto__: null }
-
-denoNsUnstableById[unstableIds.webgpu] = {
-  get UnsafeWindowSurface() {
-    return lazySurface().UnsafeWindowSurface;
-  },
-};
-core.defineGlobalProperties(denoNsUnstableById[unstableIds.webgpu], {
-  webgpu: core.propWritableLazyLoaded(
-    (webgpu) => webgpu.denoNsWebGPU,
-    loadWebGPU,
-  ),
-});
 
 // denoNsUnstableById[unstableIds.workerOptions] = { __proto__: null }
 

@@ -42,11 +42,6 @@ let _streamsMod;
 const lazyStreams = () =>
   _streamsMod ??
     (_streamsMod = core.loadExtScript("ext:deno_web/06_streams.js"));
-// caches/CacheStorage/Cache transitively pulls 06_streams via 22_body.
-let _cacheMod;
-const lazyCache = () =>
-  _cacheMod ??
-    (_cacheMod = core.loadExtScript("ext:deno_cache/01_cache.js"));
 // CompressionStream/DecompressionStream pull TransformStream from 06_streams.
 let _compressionMod;
 const lazyCompression = () =>
@@ -93,11 +88,8 @@ const lazyProcessMod = core.createLazyLoader("node:process");
 // that never touches them skips the deserialization entirely.
 const lazyBufferMod = core.createLazyLoader("node:buffer");
 const lazyTimersMod = core.createLazyLoader("node:timers");
-const { loadWebGPU } = core.loadExtScript("ext:deno_webgpu/00_init.js");
 import { unstableIds } from "ext:runtime/90_deno_ns.js";
 
-const loadImage = core.createLazyLoader("ext:deno_image/01_image.js");
-const loadCanvas = core.createLazyLoader("ext:deno_canvas/01_canvas.js");
 let _imageDataMod;
 const loadImageData = () =>
   _imageDataMod ??
@@ -187,10 +179,6 @@ const windowOrWorkerGlobalScope = {
   ImageData: core.propNonEnumerableLazyLoaded(
     (m) => m.ImageData,
     loadImageData,
-  ),
-  ImageBitmap: core.propNonEnumerableLazyLoaded(
-    (image) => image.ImageBitmap,
-    loadImage,
   ),
   MessageEvent: core.propNonEnumerable(event.MessageEvent),
   Performance: core.propNonEnumerable(performance.Performance),
@@ -286,10 +274,6 @@ const windowOrWorkerGlobalScope = {
   ),
   atob: core.propWritableLazyLoaded((m) => m.atob, loadBase64),
   btoa: core.propWritableLazyLoaded((m) => m.btoa, loadBase64),
-  createImageBitmap: core.propWritableLazyLoaded(
-    (image) => image.createImageBitmap,
-    loadImage,
-  ),
   clearInterval: core.propWritableLazyLoaded(
     (m) => m.clearInterval,
     lazyTimersMod,
@@ -297,21 +281,6 @@ const windowOrWorkerGlobalScope = {
   clearTimeout: core.propWritableLazyLoaded(
     (m) => m.clearTimeout,
     lazyTimersMod,
-  ),
-  caches: {
-    enumerable: true,
-    configurable: true,
-    get() {
-      return lazyCache().cacheStorage();
-    },
-  },
-  CacheStorage: core.propNonEnumerableLazyLoaded(
-    (c) => c.CacheStorage,
-    lazyCache,
-  ),
-  Cache: core.propNonEnumerableLazyLoaded(
-    (c) => c.Cache,
-    lazyCache,
   ),
   console: core.propNonEnumerable(
     new console.Console((msg, level) => core.print(msg, level > 1)),
@@ -350,167 +319,6 @@ const windowOrWorkerGlobalScope = {
   // Branding as a WebIDL object
   [webidl.brand]: core.propNonEnumerable(webidl.brand),
 
-  OffscreenCanvas: core.propNonEnumerableLazyLoaded(
-    (canvas) => canvas.OffscreenCanvas,
-    loadCanvas,
-  ),
-  ImageBitmapRenderingContext: core.propNonEnumerableLazyLoaded(
-    (canvas) => canvas.ImageBitmapRenderingContext,
-    loadCanvas,
-  ),
-  GPU: core.propNonEnumerableLazyLoaded((webgpu) => webgpu.GPU, loadWebGPU),
-  GPUAdapter: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUAdapter,
-    loadWebGPU,
-  ),
-  GPUAdapterInfo: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUAdapterInfo,
-    loadWebGPU,
-  ),
-  GPUBuffer: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUBuffer,
-    loadWebGPU,
-  ),
-  GPUBufferUsage: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUBufferUsage,
-    loadWebGPU,
-  ),
-  GPUCanvasContext: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUCanvasContext,
-    loadWebGPU,
-  ),
-  GPUColorWrite: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUColorWrite,
-    loadWebGPU,
-  ),
-  GPUCommandBuffer: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUCommandBuffer,
-    loadWebGPU,
-  ),
-  GPUCommandEncoder: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUCommandEncoder,
-    loadWebGPU,
-  ),
-  GPUCompilationInfo: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUCompilationInfo,
-    loadWebGPU,
-  ),
-  GPUCompilationMessage: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUCompilationMessage,
-    loadWebGPU,
-  ),
-  GPUComputePassEncoder: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUComputePassEncoder,
-    loadWebGPU,
-  ),
-  GPUComputePipeline: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUComputePipeline,
-    loadWebGPU,
-  ),
-  GPUDevice: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUDevice,
-    loadWebGPU,
-  ),
-  GPUDeviceLostInfo: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUDeviceLostInfo,
-    loadWebGPU,
-  ),
-  GPUError: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUError,
-    loadWebGPU,
-  ),
-  GPUBindGroup: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUBindGroup,
-    loadWebGPU,
-  ),
-  GPUBindGroupLayout: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUBindGroupLayout,
-    loadWebGPU,
-  ),
-  GPUInternalError: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUInternalError,
-    loadWebGPU,
-  ),
-  GPUPipelineError: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUPipelineError,
-    loadWebGPU,
-  ),
-  GPUUncapturedErrorEvent: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUUncapturedErrorEvent,
-    loadWebGPU,
-  ),
-  GPUPipelineLayout: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUPipelineLayout,
-    loadWebGPU,
-  ),
-  GPUQueue: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUQueue,
-    loadWebGPU,
-  ),
-  GPUQuerySet: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUQuerySet,
-    loadWebGPU,
-  ),
-  GPUMapMode: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUMapMode,
-    loadWebGPU,
-  ),
-  GPUOutOfMemoryError: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUOutOfMemoryError,
-    loadWebGPU,
-  ),
-  GPURenderBundle: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPURenderBundle,
-    loadWebGPU,
-  ),
-  GPURenderBundleEncoder: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPURenderBundleEncoder,
-    loadWebGPU,
-  ),
-  GPURenderPassEncoder: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPURenderPassEncoder,
-    loadWebGPU,
-  ),
-  GPURenderPipeline: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPURenderPipeline,
-    loadWebGPU,
-  ),
-  GPUSampler: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUSampler,
-    loadWebGPU,
-  ),
-  GPUShaderModule: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUShaderModule,
-    loadWebGPU,
-  ),
-  GPUShaderStage: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUShaderStage,
-    loadWebGPU,
-  ),
-  GPUSupportedFeatures: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUSupportedFeatures,
-    loadWebGPU,
-  ),
-  GPUSupportedLimits: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUSupportedLimits,
-    loadWebGPU,
-  ),
-  GPUTexture: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUTexture,
-    loadWebGPU,
-  ),
-  GPUTextureView: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUTextureView,
-    loadWebGPU,
-  ),
-  GPUTextureUsage: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUTextureUsage,
-    loadWebGPU,
-  ),
-  GPUValidationError: core.propNonEnumerableLazyLoaded(
-    (webgpu) => webgpu.GPUValidationError,
-    loadWebGPU,
-  ),
   Lock: core.propNonEnumerableLazyLoaded(
     (locks) => locks.Lock,
     loadLocks,

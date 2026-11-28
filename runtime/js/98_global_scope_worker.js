@@ -21,7 +21,6 @@ const globalInterfaces = core.loadExtScript(
   "ext:deno_web/04_global_interfaces.js",
 );
 const loadLocks = core.createLazyLoader("ext:deno_web/locks.js");
-const { loadWebGPU } = core.loadExtScript("ext:deno_webgpu/00_init.js");
 import {
   NavigatorUAData,
   navigatorUAData,
@@ -109,17 +108,6 @@ class WorkerNavigator {
 const workerNavigator = webidl.createBranded(WorkerNavigator);
 
 ObjectDefineProperties(WorkerNavigator.prototype, {
-  gpu: {
-    __proto__: null,
-    configurable: true,
-    enumerable: true,
-    get() {
-      webidl.assertBranded(this, WorkerNavigatorPrototype);
-      const webgpu = loadWebGPU();
-      webgpu.initGPU();
-      return webgpu.gpu;
-    },
-  },
   hardwareConcurrency: {
     __proto__: null,
     configurable: true,

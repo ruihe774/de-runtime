@@ -11,9 +11,6 @@ use std::sync::atomic::Ordering;
 use std::task::Context;
 use std::task::Poll;
 
-use deno_cache::CacheImpl;
-use deno_cache::CreateCache;
-use deno_cache::SqliteBackedCache;
 use deno_core::CancelHandle;
 use deno_core::CompiledWasmModuleStore;
 use deno_core::DetachedBuffer;
@@ -39,12 +36,9 @@ use deno_core::serde::Deserialize;
 use deno_core::serde::Serialize;
 use deno_core::serde_json::json;
 use deno_core::v8;
-use deno_cron::CronHandlerImpl;
 use deno_error::JsErrorClass;
 use deno_fs::FileSystem;
 use deno_io::Stdio;
-use deno_kv::dynamic::MultiBackendDbHandler;
-use deno_napi::DenoRtNativeAddonLoaderRc;
 use deno_node::ExtNodeSys;
 use deno_node::NodeExtInitServices;
 use deno_permissions::PermissionsContainer;
@@ -371,7 +365,6 @@ pub struct WebWorkerServiceOptions<
 > {
   pub blob_store: Arc<dyn BlobStoreTrait>,
   pub broadcast_channel: InMemoryBroadcastChannel,
-  pub deno_rt_native_addon_loader: Option<DenoRtNativeAddonLoaderRc>,
   pub compiled_wasm_module_store: Option<CompiledWasmModuleStore>,
   pub feature_checker: Arc<FeatureChecker>,
   pub fs: Arc<dyn FileSystem>,
@@ -388,7 +381,6 @@ pub struct WebWorkerServiceOptions<
   pub permissions: PermissionsContainer,
   pub root_cert_store_provider: Option<Arc<dyn RootCertStoreProvider>>,
   pub shared_array_buffer_store: Option<SharedArrayBufferStore>,
-  pub bundle_provider: Option<Arc<dyn deno_bundle_runtime::BundleProvider>>,
 }
 
 pub struct WebWorkerOptions {
@@ -411,7 +403,6 @@ pub struct WebWorkerOptions {
   pub create_web_worker_cb: Arc<ops::worker_host::CreateWebWorkerCb>,
   pub format_js_error_fn: Option<Arc<FormatJsErrorFn>>,
   pub worker_type: WorkerThreadType,
-  pub cache_storage_dir: Option<std::path::PathBuf>,
   pub stdio: Stdio,
   pub trace_ops: Option<Vec<String>>,
   pub close_on_idle: bool,
@@ -500,42 +491,6 @@ impl WebWorker {
     // Permissions: many ops depend on this
     let enable_testing_features = options.bootstrap.enable_testing_features;
 
-    fn create_cache_inner(options: &WebWorkerOptions) -> Option<CreateCache> {
-      if let Ok(var) = std::env::var("DENO_CACHE_LSC_ENDPOINT") {
-        let elems: Vec<_> = var.split(",").collect();
-        if elems.len() == 2 {
-          let endpoint = elems[0];
-          let token = elems[1];
-          use deno_cache::CacheShard;
-
-          let shard =
-            Rc::new(CacheShard::new(endpoint.to_string(), token.to_string()));
-          let create_cache_fn = move || {
-            let x = deno_cache::LscBackend::default();
-            x.set_shard(shard.clone());
-
-            Ok(CacheImpl::Lsc(x))
-          };
-          #[allow(
-            clippy::arc_with_non_send_sync,
-            reason = "fine because the Rc is in the return type"
-          )]
-          return Some(CreateCache(Arc::new(create_cache_fn)));
-        }
-      }
-
-      if let Some(storage_dir) = &options.cache_storage_dir {
-        let storage_dir = storage_dir.clone();
-        let create_cache_fn = move || {
-          let s = SqliteBackedCache::new(storage_dir.clone())?;
-          Ok(CacheImpl::Sqlite(s))
-        };
-        return Some(CreateCache(Arc::new(create_cache_fn)));
-      }
-
-      None
-    }
-    let create_cache = create_cache_inner(&options);
 
     // NOTE(bartlomieju): ordering is important here, keep it in sync with
     // `runtime/worker.rs`, `runtime/web_worker.rs`, `runtime/snapshot_info.rs`
@@ -550,9 +505,6 @@ impl WebWorker {
         Default::default(),
         services.broadcast_channel,
       ),
-      deno_webgpu::deno_webgpu::init(),
-      deno_image::deno_image::init(),
-      deno_canvas::deno_canvas::init(),
       deno_fetch::deno_fetch::init(deno_fetch::Options {
         user_agent: options.bootstrap.user_agent.clone(),
         root_cert_store_provider: services.root_cert_store_provider.clone(),
@@ -563,34 +515,13 @@ impl WebWorker {
         request_builder_hook: Some(request_builder_hook),
         ..Default::default()
       }),
-      deno_cache::deno_cache::init(create_cache),
       deno_websocket::deno_websocket::init(),
-      deno_webstorage::deno_webstorage::init(None).disable(),
       deno_crypto::deno_crypto::init(options.seed),
-      deno_ffi::deno_ffi::init(services.deno_rt_native_addon_loader.clone()),
       deno_net::deno_net::init(
         services.root_cert_store_provider.clone(),
         options.unsafely_ignore_certificate_errors.clone(),
       ),
       deno_tls::deno_tls::init(),
-      deno_kv::deno_kv::init(
-        Box::new(MultiBackendDbHandler::remote_or_sqlite(
-          None,
-          options.seed,
-          deno_kv::remote::HttpOptions {
-            user_agent: options.bootstrap.user_agent.clone(),
-            root_cert_store_provider: services.root_cert_store_provider,
-            unsafely_ignore_certificate_errors: options
-              .unsafely_ignore_certificate_errors
-              .clone(),
-            client_cert_chain_and_key: TlsKeys::Null,
-            proxy: None,
-          },
-        )),
-        deno_kv::KvConfig::builder().build(),
-      ),
-      deno_cron::deno_cron::init(Box::new(CronHandlerImpl::create_from_env())),
-      deno_napi::deno_napi::init(services.deno_rt_native_addon_loader.clone()),
       deno_http::deno_http::init(deno_http::Options {
         no_legacy_abort: options.bootstrap.no_legacy_abort,
         ..Default::default()
@@ -600,7 +531,6 @@ impl WebWorker {
       deno_os::deno_os::init(Some(deno_os::ExitCode::default())),
       deno_process::deno_process::init(services.npm_process_state_provider),
       deno_node_crypto::deno_node_crypto::init(),
-      deno_node_sqlite::deno_node_sqlite::init(),
       deno_node::deno_node::init::<
         TInNpmPackageChecker,
         TNpmPackageFolderResolver,
@@ -616,8 +546,6 @@ impl WebWorker {
       ops::permissions::deno_permissions::init(),
       ops::tty::deno_tty::init(),
       ops::http::deno_http_runtime::init(),
-      deno_bundle_runtime::deno_bundle_runtime::init(services.bundle_provider),
-      ops::desktop::deno_desktop::init(),
       ops::bootstrap::deno_bootstrap::init(
         options.startup_snapshot.and_then(|_| Default::default()),
         false,

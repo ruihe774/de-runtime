@@ -30,20 +30,9 @@ import {
 // implementations come from `lazy_loaded_js` polyfills that we don't want
 // to evaluate at snapshot build time. The descriptor entries below resolve
 // each polyfill on first read.
-let _webStorage;
-const lazyWebStorage = () =>
-  _webStorage ??
-    (_webStorage = core.loadExtScript("ext:deno_webstorage/01_webstorage.js"));
 let _prompt;
 const lazyPrompt = () =>
   _prompt ?? (_prompt = core.loadExtScript("ext:runtime/41_prompt.js"));
-let _webgpu;
-const lazyWebGPU = () =>
-  (_webgpu ??
-    (_webgpu = core.loadExtScript("ext:deno_webgpu/00_init.js"))).loadWebGPU();
-function loadWebGPU() {
-  return lazyWebGPU();
-}
 
 /**
  * @param {string} arch
@@ -127,17 +116,6 @@ const platform = memoizeLazy(() =>
 );
 
 ObjectDefineProperties(Navigator.prototype, {
-  gpu: {
-    __proto__: null,
-    configurable: true,
-    enumerable: true,
-    get() {
-      webidl.assertBranded(this, NavigatorPrototype);
-      const webgpu = loadWebGPU();
-      webgpu.initGPU();
-      return webgpu.gpu;
-    },
-  },
   hardwareConcurrency: {
     __proto__: null,
     configurable: true,
@@ -215,28 +193,6 @@ const mainRuntimeGlobalProperties = {
   alert: core.propWritableLazyLoaded((p) => p.alert, lazyPrompt),
   confirm: core.propWritableLazyLoaded((p) => p.confirm, lazyPrompt),
   prompt: core.propWritableLazyLoaded((p) => p.prompt, lazyPrompt),
-  // Match the previous descriptor shape (get-only with a silent `set() {}`):
-  // `webstorage_test.ts` relies on `globalThis.localStorage = 1` being
-  // silently ignored rather than throwing.
-  localStorage: {
-    __proto__: null,
-    configurable: true,
-    enumerable: true,
-    get() {
-      return lazyWebStorage().localStorage();
-    },
-    set() {},
-  },
-  sessionStorage: {
-    __proto__: null,
-    configurable: true,
-    enumerable: true,
-    get() {
-      return lazyWebStorage().sessionStorage();
-    },
-    set() {},
-  },
-  Storage: core.propNonEnumerableLazyLoaded((w) => w.Storage, lazyWebStorage),
 };
 
 export { mainRuntimeGlobalProperties, memoizeLazy };
