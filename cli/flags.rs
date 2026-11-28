@@ -8,19 +8,24 @@ pub const USAGE: &str = "\
 de-runtime: a minimal JavaScript/TypeScript runtime
 
 USAGE:
-    de-runtime run [OPTIONS] <FILE|URL> [ARGS...]
+    de-runtime run [OPTIONS] <FILE|URL|-> [ARGS...]     (`-` reads the script from stdin)
     de-runtime eval [-p] [OPTIONS] <CODE> [ARGS...]    (all permissions allowed)
 
 OPTIONS:
     -A, --allow-all              Allow all permissions
-        --allow-read[=<PATHS>]   Allow file system read access
-        --allow-write[=<PATHS>]  Allow file system write access
-        --allow-net[=<HOSTS>]    Allow network access
-        --allow-env[=<VARS>]     Allow access to environment variables
+    -R, --allow-read[=<PATHS>]   Allow file system read access
+    -W, --allow-write[=<PATHS>]  Allow file system write access
+    -N, --allow-net[=<HOSTS>]    Allow network access
+    -E, --allow-env[=<VARS>]     Allow access to environment variables
         --allow-run[=<PROGS>]    Allow running subprocesses
-        --allow-sys[=<APIS>]     Allow access to system information
+    -S, --allow-sys[=<APIS>]     Allow access to system information
         --allow-ffi[=<PATHS>]    Allow loading dynamic libraries
-        --allow-import[=<HOSTS>] Allow importing remote modules
+    -I, --allow-import[=<HOSTS>] Allow importing remote modules
+                                 (short flags can be combined: -RW, -RNE=HOME)
+        --deny-<kind>[=<LIST>]   Deny a kind of access (read, write, net, env, run, sys,
+                                 ffi, import); takes precedence over --allow-*
+        --ignore-read[=<PATHS>], --ignore-env[=<VARS>]
+                                 Make denied reads/env vars look absent
         --import-map=<FILE>      Load an import map
         --location=<URL>         Value of `globalThis.location`
         --cert=<FILE>            Trust the CA certificates in a PEM file (repeatable)
@@ -35,7 +40,7 @@ OPTIONS:
                                  lockfile, config files or type checker)
     -p, --print                  (eval) Print the result of the expression
     -h, --help                   Print help
-    -V, --version                Print version
+    -V, -v, --version            Print version
 
 ENVIRONMENT:
     DE_RUNTIME_DIR                 Cache directory (default: ~/.cache/de-runtime)
@@ -75,7 +80,7 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
   let mut print = false;
   match args.remove(0).as_str() {
     "-h" | "--help" | "help" => return Ok(Command::Help),
-    "-V" | "--version" | "version" => return Ok(Command::Version),
+    "-V" | "-v" | "--version" | "version" => return Ok(Command::Version),
     "run" => {}
     "eval" => is_eval = true,
     other => return Err(format!("unknown subcommand `{other}`")),
@@ -96,14 +101,17 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     enable_testing_features: false,
     eval: None,
   };
-  while args.first().is_some_and(|a| a.starts_with('-')) {
+  while args.first().is_some_and(|a| a.starts_with('-') && a != "-") {
     let arg = args.remove(0);
     if arg == "-h" || arg == "--help" {
       return Ok(Command::Help);
     }
+    if arg == "-V" || arg == "-v" || arg == "--version" {
+      return Ok(Command::Version);
+    }
     if is_eval && (arg == "-p" || arg == "--print") {
       print = true;
-    } else if arg == "-A" || arg == "--allow-all" {
+    } else if arg == "--allow-all" {
       flags.allow_all = true;
     } else if let Some(path) = value(&arg, "--import-map", &mut args)? {
       flags.import_map = Some(path);
@@ -142,21 +150,41 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
       // Accepted for compatibility with scripts written for `deno`.
     } else if let Some(rest) = arg.strip_prefix("--allow-") {
       // `--allow-<kind>[=a,b,c]`; no value allows everything of that kind.
-      let (kind, list) = match rest.split_once('=') {
-        Some((kind, v)) => (kind, v.split(',').map(String::from).collect()),
-        None => (rest, Vec::new()),
-      };
-      let p = &mut flags.permissions;
+      let (kind, list) = split_list(rest);
+      set_allow(&mut flags.permissions, kind, list)
+        .map_err(|_| format!("unknown flag `{arg}`"))?;
+    } else if let Some(rest) = arg.strip_prefix("--deny-") {
+      let (kind, list) = split_list(rest);
+      set_deny(&mut flags.permissions, kind, list)
+        .map_err(|_| format!("unknown flag `{arg}`"))?;
+    } else if let Some(rest) = arg.strip_prefix("--ignore-") {
+      // Reads/env vars that are not allowed look absent instead of failing.
+      let (kind, list) = split_list(rest);
       match kind {
-        "read" => p.allow_read = Some(list),
-        "write" => p.allow_write = Some(list),
-        "net" => p.allow_net = Some(list),
-        "env" => p.allow_env = Some(list),
-        "run" => p.allow_run = Some(list),
-        "sys" => p.allow_sys = Some(list),
-        "ffi" => p.allow_ffi = Some(list),
-        "import" => p.allow_import = Some(list),
+        "read" => flags.permissions.ignore_read = Some(list),
+        "env" => flags.permissions.ignore_env = Some(list),
         _ => return Err(format!("unknown flag `{arg}`")),
+      }
+    } else if is_short_cluster(&arg) {
+      // `-R`, `-RW`, `-RNE=a,b` (the value belongs to the last letter).
+      let (letters, list) = split_list(&arg[1..]);
+      let last = letters.len() - 1;
+      for (i, letter) in letters.chars().enumerate() {
+        let list = if i == last { list.clone() } else { Vec::new() };
+        match letter {
+          'A' => {
+            flags.allow_all = true;
+            Ok(())
+          }
+          'R' => set_allow(&mut flags.permissions, "read", list),
+          'W' => set_allow(&mut flags.permissions, "write", list),
+          'N' => set_allow(&mut flags.permissions, "net", list),
+          'E' => set_allow(&mut flags.permissions, "env", list),
+          'S' => set_allow(&mut flags.permissions, "sys", list),
+          'I' => set_allow(&mut flags.permissions, "import", list),
+          _ => unreachable!(),
+        }
+        .expect("known permission kind");
       }
     } else {
       return Err(format!("unknown flag `{arg}`"));
@@ -173,6 +201,14 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     );
   }
   flags.entry = args.remove(0);
+  if !is_eval && flags.entry == "-" {
+    // `run -`: the program comes from stdin.
+    let mut code = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut code)
+      .map_err(|e| format!("reading the script from stdin: {e}"))?;
+    flags.eval = Some(code);
+    flags.entry = "$deno$stdin.mts".to_string();
+  }
   if is_eval {
     let code = std::mem::take(&mut flags.entry);
     flags.eval = Some(if print {
@@ -183,6 +219,23 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     flags.entry = "$deno$eval.mts".to_string();
   }
   flags.script_args = args;
+  if flags.allow_all && has_deny_or_ignore(&flags.permissions) {
+    // `-A` with `--deny-*`: allow everything, minus what is denied.
+    let p = &mut flags.permissions;
+    for allow in [
+      &mut p.allow_read,
+      &mut p.allow_write,
+      &mut p.allow_net,
+      &mut p.allow_env,
+      &mut p.allow_run,
+      &mut p.allow_sys,
+      &mut p.allow_ffi,
+      &mut p.allow_import,
+    ] {
+      allow.get_or_insert_with(Vec::new);
+    }
+    flags.allow_all = false;
+  }
   Ok(Command::Run(flags))
 }
 
@@ -205,4 +258,76 @@ fn value(
       .and_then(|r| r.strip_prefix('='))
       .map(String::from),
   )
+}
+
+/// Splits `a=x,y` into `("a", ["x", "y"])`; without `=` the list is empty.
+fn split_list(arg: &str) -> (&str, Vec<String>) {
+  match arg.split_once('=') {
+    Some((name, v)) => (name, v.split(',').map(String::from).collect()),
+    None => (arg, Vec::new()),
+  }
+}
+
+fn set_allow(
+  p: &mut PermissionsOptions,
+  kind: &str,
+  list: Vec<String>,
+) -> Result<(), ()> {
+  match kind {
+    "read" => p.allow_read = Some(list),
+    "write" => p.allow_write = Some(list),
+    "net" => p.allow_net = Some(list),
+    "env" => p.allow_env = Some(list),
+    "run" => p.allow_run = Some(list),
+    "sys" => p.allow_sys = Some(list),
+    "ffi" => p.allow_ffi = Some(list),
+    "import" => p.allow_import = Some(list),
+    _ => return Err(()),
+  }
+  Ok(())
+}
+
+fn set_deny(
+  p: &mut PermissionsOptions,
+  kind: &str,
+  list: Vec<String>,
+) -> Result<(), ()> {
+  match kind {
+    "read" => p.deny_read = Some(list),
+    "write" => p.deny_write = Some(list),
+    "net" => p.deny_net = Some(list),
+    "env" => p.deny_env = Some(list),
+    "run" => p.deny_run = Some(list),
+    "sys" => p.deny_sys = Some(list),
+    "ffi" => p.deny_ffi = Some(list),
+    "import" => p.deny_import = Some(list),
+    _ => return Err(()),
+  }
+  Ok(())
+}
+
+/// `-A`, `-R`, `-RW`, `-RNE=a,b`: single-dash clusters of permission letters.
+fn is_short_cluster(arg: &str) -> bool {
+  let Some(rest) = arg.strip_prefix('-') else {
+    return false;
+  };
+  let (letters, _) = rest.split_once('=').unwrap_or((rest, ""));
+  !letters.is_empty() && letters.chars().all(|c| "ARWNESI".contains(c))
+}
+
+fn has_deny_or_ignore(p: &PermissionsOptions) -> bool {
+  [
+    &p.deny_read,
+    &p.deny_write,
+    &p.deny_net,
+    &p.deny_env,
+    &p.deny_run,
+    &p.deny_sys,
+    &p.deny_ffi,
+    &p.deny_import,
+    &p.ignore_read,
+    &p.ignore_env,
+  ]
+  .iter()
+  .any(|list| list.is_some())
 }

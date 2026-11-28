@@ -81,6 +81,7 @@ struct WorkerConfig {
   /// The `--unstable-*` features that are on, and their bootstrap ids.
   feature_checker: Arc<FeatureChecker>,
   unstable_features: Vec<i32>,
+  no_legacy_abort: bool,
   // Shared by the main worker and every Web Worker, so that blob URLs,
   // `BroadcastChannel`, `SharedArrayBuffer` and `WebAssembly.Module` work
   // across them.
@@ -126,6 +127,7 @@ impl WorkerConfig {
       cert_store: Arc::new(CertStore::load(&flags.certs)?),
       feature_checker: Arc::new(feature_checker),
       unstable_features,
+      no_legacy_abort: flags.unstable.contains(&"no-legacy-abort"),
       blob_store: Arc::new(BlobStore::default()),
       broadcast_channel: Default::default(),
       shared_array_buffer_store: Default::default(),
@@ -171,6 +173,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
         mode: WorkerExecutionMode::Worker,
         enable_testing_features: config.enable_testing_features,
         unstable_features: config.unstable_features.clone(),
+        no_legacy_abort: config.no_legacy_abort,
         ..Default::default()
       },
       extensions: vec![],
@@ -230,7 +233,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     .enable_all()
     .build()
     .map_err(|e| e.to_string())?;
-  Ok(runtime.block_on(async move {
+  let code = runtime.block_on(async move {
     let services = WorkerServiceOptions {
       blob_store: config.blob_store.clone(),
       broadcast_channel: config.broadcast_channel.clone(),
@@ -252,6 +255,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         location: config.location.clone(),
         enable_testing_features: config.enable_testing_features,
         unstable_features: config.unstable_features.clone(),
+        no_legacy_abort: config.no_legacy_abort,
         ..Default::default()
       },
       unsafely_ignore_certificate_errors: config
@@ -273,7 +277,11 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         1
       }
     }
-  }))
+  });
+  // Dropping the runtime would wait for blocking tasks, such as a read on a
+  // FIFO that nothing will ever write to, and hang the exit.
+  runtime.shutdown_background();
+  Ok(code)
 }
 
 /// Loads and evaluates the main module, drives the event loop until the
