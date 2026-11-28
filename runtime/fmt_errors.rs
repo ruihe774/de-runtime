@@ -738,9 +738,26 @@ pub fn format_js_error(
 
 #[cfg(test)]
 mod tests {
-  use test_util::strip_ansi_codes;
-
   use super::*;
+
+  /// Strips ANSI CSI escape sequences (`ESC [ ... <letter>`).
+  fn strip_ansi_codes(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+      if c == '\u{1b}' && chars.peek() == Some(&'[') {
+        chars.next();
+        for c in chars.by_ref() {
+          if c.is_ascii_alphabetic() {
+            break;
+          }
+        }
+      } else {
+        out.push(c);
+      }
+    }
+    out
+  }
 
   fn js_error_with_cause(message: String, cause: Option<JsError>) -> JsError {
     JsError {
