@@ -1,3 +1,6 @@
 # Use Unix line endings in all text files.
 * text=auto eol=lf
 *.png -text
+
+# Restored upstream fixtures that were committed with CRLF line endings.
+/tests/testdata/tls/localhost_ecc.* -text
