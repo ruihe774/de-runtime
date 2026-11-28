@@ -12,5 +12,10 @@
   "console-log-large-array.any.html": true,
   "console-log-large-array.any.worker.html": true,
   "console-log-symbol.any.html": true,
-  "console-log-symbol.any.worker.html": true
+  "console-log-symbol.any.worker.html": true,
+  "console-count-logging.html": false,
+  "console-countReset-logging.html": false,
+  "console-number-format-specifiers-symbol.html": false,
+  "console-timing-logging.html": false,
+  "console-timing-missing-label-warnings.tentative.html": false
 }

@@ -195,5 +195,6 @@
       "Pattern: \"original-scheme://example.com/:foo\" Component: pathname Groups: {\"foo\":\" \"}",
       "Pattern: {\"port\":\"([^\\\\:]+?)\"} Component: port Groups: {}"
     ]
-  }
+  },
+  "urlpattern-detached-frame-regexp.html": false
 }

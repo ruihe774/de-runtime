@@ -179,11 +179,7 @@
   "filelist-section": {
     "filelist.html": false
   },
-  "historical.https.html": {
-    "expectedFailures": [
-      "Service worker test setup"
-    ]
-  },
+  "historical.https.html": true,
   "idlharness.html": {
     "expectedFailures": [
       "FileList interface: existence and properties of interface object",

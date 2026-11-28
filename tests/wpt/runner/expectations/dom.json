@@ -7,7 +7,9 @@
     "abort-signal-any.any.html": true,
     "abort-signal-any.any.worker.html": true,
     "abort-signal-timeout.html": false,
-    "reason-constructor.html": false
+    "reason-constructor.html": false,
+    "timeout.any.html": true,
+    "timeout.any.worker.html": true
   },
   "events": {
     "AddEventListenerOptions-once.any.html": true,
@@ -163,7 +165,8 @@
           "Synthetic touchend event with interface TouchEvent is not cancelable",
           "Synthetic touchcancel event with interface TouchEvent is not cancelable"
         ]
-      }
+      },
+      "generic-events-stay-cancelable.html": true
     },
     "passive-by-default.html": false,
     "pointer-event-document-move.html": false,
@@ -201,13 +204,48 @@
       "scrollend-event-not-fired-after-removing-scroller.tentative.html": false,
       "scrollend-event-not-fired-on-no-scroll.html": false,
       "scrollend-fires-to-text-input.html": false,
-      "scrollend-with-snap-on-fractional-offset.html": false
+      "scrollend-with-snap-on-fractional-offset.html": false,
+      "save-iframe-scroll-offset-when-display-none.html": false,
+      "scroll-cross-origin-iframes.html": false,
+      "scroll-event-fired-to-element.html": false,
+      "scroll-event-fired-to-iframe.html": false,
+      "scrollIntoView-in-onscroll-to-sticky.html": false,
+      "scrollend-event-fired-after-instant-scroll-in-microtask.html": false,
+      "scrollend-event-fired-for-scrollIntoView.html?include=nested-scrollIntoView": false,
+      "scrollend-event-fired-for-scrollIntoView.html?include=root-inline-end-block-end-behavior-auto": false,
+      "scrollend-event-fired-for-scrollIntoView.html?include=root-inline-start-block-start-behavior-smooth": false,
+      "scrollend-event-fired-for-scrollIntoView.html?include=subframe-inline-end-block-end-behavior-auto": false,
+      "scrollend-event-fired-for-scrollIntoView.html?include=subframe-inline-start-block-start-behavior-smooth": false,
+      "scrollend-event-fires-for-repeat-key-ending-after-scroll-container-end-is-reached.html": false,
+      "wheel-event-composed.html": false,
+      "wheel-event-no-scroll-after-prevent-default.html": false,
+      "wheel-event-transactions-basic.html?include=scroll-over-scrollable-child": false,
+      "wheel-event-transactions-basic.html?include=target-basic": false,
+      "wheel-event-transactions-basic.html?include=transaction-not-bound-to-scroll-frame": false,
+      "wheel-event-transactions-multiple-action-chains.html": false,
+      "wheel-event-transactions-target-display-change.html?include=contents": false,
+      "wheel-event-transactions-target-display-change.html?include=none": false,
+      "wheel-event-transactions-target-elements.html": false,
+      "wheel-event-transactions-target-move.html": false,
+      "wheel-event-transactions-target-removal.html": false,
+      "wheel-event-transactions-target-resize.html?include=passive-false": false,
+      "wheel-event-transactions-target-resize.html?include=passive-true": false
     },
     "shadow-relatedTarget.html": false,
     "webkit-animation-end-event.html": false,
     "webkit-animation-iteration-event.html": false,
     "webkit-animation-start-event.html": false,
-    "webkit-transition-end-event.html": false
+    "webkit-transition-end-event.html": false,
+    "Event-dispatch-throwing-multiple-globals.html": false,
+    "click-on-absolute-pseudo.html": false,
+    "event-handler-attribute-replace-preserves-passive.html": false,
+    "event-src-element-nullable.html": false,
+    "handler-count.html?document": false,
+    "handler-count.html?element": false,
+    "handler-count.html?window": false,
+    "label-default-action.html": false,
+    "window-composed-path.html": true,
+    "window-event-restored-after-throwing-onerror.html": false
   },
   "idlharness.window.html?exclude=Node": {
     "expectedFailures": [
@@ -1296,14 +1334,99 @@
       "blur-event.window.html": false,
       "insertion-removing-steps-iframe.window.html": false,
       "insertion-removing-steps-script.window.html": false,
-      "script-does-not-run-on-child-removal.window.html": false
+      "script-does-not-run-on-child-removal.window.html": false,
+      "Node-append-form-and-script-from-fragment.html": false,
+      "Node-append-meta-referrer-and-script-from-fragment.html": false,
+      "Node-appendChild-script-and-button-from-div.html": false,
+      "Node-appendChild-script-and-custom-from-fragment.html": false,
+      "Node-appendChild-script-and-default-style-meta-from-fragment.html": false,
+      "Node-appendChild-script-and-div-from-fragment.html": false,
+      "Node-appendChild-script-and-iframe.html": false,
+      "Node-appendChild-script-and-source-from-fragment.html": false,
+      "Node-appendChild-script-and-style.html": false,
+      "Node-appendChild-script-in-script.html": false,
+      "Node-appendChild-text-and-script-in-style.html": false,
+      "Node-appendChild-text-in-script.html": false,
+      "Node-appendChild-three-scripts-from-fragment.html": false,
+      "Node-appendChild-three-scripts.html": false,
+      "later-script-removed-by-earlier-script.html": false
     },
     "prepend-on-Document.html": false,
     "query-target-in-load-event.html": false,
     "remove-and-adopt-thcrash.html": false,
     "remove-unscopable.html": false,
     "rootNode.html": false,
-    "svg-template-querySelector.html": false
+    "svg-template-querySelector.html": false,
+    "Document-adoptNode-DocumentFragment-with-host.window.html": false,
+    "MutationObserver-textContent.html": false,
+    "Node-childNodes-cache-2.html": false,
+    "Node-childNodes-cache.html": false,
+    "Node-cloneNode-document-allow-declarative-shadow-roots.window.html": false,
+    "attach-shadow-realm-after-adoption.html": false,
+    "attributes-namednodemap-cross-document.window.html": false,
+    "create-element-realm-after-adoption.html": false,
+    "moveBefore": {
+      "Node-moveBefore.html": false,
+      "child-style-preserve.html": false,
+      "continue-css-animation-left.html": false,
+      "continue-css-animation-transform.html": false,
+      "continue-css-transition-left-pseudo.html": false,
+      "continue-css-transition-left.html": false,
+      "continue-css-transition-transform-pseudo.html": false,
+      "continue-css-transition-transform.html": false,
+      "css-animation-commit-styles.html": false,
+      "css-transition-cross-document.html": false,
+      "css-transition-cross-shadow.html": false,
+      "css-transition-to-disconnected-document.html": false,
+      "css-transition-trigger.html": false,
+      "custom-element-move-reactions.html": false,
+      "fieldset-child-blur-event.html": false,
+      "fieldset-child-date-input-blur-event.html": false,
+      "fire-focusin-focusout.html": false,
+      "focus-preserve.html": false,
+      "focus-within.html": false,
+      "fullscreen-preserve.html": false,
+      "hover-style-update.html": false,
+      "iframe-document-preserve.window.html": false,
+      "listed-form-element-reset.html": false,
+      "live-range-updates.html": false,
+      "modal-dialog.html": false,
+      "moveBefore-dir.html": false,
+      "moveBefore-from-light-to-shadow.html": false,
+      "moveBefore-id-map.html": false,
+      "moveBefore-lang.html": false,
+      "moveBefore-name-map.html": false,
+      "moveBefore-nodeiterator.html": false,
+      "moveBefore-option-recalc-style.html": false,
+      "moveBefore-selector-matching.html": false,
+      "moveBefore-shadow-inside.html": false,
+      "moveBefore-shadow-root.html": false,
+      "moveBefore-size-query.html": false,
+      "mutation-observer.html": false,
+      "nonce.html": false,
+      "object-crash-regression.html": false,
+      "pointer-events.html": false,
+      "popover-preserve.html": false,
+      "preserve-render-blocking-script.html": false,
+      "preserve-render-blocking-style.html": false,
+      "relevant-mutations.html": false,
+      "role-updates-after-move.html": false,
+      "script-move-before.html": false,
+      "select-option-optgroup.html": false,
+      "selection-preserve.html": false,
+      "slotchange-events.html": false,
+      "style-applies.html": false,
+      "throws-exception.html": false
+    },
+    "name-validation.html": false,
+    "node-creation-realm.html": false,
+    "node-realm-adoption-after-frame-removal.html": false,
+    "node-realm-mixed-across-adoption.html": false,
+    "node-realm-preserved-across-adoption.html": false,
+    "node-realm-preserved-across-frameless-adoption.html": false,
+    "processing-instruction-attributes.html": false,
+    "querySelector-mixed-case.html": false,
+    "remove-next-sibling-during-replace-with.html": false
   },
   "observable": {
     "tentative": {
@@ -1391,7 +1514,13 @@
       "observable-finally.any.html": false,
       "observable-finally.any.worker.html": false,
       "observable-reduce.any.html": false,
-      "observable-reduce.any.worker.html": false
+      "observable-reduce.any.worker.html": false,
+      "crashtests": {
+        "observable-gc.any.html": false,
+        "observable-gc.any.worker.html": false,
+        "observable-takeUntil-toArray.any.html": false,
+        "observable-takeUntil-toArray.any.worker.html": false
+      }
     }
   },
   "ranges": {
@@ -1431,7 +1560,30 @@
     "Range-set.html": false,
     "Range-stringifier.html": false,
     "Range-surroundContents.html": false,
-    "StaticRange-constructor.html": false
+    "StaticRange-constructor.html": false,
+    "Range-attribute-nodes.html": false,
+    "Range-extractContents-dynamic-end.html": false,
+    "tentative": {
+      "OpaqueRange-auto-disconnect.html": false,
+      "OpaqueRange-basic.html": false,
+      "OpaqueRange-disconnect.html": false,
+      "OpaqueRange-display-none.html": false,
+      "OpaqueRange-geometry-basic.html": false,
+      "OpaqueRange-geometry-complexity-and-visibility.html": false,
+      "OpaqueRange-geometry-multiline.html": false,
+      "OpaqueRange-geometry-mutations.html": false,
+      "OpaqueRange-highlight.html": false,
+      "OpaqueRange-highlightsFromPoint.html": false,
+      "OpaqueRange-interactive-basic.html": false,
+      "OpaqueRange-interactive-overlap-and-selection.html": false,
+      "OpaqueRange-offset.html": false,
+      "OpaqueRange-programmatic-updates.html": false,
+      "OpaqueRange-range-updates.html": false,
+      "OpaqueRange-supported-elements.html": false,
+      "OpaqueRange-unsupported-elements.html": false,
+      "OpaqueRange-update-event-order.html": false,
+      "OpaqueRange-validation.html": false
+    }
   },
   "traversal": {
     "NodeFilter-constants.html": false,
@@ -1449,7 +1601,9 @@
     "TreeWalker-traversal-skip.html": false,
     "TreeWalker-walking-outside-a-tree.html": false,
     "TreeWalker.html": false,
-    "TreeWalker-realm.html": false
+    "TreeWalker-realm.html": false,
+    "NodeIterator-removal-during-filtering.html": false,
+    "TreeWalker-nextNode-detached-currentNode.window.html": false
   },
   "window-extends-event-target.html": {
     "expectedFailures": [
@@ -1469,5 +1623,6 @@
       "The DOMAttributeNameChanged mutation event must not be fired.",
       "The DOMElementNameChanged mutation event must not be fired."
     ]
-  }
+  },
+  "xpath-result-single-node-value-nullable.html": false
 }

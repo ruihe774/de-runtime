@@ -40,7 +40,8 @@
       "use-base-url.html": false,
       "same-origin.html": {
         "ignore": true
-      }
+      },
+      "constructor-utf16-bom.html": false
     },
     "SharedWorker": {
       "Infinity-arguments.html": false,
@@ -342,6 +343,7 @@
     "interface-objects": {
       "001.worker.html": {
         "expectedFailures": [
+          "The ImageBitmap interface object should be exposed.",
           "The CanvasGradient interface object should be exposed.",
           "The CanvasPattern interface object should be exposed.",
           "The TextMetrics interface object should be exposed.",
@@ -529,5 +531,16 @@
   "shared-worker-parse-error-failure.html": false,
   "shared-worker-partitioned-cookies.tentative.https.html": false,
   "shared-worker-partitioned.tentative.html": false,
-  "worker-request-animation-frame.html": false
+  "worker-request-animation-frame.html": false,
+  "SharedWorker-extendedLifetime-blob.html": false,
+  "SharedWorker-extendedLifetime-data.html": false,
+  "SharedWorker-extendedLifetime-named-module.html": false,
+  "SharedWorker-extendedLifetime.html": false,
+  "dedicated-worker-runtime-error-is-not-parse-error.html": {
+    "expectedFailures": [
+      "Script parse error dispatches plain Event at Worker"
+    ]
+  },
+  "shared-worker-runtime-error-is-not-parse-error.html": false,
+  "worker-url-encoding.html": false
 }

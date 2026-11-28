@@ -12,3 +12,6 @@
 # macOS
 .DS_Store
 .DS_Store?
+
+# WPT: generated manifest (tests/wpt/wpt.ts setup)
+/tests/wpt/runner/manifest.json

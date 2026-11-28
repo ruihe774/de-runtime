@@ -12,5 +12,59 @@
     ]
   },
   "compression-large-flush-output.any.html": true,
-  "compression-large-flush-output.any.worker.html": true
+  "compression-large-flush-output.any.worker.html": true,
+  "compression-bad-chunks.any.html": true,
+  "compression-bad-chunks.any.worker.html": true,
+  "compression-constructor-error.any.html": true,
+  "compression-constructor-error.any.worker.html": true,
+  "compression-including-empty-chunk.any.html": true,
+  "compression-including-empty-chunk.any.worker.html": true,
+  "compression-multiple-chunks.any.html": true,
+  "compression-multiple-chunks.any.worker.html": true,
+  "compression-output-length.any.html": {
+    "expectedFailures": [
+      "the length of deflate data should be shorter than that of the original data",
+      "the length of gzip data should be shorter than that of the original data"
+    ]
+  },
+  "compression-output-length.any.worker.html": {
+    "expectedFailures": [
+      "the length of deflate data should be shorter than that of the original data",
+      "the length of gzip data should be shorter than that of the original data"
+    ]
+  },
+  "compression-stream.any.html": true,
+  "compression-stream.any.worker.html": true,
+  "compression-with-detach.any.html": true,
+  "compression-with-detach.any.worker.html": true,
+  "decompression-bad-chunks.any.html": true,
+  "decompression-bad-chunks.any.worker.html": true,
+  "decompression-buffersource.any.html": true,
+  "decompression-buffersource.any.worker.html": true,
+  "decompression-constructor-error.any.html": true,
+  "decompression-constructor-error.any.worker.html": true,
+  "decompression-correct-input.any.html": true,
+  "decompression-correct-input.any.worker.html": true,
+  "decompression-corrupt-input.any.html": {
+    "expectedFailures": [
+      "truncating the input for 'deflate' should give an error",
+      "format 'deflate' field DATA should be error for 5"
+    ]
+  },
+  "decompression-corrupt-input.any.worker.html": {
+    "expectedFailures": [
+      "truncating the input for 'deflate' should give an error",
+      "format 'deflate' field DATA should be error for 5"
+    ]
+  },
+  "decompression-empty-input.any.html": true,
+  "decompression-empty-input.any.worker.html": true,
+  "decompression-extra-input.any.html": false,
+  "decompression-extra-input.any.worker.html": false,
+  "decompression-split-chunk.any.html": true,
+  "decompression-split-chunk.any.worker.html": true,
+  "decompression-uint8array-output.any.html": true,
+  "decompression-uint8array-output.any.worker.html": true,
+  "decompression-with-detach.any.html": true,
+  "decompression-with-detach.any.worker.html": true
 }

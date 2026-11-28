@@ -5,24 +5,78 @@
         "json-module": {
           "charset-bom.any.html": true,
           "charset-bom.any.worker.html": true,
-          "invalid-content-type.any.html": false,
+          "invalid-content-type.any.html": {
+            "expectedFailures": [
+              "Try importing JSON module with MIME type text+json",
+              "Try importing JSON module with MIME type json+json",
+              "Try importing JSON module with MIME type text/json/json+json",
+              "Try importing JSON module with MIME type applic\tation/vnd.api+json",
+              "Try importing JSON module with MIME type applic ation/vnd.api+json",
+              "Try importing JSON module with MIME type application/vnd\t.api+json",
+              "Try importing JSON module with MIME type application/vnd .api+json",
+              "Try importing JSON module with MIME type applic\"ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic(ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic:ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic<ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic>ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic=ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic?ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic@ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic[ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic]ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic{ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic}ation/vnd.api+json",
+              "Try importing JSON module with MIME type application/vnd\"api\"+json",
+              "Try importing JSON module with MIME type application/vnd(api+json",
+              "Try importing JSON module with MIME type application/vnd:api+json",
+              "Try importing JSON module with MIME type application/vnd<api+json",
+              "Try importing JSON module with MIME type application/vnd>api+json",
+              "Try importing JSON module with MIME type application/vnd=api+json",
+              "Try importing JSON module with MIME type application/vnd?api+json",
+              "Try importing JSON module with MIME type application/vnd@api+json",
+              "Try importing JSON module with MIME type application/vnd[api+json",
+              "Try importing JSON module with MIME type application/vnd]api+json",
+              "Try importing JSON module with MIME type application/vnd{api+json",
+              "Try importing JSON module with MIME type application/vnd}api+json",
+              "Try importing JSON module with MIME type aplicación/vnd.api+json",
+              "Try importing JSON module with MIME type applicatioñ/vnd.api+json",
+              "Try importing JSON module with MIME type application/vñd.api+json",
+              "Try importing JSON module with MIME type application/vnd.apí+json",
+              "Try importing JSON module with MIME type application/café.api+json",
+              "Try importing JSON module with MIME type applic ation/vnd api+json",
+              "Try importing JSON module with MIME type applic\"ation/vnd\"api+json",
+              "Try importing JSON module with MIME type applic(ation/vnd(api+json",
+              "Try importing JSON module with MIME type applic=ation/vnd=api+json",
+              "Try importing JSON module with MIME type applic{ation/vnd{api+json",
+              "Try importing JSON module with MIME type applic}ation/vnd}api+json",
+              "Try importing JSON module with MIME type applic[ation/vnd[api+json",
+              "Try importing JSON module with MIME type applic]ation/vnd]api+json",
+              "Try importing JSON module with MIME type applic<ation/vnd<api+json",
+              "Try importing JSON module with MIME type applic>ation/vnd>api+json",
+              "Try importing JSON module with MIME type \"application/vnd.api+json",
+              "Try importing JSON module with MIME type application\"/vnd.api+json",
+              "Try importing JSON module with MIME type application /vnd.api+json",
+              "Try importing JSON module with MIME type /vnd.api+json",
+              "Try importing JSON module with MIME type application/\"vnd.api+json",
+              "Try importing JSON module with MIME type application/vnd.api\"+json",
+              "Try importing JSON module with MIME type application/ vnd.api+json",
+              "Try importing JSON module with MIME type application/vnd.api +json",
+              "Try importing JSON module with MIME type \"application\"/\"vnd.api\"+json"
+            ]
+          },
           "invalid-content-type.any.worker.html": false,
           "non-object.any.html": true,
           "non-object.any.worker.html": true,
           "repeated-imports.any.html": {
             "expectedFailures": [
               "Two modules of different type with the same specifier can load if the server changes its responses",
-              "An import should succeed even if the same specifier/module type pair previously failed due to a MIME type mismatch",
-              "An import should succeed even if the same specifier/module type pair previously failed due to a HTTP error",
-              "An import should succeed even if the same specifier/module type pair previously failed due to a network error"
+              "An import should succeed even if the same specifier/module type pair previously failed due to a MIME type mismatch"
             ]
           },
           "repeated-imports.any.worker.html": {
             "expectedFailures": [
               "Two modules of different type with the same specifier can load if the server changes its responses",
-              "An import should succeed even if the same specifier/module type pair previously failed due to a MIME type mismatch",
-              "An import should succeed even if the same specifier/module type pair previously failed due to a HTTP error",
-              "An import should succeed even if the same specifier/module type pair previously failed due to a network error"
+              "An import should succeed even if the same specifier/module type pair previously failed due to a MIME type mismatch"
             ]
           },
           "charset-2.html": false,
@@ -112,15 +166,13 @@
             "delay-load-event.html": true,
             "dynamic-imports-credentials-setTimeout.sub.html": false,
             "dynamic-imports-credentials.sub.html": false,
-            "dynamic-imports-fetch-error.sub.html": {
+            "dynamic-imports-fetch-error.sub.html": false,
+            "dynamic-imports-script-error.html": {
               "expectedFailures": [
-                "import() must reject when there is a cross-origin module (without CORS)",
-                "import() must reject with a different error object for each import when there is a cross-origin module (without CORS)",
-                "import() must reject when there is a cross-origin module dependency (without CORS)",
-                "import() must reject with a different error object for each import when there is a cross-origin module dependency (without CORS)"
+                "import() must reject with the same error object for each import when there is a parse error",
+                "import() must reject with the same error object for each import when there is a bad module specifier in a dependency"
               ]
             },
-            "dynamic-imports-script-error.html": false,
             "dynamic-imports.html": true,
             "inline-event-handler.html": false,
             "propagate-nonce-external-classic.html": true,
@@ -141,7 +193,20 @@
             "basic-deferred-evaluation.tentative.html": true,
             "cyclic-tla-defer-eval.tentative.html": true,
             "cyclic-tla-fn-defer-eval.tentative.html": true,
-            "tla-deferred-evaluation.tentative.html": false
+            "tla-deferred-evaluation.tentative.html": false,
+            "concurrent-failed-imports.any.html": true,
+            "concurrent-failed-imports.any.worker.html": true,
+            "repeated-imports.any.html": {
+              "expectedFailures": [
+                "An import should succeed even if the same specifier/type attribute pair previously failed due to a MIME type mismatch"
+              ]
+            },
+            "repeated-imports.any.worker.html": {
+              "expectedFailures": [
+                "An import should succeed even if the same specifier/type attribute pair previously failed due to a MIME type mismatch"
+              ]
+            },
+            "shared-dependency-repeated-import.html": false
           },
           "import-meta": {
             "import-meta-url.any.worker-module.html": true,
@@ -249,7 +314,9 @@
           "modulepreload-cross-origin-referrerpolicy.sub.html": false,
           "modulepreload-inline-referrerpolicy.html": false,
           "modulepreload-referrer-check.html": false,
-          "modulepreload-referrerpolicy.html": false
+          "modulepreload-referrerpolicy.html": false,
+          "concurrent-failed-imports.html": false,
+          "shared-dependency-repeated-import.html": false
         },
         "import-attributes": {
           "dynamic-import-with-attributes-argument.any.html": true,
@@ -279,7 +346,8 @@
           "referrer-policies.sub.html": false,
           "relative-urls.html": false,
           "script-element-css-src.html": false,
-          "css-module-parse-error.html": false
+          "css-module-parse-error.html": false,
+          "repeated-import.html": false
         },
         "data-url.html": false,
         "emptyish-script-elements.html": false,
@@ -596,17 +664,13 @@
           "referrer-policies.sub.html": false,
           "repeated-imports.any.html": {
             "expectedFailures": [
-              "Importing a specifier that previously failed due to an incorrect type attribute can succeed if the correct attribute is later given",
               "Two modules of different type with the same specifier can load if the server changes its responses (first text, then JS)",
-              "An import should always fail if the same specifier/type attribute pair failed previously",
               "Two modules of different type with the same specifier can load if the server changes its responses (first JS, then text)"
             ]
           },
           "repeated-imports.any.worker.html": {
             "expectedFailures": [
-              "Importing a specifier that previously failed due to an incorrect type attribute can succeed if the correct attribute is later given",
               "Two modules of different type with the same specifier can load if the server changes its responses (first text, then JS)",
-              "An import should always fail if the same specifier/type attribute pair failed previously",
               "Two modules of different type with the same specifier can load if the server changes its responses (first JS, then text)"
             ]
           },
@@ -654,80 +718,6 @@
         },
         "reflect-html-for.tentative.html": false
       }
-    },
-    "embedded-content": {
-      "the-canvas-element": {
-        "imagedata.html": true,
-        "2d-getcontext-options.html": false,
-        "canvas-descendants-focusability-001.html": false,
-        "canvas-descendants-focusability-002.html": false,
-        "canvas-descendants-focusability-003.tentative.html": false,
-        "canvas-descendants-focusability-004.tentative.html": false,
-        "canvas-descendants-focusability-005.html": false,
-        "context.arguments.missing.html": false,
-        "context.casesensitive.html": false,
-        "context.emptystring.html": false,
-        "context.unrecognised.badname.html": false,
-        "context.unrecognised.badsuffix.html": false,
-        "context.unrecognised.nullsuffix.html": false,
-        "context.unrecognised.unicode.html": false,
-        "fallback.basic.html": false,
-        "fallback.multiple.html": false,
-        "fallback.nested.html": false,
-        "historical.html": false,
-        "security.dataURI.html": false,
-        "security.drawImage.canvas.cross.html": false,
-        "security.drawImage.canvas.redirect.html": false,
-        "security.drawImage.image.cross.html": false,
-        "security.drawImage.image.redirect.html": false,
-        "security.pattern.canvas.fillStyle.cross.html": false,
-        "security.pattern.canvas.fillStyle.redirect.html": false,
-        "security.pattern.canvas.strokeStyle.cross.html": false,
-        "security.pattern.canvas.strokeStyle.redirect.html": false,
-        "security.pattern.canvas.timing.cross.html": false,
-        "security.pattern.canvas.timing.redirect.html": false,
-        "security.pattern.create.cross.html": false,
-        "security.pattern.create.redirect.html": false,
-        "security.pattern.cross.cross.html": false,
-        "security.pattern.cross.redirect.html": false,
-        "security.pattern.fillStyle.sub.html": false,
-        "security.pattern.image.fillStyle.cross.html": false,
-        "security.pattern.image.fillStyle.redirect.html": false,
-        "security.pattern.image.strokeStyle.cross.html": false,
-        "security.pattern.image.strokeStyle.redirect.html": false,
-        "security.reset.cross.html": false,
-        "security.reset.redirect.html": false,
-        "size.attributes.style.html": false,
-        "toBlob-cross-realm-callback-report-exception.html": false,
-        "toBlob.jpeg.html": false,
-        "toBlob.null.html": false,
-        "toBlob.png.html": false,
-        "toDataURL.arguments.1.html": false,
-        "toDataURL.arguments.2.html": false,
-        "toDataURL.arguments.3.html": false,
-        "toDataURL.bogustype.html": false,
-        "toDataURL.default.html": false,
-        "toDataURL.jpeg.alpha.html": false,
-        "toDataURL.jpeg.primarycolours.html": false,
-        "toDataURL.jpeg.quality.basic.html": false,
-        "toDataURL.jpeg.quality.notnumber.html": false,
-        "toDataURL.jpeg.quality.outsiderange.html": false,
-        "toDataURL.jpg.html": false,
-        "toDataURL.lowercase.ascii.html": false,
-        "toDataURL.lowercase.unicode.html": false,
-        "toDataURL.nocontext.html": false,
-        "toDataURL.png.complexcolours.html": false,
-        "toDataURL.png.html": false,
-        "toDataURL.png.primarycolours.html": false,
-        "toDataURL.unrecognised.html": false,
-        "toDataURL.zeroheight.html": false,
-        "toDataURL.zerosize.html": false,
-        "toDataURL.zerowidth.html": false,
-        "type.exists.html": false,
-        "canvas-descendants-focusability-006.html": false,
-        "security.resize.cross.html": false,
-        "security.resize.redirect.html": false
-      }
     }
   },
   "webappapis": {
@@ -740,8 +730,8 @@
       "clearinterval-from-callback.any.worker.html": true,
       "cleartimeout-clearinterval.any.html": true,
       "cleartimeout-clearinterval.any.worker.html": true,
-      "evil-spec-example.any.html": false,
-      "evil-spec-example.any.worker.html": false,
+      "evil-spec-example.any.html": true,
+      "evil-spec-example.any.worker.html": true,
       "missing-timeout-setinterval.any.html": true,
       "missing-timeout-setinterval.any.worker.html": true,
       "negative-setinterval.any.html": true,
@@ -753,7 +743,11 @@
       "type-long-settimeout.any.html": true,
       "type-long-settimeout.any.worker.html": true,
       "setinterval-cross-realm-callback-report-exception.html": false,
-      "settimeout-cross-realm-callback-report-exception.html": false
+      "settimeout-cross-realm-callback-report-exception.html": false,
+      "setinterval-settimeout-clamping.any.html": true,
+      "setinterval-settimeout-clamping.any.worker.html": true,
+      "settimeout-detached-iframe.html": false,
+      "timer-nesting-not-inherited-in-microtask.html": true
     },
     "microtask-queuing": {
       "queue-microtask-exceptions.any.html": true,
@@ -830,7 +824,12 @@
           ]
         },
         "onerroreventhandler.html": false,
-        "uncompiled_event_handler_with_scripting_disabled.html": false
+        "uncompiled_event_handler_with_scripting_disabled.html": false,
+        "event-handler-attributes-body-alt.html": false,
+        "event-handler-attributes-frameset-alt.html": false,
+        "event-handler-attributes-window-frameset.html": false,
+        "event-handler-attributes-window.html": false,
+        "event-handler-idl-attribute-realm.window.html": false
       },
       "processing-model-2": {
         "integration-with-the-javascript-agent-formalism": {
@@ -857,7 +856,8 @@
         "integration-with-the-javascript-job-queue": {
           "promise-job-entry-different-function-realm.html": false,
           "promise-job-entry.html": false,
-          "promise-job-incumbent.html": false
+          "promise-job-incumbent.html": false,
+          "promise-job-detached-iframe.html": false
         },
         "runtime-error-cross-origin-setInterval.html": false,
         "runtime-error-cross-origin-setTimeout.html": false,
@@ -901,7 +901,8 @@
             "Level 1 bossfight (synthetic click)"
           ]
         },
-        "update-the-rendering-resize-autofocus.html": false
+        "update-the-rendering-resize-autofocus.html": false,
+        "microtask_before_prepare_the_script_element-01.html": false
       },
       "reporterror-cross-realm-method.html": false
     },
@@ -980,6 +981,208 @@
         "protocol.tentative.https.html": false,
         "secure_context.html": true
       }
+    },
+    "animation-frames": {
+      "callback-cross-realm-report-exception.html": false,
+      "callback-exception.html": false,
+      "callback-handle.html": false,
+      "callback-invoked.html": false,
+      "callback-multicalls.html": false,
+      "callback-timestamp.html": false,
+      "cancel-invoked.html": false,
+      "cancel-pending.html": false,
+      "same-dispatch-time.html": false,
+      "spurious-frame-callbacks-optimization.html": false
+    },
+    "dynamic-markup-insertion": {
+      "closing-the-input-stream": {
+        "document-close-with-pending-script.html": false,
+        "load-event-after-location-set-during-write.window.html": false
+      },
+      "document-write": {
+        "001.html": false,
+        "002.html": false,
+        "003.html": false,
+        "004.html": false,
+        "005.html": false,
+        "006.html": false,
+        "007.html": false,
+        "008.html": false,
+        "009.html": false,
+        "010.html": false,
+        "011.html": false,
+        "012.html": false,
+        "013.html": false,
+        "014.html": false,
+        "015.html": false,
+        "016.html": false,
+        "017.html": false,
+        "018.html": false,
+        "019.html": false,
+        "020.html": false,
+        "021.html": false,
+        "022.html": false,
+        "023.html": false,
+        "024.html": false,
+        "025.html": false,
+        "026.html": false,
+        "027.html": false,
+        "028.html": false,
+        "029.html": false,
+        "030.html": false,
+        "031.html": false,
+        "032.html": false,
+        "033.html": false,
+        "034.html": false,
+        "035.html": false,
+        "036.html": false,
+        "037.html": false,
+        "038.html": false,
+        "039.html": false,
+        "040.html": false,
+        "041.html": false,
+        "042.html": false,
+        "043.html": false,
+        "044.html": false,
+        "045.html": false,
+        "046.html": false,
+        "047.html": false,
+        "049.html": false,
+        "050.html": false,
+        "051.html": false,
+        "contentType.window.html": false,
+        "document.write-02.html": false,
+        "during-readystatechange.window.html": false,
+        "iframe_001.html": false,
+        "iframe_002.html": false,
+        "iframe_003.html": false,
+        "iframe_004.html": false,
+        "iframe_005.html": false,
+        "iframe_006.html": false,
+        "iframe_007.html": false,
+        "iframe_008.html": false,
+        "iframe_009.html": false,
+        "iframe_010.html": false,
+        "module-delayed.html": false,
+        "module-dynamic-import.html": false,
+        "module-static-import-delayed.html": false,
+        "module-static-import.html": false,
+        "module-tla-delayed.html": false,
+        "module-tla-immediate-promise.html": false,
+        "module-tla-import.html": false,
+        "module-tla-promise.html": false,
+        "module.html": false,
+        "mutation-observer.html": false,
+        "script_001.html": false,
+        "script_002.html": false,
+        "script_003.html": false,
+        "script_004.html": false,
+        "script_005.html": false,
+        "script_006.html": false,
+        "script_007.html": false,
+        "script_008.html": false,
+        "script_009.html": false,
+        "script_010.html": false,
+        "script_011.html": false,
+        "script_012.html": false,
+        "script_013.html": false,
+        "write-active-document.html": false
+      },
+      "document-writeln": {
+        "document.writeln-02.html": false,
+        "document.writeln-03.html": false
+      },
+      "html-unsafe-methods": {
+        "Document-parseHTMLUnsafe-encoding.html": false,
+        "Document-parseHTMLUnsafe-style-attribute.html": false,
+        "Document-parseHTMLUnsafe-url-base-pushstate.html": false,
+        "Document-parseHTMLUnsafe-url-base.html": false,
+        "Document-parseHTMLUnsafe-url-moretests.html": false,
+        "Document-parseHTMLUnsafe-url-pushstate.html": false,
+        "Document-parseHTMLUnsafe-url.html": false,
+        "Document-parseHTMLUnsafe.html": false,
+        "Element-setHTMLUnsafe-04.html": false,
+        "setHTMLUnsafe-CEReactions.html": false,
+        "setHTMLUnsafe-runScripts.html": false,
+        "setHTMLUnsafe-xml.html": false,
+        "setHTMLUnsafe.html": false
+      },
+      "opening-the-input-stream": {
+        "002.html": false,
+        "004.html": false,
+        "006.html": false,
+        "011.html": false,
+        "012.html": false,
+        "013.html": false,
+        "014.html": false,
+        "015.html": false,
+        "016.html": false,
+        "abort-refresh-immediate.window.html": false,
+        "abort-refresh-multisecond-header.window.html": false,
+        "abort-refresh-multisecond-meta.window.html": false,
+        "abort-while-navigating.window.html": false,
+        "abort.sub.window.html": false,
+        "aborted-parser.window.html": false,
+        "active.window.html": false,
+        "bailout-exception-vs-return-origin.sub.window.html": false,
+        "bailout-exception-vs-return-xml.window.html": false,
+        "bailout-side-effects-ignore-opens-during-unload.window.html": false,
+        "bailout-side-effects-same-origin-domain.sub.window.html": false,
+        "bailout-side-effects-synchronous-script.window.html": false,
+        "bailout-side-effects-xml.window.html": false,
+        "beforeunload.window.html": false,
+        "crbug-583445-regression.window.html": false,
+        "custom-element.window.html": false,
+        "document-open-cancels-javascript-url-navigation.html": false,
+        "document.open-02.html": false,
+        "document.open-03.html": false,
+        "encoding.window.html": false,
+        "event-listeners.window.html": false,
+        "form-control-state.html": false,
+        "history-state.window.html": false,
+        "history.window.html": false,
+        "ignore-opens-during-unload.window.html": false,
+        "location-set-and-document-open.html": false,
+        "mutation-observer.window.html": false,
+        "no-new-global.window.html": false,
+        "open-with-defer-script-during-initial-about-blank-load.html": false,
+        "origin-check-in-document-open-basic.html": false,
+        "origin-check-in-document-open-same-origin-domain.sub.html": false,
+        "quirks.window.html": false,
+        "readiness.window.html": false,
+        "reload.window.html": false,
+        "remove-initial-about-blankness.window.html": false,
+        "tasks.window.html": false,
+        "type-argument-plaintext.window.html": false,
+        "type-argument.window.html": false,
+        "unload.window.html": false,
+        "url-entry-document-sync-call.window.html": false,
+        "url-entry-document.window.html": false,
+        "url-fragment.window.html": false,
+        "url.window.html": false
+      },
+      "the-innerhtml-property": {
+        "annotation-xml-fragment-parsing.html": false
+      },
+      "the-outerhtml-property": {
+        "outerhtml-documentfragment.html": false,
+        "outerhtml-no-parent.html": false
+      }
+    },
+    "the-windoworworkerglobalscope-mixin": {
+      "Worker_Self_Origin.html": false
+    },
+    "update-rendering": {
+      "child-document-raf-order.html": false
+    },
+    "user-prompts": {
+      "cannot-show-simple-dialogs": {
+        "confirm-different-origin-frame.sub.html": false,
+        "prompt-different-origin-frame.sub.html": false
+      },
+      "print-during-beforeunload.html": false,
+      "print-during-unload.html": false,
+      "print-in-detached-frame.html": false
     }
   },
   "infrastructure": {
@@ -1088,7 +1291,16 @@
           "QuotaExceededError objects can be cloned",
           "QuotaExceededError objects with empty quota/requested can be cloned"
         ]
-      }
+      },
+      "structured-cloning-error-stack.window.html": {
+        "expectedFailures": [
+          "structuredClone() preserves .stack on a thrown DOMException",
+          "structuredClone() preserves .stack via [[Stack]] internal slot, not as own property"
+        ]
+      },
+      "transfer-audiodata.html": false,
+      "transfer-mediasourcehandle.html": false,
+      "transfer-videoframe.html": false
     },
     "urls": {
       "terminology-0": {
@@ -1106,7 +1318,10 @@
         "document-base-url-initiated-grand-parent.https.window.html": false,
         "document-base-url-window-initiator-is-not-opener.https.window.html": false,
         "document-base-url-window-open-about-blank.https.window.html": false,
-        "matches-about-blank-base-url.window.html": false
+        "matches-about-blank-base-url.window.html": false,
+        "base-url-detached-document-blank.https.window.html": false,
+        "base-url-detached-document-srcdoc.https.window.html": false,
+        "initial-about-blank-baseURI.window.html": false
       },
       "dynamic-changes-to-base-urls": {
         "dynamic-urls.sub.html": false
@@ -1249,11 +1464,6 @@
       "plugins": {
         "text-plain.html": false
       }
-    }
-  },
-  "interaction": {
-    "focus": {
-      "composed.window.html": false
     }
   }
 }

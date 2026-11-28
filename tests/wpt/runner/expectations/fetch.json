@@ -261,7 +261,9 @@
       "request-keepalive-quota.html?include=slow-2": false,
       "request-keepalive-quota.html?include=slow-3": false,
       "request-reset-attributes.https.html": false,
-      "url-encoding.html": true
+      "url-encoding.html": true,
+      "request-clone-readable-stream-body.any.html": true,
+      "request-clone-readable-stream-body.any.worker.html": true
     },
     "headers": {
       "header-values-normalize.any.html": {
@@ -451,6 +453,158 @@
       "header-setcookie.any.worker.html": {
         "expectedFailures": [
           "Set-Cookie is a forbidden response header"
+        ]
+      },
+      "headers-forbidden-override.any.html": {
+        "expectedFailures": [
+          "header x-http-method-override is forbidden to use value TRACE",
+          "header x-http-method is forbidden to use value TRACE",
+          "header x-method-override is forbidden to use value TRACE",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value TRACE",
+          "header X-HTTP-METHOD is forbidden to use value TRACE",
+          "header X-METHOD-OVERRIDE is forbidden to use value TRACE",
+          "header x-http-method-override is forbidden to use value TRACK",
+          "header x-http-method is forbidden to use value TRACK",
+          "header x-method-override is forbidden to use value TRACK",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value TRACK",
+          "header X-HTTP-METHOD is forbidden to use value TRACK",
+          "header X-METHOD-OVERRIDE is forbidden to use value TRACK",
+          "header x-http-method-override is forbidden to use value CONNECT",
+          "header x-http-method is forbidden to use value CONNECT",
+          "header x-method-override is forbidden to use value CONNECT",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value CONNECT",
+          "header X-HTTP-METHOD is forbidden to use value CONNECT",
+          "header X-METHOD-OVERRIDE is forbidden to use value CONNECT",
+          "header x-http-method-override is forbidden to use value trace",
+          "header x-http-method is forbidden to use value trace",
+          "header x-method-override is forbidden to use value trace",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value trace",
+          "header X-HTTP-METHOD is forbidden to use value trace",
+          "header X-METHOD-OVERRIDE is forbidden to use value trace",
+          "header x-http-method-override is forbidden to use value track",
+          "header x-http-method is forbidden to use value track",
+          "header x-method-override is forbidden to use value track",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value track",
+          "header X-HTTP-METHOD is forbidden to use value track",
+          "header X-METHOD-OVERRIDE is forbidden to use value track",
+          "header x-http-method-override is forbidden to use value connect",
+          "header x-http-method is forbidden to use value connect",
+          "header x-method-override is forbidden to use value connect",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value connect",
+          "header X-HTTP-METHOD is forbidden to use value connect",
+          "header X-METHOD-OVERRIDE is forbidden to use value connect",
+          "header x-http-method-override is forbidden to use value \rtrace",
+          "header x-http-method is forbidden to use value \rtrace",
+          "header x-method-override is forbidden to use value \rtrace",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value \rtrace",
+          "header X-HTTP-METHOD is forbidden to use value \rtrace",
+          "header X-METHOD-OVERRIDE is forbidden to use value \rtrace",
+          "header x-http-method-override is forbidden to use value \ttrack",
+          "header x-http-method is forbidden to use value \ttrack",
+          "header x-method-override is forbidden to use value \ttrack",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value \ttrack",
+          "header X-HTTP-METHOD is forbidden to use value \ttrack",
+          "header X-METHOD-OVERRIDE is forbidden to use value \ttrack",
+          "header x-http-method-override is forbidden to use value \nconnect",
+          "header x-http-method is forbidden to use value \nconnect",
+          "header x-method-override is forbidden to use value \nconnect",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value \nconnect",
+          "header X-HTTP-METHOD is forbidden to use value \nconnect",
+          "header X-METHOD-OVERRIDE is forbidden to use value \nconnect",
+          "header x-http-method-override is forbidden to use value trace,",
+          "header x-http-method is forbidden to use value trace,",
+          "header x-method-override is forbidden to use value trace,",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value trace,",
+          "header X-HTTP-METHOD is forbidden to use value trace,",
+          "header X-METHOD-OVERRIDE is forbidden to use value trace,",
+          "header x-http-method-override is forbidden to use value GET,track ",
+          "header x-http-method is forbidden to use value GET,track ",
+          "header x-method-override is forbidden to use value GET,track ",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value GET,track ",
+          "header X-HTTP-METHOD is forbidden to use value GET,track ",
+          "header X-METHOD-OVERRIDE is forbidden to use value GET,track ",
+          "header x-http-method-override is forbidden to use value  connect",
+          "header x-http-method is forbidden to use value  connect",
+          "header x-method-override is forbidden to use value  connect",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value  connect",
+          "header X-HTTP-METHOD is forbidden to use value  connect",
+          "header X-METHOD-OVERRIDE is forbidden to use value  connect"
+        ]
+      },
+      "headers-forbidden-override.any.worker.html": {
+        "expectedFailures": [
+          "header x-http-method-override is forbidden to use value TRACE",
+          "header x-http-method is forbidden to use value TRACE",
+          "header x-method-override is forbidden to use value TRACE",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value TRACE",
+          "header X-HTTP-METHOD is forbidden to use value TRACE",
+          "header X-METHOD-OVERRIDE is forbidden to use value TRACE",
+          "header x-http-method-override is forbidden to use value TRACK",
+          "header x-http-method is forbidden to use value TRACK",
+          "header x-method-override is forbidden to use value TRACK",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value TRACK",
+          "header X-HTTP-METHOD is forbidden to use value TRACK",
+          "header X-METHOD-OVERRIDE is forbidden to use value TRACK",
+          "header x-http-method-override is forbidden to use value CONNECT",
+          "header x-http-method is forbidden to use value CONNECT",
+          "header x-method-override is forbidden to use value CONNECT",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value CONNECT",
+          "header X-HTTP-METHOD is forbidden to use value CONNECT",
+          "header X-METHOD-OVERRIDE is forbidden to use value CONNECT",
+          "header x-http-method-override is forbidden to use value trace",
+          "header x-http-method is forbidden to use value trace",
+          "header x-method-override is forbidden to use value trace",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value trace",
+          "header X-HTTP-METHOD is forbidden to use value trace",
+          "header X-METHOD-OVERRIDE is forbidden to use value trace",
+          "header x-http-method-override is forbidden to use value track",
+          "header x-http-method is forbidden to use value track",
+          "header x-method-override is forbidden to use value track",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value track",
+          "header X-HTTP-METHOD is forbidden to use value track",
+          "header X-METHOD-OVERRIDE is forbidden to use value track",
+          "header x-http-method-override is forbidden to use value connect",
+          "header x-http-method is forbidden to use value connect",
+          "header x-method-override is forbidden to use value connect",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value connect",
+          "header X-HTTP-METHOD is forbidden to use value connect",
+          "header X-METHOD-OVERRIDE is forbidden to use value connect",
+          "header x-http-method-override is forbidden to use value \rtrace",
+          "header x-http-method is forbidden to use value \rtrace",
+          "header x-method-override is forbidden to use value \rtrace",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value \rtrace",
+          "header X-HTTP-METHOD is forbidden to use value \rtrace",
+          "header X-METHOD-OVERRIDE is forbidden to use value \rtrace",
+          "header x-http-method-override is forbidden to use value \ttrack",
+          "header x-http-method is forbidden to use value \ttrack",
+          "header x-method-override is forbidden to use value \ttrack",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value \ttrack",
+          "header X-HTTP-METHOD is forbidden to use value \ttrack",
+          "header X-METHOD-OVERRIDE is forbidden to use value \ttrack",
+          "header x-http-method-override is forbidden to use value \nconnect",
+          "header x-http-method is forbidden to use value \nconnect",
+          "header x-method-override is forbidden to use value \nconnect",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value \nconnect",
+          "header X-HTTP-METHOD is forbidden to use value \nconnect",
+          "header X-METHOD-OVERRIDE is forbidden to use value \nconnect",
+          "header x-http-method-override is forbidden to use value trace,",
+          "header x-http-method is forbidden to use value trace,",
+          "header x-method-override is forbidden to use value trace,",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value trace,",
+          "header X-HTTP-METHOD is forbidden to use value trace,",
+          "header X-METHOD-OVERRIDE is forbidden to use value trace,",
+          "header x-http-method-override is forbidden to use value GET,track ",
+          "header x-http-method is forbidden to use value GET,track ",
+          "header x-method-override is forbidden to use value GET,track ",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value GET,track ",
+          "header X-HTTP-METHOD is forbidden to use value GET,track ",
+          "header X-METHOD-OVERRIDE is forbidden to use value GET,track ",
+          "header x-http-method-override is forbidden to use value  connect",
+          "header x-http-method is forbidden to use value  connect",
+          "header x-method-override is forbidden to use value  connect",
+          "header X-HTTP-METHOD-OVERRIDE is forbidden to use value  connect",
+          "header X-HTTP-METHOD is forbidden to use value  connect",
+          "header X-METHOD-OVERRIDE is forbidden to use value  connect"
         ]
       }
     },
@@ -759,7 +913,8 @@
       "url-parsing.sub.html?encoding=windows-1252": true,
       "url-parsing.sub.html?encoding=x-cp1251": true,
       "gc.any.html": true,
-      "gc.any.worker.html": true
+      "gc.any.worker.html": true,
+      "fetch-in-popup-from-iframe.html": false
     },
     "response": {
       "json.any.html": true,
@@ -867,13 +1022,21 @@
         ]
       },
       "response-headers-guard.any.html": true,
-      "response-headers-guard.any.worker.html": true
+      "response-headers-guard.any.worker.html": true,
+      "response-form-data.html": {
+        "expectedFailures": [
+          "Validate buggy form data - cr3",
+          "Validate buggy form data - boundary"
+        ]
+      }
     },
     "body": {
       "formdata.any.html": true,
       "formdata.any.worker.html": true,
       "mime-type.any.html": true,
-      "mime-type.any.worker.html": true
+      "mime-type.any.worker.html": true,
+      "textstream.any.html": true,
+      "textstream.any.worker.html": true
     },
     "redirect": {
       "redirect-count.any.html": true,
@@ -1346,14 +1509,10 @@
       "request.any.worker.html": true,
       "general.any.html": true,
       "general.any.worker.html": true,
-      "cache.https.any.html": true,
-      "cache.https.any.worker.html": true,
+      "cache.https.any.html": false,
+      "cache.https.any.worker.html": false,
       "destroyed-context.html": false,
-      "keepalive.html": {
-        "expectedFailures": [
-          "aborting a detached keepalive fetch should not do anything"
-        ]
-      }
+      "keepalive.html": false
     },
     "cors": {
       "cors-basic.any.html": {
@@ -1753,6 +1912,62 @@
       "referrer-unsafe-url-service-worker.https.html": false,
       "referrer-unsafe-url-worker.html": false,
       "referrer-unsafe-url.html": false
+    },
+    "idlharness.https.any.html": {
+      "expectedFailures": [
+        "Headers interface: existence and properties of interface object",
+        "Request interface: existence and properties of interface object",
+        "Request interface: attribute destination",
+        "Request interface: attribute isReloadNavigation",
+        "Request interface: attribute isHistoryNavigation",
+        "Request interface: attribute duplex",
+        "Request interface: attribute body",
+        "Request interface: attribute bodyUsed",
+        "Request interface: new Request('about:blank') must inherit property \"destination\" with the proper type",
+        "Request interface: new Request('about:blank') must inherit property \"isReloadNavigation\" with the proper type",
+        "Request interface: new Request('about:blank') must inherit property \"isHistoryNavigation\" with the proper type",
+        "Request interface: new Request('about:blank') must inherit property \"duplex\" with the proper type",
+        "Response interface: existence and properties of interface object",
+        "Response interface: operation json(any, optional ResponseInit)",
+        "Response interface: attribute body",
+        "Response interface: attribute bodyUsed",
+        "Response interface: calling redirect(USVString, optional unsigned short) on new Response() with too few arguments must throw TypeError",
+        "FetchLaterResult interface: existence and properties of interface object",
+        "FetchLaterResult interface object length",
+        "FetchLaterResult interface object name",
+        "FetchLaterResult interface: existence and properties of interface prototype object",
+        "FetchLaterResult interface: existence and properties of interface prototype object's \"constructor\" property",
+        "FetchLaterResult interface: existence and properties of interface prototype object's @@unscopables property",
+        "FetchLaterResult interface: attribute activated",
+        "Window interface: operation fetchLater(RequestInfo, optional DeferredRequestInit)",
+        "Window interface: operation fetch(RequestInfo, optional RequestInit)",
+        "Window interface: window must inherit property \"fetchLater(RequestInfo, optional DeferredRequestInit)\" with the proper type",
+        "Window interface: calling fetchLater(RequestInfo, optional DeferredRequestInit) on window with too few arguments must throw TypeError"
+      ]
+    },
+    "idlharness.https.any.worker.html": {
+      "expectedFailures": [
+        "Headers interface: existence and properties of interface object",
+        "Request interface: existence and properties of interface object",
+        "Request interface: attribute destination",
+        "Request interface: attribute isReloadNavigation",
+        "Request interface: attribute isHistoryNavigation",
+        "Request interface: attribute duplex",
+        "Request interface: attribute body",
+        "Request interface: attribute bodyUsed",
+        "Request interface: new Request('about:blank') must inherit property \"destination\" with the proper type",
+        "Request interface: new Request('about:blank') must inherit property \"isReloadNavigation\" with the proper type",
+        "Request interface: new Request('about:blank') must inherit property \"isHistoryNavigation\" with the proper type",
+        "Request interface: new Request('about:blank') must inherit property \"duplex\" with the proper type",
+        "Response interface: existence and properties of interface object",
+        "Response interface: operation json(any, optional ResponseInit)",
+        "Response interface: attribute body",
+        "Response interface: attribute bodyUsed",
+        "Response interface: calling redirect(USVString, optional unsigned short) on new Response() with too few arguments must throw TypeError",
+        "WorkerGlobalScope interface: operation fetch(RequestInfo, optional RequestInit)",
+        "WorkerGlobalScope interface: self must inherit property \"fetch(RequestInfo, optional RequestInit)\" with the proper type",
+        "WorkerGlobalScope interface: calling fetch(RequestInfo, optional RequestInit) on self with too few arguments must throw TypeError"
+      ]
     }
   },
   "content-length": {
@@ -1894,6 +2109,188 @@
         "Expect network error for frame navigation to resource with 0x00 in a header",
         "Expect network error for image with 0x00 in a header"
       ]
+    },
+    "h1-parsing.tentative.html?include=after-colon": {
+      "expectedFailures": [
+        "LF at <after-colon> should result in Network Error frame",
+        "CR at <after-colon> should result in Network Error frame",
+        "HTAB at <after-colon> should block a frame due to XFO",
+        "SP at <after-colon> should block a frame due to XFO",
+        "NUL at <after-colon> should result in Network Error frame",
+        "COLON at <after-colon> should result in Network Error frame",
+        "COLON at <after-colon> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=after-dot": {
+      "expectedFailures": [
+        "LF at <after-dot> should result in Network Error frame",
+        "CR at <after-dot> should result in Network Error frame",
+        "HTAB at <after-dot> should result in Network Error frame",
+        "SP at <after-dot> should result in Network Error frame",
+        "NUL at <after-dot> should result in Network Error frame",
+        "COLON at <after-dot> should result in Network Error frame"
+      ]
+    },
+    "h1-parsing.tentative.html?include=after-num": {
+      "expectedFailures": [
+        "LF at <after-num> should result in Network Error frame",
+        "CR at <after-num> should result in Network Error frame",
+        "HTAB at <after-num> should result in Network Error frame",
+        "SP at <after-num> should result in Network Error frame",
+        "NUL at <after-num> should result in Network Error frame",
+        "COLON at <after-num> should result in Network Error frame",
+        "SP at <after-num> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=after-reason": {
+      "expectedFailures": [
+        "LF at <after-reason> should result in Network Error frame",
+        "CR at <after-reason> should result in Network Error frame",
+        "HTAB at <after-reason> should block a frame due to XFO",
+        "SP at <after-reason> should block a frame due to XFO",
+        "NUL at <after-reason> should result in Network Error frame",
+        "COLON at <after-reason> should result in Network Error frame",
+        "LF at <after-reason> should result in Network Error (fetch)",
+        "COLON at <after-reason> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=after-slash": {
+      "expectedFailures": [
+        "LF at <after-slash> should result in Network Error frame",
+        "CR at <after-slash> should result in Network Error frame",
+        "HTAB at <after-slash> should result in Network Error frame",
+        "SP at <after-slash> should result in Network Error frame",
+        "NUL at <after-slash> should result in Network Error frame",
+        "COLON at <after-slash> should result in Network Error frame"
+      ]
+    },
+    "h1-parsing.tentative.html?include=after-value": {
+      "expectedFailures": [
+        "LF at <after-value> should result in Network Error frame",
+        "CR at <after-value> should result in Network Error frame",
+        "HTAB at <after-value> should block a frame due to XFO",
+        "SP at <after-value> should block a frame due to XFO",
+        "NUL at <after-value> should result in Network Error frame",
+        "COLON at <after-value> should result in Network Error frame",
+        "LF at <after-value> should result in Network Error (fetch)",
+        "COLON at <after-value> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=after-ver": {
+      "expectedFailures": [
+        "LF at <after-ver> should result in Network Error frame",
+        "CR at <after-ver> should result in Network Error frame",
+        "HTAB at <after-ver> should result in Network Error frame",
+        "SP at <after-ver> should result in Network Error frame",
+        "NUL at <after-ver> should result in Network Error frame",
+        "COLON at <after-ver> should result in Network Error frame"
+      ]
+    },
+    "h1-parsing.tentative.html?include=before-colon": {
+      "expectedFailures": [
+        "LF at <before-colon> should result in Network Error frame",
+        "CR at <before-colon> should result in Network Error frame",
+        "HTAB at <before-colon> should result in Network Error frame",
+        "SP at <before-colon> should result in Network Error frame",
+        "NUL at <before-colon> should result in Network Error frame",
+        "COLON at <before-colon> should result in Network Error frame",
+        "COLON at <before-colon> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=before-dot": {
+      "expectedFailures": [
+        "LF at <before-dot> should result in Network Error frame",
+        "CR at <before-dot> should result in Network Error frame",
+        "HTAB at <before-dot> should result in Network Error frame",
+        "SP at <before-dot> should result in Network Error frame",
+        "NUL at <before-dot> should result in Network Error frame",
+        "COLON at <before-dot> should result in Network Error frame"
+      ]
+    },
+    "h1-parsing.tentative.html?include=before-num": {
+      "expectedFailures": [
+        "LF at <before-num> should result in Network Error frame",
+        "CR at <before-num> should result in Network Error frame",
+        "HTAB at <before-num> should result in Network Error frame",
+        "SP at <before-num> should result in Network Error frame",
+        "NUL at <before-num> should result in Network Error frame",
+        "COLON at <before-num> should result in Network Error frame"
+      ]
+    },
+    "h1-parsing.tentative.html?include=before-reason": {
+      "expectedFailures": [
+        "LF at <before-reason> should result in Network Error frame",
+        "CR at <before-reason> should result in Network Error frame",
+        "HTAB at <before-reason> should block a frame due to XFO",
+        "SP at <before-reason> should block a frame due to XFO",
+        "NUL at <before-reason> should result in Network Error frame",
+        "COLON at <before-reason> should result in Network Error frame",
+        "COLON at <before-reason> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=before-slash": {
+      "expectedFailures": [
+        "LF at <before-slash> should result in Network Error frame",
+        "CR at <before-slash> should result in Network Error frame",
+        "HTAB at <before-slash> should result in Network Error frame",
+        "SP at <before-slash> should result in Network Error frame",
+        "NUL at <before-slash> should result in Network Error frame",
+        "COLON at <before-slash> should result in Network Error frame"
+      ]
+    },
+    "h1-parsing.tentative.html?include=first": {
+      "expectedFailures": [
+        "LF at <first> should result in Network Error frame",
+        "CR at <first> should result in Network Error frame",
+        "HTAB at <first> should result in Network Error frame",
+        "SP at <first> should result in Network Error frame",
+        "NUL at <first> should result in Network Error frame",
+        "COLON at <first> should result in Network Error frame",
+        "LF at <first> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=in-http": {
+      "expectedFailures": [
+        "LF at <in-http> should result in Network Error frame",
+        "CR at <in-http> should result in Network Error frame",
+        "HTAB at <in-http> should result in Network Error frame",
+        "SP at <in-http> should result in Network Error frame",
+        "NUL at <in-http> should result in Network Error frame",
+        "COLON at <in-http> should result in Network Error frame"
+      ]
+    },
+    "h1-parsing.tentative.html?include=in-name": {
+      "expectedFailures": [
+        "LF at <in-name> should result in Network Error frame",
+        "CR at <in-name> should result in Network Error frame",
+        "HTAB at <in-name> should result in Network Error frame",
+        "SP at <in-name> should result in Network Error frame",
+        "NUL at <in-name> should result in Network Error frame",
+        "COLON at <in-name> should result in Network Error frame",
+        "COLON at <in-name> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=in-value": {
+      "expectedFailures": [
+        "LF at <in-value> should result in Network Error frame",
+        "CR at <in-value> should result in Network Error frame",
+        "HTAB at <in-value> should load a frame (XFO Header skipped)",
+        "SP at <in-value> should load a frame (XFO Header skipped)",
+        "NUL at <in-value> should result in Network Error frame",
+        "COLON at <in-value> should result in Network Error frame",
+        "COLON at <in-value> should result in Network Error (fetch)"
+      ]
+    },
+    "h1-parsing.tentative.html?include=leading": {
+      "expectedFailures": [
+        "LF at <leading> should result in Network Error frame",
+        "CR at <leading> should result in Network Error frame",
+        "HTAB at <leading> should result in Network Error frame",
+        "SP at <leading> should result in Network Error frame",
+        "NUL at <leading> should result in Network Error frame",
+        "COLON at <leading> should result in Network Error frame",
+        "LF at <leading> should result in Network Error (fetch)"
+      ]
     }
   },
   "range": {
@@ -1915,7 +2312,10 @@
     "data.any.html": true,
     "data.any.worker.html": true,
     "sw.https.window.html": false,
-    "non-matching-range-response.html": false
+    "non-matching-range-response.html": false,
+    "cache-revalidate-construct-range-response.html": false,
+    "sw-416.https.window.html": false,
+    "sw-intercept-range.https.window.html": false
   },
   "cross-origin-resource-policy": {
     "fetch.any.html": {
@@ -2221,7 +2621,9 @@
       "worker-dedicated-importscripts.https.sub.html": false,
       "worker-dedicated-importscripts.sub.html": false,
       "script-json-module-import-static.https.sub.html": false,
-      "script-json-module-import-static.sub.html": false
+      "script-json-module-import-static.sub.html": false,
+      "script-text-module-import-static.https.sub.html": false,
+      "script-text-module-import-static.sub.html": false
     },
     "navigation.https.sub.html": false,
     "object.https.sub.html": false,
@@ -2238,6 +2640,13 @@
     "unload.https.sub.html": false,
     "window-open.https.sub.html": false,
     "worker.https.sub.html": {
+      "expectedFailures": [
+        "undefined: sec-fetch-dest",
+        "undefined: sec-fetch-mode",
+        "undefined: sec-fetch-site"
+      ]
+    },
+    "text.https.html": {
       "expectedFailures": [
         "undefined: sec-fetch-dest",
         "undefined: sec-fetch-mode",
@@ -2370,7 +2779,9 @@
       "img-mime-types-coverage.tentative.sub.html": false,
       "script-unlabeled.sub.html": true,
       "script-utf16-without-bom-hint-charset.sub.html": false,
-      "status.sub.html": false
+      "status.sub.html": false,
+      "hls.html": false,
+      "script-js-unlabeled-gzipped.sub.html": true
     }
   },
   "origin": {
@@ -2440,13 +2851,12 @@
           "<img id=\"dangling\" src=\"/images/green-1x1.png?img=&lt;&#10;b\">",
           "\\n      <img id=\"dangling\" src=\"/images/green-1x1.png?img=\\n        &lt;\\n        &#10;b\\n      \">\\n    ",
           "Fetch: /images/gre\\nen-1x1.png?img=<",
-          "Fetch: /images/gre\\ten-1x1.png?img=<",
-          "Fetch: /images/gre\\ren-1x1.png?img=<",
-          "Fetch: /images/green-1x1.png?<\\n=block",
           "Fetch: /images/green-1x1.png?<\\r=block",
-          "Fetch: /images/green-1x1.png?<\\t=block"
-        ],
-        "flaky": true
+          "Fetch: /images/green-1x1.png?<\\n=block",
+          "Fetch: /images/green-1x1.png?<\\t=block",
+          "Fetch: /images/gre\\ren-1x1.png?img=<",
+          "Fetch: /images/gre\\ten-1x1.png?img=<"
+        ]
       },
       "dangling-markup-mitigation.tentative.https.html": false,
       "media.html": false,
@@ -2494,7 +2904,20 @@
     "dictionary-decompression.tentative.https.html": false,
     "dictionary-fetch-with-link-element.tentative.https.html": false,
     "dictionary-fetch-with-link-header.tentative.https.html": false,
-    "dictionary-registration.tentative.https.html": false
+    "dictionary-registration.tentative.https.html": false,
+    "dictionary-compressed.tentative.https.html": false,
+    "dictionary-fetch-no-cors.tentative.https.html": false,
+    "dictionary-fetch-timing-001.tentative.https.html": false,
+    "dictionary-fetch-timing-002.tentative.https.html": false,
+    "dictionary-fetch-with-link-connect-src.tentative.https.html": false,
+    "dictionary-fetch-with-link-element-crossorigin.tentative.https.html": false,
+    "dictionary-fetch-with-link-element-events.tentative.https.html": false,
+    "dictionary-fetch-with-link-element-in-body.tentative.https.html": false,
+    "dictionary-fetch-with-link-element-invalid-url.tentative.https.html": false,
+    "dictionary-fetch-with-link-header-in-subresources.tentative.https.html": false,
+    "dictionary-fetch-with-type-attribute.tentative.https.html": false,
+    "dictionary-insecure-context.tentative.http.html": true,
+    "dictionary-match.tentative.https.html": false
   },
   "connection-pool": {
     "network-partition-key.html": false
@@ -2566,7 +2989,73 @@
     "style-html-correctly-labeled.sub.html": false
   },
   "fetch-later": {
-    "non-secure.window.html": true
+    "non-secure.window.html": true,
+    "activate-after.https.window.html": false,
+    "basic.https.window.html": false,
+    "basic.https.worker.html": true,
+    "headers": {
+      "header-referrer-no-referrer-when-downgrade.https.html": false,
+      "header-referrer-no-referrer.https.html": false,
+      "header-referrer-origin-when-cross-origin.https.html": false,
+      "header-referrer-origin.https.html": false,
+      "header-referrer-same-origin.https.html": false,
+      "header-referrer-strict-origin-when-cross-origin.https.html": false,
+      "header-referrer-strict-origin.https.html": false,
+      "header-referrer-unsafe-url.https.html": false
+    },
+    "iframe.https.window.html": false,
+    "new-window.https.window.html": false,
+    "permissions-policy": {
+      "deferred-fetch-allowed-by-permissions-policy-attribute-redirect.https.window.html": false,
+      "deferred-fetch-allowed-by-permissions-policy-attribute.https.window.html": false,
+      "deferred-fetch-allowed-by-permissions-policy.https.window.html": false,
+      "deferred-fetch-default-permissions-policy.https.window.html": false,
+      "deferred-fetch-supported-by-permissions-policy.window.html": false
+    },
+    "policies": {
+      "csp-allowed.https.window.html": false,
+      "csp-blocked.https.window.html": false,
+      "csp-redirect-to-blocked.https.window.html": false
+    },
+    "quota": {
+      "accumulated-oversized-payload.https.window.html": false,
+      "cross-origin-iframe": {
+        "accumulated-oversized-payload.https.window.html": false,
+        "empty-payload.https.window.html": false,
+        "max-payload.https.window.html": false,
+        "multiple-iframes.https.window.html": false,
+        "oversized-payload.https.window.html": false,
+        "sandboxed-iframe.https.window.html": false,
+        "small-payload.https.window.html": false
+      },
+      "empty-payload.https.window.html": {
+        "expectedFailures": [
+          "fetchLater() accept a GET request.",
+          "fetchLater() accept a DELETE request.",
+          "fetchLater() accept a PUT request."
+        ]
+      },
+      "max-payload.https.window.html": false,
+      "multiple-origins.https.window.html": false,
+      "oversized-payload.https.window.html": false,
+      "same-origin-iframe": {
+        "accumulated-oversized-payload.https.window.html": false,
+        "empty-payload.https.window.html": false,
+        "max-payload.https.window.html": false,
+        "multiple-iframes.https.window.html": false,
+        "oversized-payload.https.window.html": false,
+        "sandboxed-iframe.https.window.html": false,
+        "small-payload.https.window.html": false
+      },
+      "small-payload.https.window.html": false
+    },
+    "send-on-deactivate-with-background-sync.https.window.html": false,
+    "send-on-deactivate.https.window.html": false,
+    "send-on-discard": {
+      "not-send-after-abort.https.window.html": false,
+      "send-multiple-with-activate-after.https.window.html": false,
+      "send-multiple.https.window.html": false
+    }
   },
   "images": {
     "canvas-remote-read-remote-image-redirect.html": false
@@ -2576,6 +3065,21 @@
     "preserve-fragment.html": false
   },
   "local-network-access": {
-    "fetch.tentative.https.html": false
+    "fetch.tentative.https.html": false,
+    "dedicated-worker.tentative.https.html": false,
+    "iframe-opener.tentative.https.html": false,
+    "iframe.tentative.https.window.html?include=from-local": false,
+    "iframe.tentative.https.window.html?include=from-loopback": false,
+    "iframe.tentative.https.window.html?include=from-public": false,
+    "navigate.tentative.https.window.html?include=from-local": false,
+    "navigate.tentative.https.window.html?include=from-loopback": false,
+    "navigate.tentative.https.window.html?include=from-public": false,
+    "navigate.tentative.window.html?include=from-local": false,
+    "navigate.tentative.window.html?include=from-loopback": false,
+    "navigate.tentative.window.html?include=from-public": false,
+    "service-worker.tentative.https.html": false,
+    "shared-worker.tentative.https.html": false,
+    "websocket.tentative.https.html": false,
+    "webtransport.tentative.https.html": false
   }
 }

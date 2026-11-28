@@ -1,18 +1,30 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
+import { delay } from "@std/async/delay";
+import { join, toFileUrl } from "@std/path";
+import { TextLineStream } from "@std/streams/text-line-stream";
 import {
-  delay,
-  join,
+  assert,
+  denoBinary,
+  ManifestTestOptions,
   ROOT_PATH,
-  TextLineStream,
-  toFileUrl,
-} from "../../../tools/util.js";
-import { assert, denoBinary, ManifestTestOptions, runPy } from "./utils.ts";
+  runPy,
+} from "./utils.ts";
 import { DOMParser } from "jsr:@b-fuze/deno-dom@0.1.56/wasm";
 
 export async function runWithTestUtil<T>(
   verbose: boolean,
   f: () => Promise<T>,
 ): Promise<T> {
+  // A leftover server would answer instead of ours and miss some of its ports.
+  try {
+    (await Deno.connect({ hostname: "127.0.0.1", port: 8000 })).close();
+    throw new Error(
+      "port 8000 is in use: is an old `wpt serve` still running?",
+    );
+  } catch (e) {
+    if (!(e instanceof Deno.errors.ConnectionRefused)) throw e;
+  }
+
   const proc = runPy([
     "wpt",
     "serve",
@@ -37,12 +49,7 @@ export async function runWithTestUtil<T>(
     }
     const passedTime = performance.now() - start;
     if (passedTime > 15000) {
-      try {
-        proc.kill("SIGINT");
-      } catch {
-        // Might have already died
-      }
-      await proc.status;
+      await stopServer(proc);
       throw new Error("Timed out while trying to start wpt test util.");
     }
   }
@@ -53,8 +60,32 @@ export async function runWithTestUtil<T>(
     return await f();
   } finally {
     if (verbose) console.log("Killing wpt test util.");
+    await stopServer(proc);
+  }
+}
+
+/**
+ * Stops `wpt serve`: SIGINT lets it shut down gracefully; if it does not
+ * (SIGINT is ignored when we were started from a non-interactive background
+ * shell) its worker processes are killed too, since they would otherwise
+ * keep the ports and serve the next run.
+ */
+async function stopServer(proc: Deno.ChildProcess) {
+  try {
+    proc.kill("SIGINT");
+  } catch {
+    // Might have already died
+  }
+  const stopped = await Promise.race([
+    proc.status.then(() => true),
+    delay(5000).then(() => false),
+  ]);
+  if (!stopped) {
+    await new Deno.Command("pkill", {
+      args: ["-KILL", "-P", String(proc.pid)],
+    }).output().catch(() => {});
     try {
-      proc.kill("SIGINT");
+      proc.kill("SIGKILL");
     } catch {
       // Might have already died
     }
@@ -130,6 +161,10 @@ async function runSingleTestInner(
     suffix: ".js",
   });
 
+  // Remote modules are cached on disk, which would make later runs of a test
+  // see earlier responses (and defeat tests about slow or changing modules).
+  const cacheDir = await Deno.makeTempDir({ prefix: "wpt-cache-" });
+
   let interval;
   try {
     await Deno.writeTextFile(tempFile, bundle);
@@ -163,6 +198,7 @@ async function runSingleTestInner(
       args,
       env: {
         NO_COLOR: "1",
+        DE_RUNTIME_DIR: cacheDir,
       },
       stdout: "null",
       stderr: "piped",
@@ -180,7 +216,7 @@ async function runSingleTestInner(
       const passedTime = performance.now() - start;
       if (passedTime > timeout) {
         try {
-          proc.kill("SIGINT");
+          proc.kill("SIGKILL");
         } catch {
           // Race: proc may have terminated between the for-await loop
           // draining stderr and `clearInterval` running in `finally`.
@@ -216,6 +252,7 @@ async function runSingleTestInner(
   } finally {
     clearInterval(interval);
     await Deno.remove(tempFile);
+    await Deno.remove(cacheDir, { recursive: true });
   }
 }
 
@@ -248,7 +285,7 @@ function getShim(test: string): string {
   return shim.join("\n");
 }
 
-async function generateBundle(location: URL): Promise<string> {
+export async function generateBundle(location: URL): Promise<string> {
   const res = await fetch(location);
   const body = await res.text();
   const doc = new DOMParser().parseFromString(body, "text/html");

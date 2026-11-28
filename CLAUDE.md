@@ -16,6 +16,9 @@ The `upstream` remote, if configured, points to `denoland/deno`.
   Known failures and skipped files live in `tests/harness/expectations/unit.json` (each with a reason); the run
   fails on any new failure *and* on a listed test that now passes. `--update-expectations` rewrites the list.
   `tests/util/vendor_std.py` regenerates the vendored `tests/util/std` and `import_map.json`.
+- `tests/wpt/` — web-platform-tests: `tests/wpt/run.sh setup|run|update` (needs `uv`; see `tests/wpt/README.md`). The suite in
+  `tests/wpt/suite` is a pruned vendored copy (`tests/wpt/vendor_suite.py`), the results are checked against
+  `tests/wpt/runner/expectations/`. Always use `run.sh`: it provides the `web-platform.test` host names without root.
 
 ## Commands
 

@@ -1793,6 +1793,14 @@
     "media-sniff.window.html": false
   },
   "sniffing": {
-    "html.window.html": false
+    "html.window.html": false,
+    "html-comment.tentative.window.html": false,
+    "mislabeled-binary-resource.tentative.window.html": {
+      "expectedFailures": [
+        "Navigation: binary data served as text/plain should trigger download",
+        "Navigation: HTML served as text/plain must not be rendered as HTML",
+        "Navigation: PNG served as text/plain must not be sniffed as image"
+      ]
+    }
   }
 }

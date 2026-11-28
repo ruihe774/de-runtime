@@ -494,7 +494,33 @@
       "remote-close.any.worker.html?wpt_flags=h2": false,
       "remote-close.any.worker.html?wss": false,
       "websocket-error.any.html": true,
-      "websocket-error.any.worker.html": true
+      "websocket-error.any.worker.html": true,
+      "read.any.html?default": true,
+      "read.any.html?wpt_flags=h2": false,
+      "read.any.html?wss": false,
+      "read.any.worker.html?default": true,
+      "read.any.worker.html?wpt_flags=h2": false,
+      "read.any.worker.html?wss": false,
+      "remote-close.any.html?default": false,
+      "remote-close.any.worker.html?default": false,
+      "write.any.html?default": {
+        "expectedFailures": [
+          "a write that was incomplete at close time should reject",
+          "garbage collection after close with a pending write promise should not crash",
+          "writing a view on a shared buffer should be rejected"
+        ]
+      },
+      "write.any.html?wpt_flags=h2": false,
+      "write.any.html?wss": false,
+      "write.any.worker.html?default": {
+        "expectedFailures": [
+          "a write that was incomplete at close time should reject",
+          "garbage collection after close with a pending write promise should not crash",
+          "writing a view on a shared buffer should be rejected"
+        ]
+      },
+      "write.any.worker.html?wpt_flags=h2": false,
+      "write.any.worker.html?wss": false
     }
   },
   "Create-url-with-windows-1252-encoding.html": true,
@@ -796,5 +822,7 @@
     "005.html?default": false,
     "005.html?wpt_flags=h2": false,
     "005.html?wss": false
-  }
+  },
+  "back-forward-cache-closes-open-websocket-connection.tentative.window.html": false,
+  "back-forward-cache-with-open-websocket-connection-and-close-it-in-pagehide.window.html": false
 }

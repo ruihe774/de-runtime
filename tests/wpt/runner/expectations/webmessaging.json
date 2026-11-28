@@ -156,5 +156,6 @@
     "028.html": false,
     "029.html": false
   },
-  "worker_postMessage_user_activation.tentative.html": false
+  "worker_postMessage_user_activation.tentative.html": false,
+  "postMessage-to-target-not-fully-active-on-reload.html": false
 }

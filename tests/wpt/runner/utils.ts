@@ -2,7 +2,13 @@
 /// FLAGS
 
 import { parseArgs } from "@std/cli/parse-args";
-import { checkCiHash, join, resolve, ROOT_PATH } from "../../../tools/util.js";
+import { fromFileUrl, join, resolve } from "@std/path";
+
+export const ROOT_PATH = fromFileUrl(new URL("../../../", import.meta.url))
+  .replace(/\/$/, "");
+const SUITE_PATH = join(ROOT_PATH, "tests/wpt/suite");
+/** Python environment for `wpt serve` / `wpt manifest`, created by `setup`. */
+const VENV_PATH = join(ROOT_PATH, "target/wpt-venv");
 
 export const {
   all,
@@ -33,32 +39,13 @@ export function denoBinary() {
   if (binary) {
     return resolve(binary);
   }
+  const fromEnv = Deno.env.get("DE_RUNTIME");
+  if (fromEnv) return resolve(fromEnv);
   const ext = Deno.build.os === "windows" ? ".exe" : "";
   return join(
     ROOT_PATH,
-    `./target/${release ? "release" : "debug"}/deno${ext}`,
+    `./target/${release ? "release" : "debug"}/de-runtime${ext}`,
   );
-}
-
-/// CI SKIP CACHE
-
-async function getWptSubmoduleHash(): Promise<string> {
-  const gitResult = await new Deno.Command("git", {
-    args: ["rev-parse", "HEAD"],
-    cwd: join(ROOT_PATH, "tests", "wpt", "suite"),
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  return new TextDecoder().decode(gitResult.stdout).trim();
-}
-
-export function checkWptCiHash() {
-  return checkCiHash("wpt", async (hasher) => {
-    const hashDenoBinaryTask = hasher.hashFile(denoBinary());
-    const submoduleHash = await getWptSubmoduleHash();
-    await hashDenoBinaryTask;
-    hasher.writeSync(submoduleHash);
-  });
 }
 
 /// WPT TEST MANIFEST
@@ -204,18 +191,34 @@ export function assert(condition: unknown, message: string): asserts condition {
   }
 }
 
+/**
+ * Runs `python <args>` in the suite directory. A `wpt ...` invocation is run
+ * with the venv that `setup` creates, so wpt does not build its own.
+ */
 export function runPy<T extends Omit<Deno.CommandOptions, "cwd">>(
   args: string[],
   options: T,
 ): Deno.ChildProcess {
-  const cmd = Deno.build.os == "windows" ? "python.exe" : "python3";
-  return new Deno.Command(cmd, {
+  if (args[0] === "wpt") {
+    args = [
+      "wpt",
+      "--venv",
+      VENV_PATH,
+      "--skip-venv-setup",
+      ...args.slice(1),
+    ];
+  }
+  return new Deno.Command(venvPython(), {
     args,
     stdout: "inherit",
     stderr: "inherit",
     ...options,
-    cwd: join(ROOT_PATH, "./tests/wpt/suite/"),
+    cwd: SUITE_PATH,
   }).spawn();
+}
+
+function venvPython(): string {
+  return join(VENV_PATH, "bin", "python");
 }
 
 export async function runGitDiff(args: string[]): Promise<void> {
@@ -227,29 +230,40 @@ export async function runGitDiff(args: string[]): Promise<void> {
   }).output();
 }
 
+/**
+ * Creates the Python environment (3.11, as the WPT server requires) with `uv`
+ * unless it already exists.
+ */
 export async function checkPy3Available() {
-  const { success, stdout } = await runPy(["--version"], {
-    stdout: "piped",
-  }).output();
+  try {
+    Deno.statSync(venvPython());
+  } catch {
+    const run = async (cmd: string, args: string[]) => {
+      const { success } = await new Deno.Command(cmd, {
+        args,
+        stdout: "inherit",
+        stderr: "inherit",
+      }).output().catch(() => ({ success: false }));
+      assert(success, `${cmd} ${args.join(" ")} failed (is uv installed?)`);
+    };
+    await run("uv", ["venv", "--python", "3.11", VENV_PATH]);
+    await run("uv", [
+      "pip",
+      "install",
+      "--python",
+      venvPython(),
+      "pyyaml==6.0.1",
+      "zstandard",
+    ]);
+  }
+  const { success, stdout } = await runPy(["--version"], { stdout: "piped" })
+    .output();
   assert(success, "failed to run python --version");
   const output = new TextDecoder().decode(stdout);
   assert(
     output.includes("Python 3.11"),
-    `The ${
-      Deno.build.os == "windows" ? "python.exe" : "python3"
-    } in your path is not Python 3.11.x. See https://github.com/web-platform-tests/wpt/issues/44427 for more details.`,
+    `${venvPython()} is not Python 3.11.x (${output.trim()}); delete ${VENV_PATH} and run setup again`,
   );
-}
-
-export async function cargoBuild() {
-  if (binary) return;
-  const { success } = await new Deno.Command("cargo", {
-    args: ["build", ...(release ? ["--release"] : [])],
-    cwd: ROOT_PATH,
-    stdout: "inherit",
-    stderr: "inherit",
-  }).output();
-  assert(success, "cargo build failed");
 }
 
 export function escapeLoneSurrogates(input: string): string;
@@ -272,15 +286,12 @@ export async function generateRunInfo(): Promise<unknown> {
     "freebsd": "freebsd",
     "openbsd": "openbsd",
   };
-  const proc = await new Deno.Command("git", {
-    args: ["rev-parse", "HEAD"],
-    cwd: join(ROOT_PATH, "tests", "wpt", "suite"),
-    stderr: "inherit",
-  }).output();
-  const revision = (new TextDecoder().decode(proc.stdout)).trim();
+  // tests/wpt/suite/VERSION: "<url> <commit>"
+  const revision = Deno.readTextFileSync(join(SUITE_PATH, "VERSION")).trim()
+    .split(" ").pop()!;
   const proc2 = await new Deno.Command(denoBinary(), {
     args: ["eval", "console.log(JSON.stringify(Deno.version))"],
-    cwd: join(ROOT_PATH, "tests", "wpt", "suite"),
+    cwd: SUITE_PATH,
   }).output();
   const version = JSON.parse(new TextDecoder().decode(proc2.stdout));
   const runInfo = {
@@ -295,7 +306,7 @@ export async function generateRunInfo(): Promise<unknown> {
     "linux_distro": "unknown",
     "revision": revision,
     "python_version": 3,
-    "product": "deno",
+    "product": "de-runtime",
     "debug": false,
     "browser_version": version.deno,
     "browser_channel": version.deno.includes("+") ? "canary" : "stable",

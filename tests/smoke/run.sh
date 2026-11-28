@@ -61,6 +61,8 @@ check "version: Deno.version.deno" 0 "2.9.8"      -- eval -p "Deno.version.deno"
 check "version: user agent"      0 "Deno/2.9.8"    -- eval -p "navigator.userAgent"
 check "version: worker"          0 "Deno/2.9.8 2.9.8" -- eval "new Worker('data:text/javascript,postMessage(navigator.userAgent+\" \"+Deno.version.deno)',{type:'module'}).onmessage=e=>{console.log(e.data);Deno.exit(0)}"
 check "version: --version"       0 "implements deno 2.9.8" -- --version
+check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
+check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 

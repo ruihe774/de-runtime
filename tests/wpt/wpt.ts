@@ -1,9 +1,9 @@
-#!/usr/bin/env -S deno run -RWNE --allow-run --lock=tools/deno.lock.json --config=tests/config/deno.json --unsafely-ignore-certificate-errors
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // deno-lint-ignore-file no-console
 
-// This script is used to run WPT tests for Deno.
+// This script is used to run WPT tests for de-runtime. Run it through
+// tests/wpt/run.sh, which sets up the host names the WPT server needs.
 
 import {
   runSingleTest,
@@ -14,10 +14,7 @@ import {
 import {
   all,
   assert,
-  autoConfig,
-  cargoBuild,
   checkPy3Available,
-  checkWptCiHash,
   escapeLoneSurrogates,
   Expectation,
   EXPECTATIONS_DIR,
@@ -98,18 +95,18 @@ switch (command) {
 
   case "run": {
     await checkPy3Available();
-    await cargoBuild();
-    const ciHash = await checkWptCiHash();
-    if (ciHash.skip) break;
-    const exitCode = await run();
-    if (exitCode === 0) await ciHash.commit();
-    Deno.exit(exitCode);
+    Deno.exit(await run());
     break;
   }
 
   case "update":
-    await cargoBuild();
+    await checkPy3Available();
     await update();
+    break;
+
+  case "prune":
+    await checkPy3Available();
+    prune();
     break;
 
   default:
@@ -124,74 +121,61 @@ switch (command) {
     update
       Update the expectations directory to match the current reality.
 
-More details at https://docs.deno.com/runtime/manual/references/contributing/web_platform_tests
+    prune
+      Drop expectations of tests that are not in the vendored suite (after
+      tests/wpt/vendor_suite.py removed some of them).
+
+See tests/wpt/README.md.
 
     `);
     break;
 }
 
 async function setup() {
-  const hostsPath = Deno.build.os == "windows"
-    ? `${Deno.env.get("SystemRoot")}\\System32\\drivers\\etc\\hosts`
-    : "/etc/hosts";
-  // TODO(lucacsonato): use this when 1.7.1 is released.
-  // const records = await Deno.resolveDns("web-platform.test", "A");
-  // const etcHostsConfigured = records[0] == "127.0.0.1";
-  const hostsFile = await Deno.readTextFile(hostsPath);
-  const etcHostsConfigured = hostsFile.includes("web-platform.test");
+  // The WPT server answers on web-platform.test and its subdomains, which have
+  // to resolve to 127.0.0.1. tests/wpt/run.sh arranges that in a private mount
+  // namespace when /etc/hosts does not have them and we are not root.
+  const hostsFile = await Deno.readTextFile("/etc/hosts");
+  if (!hostsFile.includes("web-platform.test")) {
+    console.log(
+      red(
+        "/etc/hosts has no web-platform.test entries. Run this through " +
+          "tests/wpt/run.sh, or add them: " +
+          "`python3 tests/wpt/suite/wpt make-hosts-file | sudo tee -a /etc/hosts`",
+      ),
+    );
+    Deno.exit(1);
+  }
+  console.log(green("Setup complete!"));
+}
 
-  if (etcHostsConfigured) {
-    console.log(hostsPath + " is already configured.");
-  } else {
-    const autoConfigure = autoConfig ||
-      confirm(
-        `The WPT require certain entries to be present in your ${hostsPath} file. Should these be configured automatically?`,
-      );
-    if (autoConfigure) {
-      const { success, stdout } = await runPy(["wpt", "make-hosts-file"], {
-        stdout: "piped",
-      }).output();
-      assert(success, "wpt make-hosts-file should not fail");
-      const entries = new TextDecoder().decode(stdout);
-      const file = await Deno.open(hostsPath, { append: true }).catch((err) => {
-        if (err instanceof Deno.errors.PermissionDenied) {
-          throw new Error(
-            `Failed to open ${hostsPath} (permission error). Please run this command again with sudo, or configure the entries manually.`,
-          );
-        } else {
-          throw err;
-        }
-      });
-      await writeAll(
-        file,
-        new TextEncoder().encode(
-          "\n\n# Configured for Web Platform Tests (Deno)\n" + entries,
-        ),
-      );
-      console.log(`Updated ${hostsPath}`);
-    } else {
-      console.log(`Please configure the ${hostsPath} entries manually.`);
-      if (Deno.build.os == "windows") {
-        console.log("To do this run the following command in PowerShell:");
-        console.log("");
-        console.log("    cd tests/wpt/suite/");
-        console.log(
-          "    python.exe wpt make-hosts-file | Out-File $env:SystemRoot\\System32\\drivers\\etc\\hosts -Encoding ascii -Append",
-        );
-        console.log("");
+/** Removes the expectations of tests that the manifest does not know. */
+function prune() {
+  const tests = new Set(
+    discoverTestsToRun(new TestFilter([]), true).map((t) => t.path),
+  );
+  function walk(parent: Expectation, parentPath: string): Expectation {
+    const kept: Expectation = {};
+    for (const [key, value] of Object.entries(parent)) {
+      const path = `${parentPath}/${key}`;
+      if (isLeafExpectation(value)) {
+        if (tests.has(path)) kept[key] = value;
       } else {
-        console.log("To do this run the following command in your shell:");
-        console.log("");
-        console.log("    cd tests/wpt/suite/");
-        console.log(
-          "    python3 ./wpt make-hosts-file | sudo tee -a /etc/hosts",
-        );
-        console.log("");
+        const sub = walk(value as Expectation, path);
+        if (Object.keys(sub).length > 0) kept[key] = sub;
       }
     }
+    return kept;
   }
-
-  console.log(green("Setup complete!"));
+  const before = getExpectation();
+  const after = walk(before, "");
+  saveExpectation(after);
+  const count = (e: Expectation): number =>
+    Object.values(e).reduce<number>(
+      (n, v) => n + (isLeafExpectation(v) ? 1 : count(v as Expectation)),
+      0,
+    );
+  console.log(`expectations: ${count(before)} -> ${count(after)} entries`);
 }
 
 function isLeafExpectation(e: unknown): e is boolean | TestExpectation {
@@ -531,21 +515,29 @@ Options:
   console.log(`Going to run ${tests.length} test files.`);
 
   const results = await runWithTestUtil(false, async () => {
-    const results = [];
-
-    for (const test of tests) {
-      console.log(`${blue("-".repeat(40))}\n${bold(test.path)}`);
-      const result = await runSingleTest(
-        test.url,
-        test.options,
-        json ? () => {} : createReportTestCase(test.expectation),
-        inspectBrk,
-        { long: 60_000, default: 10_000 },
-      );
-      results.push({ test, result });
-      reportVariation(result, test.expectation);
+    const results: { test: TestToRun; result: TestResult }[] = [];
+    // Like `run`: suites in parallel, the tests of a suite one after another.
+    const iter = pooledMap(
+      navigator.hardwareConcurrency,
+      partitionTests(tests),
+      async (suiteTests) => {
+        for (const test of suiteTests) {
+          const result = await runSingleTest(
+            test.url,
+            test.options,
+            () => {},
+            inspectBrk,
+            { long: 60_000, default: 10_000 },
+          );
+          results.push({ test, result });
+          console.log(`${blue("-".repeat(40))}\n${bold(test.path)}`);
+          reportVariation(result, test.expectation);
+        }
+      },
+    );
+    for await (const _ of iter) {
+      // wait for all partitions
     }
-
     return results;
   });
   const endTime = Date.now();

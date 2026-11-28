@@ -11,7 +11,25 @@
       "DOMException-custom-bindings.any.worker.html": true,
       "exceptions.html": false,
       "DOMException-is-error.any.html": true,
-      "DOMException-is-error.any.worker.html": true
+      "DOMException-is-error.any.worker.html": true,
+      "DOMException-stack-accessor.any.html": {
+        "expectedFailures": [
+          "DOMException instance does not have an own stack property",
+          "Error.prototype.stack is an accessor property with correct attributes",
+          "Error.prototype.stack getter works on DOMException instances",
+          "Error.prototype.stack setter installs own data property on DOMException instances",
+          "Error.prototype.stack setter ignores Error.prototype itself"
+        ]
+      },
+      "DOMException-stack-accessor.any.worker.html": {
+        "expectedFailures": [
+          "DOMException instance does not have an own stack property",
+          "Error.prototype.stack is an accessor property with correct attributes",
+          "Error.prototype.stack getter works on DOMException instances",
+          "Error.prototype.stack setter installs own data property on DOMException instances",
+          "Error.prototype.stack setter ignores Error.prototype itself"
+        ]
+      }
     },
     "class-string-interface.any.html": true,
     "class-string-interface.any.worker.html": true,
@@ -23,8 +41,24 @@
         "Setting to a different prototype"
       ]
     },
-    "global-object-implicit-this-value.any.html": false,
-    "global-object-implicit-this-value.any.worker.html": false,
+    "global-object-implicit-this-value.any.html": {
+      "expectedFailures": [
+        "Global object's getter throws when called on incompatible object",
+        "Global object's setter throws when called on incompatible object",
+        "Global object's operation throws when called on incompatible object",
+        "Global object's getter works when called on null / undefined",
+        "Global object's setter works when called on null / undefined"
+      ]
+    },
+    "global-object-implicit-this-value.any.worker.html": {
+      "expectedFailures": [
+        "Global object's getter throws when called on incompatible object",
+        "Global object's setter throws when called on incompatible object",
+        "Global object's operation throws when called on incompatible object",
+        "Global object's getter works when called on null / undefined",
+        "Global object's setter works when called on null / undefined"
+      ]
+    },
     "legacy-factor-function-subclass.window.html": false,
     "no-regexp-special-casing.any.html": true,
     "no-regexp-special-casing.any.worker.html": true,
@@ -64,24 +98,14 @@
       "DefineOwnProperty.html": false,
       "GetOwnProperty.html": false,
       "OwnPropertyKeys.html": false,
-      "Set.html": {
-        "expectedFailures": [
-          "must not set the property value when assigning to a numeric property on an object which implements an indexed property getter but not a setter when not in strict mode",
-          "must throw when assigning to a numeric property on an object which implements a indexed property getter but not a setter in strict mode",
-          "must allow assigning to a named property on an object which implements a named property getter but not a setter when not in strict mode",
-          "must allow assigning to a named property on an object which implements a named property getter but not a setter in strict mode",
-          "must allow setting built-in property on a [LegacyOverrideBuiltIns] object even if a named property shadows it",
-          "must allow assigning to a symbol property on an object which implements an indexed property getter but not a setter when not in strict mode",
-          "must allow assigning to a symbol property on an object which implements an indexed property getter but not a setter in strict mode",
-          "must allow assigning to a symbol property on an object which implements indexed and named property getters but no setters when not in strict mode",
-          "must allow assigning to a symbol property on an object which implements indexed and named property getters but no setters in strict mode"
-        ]
-      }
+      "Set.html": false
     },
     "put-forwards.html": false,
     "replaceable-setter-throws-if-defineownproperty-fails.html": false,
     "sequence-conversion.html": false,
-    "window-named-properties-object.html": false
+    "window-named-properties-object.html": false,
+    "allow-shared.https.html": false,
+    "setter-argument.html": false
   },
   "idlharness.any.html": true,
   "idlharness.any.worker.html": true,

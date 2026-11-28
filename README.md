@@ -62,19 +62,22 @@ cargo build --release -p de-runtime
 ```bash
 tests/smoke/run.sh target/release/de-runtime   # end-to-end smoke tests
 cargo build -p test_server && tests/harness/run.sh   # Deno's upstream unit tests
+tests/wpt/run.sh setup && tests/wpt/run.sh run --all # web-platform-tests (needs uv, see tests/wpt/README.md)
 ```
 
 This is an early fork. Behaviour is verified by `tests/smoke` and by the restored upstream unit tests
 (`tests/harness/run.sh`, checked against `tests/harness/expectations/unit.json`: skipped files for removed features,
-and the few known failures, each with a reason).
-Deno's WPT and spec suites are not ported yet.
+and the few known failures, each with a reason), and by about 4,900 web-platform-test files
+(`tests/wpt/run.sh`, checked against `tests/wpt/runner/expectations/`). Deno's `tests/specs` are not ported yet.
 
-- [ ] Conformance tests: `tests/unit` is green against its expectations (1913 pass, 10 known failures, 17 files
-      skipped); still to do: CI, WPT, a slice of `tests/specs`, enforcing `sanitizeOps`/`sanitizeResources`
-      (currently stubbed), and the `websocketWriteLock` race.
+- [ ] Conformance tests: `tests/unit` (1913 pass, 10 known failures, 17 files skipped) and WPT (4,884 files,
+      974 with expected failures) are green against their expectations; still to do: CI, a slice of
+      `tests/specs`, enforcing `sanitizeOps`/`sanitizeResources` (currently stubbed), the `websocketWriteLock`
+      race, and `fetch/api/abort/keepalive.html` (aborting a fetch whose `Response` was dropped does not close the
+      connection when the GC has run; the abort signal's dependent signal is collected).
 - [ ] Remove the inert Deploy tunnel (`ext/net/tunnel.rs`, `deno_tunnel`) and decide on OpenTelemetry (`ext/telemetry`, ~165 call sites in `ext/http`).
 - [ ] Single-source the four duplicated extension lists (`runtime/{worker,web_worker,snapshot,snapshot_info}.rs`).
-- [ ] `--deny-*` / `--ignore-*` flags, prompts, `--allow-import` enforcement in the loader.
+- [ ] Permission prompts and `--allow-import` enforcement in the loader.
 - [ ] Audit the `unsafe` wrappers added for rusty_v8 152 (`Global::open`).
 - [ ] Optional tiers: `jsr:`/`npm:` resolution, lockfile, `--inspect`, V8 code cache, `--watch`.
 

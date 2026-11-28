@@ -561,5 +561,10 @@
   "xmlhttprequest-timeout-worker-twice.html?load%20fires%20normally%20with%20same%20timeout%20set%20twice": false,
   "xmlhttprequest-timeout-worker-twice.html?timeout%20fires%20normally%20with%20same%20timeout%20set%20twice": false,
   "abort-with-error.any.html": false,
-  "abort-with-error.any.worker.html": false
+  "abort-with-error.any.worker.html": false,
+  "abort-during-navigation.window.html": false,
+  "abort-progress-events.any.html": false,
+  "abort-progress-events.any.worker.html": false,
+  "sync-xhr-supported-by-permissions-policy.tentative.html": false,
+  "xmlhttprequest-sync-default-permissions-policy.tentative.sub.html": false
 }
