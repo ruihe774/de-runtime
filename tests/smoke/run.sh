@@ -57,6 +57,10 @@ check "harness: expected failures" 0 "1 passed, 4 expected failures, 0 unexpecte
 check "harness: unexpected pass fails" 1 "UNEXPECTED PASS passes" \
   -- run -A ../harness/main.ts --quiet --expectations=../harness/fixtures/stale.expect.json ../harness/fixtures/failing.ts
 STDIN='console.log("stdin", Deno.args.join())' check "run from stdin" 0 "stdin x,y" -- run - x y
+check "version: Deno.version.deno" 0 "2.9.8"      -- eval -p "Deno.version.deno"
+check "version: user agent"      0 "Deno/2.9.8"    -- eval -p "navigator.userAgent"
+check "version: worker"          0 "Deno/2.9.8 2.9.8" -- eval "new Worker('data:text/javascript,postMessage(navigator.userAgent+\" \"+Deno.version.deno)',{type:'module'}).onmessage=e=>{console.log(e.data);Deno.exit(0)}"
+check "version: --version"       0 "implements deno 2.9.8" -- --version
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 

@@ -38,5 +38,7 @@ cargo clippy -p de-runtime
 - Extension JS is baked into the snapshot; rebuild after changing it.
 - No Node compat: do not reintroduce `node:`-dependent code in `ext/*`.
 - `deno_*` crate names stay unchanged so upstream changes remain mergeable.
+- `cli/version.txt` is the Deno version the fork implements (`Deno.version.deno`, `Deno/x.y.z` user agent). Update it
+  with every merge from upstream (it is the `version.txt` upstream keeps in `cli/lib/`).
 - Keep changes minimal; add a smoke test in `tests/smoke/` for behaviour changes.
 - Commit messages: imperative, descriptive subject. No force pushes.

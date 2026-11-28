@@ -31,6 +31,8 @@ use deno_runtime::UNSTABLE_FEATURES;
 use crate::certs::CertStore;
 use crate::flags::RunFlags;
 use crate::loader::Loader;
+use crate::version::DENO_VERSION;
+use crate::version::USER_AGENT;
 
 type Sys = sys_traits::impls::RealSys;
 
@@ -171,6 +173,8 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       bootstrap: BootstrapOptions {
         location: Some(args.main_module),
         mode: WorkerExecutionMode::Worker,
+        deno_version: DENO_VERSION.to_string(),
+        user_agent: USER_AGENT.to_string(),
         enable_testing_features: config.enable_testing_features,
         unstable_features: config.unstable_features.clone(),
         no_legacy_abort: config.no_legacy_abort,
@@ -252,6 +256,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     let options = WorkerOptions {
       bootstrap: BootstrapOptions {
         args: flags.script_args,
+        deno_version: DENO_VERSION.to_string(),
+        user_agent: USER_AGENT.to_string(),
         location: config.location.clone(),
         enable_testing_features: config.enable_testing_features,
         unstable_features: config.unstable_features.clone(),

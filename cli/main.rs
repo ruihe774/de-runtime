@@ -4,6 +4,7 @@ mod certs;
 mod flags;
 mod loader;
 mod test_ops;
+mod version;
 mod worker;
 
 fn main() {
@@ -15,7 +16,11 @@ fn main() {
       return;
     }
     Ok(flags::Command::Version) => {
-      println!("de-runtime {}", env!("CARGO_PKG_VERSION"));
+      println!(
+        "de-runtime {} (implements deno {})",
+        env!("CARGO_PKG_VERSION"),
+        version::DENO_VERSION
+      );
       return;
     }
     Err(message) => {
