@@ -6,6 +6,7 @@
     "@std/assert/equal": "./tests/util/std/assert/equal.ts",
     "@std/assert/equals": "./tests/util/std/assert/equals.ts",
     "@std/async/delay": "./tests/util/std/async/delay.ts",
+    "@std/async/pool": "./tests/util/std/async/pool.ts",
     "@std/bytes/concat": "./tests/util/std/bytes/concat.ts",
     "@std/bytes/copy": "./tests/util/std/bytes/copy.ts",
     "@std/cli/parse-args": "./tests/util/std/cli/parse_args.ts",
@@ -80,9 +81,12 @@
     "@std/path/windows/resolve": "./tests/util/std/path/windows/resolve.ts",
     "@std/path/windows/to-file-url": "./tests/util/std/path/windows/to_file_url.ts",
     "@std/path/windows/to-namespaced-path": "./tests/util/std/path/windows/to_namespaced_path.ts",
+    "@std/streams/text-line-stream": "./tests/util/std/streams/text_line_stream.ts",
+    "@std/streams/to-transform-stream": "./tests/util/std/streams/to_transform_stream.ts",
     "@std/testing/snapshot": "./tests/util/std/testing/snapshot.ts",
     "@std/testing/types": "./tests/util/std/testing/types.ts",
     "@std/testing/unstable-snapshot": "./tests/util/std/testing/unstable_snapshot.ts",
+    "jsr:@b-fuze/deno-dom@0.1.56/wasm": "./tests/util/deno_dom/deno-dom-wasm.ts",
     "node:http2": "./tests/harness/shims/node_http2.ts",
     "node:process": "./tests/harness/shims/node_process.ts"
   }

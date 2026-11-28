@@ -4,3 +4,6 @@
 
 # Restored upstream fixtures that were committed with CRLF line endings.
 /tests/testdata/tls/localhost_ecc.* -text
+
+# The vendored web-platform-tests must stay byte-identical (CRLF in .asis files etc.).
+/tests/wpt/suite/** -text
