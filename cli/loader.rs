@@ -33,6 +33,8 @@ pub struct Loader {
   pub cache_dir: PathBuf,
   /// Source of the virtual module run by `eval`, with its specifier.
   pub eval_source: Option<(ModuleSpecifier, Arc<String>)>,
+  /// Resolves `blob:` URLs (e.g. `new Worker(URL.createObjectURL(blob))`).
+  pub blob_store: Arc<deno_runtime::deno_web::BlobStore>,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
@@ -49,8 +51,15 @@ fn cache_key(specifier: &ModuleSpecifier) -> String {
 async fn read_source(
   specifier: &ModuleSpecifier,
   cache_dir: &std::path::Path,
+  blob_store: &deno_runtime::deno_web::BlobStore,
 ) -> Result<(Vec<u8>, Option<String>), ModuleLoaderError> {
   match specifier.scheme() {
+    "blob" => {
+      let blob = blob_store
+        .get_object_url(specifier.clone())
+        .ok_or_else(|| err(format!("blob URL `{specifier}` not found")))?;
+      Ok((blob.read_all().await, Some(blob.media_type.clone())))
+    }
     "file" => {
       let path = specifier.to_file_path().map_err(|_| err("bad file URL"))?;
       Ok((std::fs::read(path).map_err(err)?, None))
@@ -150,6 +159,7 @@ impl ModuleLoader for Loader {
   ) -> ModuleLoadResponse {
     let specifier = specifier.clone();
     let cache_dir = self.cache_dir.clone();
+    let blob_store = self.blob_store.clone();
     let eval_source = self
       .eval_source
       .as_ref()
@@ -159,7 +169,7 @@ impl ModuleLoader for Loader {
       async move {
         let (bytes, content_type) = match eval_source {
           Some(bytes) => (bytes, None),
-          None => read_source(&specifier, &cache_dir).await?,
+          None => read_source(&specifier, &cache_dir, &blob_store).await?,
         };
         let media_type = match content_type {
           Some(content_type) if specifier.scheme() != "file" => {

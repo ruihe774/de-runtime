@@ -1,5 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+mod certs;
 mod flags;
 mod loader;
 mod test_ops;
@@ -22,6 +23,17 @@ fn main() {
       std::process::exit(2);
     }
   };
+
+  if !flags.v8_flags.is_empty() {
+    // The first element stands in for the program name.
+    let mut v8_args = vec!["UNUSED_BUT_NECESSARY_ARG0".to_string()];
+    v8_args.extend(flags.v8_flags.iter().cloned());
+    let unknown = deno_core::v8_set_flags(v8_args);
+    if unknown.len() > 1 {
+      eprintln!("error: unknown V8 flags: {}", unknown[1..].join(" "));
+      std::process::exit(2);
+    }
+  }
 
   // Needed by the TLS stack (fetch, WebSocket, Deno.connectTls, ...).
   let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();

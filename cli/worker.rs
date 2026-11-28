@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use deno_core::CompiledWasmModuleStore;
 use deno_core::ModuleSpecifier;
+use deno_core::SharedArrayBufferStore;
 use deno_runtime::BootstrapOptions;
 use deno_runtime::FeatureChecker;
 use deno_runtime::WorkerExecutionMode;
@@ -15,6 +17,7 @@ use deno_runtime::deno_permissions::Permissions;
 use deno_runtime::deno_permissions::PermissionsContainer;
 use deno_runtime::deno_permissions::RuntimePermissionDescriptorParser;
 use deno_runtime::deno_web::BlobStore;
+use deno_runtime::deno_web::InMemoryBroadcastChannel;
 use deno_runtime::ops::worker_host::CreateWebWorkerCb;
 use deno_runtime::web_worker::WebWorker;
 use deno_runtime::web_worker::WebWorkerOptions;
@@ -23,6 +26,9 @@ use deno_runtime::worker::MainWorker;
 use deno_runtime::worker::WorkerOptions;
 use deno_runtime::worker::WorkerServiceOptions;
 
+use deno_runtime::UNSTABLE_FEATURES;
+
+use crate::certs::CertStore;
 use crate::flags::RunFlags;
 use crate::loader::Loader;
 
@@ -63,26 +69,98 @@ fn resolve_entry(entry: &str) -> Result<ModuleSpecifier, String> {
     .map_err(|_| format!("bad path `{}`", path.display()))
 }
 
-fn create_web_worker_callback(
+/// Settings every worker, main or Web Worker, is created with.
+#[derive(Clone)]
+struct WorkerConfig {
   import_map: Arc<Option<import_map::ImportMap>>,
   cache_dir: PathBuf,
-) -> Arc<CreateWebWorkerCb> {
-  Arc::new(move |args| {
-    let services = WebWorkerServiceOptions {
+  location: Option<ModuleSpecifier>,
+  enable_testing_features: bool,
+  unsafely_ignore_certificate_errors: Option<Vec<String>>,
+  cert_store: Arc<CertStore>,
+  /// The `--unstable-*` features that are on, and their bootstrap ids.
+  feature_checker: Arc<FeatureChecker>,
+  unstable_features: Vec<i32>,
+  // Shared by the main worker and every Web Worker, so that blob URLs,
+  // `BroadcastChannel`, `SharedArrayBuffer` and `WebAssembly.Module` work
+  // across them.
+  blob_store: Arc<BlobStore>,
+  broadcast_channel: InMemoryBroadcastChannel,
+  shared_array_buffer_store: SharedArrayBufferStore,
+  compiled_wasm_module_store: CompiledWasmModuleStore,
+}
+
+impl WorkerConfig {
+  fn from_flags(flags: &RunFlags) -> Result<Self, String> {
+    let import_map = Arc::new(
+      flags
+        .import_map
+        .as_deref()
+        .map(load_import_map)
+        .transpose()?,
+    );
+    let location = flags
+      .location
+      .as_deref()
+      .map(|url| {
+        ModuleSpecifier::parse(url)
+          .map_err(|e| format!("--location `{url}`: {e}"))
+      })
+      .transpose()?;
+    let mut feature_checker = FeatureChecker::default();
+    let mut unstable_features = Vec::new();
+    for feature in UNSTABLE_FEATURES {
+      if flags.unstable.contains(&feature.name) {
+        feature_checker.enable_feature(feature.name);
+        unstable_features.push(feature.id);
+      }
+    }
+    Ok(Self {
+      import_map,
+      cache_dir: cache_dir(),
+      location,
+      enable_testing_features: flags.enable_testing_features,
+      unsafely_ignore_certificate_errors: flags
+        .unsafely_ignore_certificate_errors
+        .clone(),
+      cert_store: Arc::new(CertStore::load(&flags.certs)?),
+      feature_checker: Arc::new(feature_checker),
+      unstable_features,
       blob_store: Arc::new(BlobStore::default()),
       broadcast_channel: Default::default(),
-      compiled_wasm_module_store: None,
-      feature_checker: Arc::new(FeatureChecker::default()),
+      shared_array_buffer_store: Default::default(),
+      compiled_wasm_module_store: Default::default(),
+    })
+  }
+
+  fn loader(
+    &self,
+    eval_source: Option<(ModuleSpecifier, Arc<String>)>,
+  ) -> Loader {
+    Loader {
+      import_map: self.import_map.clone(),
+      cache_dir: self.cache_dir.clone(),
+      eval_source,
+      blob_store: self.blob_store.clone(),
+    }
+  }
+}
+
+fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
+  Arc::new(move |args| {
+    let services = WebWorkerServiceOptions {
+      blob_store: config.blob_store.clone(),
+      broadcast_channel: config.broadcast_channel.clone(),
+      compiled_wasm_module_store: Some(
+        config.compiled_wasm_module_store.clone(),
+      ),
+      feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
       main_inspector_session_tx: Default::default(),
-      module_loader: Rc::new(Loader {
-        import_map: import_map.clone(),
-        cache_dir: cache_dir.clone(),
-        eval_source: None,
-      }),
+      module_loader: Rc::new(config.loader(None)),
       permissions: args.permissions,
-      root_cert_store_provider: None,
-      shared_array_buffer_store: None,
+      root_cert_store_provider: Some(config.cert_store.clone()),
+      shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
     };
     let options = WebWorkerOptions {
       name: args.name,
@@ -91,18 +169,20 @@ fn create_web_worker_callback(
       bootstrap: BootstrapOptions {
         location: Some(args.main_module),
         mode: WorkerExecutionMode::Worker,
+        enable_testing_features: config.enable_testing_features,
+        unstable_features: config.unstable_features.clone(),
         ..Default::default()
       },
       extensions: vec![],
       startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
       residual_lazy_js_sources: deno_snapshots::RESIDUAL_LAZY_JS,
       residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
-      unsafely_ignore_certificate_errors: None,
+      unsafely_ignore_certificate_errors: config
+        .unsafely_ignore_certificate_errors
+        .clone(),
       create_params: None,
       seed: None,
-      create_web_worker_cb: Arc::new(|_| {
-        unimplemented!("nested workers are not supported yet")
-      }),
+      create_web_worker_cb: create_web_worker_callback(config.clone()),
       format_js_error_fn: None,
       worker_type: args.worker_type,
       stdio: Default::default(),
@@ -134,14 +214,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     .eval
     .clone()
     .map(|code| (main_module.clone(), Arc::new(code)));
-  let import_map = Arc::new(
-    flags
-      .import_map
-      .as_deref()
-      .map(load_import_map)
-      .transpose()?,
-  );
-  let cache_dir = cache_dir();
+  let config = WorkerConfig::from_flags(&flags)?;
 
   let parser = Arc::new(RuntimePermissionDescriptorParser::new(Sys::default()));
   let permissions = if flags.allow_all {
@@ -159,31 +232,35 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     .map_err(|e| e.to_string())?;
   Ok(runtime.block_on(async move {
     let services = WorkerServiceOptions {
-      blob_store: Arc::new(BlobStore::default()),
-      broadcast_channel: Default::default(),
-      feature_checker: Arc::new(FeatureChecker::default()),
+      blob_store: config.blob_store.clone(),
+      broadcast_channel: config.broadcast_channel.clone(),
+      feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
-      module_loader: Rc::new(Loader {
-        import_map: import_map.clone(),
-        cache_dir: cache_dir.clone(),
-        eval_source,
-      }),
+      module_loader: Rc::new(config.loader(eval_source)),
       permissions,
-      root_cert_store_provider: None,
+      root_cert_store_provider: Some(config.cert_store.clone()),
       fetch_dns_resolver: Default::default(),
-      shared_array_buffer_store: None,
-      compiled_wasm_module_store: None,
+      shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
+      compiled_wasm_module_store: Some(
+        config.compiled_wasm_module_store.clone(),
+      ),
       v8_code_cache: None,
     };
     let options = WorkerOptions {
       bootstrap: BootstrapOptions {
         args: flags.script_args,
+        location: config.location.clone(),
+        enable_testing_features: config.enable_testing_features,
+        unstable_features: config.unstable_features.clone(),
         ..Default::default()
       },
+      unsafely_ignore_certificate_errors: config
+        .unsafely_ignore_certificate_errors
+        .clone(),
       startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
       residual_lazy_js_sources: deno_snapshots::RESIDUAL_LAZY_JS,
       residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
-      create_web_worker_cb: create_web_worker_callback(import_map, cache_dir),
+      create_web_worker_cb: create_web_worker_callback(config.clone()),
       extensions: vec![crate::test_ops::de_test_harness::init()],
       ..Default::default()
     };

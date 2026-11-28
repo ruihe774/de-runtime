@@ -42,6 +42,12 @@ check "eval"                     0 "3"            -- eval -p "1 + 2"
 check "eval args"                0 "x y"          -- eval "console.log(Deno.args.join(' '))" x y
 check "test harness selftest"    0 "0 failed, 2 ignored" -- run -A ../harness/main.ts --quiet ../harness/selftest_test.ts
 check "test harness reports failures" 1 "1 passed, 4 failed" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
+check "flags: none"              0 "undefined undefined a,b" -- run flags.js a b
+check "flags: location/unstable" 0 "http://x.test/ function a,b" \
+  -- run --location http://x.test/ --unstable-net --no-prompt -q --v8-flags=--expose-gc flags.js a b
+check "flags: unknown unstable"  2 "unknown flag"  -- run --unstable-nope flags.js
+check "flags: missing --cert"    1 "--cert"        -- run --cert does-not-exist.pem flags.js
+check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" -- run -A workers.js
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 
