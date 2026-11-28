@@ -1,3 +1,5 @@
+> Written during the spike phase against upstream `d196f635`. Paths under `cli/` refer to Deno's original CLI, which this fork replaced; the `libs/*` crate analysis still applies.
+
 # Deno CLI-side survey: what a `deno run`-only CLI needs
 
 Snapshot: `denoland/deno` @ d196f635 (2026-11-28), `deno` 2.9.8, `deno_core` 0.413.0, `deno_runtime` 0.268.0.

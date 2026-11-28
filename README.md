@@ -11,6 +11,19 @@ continues to be developed upstream, so the V8 binding is not maintained here.
 de-runtime run [OPTIONS] <FILE|URL> [ARGS...]
 ```
 
+## Why this fork exists
+
+Deno announced that its team is joining Cloudflare: the runtime gets monthly fixes for one more year,
+then development ends (the project stays open source). Deno Deploy shuts down sooner. rusty_v8 keeps
+being developed, so the V8 binding is not part of the maintenance burden.
+
+The idea is that an essential subset is cheaper to maintain than all of Deno. Spikes showed that the
+monorepo is layered well enough to cut by *deleting* code: the cloud and exotic extensions are leaf
+crates, and the CLI is mostly tools (about 15-18k of its 176k lines are needed to run a script). What
+remains is `deno_core` + the Web/`Deno.*` extensions + permissions, a small snapshot-based CLI, and about
+544 crates instead of 854, with the same ~10 ms startup. The largest single removal is Node compat
+(`ext/node` and its resolvers, about 215k lines), which also had to be unwound from the timer globals.
+
 ## What is in
 
 - **Engine:** `deno_core` / `deno_ops` / `serde_v8` on rusty_v8 152.x, startup snapshot (~10 ms start).
@@ -23,7 +36,7 @@ de-runtime run [OPTIONS] <FILE|URL> [ARGS...]
   `DE_RUNTIME_DIR`) and `data:` specifiers, TS/TSX/JSX (type stripping, **no type checking**),
   JSON and Wasm modules, import maps (`--import-map=FILE`).
 
-## What is out
+## What was removed
 
 | Removed | Notes |
 |---|---|
@@ -33,9 +46,11 @@ de-runtime run [OPTIONS] <FILE|URL> [ARGS...]
 | Tooling: lsp, lint, fmt, doc, test, bench, bundle, compile, publish, upgrade, task, repl, type checker | |
 | `jsr:` imports, lockfile, `deno.json` / `package.json` config | Not implemented yet |
 
-See [docs/feasibility-report.md](docs/feasibility-report.md) for the survey this fork is based on,
-[docs/cli-survey.md](docs/cli-survey.md) for what a fuller CLI would need, and
-[docs/no-node-spike.md](docs/no-node-spike.md) for how Node compat was removed.
+More detail: [docs/cli-survey.md](docs/cli-survey.md) maps what a fuller CLI (`jsr:`/`npm:`, config,
+lockfile) would need and which published `libs/*` crates to reuse;
+[docs/no-node-spike.md](docs/no-node-spike.md) records what removing Node compat touched, which is
+useful when merging upstream changes. Both were written during the spike phase, so paths and branch
+names in them are historical.
 
 ## Layout
 

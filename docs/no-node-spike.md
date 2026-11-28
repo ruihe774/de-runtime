@@ -1,3 +1,5 @@
+> Written during the spike phase. Branch names and the harness (`spikes-nonode`) are historical; the changes themselves are part of this repository's history (`spike/min-runtime-nonode`).
+
 # Spike: prune deno_node from `runtime` (branch min-runtime-nonode)
 
 Commits on top of ad72f99e: `03c064e7` (stage 1: Rust ext/generics/bootstrap + timers), then stage 2 (node worker type, thread ops, node-only internals).
