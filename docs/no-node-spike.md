@@ -1,9 +1,9 @@
-> Written during the spike phase. Branch names and the harness (`spikes-nonode`) are historical; the changes themselves are part of this repository's history (`spike/min-runtime-nonode`).
+> Notes from removing Node compatibility from `runtime`, kept as a guide for merging upstream changes. Counts are from the time of the removal.
 
-# Spike: prune deno_node from `runtime` (branch min-runtime-nonode)
+# Removing deno_node from `runtime`
 
-Commits on top of ad72f99e: `03c064e7` (stage 1: Rust ext/generics/bootstrap + timers), then stage 2 (node worker type, thread ops, node-only internals).
-**Builds and runs**: `cd spikes-nonode && cargo build -p s2-minrt`; hello.js, surface.js (no Worker part), and an extra smoke test (`notes/nonode-extra.js`: timers/interval/clear/unref, AbortSignal.timeout, Deno.serve + WebSocket upgrade, Deno.Command piped stdio, HMAC CryptoKey + structuredClone, listen) all match the with-node output except for the lost globals below. Workers also verified using an extra harness bin `s2-minrt/src/bin/w.rs` (`./target/debug/w ../notes/surface.js` -> "worker says hi from worker").
+Done in two stages: first the Rust extensions/generics/bootstrap and timers, then the node worker type, thread ops and node-only internals.
+After removal, a hello-world script, a Web/`Deno.*` surface script and a smoke test (timers, AbortSignal.timeout, Deno.serve + WebSocket upgrade, Deno.Command piped stdio, HMAC CryptoKey + structuredClone, listen) match the with-node output except for the lost globals below. Workers were verified too.
 
 ## Removed
 Rust
@@ -19,9 +19,9 @@ JS
 - 90_deno_ns.js lazy internals for process IPC; 11_workers.js node:worker_threads warning.
 
 ## Numbers
-- `git diff --shortstat ad72f99e`: 14 files, +55 / -1204.
+- Diff of the removal: 14 files, +55 / -1204.
 - Not compiled anymore: ext/node (40.3k Rust + 132.9k JS/TS), ext/node_crypto (12.3k), libs/node_resolver (6.8k), libs/resolver (22.1k) ≈ 215k LOC.
-- Crates in `cargo tree -p s2-minrt -e normal`: 584 -> 508 (-76). Debug binary 872 MB -> 705 MB.
+- Crates in the runtime's normal dependency tree: 584 -> 508 (-76). Debug binary 872 MB -> 705 MB.
 
 ## Globals / APIs lost
 `process`, `Buffer`, `setImmediate`, `clearImmediate`, `global`; all `node:*` imports/require; `Worker` `{type:"node"}`/worker_threads; process IPC (`Deno.Command` `ipc` option still compiles in ext/process but nothing consumes it). Not provided as shims. Everything in `Deno.*` kept (109 keys, same as before). setTimeout/setInterval/clear* are now web timers (ids are numbers, not Timeout objects; `.unref()` objects gone, use `Deno.unrefTimer`).
@@ -32,4 +32,3 @@ JS
 - The `internals.uint8ArrayToHex` capture was node-buffer only.
 - Previously `Deno.refTimer/unrefTimer` used web timers while global setTimeout used node timers (mismatched ids); now consistent.
 - Not touched / will not compile: `cli/`, `cli/lib`, `cli/rt` (they pass node_services, oom_triggered, node_ipc_init etc.).
-- Harness changed: s2-minrt dropped `deno_resolver` dep and the generic/node fields; added bin `w`.

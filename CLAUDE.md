@@ -1,15 +1,14 @@
-# de-runtime development guide
+# De-runtime development guide
 
-de-runtime is a fork of `denoland/deno` reduced to the core runtime (see README.md).
-Remote `upstream` points to `denoland/deno`; the last merge base is `d196f635`.
+De-runtime is a fork of `denoland/deno` reduced to the core runtime (see README.md).
+The `upstream` remote, if configured, points to `denoland/deno`.
 
 ## Layout
 
 - `cli/` — the binary: `flags.rs` (argument parsing), `loader.rs` (module loader + TS transpile),
-  `worker.rs` (main worker / Web Worker construction, event-loop driver).
-- `snapshot/` — build script producing the V8 startup snapshot (`deno_snapshots`).
-- `runtime/` — `deno_runtime`: worker assembly and bootstrap JS (`runtime/js/`), permissions
-  (`runtime/permissions/`).
+  `worker.rs` (worker construction, event-loop driver).
+- `snapshot/` — build script producing the V8 startup snapshot.
+- `runtime/` — `deno_runtime`: worker assembly, bootstrap JS (`runtime/js/`), permissions.
 - `ext/` — extensions (Rust ops + JS). `libs/` — `deno_core` and friends.
 - `tests/smoke/` — end-to-end tests: `tests/smoke/run.sh [binary]`.
 - `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
@@ -21,23 +20,23 @@ Remote `upstream` points to `denoland/deno`; the last merge base is `d196f635`.
 ## Commands
 
 ```bash
-cargo check -p de-runtime              # fast compile check
-cargo build -p de-runtime              # debug binary, target/debug/de-runtime
-tests/smoke/run.sh                     # run the smoke tests against the debug binary
-cargo build -p test_server             # the server tests/harness/run.sh starts (not a default member)
-tests/harness/run.sh                   # upstream unit tests against the debug binary
-cargo fmt --all                        # rustfmt (see .rustfmt.toml: 2-space indent, width 80)
+cargo check -p de-runtime       # fast compile check
+cargo build -p de-runtime       # debug binary: target/debug/de-runtime
+tests/smoke/run.sh              # smoke tests against the debug binary
+cargo build -p test_server      # needed by the harness (not a default workspace member)
+tests/harness/run.sh [--filter=x] [files]   # upstream unit tests
+cargo fmt --all                 # see .rustfmt.toml
 cargo clippy -p de-runtime
 ```
 
 ## Things to know
 
-- Adding/removing an extension touches several places that must stay in the same order:
-  `runtime/worker.rs` (`common_extensions`, `lazy_init_extensions`), `runtime/web_worker.rs`,
-  `runtime/snapshot.rs`, `runtime/snapshot_info.rs`, the `deps` list in `runtime/shared.rs`, and the JS
-  globals in `runtime/js/90_deno_ns.js` / `98_global_scope_*.js`.
-- JS in extensions is baked into the snapshot (`snapshot/build.rs`); rebuild after JS changes.
-- No Node compat: do not reintroduce `node:`-dependent code in `ext/*` JS.
-- The `deno_*` crate names are intentionally unchanged to keep merging from upstream feasible.
-- Keep changes minimal and put a smoke test in `tests/smoke/` for behaviour changes.
-- Commit messages: imperative, descriptive subject; no force pushes.
+- Adding/removing an extension touches several lists that must stay in the same order:
+  `runtime/worker.rs`, `runtime/web_worker.rs`, `runtime/snapshot.rs`, `runtime/snapshot_info.rs`,
+  the `deps` list in `runtime/shared.rs`, and the JS globals in `runtime/js/90_deno_ns.js` and
+  `98_global_scope_*.js`.
+- Extension JS is baked into the snapshot; rebuild after changing it.
+- No Node compat: do not reintroduce `node:`-dependent code in `ext/*`.
+- `deno_*` crate names stay unchanged so upstream changes remain mergeable.
+- Keep changes minimal; add a smoke test in `tests/smoke/` for behaviour changes.
+- Commit messages: imperative, descriptive subject. No force pushes.

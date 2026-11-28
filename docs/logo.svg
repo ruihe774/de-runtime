@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 440" width="440" height="440" role="img" aria-label="De-runtime">
+  <style>
+    .bg { fill: #000; }
+    .fg { fill: #fff; }
+    .dot, .dotp { fill: #000; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #fff; }
+      .fg { fill: #000; }
+      .dot, .dotp { fill: #fff; }
+    }
+  </style>
+  <circle class="bg" cx="220" cy="220" r="200"/>
+  <!-- bird: body, tail, head, beak -->
+  <g class="fg">
+    <path d="M298 150C298 118 274 96 246 96C218 96 196 118 196 146C196 168 206 182 220 192C150 200 100 250 92 318L70 342L142 336C200 372 290 360 330 290C352 250 346 214 322 196C312 188 298 176 298 150Z"/>
+    <path d="M296 126L372 154L298 176Z"/>
+  </g>
+  <!-- wing and eye -->
+  <path class="dotp" d="M270 232C226 222 168 250 140 304C200 312 262 292 270 232Z"/>
+  <circle class="dot" cx="262" cy="136" r="10"/>
+</svg>

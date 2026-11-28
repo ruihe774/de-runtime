@@ -1,13 +1,11 @@
-> Written during the spike phase against upstream `d196f635`. Paths under `cli/` refer to Deno's original CLI, which this fork replaced; the `libs/*` crate analysis still applies.
+> Written against upstream `d196f635`. Paths under `cli/` refer to Deno's original CLI, which this fork replaced; the `libs/*` crate analysis still applies.
 
 # Deno CLI-side survey: what a `deno run`-only CLI needs
 
 Snapshot: `denoland/deno` @ d196f635 (2026-11-28), `deno` 2.9.8, `deno_core` 0.413.0, `deno_runtime` 0.268.0.
 Numbers: LOC = `wc -l` of `*.rs` (tests dirs excluded where noted). Crate counts = unique `name version` pairs from
 `cargo tree --locked -e normal,build --prefix none` on the host target (linux-aarch64, so Windows/macOS-only crates are not counted;
-dev-deps excluded). Computed in a **clean clone** (`/tmp/deno-survey`) because the working `deno/` checkout had local edits to
-`runtime/Cargo.toml` and `--locked` failed there ("cannot update the lock file"). Run with `RUSTUP_TOOLCHAIN=stable`
-(repo's `rust-toolchain.toml` pins 1.95.0).
+dev-deps excluded). Computed on an unmodified upstream checkout with `RUSTUP_TOOLCHAIN=stable`.
 
 ## 0. Headline findings
 
@@ -26,7 +24,7 @@ dev-deps excluded). Computed in a **clean clone** (`/tmp/deno-survey`) because t
   (vs 826 for `deno`), i.e. the **runtime exts dominate the footprint, not the CLI tools**.
 * `cli/lib` (`deno_lib`, 4.2k LOC) is the right shared layer: `LibMainWorkerFactory` (worker.rs 1112 LOC), `ModuleLoaderFactory` trait, `LibWorkerFactoryRoots`,
   `UnstableConfig`/`CaData` (args.rs), logger, version, npm permission checker, standalone `virtual_fs`. Build the new CLI as a second consumer of `deno_lib` — same way `cli/` and `cli/rt` are.
-* `libs/dcore` (1.1k LOC) is a bare `deno_core`-only binary (no deno_runtime); useful as the smallest possible baseline spike, but it has no Deno.* APIs, no TS, no resolution.
+* `libs/dcore` (1.1k LOC) is a bare `deno_core`-only binary (no deno_runtime); useful as the smallest possible baseline, but it has no Deno.* APIs, no TS, no resolution.
 * Interesting: `libs/deno_v8` (`deno_v8` 0.5.0) is a **facade over rusty_v8 150.4.0** (workspace pins `v8 = { package="deno_v8" }`), with an optional **QuickJS backend** (`v8x` 149.4.0-rc.4, feature `quickjs`).
   Published on crates.io; v8 itself on crates.io is already at 152.2.0 (2026-08-20). A fork should depend on `v8` directly or on the facade — decide deliberately.
 
@@ -81,7 +79,7 @@ Legend: **E** essential, **E\*** essential but can be reduced, **O** optional/cu
 | `deno_core` | **161** (136) | v8 facade + tokio + serde_json + sourcemap + url + wasm_dep_analyzer etc. |
 
 Takeaway: removing every non-run CLI tool only takes `deno` from ~854 ⇒ ~734 crates (`denort`, 14%). Getting meaningfully lower (<300) requires pruning
-`deno_runtime` extensions (the other half of the spike), not CLI tools.
+`deno_runtime` extensions (the other half of the work), not CLI tools.
 
 ### 2a. Heaviest crates pulled **only** by non-essential CLI tools (in `deno` but not `denort`; 121 crates)
 
@@ -159,4 +157,4 @@ Totals to delete from `cli/`: deploy/tunnel/desktop/publish/pack/framework/upgra
 
 * Dep counts are host-target only and by `name+version`; some crates appear in two versions (e.g. `base64` 0.22/0.23, `fastwebsockets`). "Exclusive" per-direct-dep counts are tiny because everything shares swc/tokio/hyper/serde — closures are the better metric.
 * LOC counts are physical lines, include comments/blank, exclude `tests/` dirs; `libs/cli_parser/src/tests*.rs` (11.7k) is included in its 22.4k.
-* `cargo tree` could not run offline in `/mnt/workspace/de-runtime/deno` (registry cache incomplete + lockfile out of sync with edited `runtime/Cargo.toml`); numbers come from the clean clone `/tmp/deno-survey` (registry cache at `~/.cargo` was populated by `cargo metadata`, harmless). Raw sets in `/tmp/sets/*.txt`.
+* Numbers come from an unmodified upstream checkout, since `--locked` fails on a tree with edited manifests.
