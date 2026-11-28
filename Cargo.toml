@@ -2,7 +2,8 @@
 
 [workspace]
 resolver = "2"
-members = ["cli", "snapshot"]
+members = ["cli", "snapshot", "tests/util/server"]
+default-members = ["cli", "snapshot"]
 
 [workspace.package]
 authors = ["the Deno authors"]
@@ -59,6 +60,7 @@ deno_tunnel = "0.8.1"
 anyhow = "1.0.57"
 argon2 = { version = "0.6.0-rc.8", default-features = false, features = ["alloc"] }
 async-compression = "0.4"
+async-stream = "0.3"
 async-trait = "0.1.73"
 aws-lc-rs = { version = "1.18.2" }
 aws-lc-sys = { version = "0.40.0", features = ["prebuilt-nasm"] }
