@@ -4,6 +4,7 @@
 set -u
 cd "$(dirname "$0")"
 BIN="$(realpath "${1:-${DE_RUNTIME:-../../target/debug/de-runtime}}")"
+export DE_RUNTIME="$BIN"  # the test harness spawns this binary too
 export DE_RUNTIME_DIR="$(mktemp -d)"
 pass=0; fail=0
 server_pid=""
