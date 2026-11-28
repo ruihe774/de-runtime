@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned glibc baseline; matches what the prebuilt V8 archive needs.
+  GLIBC_VERSION: "2.31"
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        target: [x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust target
+        run: rustup target add ${{ matrix.target }}
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+          cache-key: ${{ matrix.target }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          cache-on-failure: true
+          # The prebuilt V8 archive (~200 MB) is downloaded by the v8 build
+          # script into target/; rust-cache keeps it with the build output.
+
+      - name: Build
+        run: >
+          cargo zigbuild --release --locked -p de-runtime
+          --target ${{ matrix.target }}.${{ env.GLIBC_VERSION }}
+
+      - name: Check glibc requirements
+        run: |
+          bin=target/${{ matrix.target }}/release/de-runtime
+          file "$bin"
+          objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+
+      - name: Smoke test (native target only)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: tests/smoke/run.sh "$PWD"/target/${{ matrix.target }}/release/de-runtime
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: de-runtime-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/de-runtime
+          if-no-files-found: error
