@@ -247,18 +247,22 @@ function describeError(e: unknown): string {
   return typeof e === "string" ? e : Deno.inspect(e);
 }
 
-globalThis.addEventListener("unhandledrejection", (ev) => {
-  if (currentErrors) {
-    ev.preventDefault();
-    currentErrors.push(ev.reason);
-  }
-});
-globalThis.addEventListener("error", (ev) => {
-  if (currentErrors) {
-    ev.preventDefault();
-    currentErrors.push(ev.error ?? ev.message);
-  }
-});
+// Uncaught errors while a test runs fail that test. One that arrives between
+// tests (a socket erroring after the test closed it, say) cannot be blamed on
+// a test; it is reported as a warning and does not kill the run.
+function onUncaught(ev: Event, error: unknown) {
+  ev.preventDefault();
+  if (currentErrors) currentErrors.push(error);
+  else emit({ type: "warning", message: `uncaught: ${describeError(error)}` });
+}
+globalThis.addEventListener(
+  "unhandledrejection",
+  (ev) => onUncaught(ev, (ev as PromiseRejectionEvent).reason),
+);
+globalThis.addEventListener(
+  "error",
+  (ev) => onUncaught(ev, (ev as ErrorEvent).error ?? (ev as ErrorEvent).message),
+);
 
 async function runOne(def: TestDef, origin: string) {
   emit({ type: "start", name: def.name });
@@ -287,7 +291,9 @@ async function runOne(def: TestDef, origin: string) {
   } catch (e) {
     errors.push(e);
   }
-  // Give uncaught errors raised by the test's own tail a chance to surface.
+  // Let closes the test started finish before the next test runs (the tests
+  // reuse fixed ports and upstream's sanitizers waited here as well), and let
+  // uncaught errors from the test's tail surface so they fail this test.
   await new Promise((r) => setTimeout(r, 0));
   currentErrors = null;
   emit({

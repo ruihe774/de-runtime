@@ -11,8 +11,19 @@
 //   --profile=unit    runtime flags upstream's tests/unit runner used (see below)
 //   --flags=<a,b,..>  extra runtime flags for every file
 //   --server[=<path>] start the test server first (default: target/debug/test_server)
+//   --expectations=<file>  known failures and skipped files (see below)
+//   --update-expectations  rewrite the `tests` section from this run
+//   --no-skip         run files the expectations skip as well
 //   --quiet           only print failures
 //   --json=<file>     write all results as JSON
+//
+// Expectations (default for --profile=unit: tests/harness/expectations/unit.json):
+//   { "files": { "tests/unit/kv_test.ts": "<why>" },
+//     "tests": { "tests/unit/x_test.ts": { "test name": "<why>" } } }
+// Skipped files are not run. A listed test must fail: a listed test that
+// passes, or a failure that is not listed, makes the run fail, so the list can
+// only shrink as the runtime improves. The exit code is 0 only without any of
+// those and without files that failed to load, timed out or crashed.
 
 const MARKER = "#$#$#";
 const root = new URL("../../", import.meta.url).pathname;
@@ -69,10 +80,13 @@ const opts = {
   filter: undefined as string | undefined,
   quiet: false,
   json: undefined as string | undefined,
+  expectations: undefined as string | undefined,
+  update: false,
+  noSkip: false,
 };
 const targets: string[] = [];
 for (const arg of Deno.args) {
-  const m = arg.match(/^--([a-z]+)(?:=(.*))?$/);
+  const m = arg.match(/^--([a-z-]+)(?:=(.*))?$/);
   if (!m) {
     targets.push(arg);
     continue;
@@ -89,8 +103,42 @@ for (const arg of Deno.args) {
   else if (key === "flags") opts.flags = value.split(",").filter(Boolean);
   else if (key === "quiet") opts.quiet = true;
   else if (key === "json") opts.json = value;
+  else if (key === "expectations") opts.expectations = value;
+  else if (key === "update-expectations") opts.update = true;
+  else if (key === "no-skip") opts.noSkip = true;
   else throw new Error(`unknown option --${key}`);
 }
+
+if (opts.profile === "unit" && opts.expectations === undefined) {
+  opts.expectations = `${root}tests/harness/expectations/unit.json`;
+}
+if (opts.update && !opts.expectations) {
+  console.error("--update-expectations needs --expectations or --profile");
+  Deno.exit(2);
+}
+if (opts.update && (opts.filter || targets.length > 1)) {
+  console.error("--update-expectations needs a full run: no --filter, one target");
+  Deno.exit(2);
+}
+
+interface Expectations {
+  files: Record<string, string>;
+  tests: Record<string, Record<string, string>>;
+}
+function loadExpectations(): Expectations {
+  const empty: Expectations = { files: {}, tests: {} };
+  if (!opts.expectations) return empty;
+  try {
+    return { ...empty, ...JSON.parse(Deno.readTextFileSync(opts.expectations)) };
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound && opts.update) return empty;
+    throw e;
+  }
+}
+const expectations = loadExpectations();
+// Expectation keys are paths relative to the repository root.
+const rel = (file: string) =>
+  file.startsWith(root) ? file.slice(root.length) : file;
 
 function collect(target: string): string[] {
   const stat = Deno.statSync(target);
@@ -124,7 +172,9 @@ async function runFile(file: string): Promise<FileResult> {
     cwd: root,
     stdout: "piped",
     stderr: "piped",
-    env: { NO_COLOR: "1" },
+    // An inherited NO_COLOR=1 changes `Deno.noColor` (tty_color_test expects it
+    // unset); an empty value counts as unset.
+    env: { NO_COLOR: "" },
   }).spawn();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -175,9 +225,13 @@ async function runFile(file: string): Promise<FileResult> {
 
 // Test files are resolved against the caller's directory, but the runner
 // processes always run from the repository root.
-const files = targets.flatMap(collect).map((f) =>
-  f.startsWith("/") ? f : `${Deno.cwd()}/${f}`
+const allFiles = targets.flatMap(collect).map((f) =>
+  new URL(f, `file://${Deno.cwd()}/`).pathname
 );
+const skipped = opts.noSkip
+  ? []
+  : allFiles.filter((f) => rel(f) in expectations.files);
+const files = allFiles.filter((f) => !skipped.includes(f));
 if (files.length === 0) {
   console.error("usage: main.ts [options] <file|dir>...");
   Deno.exit(2);
@@ -247,28 +301,73 @@ try {
   server?.kill("SIGKILL");
 }
 
-function report(r: FileResult) {
-  const ok = r.tests.filter((t) => t.status === "ok").length;
-  const failed = r.tests.filter((t) => t.status === "failed");
-  const ignored = r.tests.filter((t) => t.status === "ignored").length;
-  const broken = r.fileError || r.timedOut ||
-    (r.tests.length === 0 && r.exitCode !== 0);
-  console.log(
-    `${broken || failed.length ? "FAIL" : "ok  "} ${r.file} ` +
-      `(${ok} passed, ${failed.length} failed, ${ignored} ignored)`,
-  );
-  if (r.fileError) console.log(indent(`load error: ${r.fileError}`));
-  if (r.timedOut) {
-    console.log(indent(`timed out after ${opts.timeout}s in: ${r.running}`));
+// What one file's results mean against the expectations.
+interface Verdict {
+  passed: number;
+  ignored: number;
+  expectedFailures: TestResult[];
+  unexpectedFailures: TestResult[];
+  unexpectedPasses: TestResult[];
+  /** The file did not run to the end (load error, timeout, crash). */
+  incomplete?: string;
+}
+
+function judge(r: FileResult): Verdict {
+  const known = expectations.tests[rel(r.file)] ?? {};
+  const v: Verdict = {
+    passed: 0,
+    ignored: 0,
+    expectedFailures: [],
+    unexpectedFailures: [],
+    unexpectedPasses: [],
+  };
+  for (const t of r.tests) {
+    if (t.status === "ignored") v.ignored++;
+    else if (t.status === "ok") {
+      if (t.name in known) v.unexpectedPasses.push(t);
+      else v.passed++;
+    } else if (t.name in known) v.expectedFailures.push(t);
+    else v.unexpectedFailures.push(t);
+  }
+  if (r.fileError) v.incomplete = `load error: ${r.fileError}`;
+  else if (r.timedOut) {
+    v.incomplete = `timed out after ${opts.timeout}s in: ${r.running}`;
   } else if (r.running) {
-    console.log(indent(`process ended (exit ${r.exitCode}) in: ${r.running}`));
+    v.incomplete = `process ended (exit ${r.exitCode}) in: ${r.running}`;
+  } else if (r.tests.length === 0 && r.exitCode !== 0) {
+    v.incomplete = `exit code ${r.exitCode}\n${r.stderr.slice(-2000)}`;
   }
-  if (r.tests.length === 0 && r.exitCode !== 0 && !r.fileError && !r.timedOut) {
-    console.log(indent(`exit code ${r.exitCode}\n${r.stderr.slice(-2000)}`));
+  return v;
+}
+
+function bad(v: Verdict) {
+  return v.unexpectedFailures.length > 0 || v.unexpectedPasses.length > 0 ||
+    v.incomplete !== undefined;
+}
+
+function report(r: FileResult) {
+  const v = judge(r);
+  const parts = [`${v.passed} passed`];
+  if (v.expectedFailures.length) {
+    parts.push(`${v.expectedFailures.length} expected failures`);
   }
+  if (v.unexpectedFailures.length) {
+    parts.push(`${v.unexpectedFailures.length} FAILED`);
+  }
+  if (v.unexpectedPasses.length) {
+    parts.push(`${v.unexpectedPasses.length} UNEXPECTED PASSES`);
+  }
+  parts.push(`${v.ignored} ignored`);
+  console.log(`${bad(v) ? "FAIL" : "ok  "} ${rel(r.file)} (${parts.join(", ")})`);
+  if (v.incomplete) console.log(indent(v.incomplete));
   for (const w of r.warnings) console.log(indent(`warning: ${w}`));
-  for (const t of failed) {
+  for (const t of v.unexpectedFailures) {
     console.log(indent(`FAILED ${t.name}\n${indent(t.error ?? "")}`));
+  }
+  for (const t of v.unexpectedPasses) {
+    console.log(indent(
+      `UNEXPECTED PASS ${t.name}\n${indent("remove it from the expectations")}`,
+    ));
   }
   if (!opts.quiet) {
     // Every test result, for diffing against another implementation.
@@ -280,16 +379,41 @@ function indent(s: string, by = "    ") {
   return s.split("\n").map((l) => by + l).join("\n");
 }
 
-const all = results.flatMap((r) => r.tests);
-const failedFiles = results.filter((r) =>
-  r.fileError || r.timedOut || (r.tests.length === 0 && r.exitCode !== 0)
-);
-const count = (s: string) => all.filter((t) => t.status === s).length;
+const verdicts = results.map((r) => ({ r, v: judge(r) }));
+const sum = (f: (v: Verdict) => number) =>
+  verdicts.reduce((n, { v }) => n + f(v), 0);
+
+// Entries in the expectations that no longer match a test (renamed/removed).
+const stale: string[] = [];
+if (!opts.filter) {
+  for (const { r, v } of verdicts) {
+    if (v.incomplete) continue;
+    const names = new Set(r.tests.map((t) => t.name));
+    for (const name of Object.keys(expectations.tests[rel(r.file)] ?? {})) {
+      if (!names.has(name)) stale.push(`${rel(r.file)}: ${name}`);
+    }
+  }
+  for (const f of Object.keys(expectations.files)) {
+    try {
+      Deno.statSync(`${root}${f}`);
+    } catch {
+      stale.push(`${f}: skipped file does not exist`);
+    }
+  }
+}
+
+const incomplete = verdicts.filter(({ v }) => v.incomplete).length;
 console.log(
-  `\n${files.length} files, ${count("ok")} passed, ${count("failed")} failed, ` +
-    `${count("ignored")} ignored, ${failedFiles.length} files broken\n` +
-    `note: sanitizeOps / sanitizeResources are not enforced`,
+  `\n${files.length} files run, ${skipped.length} skipped; ` +
+    `${sum((v) => v.passed)} passed, ` +
+    `${sum((v) => v.expectedFailures.length)} expected failures, ` +
+    `${sum((v) => v.unexpectedFailures.length)} unexpected failures, ` +
+    `${sum((v) => v.unexpectedPasses.length)} unexpected passes, ` +
+    `${sum((v) => v.ignored)} ignored, ${incomplete} files incomplete`,
 );
+for (const entry of stale) console.log(`stale expectation: ${entry}`);
+console.log("note: sanitizeOps / sanitizeResources are not enforced");
+
 if (opts.json) {
   Deno.writeTextFileSync(
     opts.json,
@@ -300,4 +424,37 @@ if (opts.json) {
     ),
   );
 }
-Deno.exit(count("failed") > 0 || failedFiles.length > 0 ? 1 : 0);
+
+if (opts.update) {
+  // Keep existing reasons; new failures get a placeholder to be triaged.
+  const tests: Expectations["tests"] = {};
+  for (const [file, known] of Object.entries(expectations.tests)) {
+    if (!files.some((f) => rel(f) === file)) tests[file] = known;
+  }
+  for (const { r } of verdicts) {
+    const old = expectations.tests[rel(r.file)] ?? {};
+    const failing = r.tests.filter((t) => t.status === "failed").map((t) =>
+      t.name
+    );
+    if (failing.length === 0) continue;
+    tests[rel(r.file)] = Object.fromEntries(
+      failing.map((n) => [n, old[n] ?? "TODO: triage"]),
+    );
+  }
+  const sorted = (o: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+  Deno.writeTextFileSync(
+    opts.expectations!,
+    JSON.stringify(
+      { files: sorted(expectations.files), tests: sorted(tests) },
+      null,
+      2,
+    ) + "\n",
+  );
+  console.log(`updated ${opts.expectations}`);
+  Deno.exit(0);
+}
+
+Deno.exit(
+  verdicts.some(({ v }) => bad(v)) || stale.length > 0 ? 1 : 0,
+);

@@ -11,10 +11,11 @@ cleanup() { [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null; rm -rf "$DE_
 trap cleanup EXIT
 
 # check <name> <expected exit code> <expected stdout substring> -- <args...>
+# (stdin is $STDIN, empty by default)
 check() {
   local name=$1 want_code=$2 want_out=$3; shift 4
   local out code
-  out=$("$BIN" "$@" 2>&1); code=$?
+  out=$(printf '%s' "${STDIN:-}" | "$BIN" "$@" 2>&1); code=$?
   if [ "$code" = "$want_code" ] && [[ "$out" == *"$want_out"* ]]; then
     echo "ok   $name"; pass=$((pass + 1))
   else
@@ -40,14 +41,22 @@ check "perm: env scoped"         0 "ok"            -- run --allow-env=HOME permi
 check "npm: is rejected"         1 "not supported" -- run "data:text/javascript,import 'npm:left-pad'"
 check "eval"                     0 "3"            -- eval -p "1 + 2"
 check "eval args"                0 "x y"          -- eval "console.log(Deno.args.join(' '))" x y
-check "test harness selftest"    0 "0 failed, 2 ignored" -- run -A ../harness/main.ts --quiet ../harness/selftest_test.ts
-check "test harness reports failures" 1 "1 passed, 4 failed" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
+check "test harness selftest"    0 "10 passed, 0 expected failures, 0 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/selftest_test.ts
+check "test harness reports failures" 1 "1 passed, 0 expected failures, 4 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
 check "flags: none"              0 "undefined undefined a,b" -- run flags.js a b
 check "flags: location/unstable" 0 "http://x.test/ function a,b" \
   -- run --location http://x.test/ --unstable-net --no-prompt -q --v8-flags=--expose-gc flags.js a b
 check "flags: unknown unstable"  2 "unknown flag"  -- run --unstable-nope flags.js
 check "flags: missing --cert"    1 "--cert"        -- run --cert does-not-exist.pem flags.js
 check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" -- run -A workers.js
+check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
+check "short permission flags"   0 "undefined undefined" -- run -RW -N=localhost flags.js
+check "deny flag"                0 "denied"       -- run -A --deny-net=example.com perm_deny.js
+check "harness: expected failures" 0 "1 passed, 4 expected failures, 0 unexpected failures" \
+  -- run -A ../harness/main.ts --quiet --expectations=../harness/fixtures/failing.expect.json ../harness/fixtures/failing.ts
+check "harness: unexpected pass fails" 1 "UNEXPECTED PASS passes" \
+  -- run -A ../harness/main.ts --quiet --expectations=../harness/fixtures/stale.expect.json ../harness/fixtures/failing.ts
+STDIN='console.log("stdin", Deno.args.join())' check "run from stdin" 0 "stdin x,y" -- run - x y
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 

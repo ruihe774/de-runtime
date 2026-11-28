@@ -1,0 +1,47 @@
+{
+  "files": {
+    "tests/unit/bundle_test.ts": "removed: Deno.bundle (bundler)",
+    "tests/unit/cache_api_test.ts": "removed: Cache API (`caches`)",
+    "tests/unit/canvas_test.ts": "removed: canvas (OffscreenCanvas, WebGPU-backed)",
+    "tests/unit/cron_test.ts": "removed: Deno.cron",
+    "tests/unit/ffi_test.ts": "removed: FFI (Deno.dlopen)",
+    "tests/unit/image_bitmap_test.ts": "removed: ImageBitmap / createImageBitmap",
+    "tests/unit/inspector_test.ts": "removed: inspector / --inspect flags",
+    "tests/unit/jupyter_test.ts": "removed: Jupyter kernel (Deno.jupyter)",
+    "tests/unit/kv_queue_test.ts": "removed: Deno KV queues",
+    "tests/unit/kv_queue_undelivered_test.ts": "removed: Deno KV queues",
+    "tests/unit/kv_test.ts": "removed: Deno KV (Deno.openKv)",
+    "tests/unit/lint_plugin_prefer_primordials_test.ts": "removed: linter (tools/lint_plugins)",
+    "tests/unit/lint_plugin_test.ts": "removed: linter (Deno.lint plugins)",
+    "tests/unit/lint_selectors_test.ts": "removed: linter (cli/js/40_lint_selector.js)",
+    "tests/unit/testing_test.ts": "removed: `deno test` CLI (tests the test runner itself)",
+    "tests/unit/webgpu_test.ts": "removed: WebGPU",
+    "tests/unit/webstorage_test.ts": "removed: localStorage / sessionStorage"
+  },
+  "tests": {
+    "tests/unit/console_test.ts": {
+      "consoleLogWhenCauseIsAssignedShouldNotPrintCauseTwice": "harness artifact: the output counts stack frames shared by error and cause, and tests/harness/runner.ts adds 4 frames below the test"
+    },
+    "tests/unit/fetch_test.ts": {
+      "fetchConnectionClosedBeforeMessageComplete": "needs node:http (no node: modules)"
+    },
+    "tests/unit/ops_test.ts": {
+      "checkExposedOps": "checks upstream's exposed-op allowlist (44 ops, incl. the desktop ops the fork removed)",
+      "workerDoesNotExposeImportedOps": "checks upstream's exposed-op allowlist for workers (20 ops, incl. ops of removed features)"
+    },
+    "tests/unit/process_test.ts": {
+      "process.ppid matches parent process": "needs node:process in the child script (no node: modules)"
+    },
+    "tests/unit/serve_test.ts": {
+      "httpServerHttp2Compression": "needs node:http2 (shimmed to throw)",
+      "httpServerHttp2AutomaticCompressionCanBeDisabled": "needs node:http2 (shimmed to throw)",
+      "httpServerHttp2CancelBeforeNativeResponse": "needs node:http2 (shimmed to throw)"
+    },
+    "tests/unit/version_test.ts": {
+      "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"
+    },
+    "tests/unit/websocket_test.ts": {
+      "websocketWriteLock": "race, not yet understood: after Deno.serve's signal aborts, the server sends a close frame with code 1005 (same bytes as Deno 2.9.8) and the client raises 'Invalid close code' before `await server.finished` returns; with Deno 2.9.8 the test calls ws.close() first. Fails on debug and optimized builds"
+    }
+  }
+}

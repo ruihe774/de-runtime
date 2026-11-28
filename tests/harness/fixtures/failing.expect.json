@@ -1,0 +1,11 @@
+{
+  "files": {},
+  "tests": {
+    "tests/harness/fixtures/failing.ts": {
+      "throws": "fixture",
+      "failed step fails the test": "fixture",
+      "sets the exit code": "fixture",
+      "unhandled rejection is attributed to the test": "fixture"
+    }
+  }
+}

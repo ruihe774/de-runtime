@@ -84,11 +84,13 @@ Needs a recent stable Rust (`rust-toolchain.toml` says `stable`) and a C toolcha
 ## Status and TODO
 
 This is an early fork. Behaviour is verified by `tests/smoke` and by the restored upstream unit tests
-(`tests/harness/run.sh`; tests for removed features still fail until a skip/expectations manifest lands).
+(`tests/harness/run.sh`, checked against `tests/harness/expectations/unit.json`: skipped files for removed features,
+and the few known failures, each with a reason).
 Deno's WPT and spec suites are not ported yet.
 
-- [ ] Conformance tests: `tests/unit` runs (about 1900 passing); still to do: skip/expectations manifest and CI,
-      WPT, a slice of `tests/specs`, enforcing `sanitizeOps`/`sanitizeResources` (currently stubbed).
+- [ ] Conformance tests: `tests/unit` is green against its expectations (1913 pass, 10 known failures, 17 files
+      skipped); still to do: CI, WPT, a slice of `tests/specs`, enforcing `sanitizeOps`/`sanitizeResources`
+      (currently stubbed), and the `websocketWriteLock` race.
 - [ ] Remove the inert Deploy tunnel (`ext/net/tunnel.rs`, `deno_tunnel`) and decide on OpenTelemetry (`ext/telemetry`, ~165 call sites in `ext/http`).
 - [ ] Single-source the four duplicated extension lists (`runtime/{worker,web_worker,snapshot,snapshot_info}.rs`).
 - [ ] `--deny-*` / `--ignore-*` flags, prompts, `--allow-import` enforcement in the loader.

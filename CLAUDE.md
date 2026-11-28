@@ -14,6 +14,8 @@ Remote `upstream` points to `denoland/deno`; the last merge base is `d196f635`.
 - `tests/smoke/` — end-to-end tests: `tests/smoke/run.sh [binary]`.
 - `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
   `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).
+  Known failures and skipped files live in `tests/harness/expectations/unit.json` (each with a reason); the run
+  fails on any new failure *and* on a listed test that now passes. `--update-expectations` rewrites the list.
   `tests/util/vendor_std.py` regenerates the vendored `tests/util/std` and `import_map.json`.
 
 ## Commands
