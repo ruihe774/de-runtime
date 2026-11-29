@@ -38,9 +38,9 @@ pub enum TlsError {
   #[class(generic)]
   #[error(transparent)]
   Rustls(#[from] rustls::Error),
-  #[class(generic)]
+  #[class(inherit)]
   #[error("Unable to add pem file to certificate store: {0}")]
-  UnableAddPemFileToCert(rustls::pki_types::pem::Error),
+  UnableAddPemFileToCert(std::io::Error),
   #[class("InvalidData")]
   #[error("Unable to decode certificate")]
   CertInvalid,
@@ -53,6 +53,27 @@ pub enum TlsError {
   #[class("InvalidData")]
   #[error("Unable to decode key")]
   KeyDecode,
+}
+
+/// The `io::Error` rustls-pemfile (which upstream still uses) made of a PEM
+/// parsing error: the markers as text rather than as bytes, and the
+/// `InvalidData` kind, which is the class JS sees.
+pub fn pem_error_to_io(error: rustls::pki_types::pem::Error) -> std::io::Error {
+  use rustls::pki_types::pem::Error;
+  let message = match error {
+    Error::Io(error) => return error,
+    Error::MissingSectionEnd { end_marker } => format!(
+      "section end {:?} missing",
+      String::from_utf8_lossy(&end_marker)
+    ),
+    Error::IllegalSectionStart { line } => format!(
+      "illegal section start: {:?}",
+      String::from_utf8_lossy(&line)
+    ),
+    Error::Base64Decode(error) => error,
+    error => error.to_string(),
+  };
+  std::io::Error::new(std::io::ErrorKind::InvalidData, message)
 }
 
 /// Lazily resolves the root cert store.
@@ -337,7 +358,7 @@ pub fn create_client_config(
           root_cert_store.add(cert)?;
         }
         Err(e) => {
-          return Err(TlsError::UnableAddPemFileToCert(e));
+          return Err(TlsError::UnableAddPemFileToCert(pem_error_to_io(e)));
         }
       }
     }
