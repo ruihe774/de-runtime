@@ -56,7 +56,9 @@ def gone(pid):
         return True
 
 
-console = Pty("/bin/sh", ["-c", "sleep 37 & echo pid=$!; wait"], HERE, dict(os.environ))
+# The `sleep` ignores SIGHUP, so the hangup of the terminal does not end it: only
+# killing the process group does.
+console = Pty("/bin/sh", ["-c", "trap '' HUP; sleep 37 & echo pid=$!; wait"], HERE, dict(os.environ))
 try:
     console.expect("pid=")
     pid = int(console.read_until("\n").strip())

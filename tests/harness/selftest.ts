@@ -17,6 +17,26 @@ interface Case {
   out: string[];
   /** Upper bound for the run time, in seconds. */
   maxSeconds?: number;
+  /** A command line no process may have once the case is over. */
+  noLeftover?: string;
+}
+
+/** The pids of the live (not zombie) processes with this command line (`name args`). */
+function running(cmdline: string): Set<string> {
+  const pids = new Set<string>();
+  for (const e of Deno.readDirSync("/proc")) {
+    if (!/^\d+$/.test(e.name)) continue;
+    try {
+      const cmd = Deno.readTextFileSync(`/proc/${e.name}/cmdline`);
+      const stat = Deno.readTextFileSync(`/proc/${e.name}/stat`);
+      const state = stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3);
+      // argv[0] may be a full path (`sleep` found on PATH).
+      const argv = cmd.split("\0").filter(Boolean);
+      argv[0] = argv[0]?.slice(argv[0].lastIndexOf("/") + 1);
+      if (argv.join(" ") === cmdline && state !== "Z") pids.add(e.name);
+    } catch { /* exited meanwhile */ }
+  }
+  return pids;
 }
 
 const fixture = (name: string) => `fixtures/${name}`;
@@ -88,6 +108,8 @@ const cases: Case[] = [
     code: 1,
     out: ["timed out after 2s in: hangs with a child holding stdout"],
     maxSeconds: 8,
+    // The test's `sleep` is killed with the runner's process group.
+    noLeftover: "sleep 29.517",
   },
   {
     name: "a filter that matches no test fails the run",
@@ -111,6 +133,7 @@ const cases: Case[] = [
 
 let failures = 0;
 for (const c of cases) {
+  const before = c.noLeftover ? running(c.noLeftover) : new Set();
   const start = performance.now();
   const { code, stdout, stderr } = await new Deno.Command(bin, {
     args: ["run", "-A", "main.ts", "--quiet", `--bin=${bin}`, ...c.args],
@@ -128,6 +151,15 @@ for (const c of cases) {
   }
   if (c.maxSeconds && seconds > c.maxSeconds) {
     problems.push(`took ${seconds.toFixed(1)}s, want at most ${c.maxSeconds}s`);
+  }
+  if (c.noLeftover) {
+    // New ones only (an earlier broken run may have left one). SIGKILL is
+    // asynchronous: give the kernel a moment.
+    const left = () => [...running(c.noLeftover)].filter((p) => !before.has(p));
+    for (let i = 0; left().length && i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    if (left().length) problems.push(`\`${c.noLeftover}\` is still running`);
   }
   if (problems.length) {
     failures++;

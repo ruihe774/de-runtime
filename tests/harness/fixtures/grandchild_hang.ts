@@ -6,7 +6,7 @@
 
 Deno.test("hangs with a child holding stdout", async () => {
   new Deno.Command("sleep", {
-    args: ["30"],
+    args: ["29.517"],
     stdout: "inherit",
     stderr: "inherit",
   }).spawn();
