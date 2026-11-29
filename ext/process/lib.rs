@@ -2789,6 +2789,23 @@ mod tests {
     assert!(super::resolve_cmd("definitely-not-a-real-binary", &env).is_err());
   }
 
+  #[test]
+  fn npm_process_state_tempfile_round_trips() {
+    use std::io::Read;
+    use std::io::Seek;
+    use std::os::fd::FromRawFd;
+
+    let fd = super::npm_process_state_tempfile(b"{\"state\":1}").unwrap();
+    assert!(fd >= 0);
+    // SAFETY: the helper returns an owned descriptor we may wrap and close.
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    // The write left the shared file offset at the end.
+    file.seek(std::io::SeekFrom::Start(0)).unwrap();
+    let mut contents = String::new();
+    file.read_to_string(&mut contents).unwrap();
+    assert_eq!(contents, "{\"state\":1}");
+  }
+
   struct TestBinDir(PathBuf);
 
   impl TestBinDir {

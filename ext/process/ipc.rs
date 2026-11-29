@@ -774,6 +774,18 @@ mod tests {
   }
 
   #[test]
+  fn ref_tracker_with_external_ops_tracker() {
+    let state = deno_core::OpState::new(None);
+    let tracker = super::IpcRefTracker::new(state.external_ops_tracker);
+    tracker.ref_();
+    tracker.ref_();
+    tracker.unref();
+    tracker.unref();
+    // Unrefing when not refed is a no-op.
+    tracker.unref();
+  }
+
+  #[test]
   fn read_buffer_bookkeeping() {
     let mut buffer = super::ReadBuffer::new();
     assert!(buffer.needs_fill());
@@ -851,6 +863,16 @@ mod tests {
     assert_eq!(msg, b"one");
     let (msg, _) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
     assert_eq!(msg, b"two");
+
+    // A zero-length message yields an empty payload; a following message in
+    // the same read is left untouched.
+    let mut zero_and_next = frame(b"");
+    zero_and_next.extend_from_slice(&frame(b"z"));
+    peer.write_all(&zero_and_next).await.unwrap();
+    let (msg, _) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
+    assert!(msg.is_empty());
+    let (msg, _) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
+    assert_eq!(msg, b"z");
 
     // The length may arrive separately from the payload.
     peer.write_all(&(3u32).to_be_bytes()).await.unwrap();

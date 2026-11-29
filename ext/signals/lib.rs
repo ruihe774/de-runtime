@@ -361,8 +361,13 @@ mod tests {
 
   #[test]
   fn raise_without_handlers_returns_false() {
-    // SIGWINCH has no handlers registered in this test binary.
+    // Registering any handler initializes the global handler map, so the
+    // "signal has no entry" branch is reached deterministically.
+    let id =
+      register(signal_hook::consts::SIGURG, true, Box::new(|| {})).unwrap();
+    // SIGWINCH itself has no handlers in this test binary.
     assert!(!raise(signal_hook::consts::SIGWINCH));
+    unregister(signal_hook::consts::SIGURG, id);
   }
 
   static EXIT_CALLED: std::sync::atomic::AtomicBool =

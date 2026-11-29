@@ -639,6 +639,7 @@ mod tests {
   use std::io::Write as _;
 
   use tokio::io::AsyncReadExt;
+  use tokio::io::AsyncWrite;
   use tokio::io::AsyncWriteExt;
 
   use super::*;
@@ -659,13 +660,31 @@ mod tests {
     a.read_exact(&mut buf).await.unwrap();
     assert_eq!(&buf, b"pong");
 
-    // Exercise unsplit: the halves still make a working pipe.
-    let (read_end, write_end) = b.split();
-    let mut b = BiPipe::unsplit(read_end, write_end);
-    a.write_all(b"hey").await.unwrap();
+    // Vectored writes go through the BiPipe implementation.
+    let bufs = [std::io::IoSlice::new(b"he"), std::io::IoSlice::new(b"y")];
+    a.write_vectored(&bufs).await.unwrap();
+    a.flush().await.unwrap();
     let mut buf = [0u8; 3];
     b.read_exact(&mut buf).await.unwrap();
     assert_eq!(&buf, b"hey");
+
+    // Exercise unsplit: the halves still make a working pipe.
+    let (read_end, write_end) = b.split();
+    let mut b = BiPipe::unsplit(read_end, write_end);
+    a.write_all(b"bye").await.unwrap();
+    let mut buf = [0u8; 3];
+    b.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"bye");
+
+    // The vectored-write helpers on the split half, then shutdown.
+    let (_, mut write_half) = b.split();
+    let _ = write_half.is_write_vectored();
+    write_half
+      .write_vectored(&[std::io::IoSlice::new(b"x")])
+      .await
+      .unwrap();
+    write_half.flush().await.unwrap();
+    write_half.shutdown().await.unwrap();
   }
 
   #[test]

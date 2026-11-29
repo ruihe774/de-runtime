@@ -1705,7 +1705,7 @@ mod tests {
 
   use deno_core::BufMutView;
   use deno_core::BufView;
-  use deno_core::Resource as _;
+  use deno_core::Resource;
 
   use super::*;
   use crate::fs::File as FsFile;
@@ -2161,5 +2161,196 @@ mod tests {
     // Unknown resource ids surface an error.
     assert!(FileResource::get_file(&state, rid + 1).is_err());
     assert!(FileResource::with_file(&state, rid + 1, |_| Ok(())).is_err());
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn inherited_extra_stdio_helpers() {
+    use std::os::fd::AsRawFd;
+
+    // Fds below 3 are not "extra stdio".
+    assert!(inherited_extra_stdio_fd(0).is_none());
+    assert!(inherited_extra_stdio_fd(2).is_none());
+    // An descriptor the process does not own cannot be duplicated.
+    assert!(inherited_extra_stdio_fd(999_999).is_none());
+
+    let (read, _write) = crate::pipe::pipe().unwrap();
+    let file: std::fs::File = read.into();
+    let fd = file.as_raw_fd();
+    assert!(inherited_extra_stdio_fd(fd).is_some());
+
+    // Registering from the environment dups the fd and consumes the marker.
+    // SAFETY: this test is the only one touching this variable.
+    unsafe {
+      std::env::set_var(
+        DENO_EXTRA_STDIO_FDS_ENV_VAR,
+        format!("{fd},not-a-number,-1"),
+      );
+    }
+    let mut table = FdTable::new();
+    register_inherited_extra_stdio_fds(&mut table);
+    assert!(table.is_inherited_extra_stdio(fd));
+    assert!(std::env::var_os(DENO_EXTRA_STDIO_FDS_ENV_VAR).is_none());
+
+    // Already-registered fds are skipped rather than duplicated.
+    let mut table = FdTable::new();
+    table.register_uv_owned(fd);
+    // SAFETY: same as above.
+    unsafe {
+      std::env::set_var(DENO_EXTRA_STDIO_FDS_ENV_VAR, fd.to_string());
+    }
+    register_inherited_extra_stdio_fds(&mut table);
+    assert!(table.contains(fd));
+    assert!(!table.is_inherited_extra_stdio(fd));
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn close_raw_handle_closes_the_descriptor() {
+    use std::os::fd::AsRawFd;
+
+    let (read, _write) = crate::pipe::pipe().unwrap();
+    let file: std::fs::File = read.into();
+    let fd = file.as_raw_fd();
+    // SAFETY: dup of a valid descriptor.
+    let dup = unsafe { libc::dup(fd) };
+    assert!(dup >= 0);
+    close_raw_handle(dup);
+    // SAFETY: fcntl on the now-closed descriptor reports EBADF.
+    assert_eq!(unsafe { libc::fcntl(dup, libc::F_GETFD) }, -1);
+  }
+
+  #[tokio::test]
+  async fn generic_stream_resources() {
+    use tokio::io::AsyncReadExt;
+    use tokio::io::AsyncWriteExt;
+
+    // WriteOnlyResource.
+    let (write_side, mut read_side) = tokio::io::duplex(64);
+    let writer: Rc<WriteOnlyResource<_>> =
+      Rc::new(WriteOnlyResource::from(write_side));
+    let _ = writer.borrow_mut();
+    assert_eq!(writer.clone().write(b"hello").await.unwrap(), 5);
+    writer.clone().shutdown().await.unwrap();
+    let mut buf = [0u8; 5];
+    read_side.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"hello");
+    assert_eq!(read_side.read(&mut buf).await.unwrap(), 0);
+
+    // ReadOnlyResource.
+    let (mut write_side, read_side) = tokio::io::duplex(64);
+    let reader: Rc<ReadOnlyResource<_>> =
+      Rc::new(ReadOnlyResource::from(read_side));
+    write_side.write_all(b"world").await.unwrap();
+    write_side.shutdown().await.unwrap();
+    let mut buf = [0u8; 5];
+    assert_eq!(reader.clone().read(&mut buf).await.unwrap(), 5);
+    assert_eq!(&buf, b"world");
+    let _cancel = reader.cancel_handle();
+    reader.cancel_read_ops();
+
+    // A pending read is cancelled by `cancel_read_ops`.
+    let (_write_side, read_side) = tokio::io::duplex(64);
+    let reader: Rc<ReadOnlyResource<_>> =
+      Rc::new(ReadOnlyResource::from(read_side));
+    let mut buf = [0u8; 1];
+    let read = reader.clone().read(&mut buf);
+    let cancel = async {
+      tokio::task::yield_now().await;
+      reader.cancel_read_ops();
+    };
+    let (result, ()) = tokio::join!(read, cancel);
+    assert!(result.is_err());
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn child_process_stdio_resources() {
+    let mut child = tokio::process::Command::new("sh")
+      .arg("-c")
+      .arg("cat")
+      .stdin(std::process::Stdio::piped())
+      .stdout(std::process::Stdio::piped())
+      .stderr(std::process::Stdio::piped())
+      .spawn()
+      .unwrap();
+
+    let stdin: Rc<ChildStdinResource> =
+      Rc::new(WriteOnlyResource::from(child.stdin.take().unwrap()));
+    assert_eq!(stdin.name(), "childStdin");
+    Resource::write(stdin.clone(), BufView::from(b"echo\n".to_vec()))
+      .await
+      .unwrap();
+
+    let stdout: Rc<ChildStdoutResource> =
+      Rc::new(ReadOnlyResource::from(child.stdout.take().unwrap()));
+    assert_eq!(stdout.name(), "childStdout");
+    let mut collected = Vec::new();
+    while collected.len() < 5 {
+      let (nread, buf) =
+        stdout.clone().read_byob(BufMutView::new(5)).await.unwrap();
+      if nread == 0 {
+        break;
+      }
+      collected.extend_from_slice(&buf[..nread]);
+    }
+    assert_eq!(&collected, b"echo\n");
+    stdout.clone().cancel_read_ops();
+    stdout.close();
+
+    let stderr: Rc<ChildStderrResource> =
+      Rc::new(ReadOnlyResource::from(child.stderr.take().unwrap()));
+    assert_eq!(stderr.name(), "childStderr");
+    stderr.clone().cancel_read_ops();
+    stderr.close();
+
+    // Shutting down the child's stdin closes the pipe so `cat` exits.
+    Resource::shutdown(stdin.clone()).await.unwrap();
+    drop(stdin);
+    child.wait().await.unwrap();
+  }
+
+  #[test]
+  fn stdio_pipe_clone_and_file_variants() {
+    use std::os::fd::AsRawFd;
+
+    // Inherit clones as inherit.
+    let inherit = StdioPipe::inherit();
+    let cloned = inherit.clone();
+    drop(cloned);
+
+    // File variants clone by duplicating the handle.
+    let tmp = TempDir::new();
+    let path = tmp.path();
+    let file = open_rw(&path);
+    let fd = file.as_raw_fd();
+    let pipe = StdioPipe::file(file);
+    let cloned = pipe.clone();
+    drop(pipe);
+    drop(cloned);
+    let _ = fd;
+
+    // Stdio defaults to inherit for every stream.
+    let stdio = Stdio::default();
+    let _ = stdio.stdin.clone();
+    let _ = stdio.stdout.clone();
+    let _ = stdio.stderr.clone();
+  }
+
+  #[tokio::test]
+  async fn stream_resources_into_inner() {
+    use tokio::io::AsyncWriteExt;
+
+    let (write_side, _read_side) = tokio::io::duplex(16);
+    let writer: Rc<WriteOnlyResource<_>> =
+      Rc::new(WriteOnlyResource::from(write_side));
+    let inner = Rc::try_unwrap(writer).ok().unwrap().into_inner();
+    drop(inner);
+
+    let (_write_side, read_side) = tokio::io::duplex(16);
+    let reader: Rc<ReadOnlyResource<_>> =
+      Rc::new(ReadOnlyResource::from(read_side));
+    let mut inner = Rc::try_unwrap(reader).ok().unwrap().into_inner();
+    inner.write_all(b"x").await.unwrap();
   }
 }
