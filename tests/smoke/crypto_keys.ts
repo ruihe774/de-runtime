@@ -44,6 +44,13 @@ for (const name of ["AES-CBC", "AES-CTR", "AES-GCM", "AES-OCB"]) {
     assertEquals((key.algorithm as AesKeyAlgorithm).length, length * 8);
     const exported = new Uint8Array(await subtle.exportKey("raw", key));
     assertEquals(exported.length, length);
+    // JWK round-trip.
+    const jwk = await subtle.exportKey("jwk", key);
+    const fromJwk = await subtle.importKey("jwk", jwk, { name }, true, [
+      "encrypt",
+      "decrypt",
+    ]);
+    assertEquals((fromJwk.algorithm as AesKeyAlgorithm).length, length * 8);
   }
   // Invalid raw length.
   await rejects(
@@ -102,11 +109,87 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
     ["sign"],
   );
   assertEquals(key.algorithm.name, "HMAC");
+  // JWK round-trip.
+  const jwk = await subtle.exportKey("jwk", key);
+  const fromJwk = await subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "HMAC", hash: "SHA-1" },
+    true,
+    ["sign"],
+  );
+  assertEquals(fromJwk.algorithm.name, "HMAC");
   await rejects(
     subtle.importKey("raw", bytes(16), { name: "HMAC", hash: "SHA-256" }, true, [
       "encrypt",
     ]),
     "HMAC bad usage",
+  );
+  await rejects(
+    subtle.importKey(
+      "jwk",
+      { ...jwk, alg: "HS384" },
+      { name: "HMAC", hash: "SHA-1" },
+      true,
+      ["sign"],
+    ),
+    "HMAC jwk bad alg",
+  );
+}
+
+// Generic octet JWK validation shared by the secret-key algorithms.
+{
+  const alg = { name: "AES-GCM", length: 128 };
+  const valid = { kty: "oct", k: "AAAAAAAAAAAAAAAAAAAAAA", alg: "A128GCM" };
+  assertEquals(
+    (await subtle.importKey("jwk", valid, alg, true, ["encrypt"])).type,
+    "secret",
+  );
+  await rejects(
+    subtle.importKey("jwk", { ...valid, kty: "RSA" }, alg, true, ["encrypt"]),
+    "oct bad kty",
+  );
+  await rejects(
+    subtle.importKey("jwk", { ...valid, use: "sig" }, alg, true, ["encrypt"]),
+    "oct bad use",
+  );
+  await rejects(
+    subtle.importKey(
+      "jwk",
+      { ...valid, key_ops: ["sign"] },
+      alg,
+      true,
+      ["encrypt"],
+    ),
+    "oct bad key_ops",
+  );
+  await rejects(
+    subtle.importKey("jwk", { ...valid, ext: false }, alg, true, ["encrypt"]),
+    "oct ext false",
+  );
+  await rejects(
+    subtle.importKey("jwk", { ...valid, k: undefined }, alg, true, ["encrypt"]),
+    "oct missing k",
+  );
+  await rejects(
+    subtle.importKey(
+      "jwk",
+      { ...valid, k: "////" },
+      alg,
+      true,
+      ["encrypt"],
+    ),
+    "oct bad length",
+  );
+  await rejects(
+    subtle.importKey(
+      "jwk",
+      { ...valid, k: "@@@@" },
+      alg,
+      true,
+      ["encrypt"],
+    ),
+    "oct bad base64",
   );
 }
 
@@ -121,6 +204,13 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
     ["encrypt", "decrypt"],
   );
   assertEquals(key.algorithm.name, "ChaCha20-Poly1305");
+  const jwk = await subtle.exportKey("jwk", key);
+  assertEquals(
+    (await subtle.importKey("jwk", jwk, { name: "ChaCha20-Poly1305" }, true, [
+      "encrypt",
+    ])).type,
+    "secret",
+  );
   await rejects(
     subtle.importKey(
       "raw-secret",
@@ -130,6 +220,16 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
       ["encrypt"],
     ),
     "ChaCha20 bad length",
+  );
+  await rejects(
+    subtle.importKey(
+      "jwk",
+      { ...jwk, alg: "A128GCM" },
+      { name: "ChaCha20-Poly1305" },
+      true,
+      ["encrypt"],
+    ),
+    "ChaCha20 jwk bad alg",
   );
 }
 
@@ -566,16 +666,77 @@ for (
     "private",
   );
 
-  // Raw formats are not defined for these algorithms.
+  // Raw public keys and seeded/raw private keys round-trip.
+  const rawPublic = await subtle.exportKey("raw-public", pair.publicKey);
+  assertEquals(
+    (await subtle.importKey("raw-public", rawPublic, { name }, true, pubUsages))
+      .type,
+    "public",
+  );
+  const privateFormat = name.startsWith("SLH-") ? "raw-private" : "raw-seed";
+  const rawPrivate = await subtle.exportKey(
+    privateFormat as "raw-seed" | "raw-private",
+    pair.privateKey,
+  );
+  assertEquals(
+    (await subtle.importKey(privateFormat, rawPrivate, { name }, true, [
+      ...privUsages,
+    ])).type,
+    "private",
+  );
+  // `raw` itself is not a supported format.
   await rejects(
-    subtle.importKey("raw", bytes(32), { name }, true, pubUsages),
+    subtle.importKey("raw", bytes(32), { name }, true, [...pubUsages]),
     `${name} raw unsupported`,
   );
   // AKP JWK validation.
   await rejects(
-    subtle.importKey("jwk", { ...pubJwk, kty: "RSA" }, { name }, true, pubUsages),
+    subtle.importKey("jwk", { ...pubJwk, kty: "RSA" }, { name }, true, [
+      ...pubUsages,
+    ]),
     `${name} bad kty`,
   );
+  await rejects(
+    subtle.importKey(
+      "jwk",
+      { ...pubJwk, alg: "bogus" },
+      { name },
+      true,
+      [...pubUsages],
+    ),
+    `${name} bad alg`,
+  );
+  await rejects(
+    subtle.importKey(
+      "jwk",
+      { ...pubJwk, use: name.startsWith("ML-KEM") ? "sig" : "enc" },
+      { name },
+      true,
+      [...pubUsages],
+    ),
+    `${name} bad use`,
+  );
+  await rejects(
+    subtle.importKey(
+      "jwk",
+      { ...pubJwk, ext: false },
+      { name },
+      true,
+      [...pubUsages],
+    ),
+    `${name} ext false`,
+  );
+  // Wrong raw key sizes.
+  await rejects(
+    subtle.importKey("raw-public", bytes(3), { name }, true, [...pubUsages]),
+    `${name} bad raw-public length`,
+  );
+  if (!name.startsWith("SLH-")) {
+    await rejects(
+      subtle.importKey("raw-seed", bytes(3), { name }, true, [...privUsages]),
+      `${name} bad raw-seed length`,
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------

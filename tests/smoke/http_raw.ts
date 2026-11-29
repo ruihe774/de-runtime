@@ -309,6 +309,25 @@ const server = await serve(
         return new Response(bigText, {
           headers: { "cache-control": "no-transform" },
         });
+      case "/big-flat":
+        // Larger than the per-connection write scratch buffer.
+        return new Response("q".repeat(200_000));
+      case "/big-bytes":
+        return new Response(new Uint8Array(200_000).fill(65));
+      case "/big-stream": {
+        let sent = 0;
+        const stream = new ReadableStream({
+          pull(controller) {
+            if (sent < 200) {
+              controller.enqueue(new Uint8Array(1024).fill(97));
+              sent++;
+            } else {
+              controller.close();
+            }
+          },
+        });
+        return new Response(stream);
+      }
       default:
         return new Response(bigText);
     }
@@ -473,6 +492,35 @@ for (const [encoding, expected] of [["br", "br"], ["gzip", "gzip"]] as const) {
   assertEquals(res.headers.get("transfer-encoding"), "chunked");
 }
 
+// Large flat/byte responses cross the internal write buffer boundary.
+for (const [path, first, length] of [
+  ["/big-flat", "q", 200_000],
+  ["/big-bytes", "A", 200_000],
+] as const) {
+  const res = await rawRequest(
+    server.port,
+    `GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`,
+  );
+  assertEquals(res.status, 200, path);
+  assertEquals(res.headers.get("content-length"), String(length), path);
+  assertEquals(res.body.length, length, path);
+  assertEquals(res.bodyText[0], first, path);
+  assertEquals(res.bodyText[length - 1], first, path);
+}
+
+// A large streamed body is delivered chunked without losing data.
+{
+  const res = await rawRequest(
+    server.port,
+    "GET /big-stream HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+  );
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("transfer-encoding"), "chunked");
+  assertEquals(res.body.length, 200 * 1024);
+  assertEquals(res.bodyText[0], "a");
+  assertEquals(res.bodyText[res.bodyText.length - 1], "a");
+}
+
 // Bodyless statuses.
 for (const code of [204, 304]) {
   const res = await rawRequest(
@@ -536,6 +584,21 @@ for (const code of [204, 304]) {
   assertEquals(res.version, "HTTP/1.0");
   assertEquals(res.status, 200);
   assertEquals(res.bodyText, bigText);
+}
+
+// HTTP/1.0 with keep-alive can serve a second request on the same socket.
+{
+  const reader = await connect(server.port);
+  await reader.write(
+    "GET /method HTTP/1.0\r\nConnection: keep-alive\r\n\r\n" +
+      "GET /method HTTP/1.0\r\nConnection: close\r\n\r\n",
+  );
+  const first = await reader.readResponse();
+  assertEquals(first.version, "HTTP/1.0");
+  assertEquals(first.bodyText, "GET");
+  const second = await reader.readResponse();
+  assertEquals(second.bodyText, "GET");
+  reader.close();
 }
 
 // Malformed request head becomes a 400.
