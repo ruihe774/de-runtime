@@ -119,9 +119,6 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-26.04
-    # Non-blocking until the existing fmt/clippy findings in the vendored
-    # libs/ code are cleaned up.
-    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
