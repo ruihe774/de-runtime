@@ -78,6 +78,17 @@ check_absent() {
 
 check "hello"                    0 "hi"            -- run hello.js
 check "web apis"                 0 "ok"            -- run -A web_apis.ts
+check "web locks"                0 "ok"            -- run locks.js
+check "geometry"                 0 "ok"            -- run geometry.js
+check "console: inspect and formatting" 0 'plain 1 { a: 1 }
+s|1|1|1.9
+{"a":1}
+"x"
+"x"
+ dropped
+%%
+%s
+ok' -- run console.js
 check "deno apis (+exit code)"   3 "ok"            -- run -A deno_apis.ts one two
 check "removed apis"             0 "ok"            -- run removed_apis.ts
 check "fetch abort after gc"      0 "ok"            -- run -A --v8-flags=--expose-gc fetch_abort_gc.js
