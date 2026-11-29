@@ -9,6 +9,9 @@ use std::sync::Arc;
 use deno_core::CompiledWasmModuleStore;
 use deno_core::ModuleSpecifier;
 use deno_core::SharedArrayBufferStore;
+use deno_core::error::CoreError;
+use deno_core::error::CoreErrorKind;
+use deno_core::error::JsError;
 use deno_runtime::BootstrapOptions;
 use deno_runtime::FeatureChecker;
 use deno_runtime::WorkerExecutionMode;
@@ -18,6 +21,7 @@ use deno_runtime::deno_permissions::PermissionsContainer;
 use deno_runtime::deno_permissions::RuntimePermissionDescriptorParser;
 use deno_runtime::deno_web::BlobStore;
 use deno_runtime::deno_web::InMemoryBroadcastChannel;
+use deno_runtime::fmt_errors::format_js_error;
 use deno_runtime::ops::worker_host::CreateWebWorkerCb;
 use deno_runtime::web_worker::WebWorker;
 use deno_runtime::web_worker::WebWorkerOptions;
@@ -30,7 +34,10 @@ use deno_runtime::UNSTABLE_FEATURES;
 
 use crate::certs::CertStore;
 use crate::flags::RunFlags;
+use crate::import_permissions::ImportPermissions;
+use crate::import_permissions::apply_import_defaults;
 use crate::loader::Loader;
+use crate::remote;
 use crate::version::DENO_VERSION;
 use crate::version::USER_AGENT;
 
@@ -50,23 +57,47 @@ fn cache_dir() -> PathBuf {
 }
 
 fn load_import_map(path: &str) -> Result<import_map::ImportMap, String> {
-  let path = std::fs::canonicalize(path)
-    .map_err(|e| format!("import map `{path}`: {e}"))?;
-  let url = ModuleSpecifier::from_file_path(&path)
-    .map_err(|_| format!("bad import map path `{}`", path.display()))?;
-  let text = std::fs::read_to_string(&path)
-    .map_err(|e| format!("import map `{}`: {e}", path.display()))?;
-  import_map::parse_from_json(url, &text)
+  // A `file:` path (made absolute without requiring that it exists) or a
+  // `data:` URL.
+  let url = match ModuleSpecifier::parse(path) {
+    Ok(url) if url.scheme() == "data" => url,
+    _ => {
+      let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+      let absolute =
+        std::fs::canonicalize(path).unwrap_or_else(|_| cwd.join(path));
+      ModuleSpecifier::from_file_path(&absolute)
+        .map_err(|_| format!("bad import map path `{path}`"))?
+    }
+  };
+  let unable = |e: &dyn std::fmt::Display| {
+    format!("Unable to load '{url}' import map\n\nCaused by:\n    {e}")
+  };
+  let text = if url.scheme() == "data" {
+    let data = deno_media_type::data_url::RawDataUrl::parse(&url)
+      .map_err(|e| unable(&e))?;
+    String::from_utf8_lossy(&data.bytes).into_owned()
+  } else {
+    let file = url.to_file_path().expect("a file URL");
+    std::fs::read_to_string(file).map_err(|e| unable(&e))?
+  };
+  import_map::parse_from_json(url.clone(), &text)
     .map(|result| result.import_map)
-    .map_err(|e| format!("import map `{}`: {e}", path.display()))
+    .map_err(|e| format!("import map `{url}`: {e}"))
 }
 
 fn resolve_entry(entry: &str) -> Result<ModuleSpecifier, String> {
   if let Ok(url) = ModuleSpecifier::parse(entry) {
     return Ok(url);
   }
-  let path =
-    std::fs::canonicalize(entry).map_err(|e| format!("{entry}: {e}"))?;
+  let path = match std::fs::canonicalize(entry) {
+    Ok(path) => path,
+    // The loader reports a missing file as `Module not found "<url>"`.
+    Err(_) => {
+      let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+      return deno_core::resolve_path(entry, &cwd)
+        .map_err(|e| format!("{entry}: {e}"));
+    }
+  };
   ModuleSpecifier::from_file_path(&path)
     .map_err(|_| format!("bad path `{}`", path.display()))
 }
@@ -80,6 +111,7 @@ struct WorkerConfig {
   enable_testing_features: bool,
   unsafely_ignore_certificate_errors: Option<Vec<String>>,
   cert_store: Arc<CertStore>,
+  http_client: reqwest::Client,
   /// The `--unstable-*` features that are on, and their bootstrap ids.
   feature_checker: Arc<FeatureChecker>,
   unstable_features: Vec<i32>,
@@ -112,6 +144,12 @@ impl WorkerConfig {
       })
       .transpose()?;
     let mut feature_checker = FeatureChecker::default();
+    feature_checker.set_exit_cb(Box::new(|feature, api_name| {
+      eprintln!(
+        "Unstable API '{api_name}'. The `--unstable-{feature}` flag must be provided."
+      );
+      std::process::exit(70);
+    }));
     let mut unstable_features = Vec::new();
     for feature in UNSTABLE_FEATURES {
       if flags.unstable.contains(&feature.name) {
@@ -119,6 +157,7 @@ impl WorkerConfig {
         unstable_features.push(feature.id);
       }
     }
+    remote::warn_unsafe_certificates(&flags.unsafely_ignore_certificate_errors);
     Ok(Self {
       import_map,
       cache_dir: cache_dir(),
@@ -128,6 +167,10 @@ impl WorkerConfig {
         .unsafely_ignore_certificate_errors
         .clone(),
       cert_store: Arc::new(CertStore::load(&flags.certs)?),
+      http_client: remote::build_client(
+        &flags.certs,
+        flags.unsafely_ignore_certificate_errors.clone(),
+      )?,
       feature_checker: Arc::new(feature_checker),
       unstable_features,
       no_legacy_abort: flags.unstable.contains(&"no-legacy-abort"),
@@ -142,13 +185,18 @@ impl WorkerConfig {
   fn loader(
     &self,
     eval_source: Option<(ModuleSpecifier, Arc<String>)>,
+    imports: Rc<ImportPermissions>,
   ) -> Loader {
     Loader {
+      imports,
       import_map: self.import_map.clone(),
       cache_dir: self.cache_dir.clone(),
       eval_source,
       blob_store: self.blob_store.clone(),
       in_flight: Default::default(),
+      sources: Default::default(),
+      http_client: self.http_client.clone(),
+      raw_imports: self.enable_raw_imports,
     }
   }
 }
@@ -164,7 +212,13 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
       main_inspector_session_tx: Default::default(),
-      module_loader: Rc::new(config.loader(None)),
+      module_loader: Rc::new(config.loader(
+        None,
+        ImportPermissions::new(
+          args.permissions.clone(),
+          Some(args.parent_permissions),
+        ),
+      )),
       permissions: args.permissions,
       root_cert_store_provider: Some(config.cert_store.clone()),
       shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
@@ -193,7 +247,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       create_params: None,
       seed: None,
       create_web_worker_cb: create_web_worker_callback(config.clone()),
-      format_js_error_fn: None,
+      format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       worker_type: args.worker_type,
       stdio: Default::default(),
       trace_ops: None,
@@ -226,6 +280,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     .map(|code| (main_module.clone(), Arc::new(code)));
   let config = WorkerConfig::from_flags(&flags)?;
 
+  let mut flags = flags;
+  apply_import_defaults(&mut flags.permissions, &main_module);
   let parser = Arc::new(RuntimePermissionDescriptorParser::new(Sys::default()));
   let permissions = if flags.allow_all {
     PermissionsContainer::allow_all(parser)
@@ -246,7 +302,10 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       broadcast_channel: config.broadcast_channel.clone(),
       feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
-      module_loader: Rc::new(config.loader(eval_source)),
+      module_loader: Rc::new(config.loader(
+        eval_source,
+        ImportPermissions::new(permissions.clone(), None),
+      )),
       permissions,
       root_cert_store_provider: Some(config.cert_store.clone()),
       fetch_dns_resolver: Default::default(),
@@ -267,6 +326,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         no_legacy_abort: config.no_legacy_abort,
         ..Default::default()
       },
+      seed: flags.seed,
       unsafely_ignore_certificate_errors: config
         .unsafely_ignore_certificate_errors
         .clone(),
@@ -276,6 +336,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       create_web_worker_cb: create_web_worker_callback(config.clone()),
       extensions: vec![crate::test_ops::de_test_harness::init()],
       enable_raw_imports: config.enable_raw_imports,
+      // Handed down to the Web Workers, which print their uncaught errors.
+      format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       ..Default::default()
     };
     let mut worker =
@@ -283,7 +345,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     match drive(&mut worker, &main_module).await {
       Ok(code) => code,
       Err(e) => {
-        eprintln!("error: {e}");
+        eprintln!("error: {}", format_error(&*e));
         1
       }
     }
@@ -311,4 +373,36 @@ async fn drive(
   }
   worker.dispatch_unload_event()?;
   Ok(worker.exit_code())
+}
+
+/// The report of an error that ended the program: the formatted JavaScript
+/// error (source line, cause chain, hints) when it is one, else its message.
+fn format_error(e: &(dyn std::error::Error + 'static)) -> String {
+  let cwd = std::env::current_dir()
+    .ok()
+    .and_then(|dir| ModuleSpecifier::from_directory_path(dir).ok());
+  if let Some(js) = js_error(e) {
+    return format_js_error(js, cwd.as_ref());
+  }
+  e.to_string()
+}
+
+fn js_error<'a>(
+  e: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a JsError> {
+  if let Some(core) = e.downcast_ref::<CoreError>() {
+    match core.as_kind() {
+      CoreErrorKind::Js(js) => return Some(js),
+      CoreErrorKind::JsBox(b) => {
+        if let Some(js) = b.get_inner_ref().and_then(|e| e.downcast_ref()) {
+          return Some(js);
+        }
+      }
+      _ => {}
+    }
+  }
+  if let Some(js) = e.downcast_ref::<Box<JsError>>() {
+    return Some(js);
+  }
+  e.downcast_ref::<JsError>()
 }

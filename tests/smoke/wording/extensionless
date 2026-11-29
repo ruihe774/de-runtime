@@ -1,0 +1,2 @@
+const x: string = "typescript";
+console.log(x);

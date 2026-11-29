@@ -25,6 +25,19 @@ check() {
   fi
 }
 
+# check_absent <name> <string that must not appear in stdout+stderr> -- <args...>
+check_absent() {
+  local name=$1 unwanted=$2; shift 3
+  local out
+  out=$("$BIN" "$@" 2>&1)
+  if [[ "$out" != *"$unwanted"* ]]; then
+    echo "ok   $name"; pass=$((pass + 1))
+  else
+    echo "FAIL $name (output contains: $unwanted)"
+    echo "$out" | head -20 | sed 's/^/     | /'; fail=$((fail + 1))
+  fi
+}
+
 check "hello"                    0 "hi"            -- run hello.js
 check "web apis"                 0 "ok"            -- run -A web_apis.ts
 check "deno apis (+exit code)"   3 "ok"            -- run -A deno_apis.ts one two
@@ -49,6 +62,11 @@ check "flags: location/unstable" 0 "http://x.test/ function a,b" \
   -- run --location http://x.test/ --unstable-net --no-prompt -q --v8-flags=--expose-gc flags.js a b
 check "flags: unknown unstable"  2 "unknown flag"  -- run --unstable-nope flags.js
 check "flags: missing --cert"    1 "--cert"        -- run --cert does-not-exist.pem flags.js
+check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaught (in promise) Error: boom x 1
+  throw new Error(\`boom \${shape.name} \${id}\`, { cause: new TypeError(\"inner\") });
+        ^
+    at fail (file://$PWD/uncaught.ts:7:9)" -- run uncaught.ts
+check "uncaught error: cause chain" 1 "Caused by: TypeError: inner" -- run uncaught.ts
 check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" -- run -A workers.js
 check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
 check "short permission flags"   0 "undefined undefined" -- run -RW -N=localhost flags.js
@@ -63,16 +81,29 @@ check "version: user agent"      0 "Deno/2.9.8"    -- eval -p "navigator.userAge
 check "version: worker"          0 "Deno/2.9.8 2.9.8" -- eval "new Worker('data:text/javascript,postMessage(navigator.userAgent+\" \"+Deno.version.deno)',{type:'module'}).onmessage=e=>{console.log(e.data);Deno.exit(0)}"
 check "version: --version"       0 "implements deno 2.9.8" -- --version
 check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
+check "import permissions"       0 "ok"            -- run -A import_permissions.ts
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
+check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for allow-run" -- run --allow-run=no-such-bin hello.js
+check_absent "log: -q silences info" "Failed to resolve" -- run -q --allow-run=no-such-bin hello.js
+check_absent "log: --log-level=error silences info" "Failed to resolve" -- run --log-level=error --allow-run=no-such-bin hello.js
+check "log: -L debug"            0 "DEBUG RS - " -- run -L debug hello.js
+check "log: invalid level"       2 "invalid log level" -- run -L loud hello.js
+check "log: permission flag after the script" 0 "Permission flags have likely been incorrectly set" -- run hello.js --allow-net
+check "unstable API without its flag" 70 "Unstable API 'Worker.deno.permissions'. The \`--unstable-worker-options\` flag must be provided." \
+  -- run -A --enable-testing-features-do-not-use workers_unstable.js
+check "worker: unsupported options warn" 0 "Warning: env, workerData option(s) are not supported for web Workers" -- run -A workers_options.js
+check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A --allow-import remote_tls.ts
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
+source ./wording_checks.sh
 
 # Remote import: serve a TS module over HTTP with the runtime itself.
 "$BIN" run -A modules/remote_server.ts >/dev/null 2>&1 & server_pid=$!
 for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18431) 2>/dev/null && break; sleep 0.1; done
-check "remote import (+cache)"   0 "remote 7"      -- run modules/remote_main.ts
+check "remote import needs --allow-import" 1 "Requires import access to \"127.0.0.1:18431\"" -- run modules/remote_main.ts
+check "remote import (+cache)"   0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 kill "$server_pid" 2>/dev/null; server_pid=""; sleep 0.2
-check "remote import from cache" 0 "remote 7"      -- run modules/remote_main.ts
+check "remote import from cache" 0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 
 echo; echo "passed: $pass, failed: $fail"
 [ "$fail" = 0 ]

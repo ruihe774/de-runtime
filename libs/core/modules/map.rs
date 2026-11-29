@@ -1033,6 +1033,20 @@ impl ModuleMap {
           {
             parsed
           } else {
+            // Say where the import is, as the loader does for load errors.
+            let location = module
+              .source_offset_to_location(module_request.get_source_offset());
+            use deno_error::JsErrorClass;
+            let e = JsErrorBox::new(
+              e.get_class(),
+              format!(
+                "{}\n    at {}:{}:{}",
+                e.get_message(),
+                name.as_str(),
+                location.get_line_number() + 1,
+                location.get_column_number() + 1,
+              ),
+            );
             return Err(ModuleError::Core(e.into()));
           }
         }

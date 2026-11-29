@@ -35,9 +35,11 @@ OPTIONS:
         --v8-flags=<FLAGS>       Comma-separated V8 flags
         --enable-testing-features-do-not-use
                                  Expose APIs only meant for the conformance tests
-        --no-prompt, --no-lock, --no-config, --no-check, -q, --quiet
+        --no-prompt, --no-lock, --no-config, --no-check
                                  Accepted and ignored (there are no prompts,
                                  lockfile, config files or type checker)
+    -q, --quiet                  Suppress informational output (log level: error)
+    -L, --log-level <LEVEL>      Log level: trace, debug, info, warn or error
     -p, --print                  (eval) Print the result of the expression
     -h, --help                   Print help
     -V, -v, --version            Print version
@@ -61,7 +63,13 @@ pub struct RunFlags {
   /// Names of the enabled `--unstable-*` features.
   pub unstable: Vec<&'static str>,
   pub v8_flags: Vec<String>,
+  /// `--seed`: seeds `Math.random()` (V8's `--random-seed`) and `crypto`.
+  pub seed: Option<u64>,
   pub enable_testing_features: bool,
+  /// `-L`/`-q`; `None` is `info`.
+  pub log_level: Option<log::Level>,
+  /// A script argument looks like a permission flag (`run main.js --allow-net`).
+  pub permission_flags_after_script: bool,
   /// `eval`: the source to run instead of loading `entry`.
   pub eval: Option<String>,
 }
@@ -97,8 +105,20 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     certs: Vec::new(),
     unsafely_ignore_certificate_errors: None,
     unstable: Vec::new(),
-    v8_flags: Vec::new(),
+    // `DENO_V8_FLAGS=--flag1,--flag2`; `--v8-flags` come after.
+    v8_flags: std::env::var("DENO_V8_FLAGS")
+      .map(|list| {
+        list
+          .split(',')
+          .filter(|f| !f.is_empty())
+          .map(String::from)
+          .collect()
+      })
+      .unwrap_or_default(),
+    seed: None,
     enable_testing_features: false,
+    log_level: None,
+    permission_flags_after_script: false,
     eval: None,
   };
   while args.first().is_some_and(|a| a.starts_with('-') && a != "-") {
@@ -123,6 +143,15 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
       flags
         .v8_flags
         .extend(list.split(',').filter(|f| !f.is_empty()).map(String::from));
+    } else if let Some(seed) = value(&arg, "--seed", &mut args)? {
+      let seed = seed
+        .parse::<u64>()
+        .map_err(|e| format!("invalid value `{seed}` for `--seed`: {e}"))?;
+      flags.seed = Some(seed);
+      flags.v8_flags.push(format!("--random-seed={seed}"));
+    } else if arg == "--unsafe-proto" {
+      // The stable name of `--unstable-unsafe-proto`.
+      flags.unstable.push("unsafe-proto");
     } else if arg == "--unsafely-ignore-certificate-errors" {
       flags.unsafely_ignore_certificate_errors = Some(Vec::new());
     } else if let Some(hosts) =
@@ -140,14 +169,15 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
       flags.unstable.push(feature.name);
     } else if matches!(
       arg.as_str(),
-      "--no-prompt"
-        | "--no-lock"
-        | "--no-config"
-        | "--no-check"
-        | "-q"
-        | "--quiet"
+      "--no-prompt" | "--no-lock" | "--no-config" | "--no-check"
     ) {
       // Accepted for compatibility with scripts written for `deno`.
+    } else if arg == "-q" || arg == "--quiet" {
+      flags.log_level = Some(log::Level::Error);
+    } else if let Some(level) =
+      value(&arg, "--log-level", &mut args)?.or(value(&arg, "-L", &mut args)?)
+    {
+      flags.log_level = Some(parse_log_level(&level)?);
     } else if let Some(rest) = arg.strip_prefix("--allow-") {
       // `--allow-<kind>[=a,b,c]`; no value allows everything of that kind.
       let (kind, list) = split_list(rest);
@@ -218,6 +248,10 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     });
     flags.entry = "$deno$eval.mts".to_string();
   }
+  flags.permission_flags_after_script = !is_eval
+    && args.iter().any(|a| {
+      a == "-A" || a.starts_with("--allow-") || a.starts_with("--deny-")
+    });
   flags.script_args = args;
   if flags.allow_all && has_deny_or_ignore(&flags.permissions) {
     // `-A` with `--deny-*`: allow everything, minus what is denied.
@@ -237,6 +271,19 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     flags.allow_all = false;
   }
   Ok(Command::Run(flags))
+}
+
+fn parse_log_level(level: &str) -> Result<log::Level, String> {
+  match level {
+    "trace" => Ok(log::Level::Trace),
+    "debug" => Ok(log::Level::Debug),
+    "info" => Ok(log::Level::Info),
+    "warn" => Ok(log::Level::Warn),
+    "error" => Ok(log::Level::Error),
+    _ => Err(format!(
+      "invalid log level `{level}` (expected trace, debug, info, warn or error)"
+    )),
+  }
 }
 
 /// Matches `--name=value` and `--name value`; returns the value if `arg` is
