@@ -9,6 +9,7 @@
 //   --server[=<path>]      start test_server first (default: target/debug/test_server);
 //                          --no-server to skip it (default: start it)
 //   --skips                list every skipped test with its reason
+//   --show-known           also print the output diff of the known failures
 //   --update-expectations  rewrite expectations.json from this run (needs a full run)
 //
 // A spec is skipped automatically ("unsupported flag or feature: ...") unless
@@ -31,6 +32,7 @@ const opts = {
   filters: [],
   server: `${root}target/debug/test_server`,
   skips: false,
+  showKnown: false,
   update: false,
 };
 for (const arg of Deno.args) {
@@ -43,6 +45,7 @@ for (const arg of Deno.args) {
   else if (key === "server") opts.server = value ?? opts.server;
   else if (key === "no-server") opts.server = undefined;
   else if (key === "skips") opts.skips = true;
+  else if (key === "show-known") opts.showKnown = true;
   else if (key === "update-expectations") opts.update = true;
   else usage(`unknown option ${arg}`);
 }
@@ -404,7 +407,7 @@ const unexpectedPasses = passed.filter((n) => n in known && !isFlaky(n));
 const stale = opts.filters.length ? [] : Object.keys(known).filter((n) => !runnable.some((t) => t.name === n));
 const indent = (s) => s.split("\n").map((l) => `    ${l}`).join("\n");
 
-for (const f of unexpectedFailures.sort((a, b) => a.name.localeCompare(b.name))) {
+for (const f of (opts.showKnown ? failed : unexpectedFailures).sort((a, b) => a.name.localeCompare(b.name))) {
   console.log(`FAIL ${f.name}\n${indent(f.error.length > 3000 ? f.error.slice(0, 3000) + "\n[TRUNCATED]" : f.error)}`);
 }
 for (const n of unexpectedPasses) console.log(`UNEXPECTED PASS ${n}\n    remove it from expectations.json`);

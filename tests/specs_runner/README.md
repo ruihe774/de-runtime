@@ -8,6 +8,7 @@ cargo build -p de-runtime -p test_server
 tests/specs_runner/run.sh                       # all
 tests/specs_runner/run.sh --filter=run/error_   # by name substring
 tests/specs_runner/run.sh --skips               # also list every skipped spec
+tests/specs_runner/run.sh --show-known          # also print the diff of known failures
 tests/specs_runner/run.sh --selftest            # unit tests of wildcard.js
 tests/util/vendor_specs.py [ref]                # re-vendor tests/specs
 ```
