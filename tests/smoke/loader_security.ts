@@ -121,6 +121,38 @@ expect(await run(`--allow-import=${host}`, `${base}/wasm_main.js`), {
   output: `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${fileUrl("local.js")}`,
 });
 
+// `with { type: "json" }` on something else fails and runs nothing.
+const expectedJson = (specifier: string) =>
+  `Expected a Json module, but identified a JavaScript module.\n  Specifier: ${specifier}`;
+expect(
+  await run(write("json_static.js", 'import x from "./notjson.js" with { type: "json" };\nconsole.log(x);')),
+  { code: 1, output: `${expectedJson(fileUrl("notjson.js"))}\n    at ${fileUrl("json_static.js")}:1:15` },
+);
+for (const target of ["./notjson.js", `${base}/notjson.js`]) {
+  const name = write(
+    "json_dynamic.js",
+    `await import(${JSON.stringify(target)}, { with: { type: "json" } }).catch((e) => console.log(e.name, e.message));`,
+  );
+  const specifier = target.startsWith("./") ? fileUrl("notjson.js") : target;
+  expect(await run(`--allow-import=${host}`, name), {
+    code: 0,
+    output: `TypeError ${expectedJson(specifier)}`,
+  });
+}
+
+// `with { type: "css" }` makes a CSSStyleSheet of any file, it runs nothing.
+const css = write(
+  "css.js",
+  `for (const f of ["./a.css", "./notjson.js"]) {
+     const { default: sheet } = await import(f, { with: { type: "css" } });
+     console.log(f, sheet.constructor.name, sheet.cssRules.length);
+   }`,
+);
+expect(await run("--unstable-raw-imports", "--allow-read", css), {
+  code: 0,
+  output: "./a.css CSSStyleSheet 1\n./notjson.js CSSStyleSheet",
+});
+
 await server.shutdown();
 Deno.removeSync(dir, { recursive: true });
 console.log("ok");

@@ -73,6 +73,21 @@ pub fn json_without_attribute(
   }
 }
 
+/// A module imported with `with { type: "json" }` that is not JSON (it is
+/// not run).
+pub fn expected_json(
+  specifier: &ModuleSpecifier,
+  media_type: deno_ast::MediaType,
+  referrer: Option<&ModuleLoadReferrer>,
+) -> String {
+  with_at(
+    format!(
+      "Expected a Json module, but identified a {media_type} module.\n  Specifier: {specifier}"
+    ),
+    referrer,
+  )
+}
+
 /// Collapses repeated slashes in the path of a `file:` URL, so that `.//a.js`
 /// and `./a.js` are the same module.
 pub fn normalize_file_url(mut url: ModuleSpecifier) -> ModuleSpecifier {

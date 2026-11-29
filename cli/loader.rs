@@ -365,17 +365,21 @@ impl ModuleLoader for Loader {
         let text = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
           Ok(String::from_utf8_lossy(&bytes).into_owned())
         };
-        // `with { type: "text" | "bytes" }` imports any file as that type,
-        // whatever its extension or content type.
-        match options.requested_module_type {
+        // `with { type: "text" | "bytes" | "css" }` imports any file as that
+        // type, whatever its extension or content type (as upstream, which
+        // loads them as assets): the content is never run as a module.
+        let text_without_bom = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
+          let mut text = text(bytes)?;
+          if text.starts_with('\u{feff}') {
+            text.remove(0);
+          }
+          Ok(text)
+        };
+        match &options.requested_module_type {
           RequestedModuleType::Text => {
-            let mut text = text(bytes)?;
-            if text.starts_with('\u{feff}') {
-              text.remove(0);
-            }
             return Ok(ModuleSource::new_with_redirect(
               ModuleType::Text,
-              ModuleSourceCode::String(text.into()),
+              ModuleSourceCode::String(text_without_bom(bytes)?.into()),
               &specifier,
               &found,
               None,
@@ -389,6 +393,26 @@ impl ModuleLoader for Loader {
               &found,
               None,
             ));
+          }
+          // Evaluated to a `CSSStyleSheet` by the runtime's custom module
+          // evaluation callback.
+          RequestedModuleType::Other(kind) if &**kind == "css" => {
+            return Ok(ModuleSource::new_with_redirect(
+              ModuleType::Other(kind.clone()),
+              ModuleSourceCode::String(text_without_bom(bytes)?.into()),
+              &specifier,
+              &found,
+              None,
+            ));
+          }
+          // A module imported as JSON must be JSON: whatever else it is, it
+          // is not run.
+          RequestedModuleType::Json if media_type != MediaType::Json => {
+            return Err(JsErrorBox::type_error(wording::expected_json(
+              &found,
+              media_type,
+              referrer.as_ref(),
+            )));
           }
           _ => {}
         }
