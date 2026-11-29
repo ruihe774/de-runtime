@@ -3,27 +3,29 @@
 // Runs the part of upstream's `tests/specs` (vendored by tests/util/vendor_specs.py)
 // that applies to this runtime. See tests/specs_runner/README.md; use run.sh.
 //
-//   --filter=<substr>      only tests whose name contains it (repeatable)
-//   --jobs=<n>             parallel tests (default: cpu count, max 8)
+//   --filter=<substr>      only tests whose name contains it (repeatable: all must match);
+//                          the run fails if no spec matches
+//   --jobs=<n>             parallel tests (default: cpu count, max 8; an integer >= 1)
 //   --bin=<path>           runtime under test (default: $DE_RUNTIME or target/debug/de-runtime)
 //   --server[=<path>]      start test_server first (default: target/debug/test_server);
 //                          --no-server to skip it (default: start it)
 //   --skips                list every skipped test with its reason
 //   --show-known           also print the output diff of the known failures
 //   --update-expectations  rewrite expectations.json from this run (needs a full run)
+//   --specs-dir=<dir>      run the specs under <dir> instead of tests/specs/{run,permission,...}
+//   --expectations=<file>  instead of tests/specs_runner/expectations.json (used by selftest.js)
 //
 // A spec is skipped automatically ("unsupported flag or feature: ...") unless
-// its command is `run <supported flags> <script>` and the spec directory has no
-// npm:/jsr:/node: specifiers or config files. Specs that are run but fail must be
-// listed in expectations.json with a reason; the run fails on a new failure and on a
-// listed test that now passes (unless its reason starts with "flaky").
+// its command is `run`/`eval` with flags cli/flags.rs accepts, and the spec directory has
+// no npm:/jsr:/node: specifiers or config files. Specs that are run but fail must be
+// listed in expectations.json with a reason; the run fails on a new failure, on a
+// listed test that now passes (unless its reason starts with "flaky") and when no
+// spec ran at all.
 import { wildcardMatch } from "./wildcard.js";
+import { parseJobs, probeVsock, runWithTimeout, startServer } from "../harness/common.js";
 
 const root = new URL("../../", import.meta.url).pathname;
-const specsRoot = `${root}tests/specs/`;
-const expectationsPath = new URL("./expectations.json", import.meta.url).pathname;
 const DIRS = ["run", "permission", "worker", "serve", "cert"];
-const SERVER_READY_LINES = 25; // TEST_SERVERS_COUNT in tests/util/server/servers/mod.rs
 const SKIP = "unsupported flag or feature";
 
 const opts = {
@@ -34,23 +36,34 @@ const opts = {
   skips: false,
   showKnown: false,
   update: false,
+  specsDir: undefined,
+  expectations: new URL("./expectations.json", import.meta.url).pathname,
 };
 for (const arg of Deno.args) {
   const m = arg.match(/^--([a-z-]+)(?:=(.*))?$/);
   if (!m) usage(`unexpected argument ${arg}`);
   const [, key, value] = m;
   if (key === "bin") opts.bin = value;
-  else if (key === "jobs") opts.jobs = Number(value);
-  else if (key === "filter") opts.filters.push(value);
+  else if (key === "jobs") {
+    const { jobs, error } = parseJobs(value);
+    if (error) usage(error);
+    opts.jobs = jobs;
+  } else if (key === "filter") opts.filters.push(value);
   else if (key === "server") opts.server = value ?? opts.server;
   else if (key === "no-server") opts.server = undefined;
   else if (key === "skips") opts.skips = true;
   else if (key === "show-known") opts.showKnown = true;
   else if (key === "update-expectations") opts.update = true;
+  else if (key === "specs-dir" && value) opts.specsDir = value;
+  else if (key === "expectations" && value) opts.expectations = value;
   else usage(`unknown option ${arg}`);
 }
 if (opts.update && opts.filters.length) usage("--update-expectations needs a full run (no --filter)");
-if (!opts.bin.startsWith("/")) opts.bin = `${Deno.cwd()}/${opts.bin}`;
+const absolute = (p) => (p.startsWith("/") ? p : `${Deno.cwd()}/${p}`);
+opts.bin = absolute(opts.bin);
+// Test names are paths relative to specsRoot.
+const specsRoot = opts.specsDir ? `${absolute(opts.specsDir).replace(/\/$/, "")}/` : `${root}tests/specs/`;
+const expectationsPath = absolute(opts.expectations);
 
 function usage(msg) {
   console.error(`${msg}\nusage: main.js [--filter=x] [--jobs=n] [--bin=p] [--no-server] [--skips] [--update-expectations]`);
@@ -103,7 +116,8 @@ function collect() {
     }
     for (const e of entries) if (e.isDirectory) walk(`${dir}/${e.name}`);
   };
-  for (const d of DIRS) walk(`${specsRoot}${d}`);
+  if (opts.specsDir) walk(specsRoot.replace(/\/$/, ""));
+  else for (const d of DIRS) walk(`${specsRoot}${d}`);
   return tests;
 }
 
@@ -117,14 +131,18 @@ function makeTest(name, dir, spec) {
 // ------------------------------------------------------- applicability
 
 const KINDS = ["read", "write", "net", "env", "run", "sys", "ffi", "import"];
-// Features whose extensions this runtime removed.
+// `--unstable-*` features whose implementation this runtime removed: cli/flags.rs rejects
+// them (runtime/features/data.rs still lists them), so their specs are skipped.
 const REMOVED_UNSTABLE = new Set([
-  "bundle", "byonm", "bare-node-builtins", "cron", "detect-cjs", "ffi", "kv", "lockfile-v5",
-  "node-globals", "npm-lazy-caching", "otel", "raw-imports", "tsgo", "webgpu",
+  "bare-node-builtins", "bundle", "byonm", "cron", "detect-cjs", "ffi", "kv", "lockfile-v5",
+  "node-globals", "npm-lazy-caching", "otel", "sloppy-imports", "tsgo", "webgpu",
 ]);
 const NOOP_FLAGS = new Set(["--no-prompt", "--no-lock", "--no-config", "--no-check", "-q", "--quiet"]);
-const VALUE_FLAGS = ["--import-map", "--location", "--cert", "--v8-flags"];
-VALUE_FLAGS.push("--seed");
+// Flags with a value, as `--flag=value` or `--flag value` (cli/flags.rs `value()`).
+const VALUE_FLAGS = ["--import-map", "--location", "--cert", "--v8-flags", "--seed", "--log-level", "-L"];
+// Flags with a value only as `--flag=value`: upstream's bare `--coverage` means the
+// default directory, which cli/flags.rs would read as `--coverage <script>`.
+const EQUALS_FLAGS = ["--coverage"];
 // cli/flags.rs accepts every `--unstable-<name>` of runtime/features/data.rs.
 const UNSTABLE = new Set(
   [...Deno.readTextFileSync(`${root}runtime/features/data.rs`).matchAll(/name: "([a-z0-9-]+)"/g)].map((m) => m[1]),
@@ -132,17 +150,23 @@ const UNSTABLE = new Set(
 
 // The first problem with `argv`, or undefined if cli/flags.rs handles it.
 function unsupportedArgs(argv) {
-  if (argv[0] !== "run") {
+  const eval_ = argv[0] === "eval";
+  if (argv[0] !== "run" && !eval_) {
     return argv[0].startsWith("-") || /\.[mc]?[jt]sx?$/.test(argv[0]) ? "implicit `run` subcommand" : `subcommand ${argv[0]}`;
   }
   for (let i = 1; i < argv.length && argv[i].startsWith("-") && argv[i] !== "-"; i++) {
     const arg = argv[i];
     const [name, val] = [arg.split("=")[0], arg.includes("=")];
     if (arg === "--allow-all" || NOOP_FLAGS.has(arg)) continue;
+    if (eval_ && (arg === "-p" || arg === "--print")) continue;
     const valueFlag = VALUE_FLAGS.find((f) => name === f);
     if (valueFlag) {
       if (!val) i++; // `--flag value`
       continue;
+    }
+    if (EQUALS_FLAGS.includes(name)) {
+      if (val) continue;
+      return `flag ${name} without a value`;
     }
     if (name === "--unsafely-ignore-certificate-errors" || arg === "--enable-testing-features-do-not-use") continue;
     if (arg === "--unsafe-proto") continue;
@@ -264,31 +288,23 @@ async function runStep(step, test, ctx) {
   };
   for (const [k, v] of Object.entries(envs)) env[k] = vars(v);
   const argv = stepArgv(step).map(vars);
-  // One pipe for stdout and stderr, like the Rust runner, so the order is kept.
-  const child = new Deno.Command("sh", {
+  const input = step.input === undefined
+    ? undefined
+    : step.input.endsWith(".in")
+    ? Deno.readTextFileSync(`${test.dir}/${step.input}`)
+    : step.input;
+  const timeout = test.meta.timeout ?? 120;
+  // One pipe for stdout and stderr, like the Rust runner, so the order is kept. On a
+  // timeout the step's whole process group is killed (see runWithTimeout).
+  const { stdout, status, timedOut } = await runWithTimeout("sh", {
     args: ["-c", 'exec "$0" "$@" 2>&1', opts.bin, ...argv],
     cwd: dir,
     env,
-    stdin: step.input === undefined ? "null" : "piped",
+    stdin: input === undefined ? "null" : "piped",
     stdout: "piped",
     stderr: "null",
-  }).spawn();
-  if (step.input !== undefined) {
-    const input = step.input.endsWith(".in") ? Deno.readTextFileSync(`${test.dir}/${step.input}`) : step.input;
-    const w = child.stdin.getWriter();
-    await w.write(new TextEncoder().encode(input)).catch(() => {});
-    await w.close().catch(() => {});
-  }
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    try {
-      child.kill("SIGKILL");
-    } catch { /* exited */ }
-  }, (test.meta.timeout ?? 120) * 1000);
-  const [stdout, status] = await Promise.all([new Response(child.stdout).text(), child.status]);
-  clearTimeout(timer);
-  if (timedOut) throw new Error(`timed out; output so far:\n${stripAnsi(stdout)}`);
+  }, timeout * 1000, input);
+  if (timedOut) throw new Error(`timed out after ${timeout}s; output so far:\n${stripAnsi(stdout)}`);
   const output = stripAnsi(stdout);
 
   const expectedRaw = step.output.endsWith(".out") ? Deno.readTextFileSync(`${test.dir}/${step.output}`) : step.output;
@@ -332,71 +348,41 @@ async function runTest(test) {
   }
 }
 
-// ------------------------------------------------------------- the server
-
-async function startServer(path) {
-  const log = await Deno.open(`${root}target/test_server.log`, { write: true, create: true, truncate: true });
-  const child = new Deno.Command(path, { stdout: "piped", stderr: "piped" }).spawn();
-  child.stderr.pipeTo(log.writable).catch(() => {});
-  const reader = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
-  let ready = 0, pending = "";
-  while (ready < SERVER_READY_LINES) {
-    const { value, done } = await reader.read();
-    if (done) throw new Error("the test server exited before it was ready (ports in use?); see target/test_server.log");
-    pending += value;
-    const lines = pending.split("\n");
-    pending = lines.pop();
-    ready += lines.filter((l) => l.startsWith("ready:")).length;
-  }
-  (async () => {
-    while (!(await reader.read()).done);
-  })();
-  return child;
-}
-
 // ----------------------------------------------------------------- main
 
 const expectations = (() => {
+  let text;
   try {
-    return JSON.parse(Deno.readTextFileSync(expectationsPath));
-  } catch {
-    return { failures: {} };
+    text = Deno.readTextFileSync(expectationsPath);
+  } catch (e) {
+    // Only --update-expectations may start without the file.
+    if (e instanceof Deno.errors.NotFound && opts.update) return { failures: {} };
+    throw e;
   }
+  return { failures: {}, ...JSON.parse(text) };
 })();
 
-// Capabilities the environment may lack (see "conditional" in expectations.json).
-// Loopback vsock (cid 1) needs the vsock_loopback kernel module, which e.g.
-// GitHub-hosted runners do not have. Probed in a child process (--unstable-vsock).
-async function probeVsock() {
-  const script = `
-    const port = 49124;
-    const listener = Deno.listen({ transport: "vsock", cid: -1, port });
-    const conn = await Deno.connect({ transport: "vsock", cid: 1, port });
-    conn.close();
-    listener.close();
-    Deno.exit(0);`;
-  try {
-    const { success } = await new Deno.Command(opts.bin, {
-      args: ["eval", "--unstable-vsock", script],
-      stdout: "null",
-      stderr: "null",
-      signal: AbortSignal.timeout(10_000),
-    }).output();
-    return success;
-  } catch {
-    return false;
-  }
-}
+// Capabilities the environment may lack (see "conditional" in expectations.json),
+// probed independently of the runtime under test (see probeVsock).
 const probes = { vsock: probeVsock };
 const conditionalSkips = new Map(); // name -> reason
 for (const [cap, entry] of Object.entries(expectations.conditional ?? {})) {
   if (!probes[cap]) throw new Error(`unknown capability in expectations: ${cap}`);
-  if (await probes[cap]()) continue;
-  for (const n of entry.tests) conditionalSkips.set(n, `${cap} unavailable: ${entry.reason}`);
+  const { available, why } = await probes[cap]();
+  if (available) continue;
+  for (const n of entry.tests) conditionalSkips.set(n, `${cap} unavailable (${why}): ${entry.reason}`);
 }
 
 const all = collect();
-const selected = all.filter((t) => opts.filters.every((f) => t.name.includes(f)) || !opts.filters.length);
+const selected = all.filter((t) => opts.filters.every((f) => t.name.includes(f)));
+if (selected.length === 0) {
+  console.log(
+    opts.filters.length
+      ? `no spec name contains ${opts.filters.map((f) => `--filter=${f}`).join(" and ")}`
+      : `no specs under ${specsRoot}`,
+  );
+  Deno.exit(1);
+}
 const skipped = new Map(); // name -> reason
 const runnable = [];
 for (const t of selected) {
@@ -457,10 +443,13 @@ for (const [reason, names] of [...byReason].sort((a, b) => b[1].length - a[1].le
   console.log(`  ${String(names.length).padStart(4)}  ${reason}`);
 }
 const knownFailures = failed.length - unexpectedFailures.length;
+const ran = passed.length + failed.length;
 console.log(
-  `\nspecs: ${passed.length} passed, ${knownFailures} known failures, ${unexpectedFailures.length} unexpected failures, ` +
-    `${ignored.length} ignored, ${skipped.size} skipped (of ${selected.length})`,
+  `\nspecs: ${ran} run: ${passed.length} passed, ${knownFailures} known failures, ${unexpectedFailures.length} unexpected failures; ` +
+    `${ignored.length} ignored, ${skipped.size} skipped (of ${selected.length} selected)`,
 );
+// Every selected spec skipped or ignored (by its `if`): nothing was tested.
+if (ran === 0) console.log("no spec ran");
 
 if (opts.update) {
   const failures = {};
@@ -472,4 +461,4 @@ if (opts.update) {
   console.log(`updated ${expectationsPath}`);
   Deno.exit(0);
 }
-Deno.exit(unexpectedFailures.length || unexpectedPasses.length || stale.length ? 1 : 0);
+Deno.exit(unexpectedFailures.length || unexpectedPasses.length || stale.length || ran === 0 ? 1 : 0);

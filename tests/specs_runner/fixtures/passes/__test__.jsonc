@@ -1,0 +1,13 @@
+// Fixture for selftest.js: a spec that passes (an eval step and a run step with -L).
+{
+  "tests": {
+    "eval": {
+      "args": "eval -p 1+1",
+      "output": "2\n"
+    },
+    "log_level": {
+      "args": "run -L info main.js",
+      "output": "hi\n"
+    }
+  }
+}

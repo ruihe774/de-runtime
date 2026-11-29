@@ -1,5 +1,7 @@
 {
   "failures": {
+    "cert/node_extra_ca_certs::fetch": "NODE_EXTRA_CA_CERTS is not read (only --cert is: cli/certs.rs, cli/remote.rs), so the fetch fails with `invalid peer certificate: UnknownIssuer`",
+    "cert/unsafely_ignore_certificate_errors_invalid::url_value_shows_error": "cli/flags.rs accepts a URL as an --unsafely-ignore-certificate-errors host (prints the DANGER warning and runs) instead of upstream's `error: invalid value '...': URLs are not supported, only domains and IPs`",
     "permission/allow_import::builtin_host": "needs the JSR test registry on 127.0.0.1:4250 (not part of test_server)",
     "permission/deny_run_binary_absolute_path": "the spec expects the binary to be named `deno`",
     "run/bare_specifier_without_import": "only the `deno add jsr:` hint is missing (no jsr: support)",
@@ -11,6 +13,7 @@
     "run/cts/import_export_equals::mts": "CommonJS/.cts interop removed",
     "run/cts/main": "CommonJS/.cts interop removed",
     "run/desktop_error_report_no_escape": "removed: desktop error report op (op_desktop_send_error_report)",
+    "run/dynamic_already_prepared::skips_prepare_module_load": "expects upstream's module-graph debug log (`Prepared module load.` / `Skipping prepare module load.` from cli/module_loader.rs); cli/loader.rs has no module graph to prepare and logs neither line",
     "run/env_file_precedence": "--env-file / --env are not implemented in cli/flags.rs",
     "run/error_014_catch_dynamic_import_error": "a dynamic import error has no specifier position (expected `at ...:3:18`); libs/core does not expose it",
     "run/error_bad_wasm_import": "position of the synthetic wasm module differs (2:53 vs 1:65); libs/core/modules/map/wasm.rs layout",
@@ -26,6 +29,7 @@
     "run/kv_requires_distributed_database::error_no_database": "removed: Deno KV",
     "run/maybe_cjs_source_map": "CommonJS/.cts interop removed",
     "run/no_cjs_suggestion_mts_file": "CommonJS/.cts interop removed",
+    "run/no_reparse_first_load": "expects the debug line `Removed parsed source: <url>` of upstream's ParsedSourceCache (libs/resolver/cache/parsed_source.rs); cli/loader.rs has no such cache and does not log it",
     "run/offscreen_canvas_disable::offscreen_canvas_present_by_default": "removed: OffscreenCanvas",
     "run/react_cve_patch::dos_only_enabled": "removed: React CVE hardening flags",
     "run/react_cve_patch::enabled": "removed: React CVE hardening flags",
@@ -38,9 +42,10 @@
     "run/sloppy_import_hints_runtime::worker_root": "--sloppy-imports is not supported",
     "run/sourcemap_remote::basic": "remote source maps are not downloaded (Loader::load_external_source_map reads file: only)",
     "run/tunnel": "removed: tunnel",
+    "run/unsupported_dynamic_import_scheme": "wording: cli/loader.rs reports ``unsupported scheme `xxx` ``; upstream says `Unsupported scheme \"xxx\" for module \"xxx:\"` and lists the supported schemes (including jsr and npm, which this runtime lacks)",
     "run/wasm_source_phase_imports_with_type_bytes": "the loader does not know the import phase (needs a libs/core change)",
     "run/webstorage_serialization": "removed: Web Storage",
-    "serve/graceful_shutdown::exits_cleanly_on_signal": "not root-caused: the spawned server never became ready under the runner (SIGTERM spec)",
+    "serve/graceful_shutdown::exits_cleanly_on_signal": "driver.ts spawns `Deno.execPath() serve ...`, and de-runtime has no `serve` subcommand (`error: unknown subcommand `serve``), so the server never starts; SIGTERM/SIGINT shutdown of Deno.serve is not covered here",
     "worker/worker_blob_url_revoke::js": "flaky: revoking a blob: URL races with the worker start (passes or fails from run to run)",
     "worker/worker_blob_url_revoke::ts": "flaky: revoking a blob: URL races with the worker start (passes or fails from run to run)"
   },

@@ -1,0 +1,7 @@
+// Fixture for selftest.js: the step hangs after starting a process that
+// inherits its output pipe; the 2 s timeout must end it in about 2 s.
+{
+  "args": "run -A main.js",
+  "output": "never printed\n",
+  "timeout": 2
+}
