@@ -47,6 +47,16 @@ pub struct ModuleLoadOptions {
   /// If this is a synchronous ES module load.
   pub is_synchronous: bool,
   pub requested_module_type: RequestedModuleType,
+  /// The module whose static import (or Wasm import) this load is, by its
+  /// own (post-redirect) URL. `None` for the root of a load: the main
+  /// module, a side module or the specifier of a dynamic `import()`.
+  ///
+  /// Unlike the `ModuleLoadReferrer` passed to `ModuleLoader::load`, which
+  /// says where the import is for messages, this is never source-mapped (an
+  /// importer's source map can name any file) and is also set when no
+  /// position is known (Wasm imports), so loaders can base permission checks
+  /// on it.
+  pub importer: Option<ModuleSpecifier>,
 }
 
 #[derive(Debug, Clone)]

@@ -55,12 +55,13 @@ pub fn read_local(
 }
 
 /// A JSON module that was not imported with `with { type: "json" }`.
-/// `referrer` is `None` for the main module and the root of a dynamic import.
+/// `is_static` is false for the main module and the root of a dynamic import.
 pub fn json_without_attribute(
   specifier: &ModuleSpecifier,
+  is_static: bool,
   referrer: Option<&ModuleLoadReferrer>,
 ) -> String {
-  if referrer.is_some() {
+  if is_static {
     with_at(
       format!(
         "Expected a JavaScript or TypeScript module, but identified a Json module. Consider importing Json modules with an import attribute with the type of \"json\".\n  Specifier: {specifier}\n  docs: https://docs.deno.com/examples/importing_json/"
@@ -70,6 +71,21 @@ pub fn json_without_attribute(
   } else {
     "Attempted to load JSON module without specifying \"type\": \"json\" attribute in the import statement.".to_string()
   }
+}
+
+/// A module imported with `with { type: "json" }` that is not JSON (it is
+/// not run).
+pub fn expected_json(
+  specifier: &ModuleSpecifier,
+  media_type: deno_ast::MediaType,
+  referrer: Option<&ModuleLoadReferrer>,
+) -> String {
+  with_at(
+    format!(
+      "Expected a Json module, but identified a {media_type} module.\n  Specifier: {specifier}"
+    ),
+    referrer,
+  )
 }
 
 /// Collapses repeated slashes in the path of a `file:` URL, so that `.//a.js`
@@ -107,6 +123,7 @@ pub fn resolve_error(
 pub fn unstable_raw_import(
   specifier: &ModuleSpecifier,
   requested: &deno_core::RequestedModuleType,
+  is_static: bool,
   referrer: Option<&ModuleLoadReferrer>,
 ) -> Option<String> {
   let kind = match requested {
@@ -114,7 +131,9 @@ pub fn unstable_raw_import(
     deno_core::RequestedModuleType::Other(kind) if &**kind == "css" => "css",
     _ => return None,
   };
-  referrer?;
+  if !is_static {
+    return None;
+  }
   Some(with_at(
     format!(
       "The import attribute type of \"{kind}\" is unsupported.\n  Specifier: {specifier}\n  hint: run with --unstable-raw-imports"

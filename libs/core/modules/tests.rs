@@ -1056,6 +1056,7 @@ async fn load_fs_module(
       is_dynamic_import: false,
       is_synchronous: false,
       requested_module_type,
+      importer: None,
     },
   );
   match response {

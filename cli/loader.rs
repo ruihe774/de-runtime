@@ -184,22 +184,24 @@ fn resolve_specifier(
   specifier: &str,
   referrer: &str,
 ) -> ModuleResolveResponse {
-  if let Some(import_map) = import_map.as_ref()
-    && let Ok(referrer) = ModuleSpecifier::parse(referrer)
-    && let Ok(resolved) = import_map.resolve(specifier, &referrer)
-  {
-    return Ok(wording::normalize_file_url(resolved));
+  let resolved = match (import_map.as_ref(), ModuleSpecifier::parse(referrer)) {
+    // Like upstream, an import map has the last word: it maps what it lists,
+    // resolves other relative and URL specifiers as usual, and its errors (a
+    // `null` entry, a bare specifier it does not list, ...) are final.
+    // (The main module is resolved against ".", which is no URL.)
+    (Some(import_map), Ok(referrer)) => import_map
+      .resolve(specifier, &referrer)
+      .map_err(JsErrorBox::from_err)?,
+    _ => deno_core::resolve_import(specifier, referrer)
+      .map_err(wording::resolve_error)?,
+  };
+  if matches!(resolved.scheme(), "npm" | "jsr" | "node") {
+    return Err(err(format!(
+      "`{resolved}` is not supported by de-runtime ({}: specifiers are not implemented)",
+      resolved.scheme()
+    )));
   }
-  for prefix in ["npm:", "jsr:", "node:"] {
-    if specifier.starts_with(prefix) {
-      return Err(err(format!(
-        "`{specifier}` is not supported by de-runtime ({prefix} specifiers are not implemented)"
-      )));
-    }
-  }
-  deno_core::resolve_import(specifier, referrer)
-    .map(wording::normalize_file_url)
-    .map_err(wording::resolve_error)
+  Ok(wording::normalize_file_url(resolved))
 }
 
 impl ModuleLoader for Loader {
@@ -258,8 +260,12 @@ impl ModuleLoader for Loader {
     maybe_referrer: Option<&ModuleLoadReferrer>,
     options: ModuleLoadOptions,
   ) -> ModuleLoadResponse {
+    // `maybe_referrer` is source-mapped and only says where the import is;
+    // decisions use the real importer (see `ModuleLoadOptions::importer`).
+    let importer = options.importer.clone();
     if let Err(e) = self.imports.check_load(
       specifier,
+      importer.as_ref(),
       maybe_referrer,
       options.is_dynamic_import,
     ) {
@@ -269,11 +275,12 @@ impl ModuleLoader for Loader {
     let import_map = self.import_map.clone();
     let check: HopCheck = {
       let imports = imports.clone();
+      let importer = importer.clone();
       let referrer = maybe_referrer.cloned();
       let is_dynamic = options.is_dynamic_import;
       Rc::new(move |hop| {
         imports
-          .check_redirect(hop, referrer.as_ref(), is_dynamic)
+          .check_redirect(hop, importer.as_ref(), referrer.as_ref(), is_dynamic)
           .map_err(|e| e.to_string())
       })
     };
@@ -284,10 +291,12 @@ impl ModuleLoader for Loader {
     let sources = self.sources.clone();
     let http_client = self.http_client.clone();
     let referrer = maybe_referrer.cloned();
+    let is_static = importer.is_some();
     if !self.raw_imports
       && let Some(message) = wording::unstable_raw_import(
         &specifier,
         &options.requested_module_type,
+        is_static,
         referrer.as_ref(),
       )
     {
@@ -358,17 +367,21 @@ impl ModuleLoader for Loader {
         let text = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
           Ok(String::from_utf8_lossy(&bytes).into_owned())
         };
-        // `with { type: "text" | "bytes" }` imports any file as that type,
-        // whatever its extension or content type.
-        match options.requested_module_type {
+        // `with { type: "text" | "bytes" | "css" }` imports any file as that
+        // type, whatever its extension or content type (as upstream, which
+        // loads them as assets): the content is never run as a module.
+        let text_without_bom = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
+          let mut text = text(bytes)?;
+          if text.starts_with('\u{feff}') {
+            text.remove(0);
+          }
+          Ok(text)
+        };
+        match &options.requested_module_type {
           RequestedModuleType::Text => {
-            let mut text = text(bytes)?;
-            if text.starts_with('\u{feff}') {
-              text.remove(0);
-            }
             return Ok(ModuleSource::new_with_redirect(
               ModuleType::Text,
-              ModuleSourceCode::String(text.into()),
+              ModuleSourceCode::String(text_without_bom(bytes)?.into()),
               &specifier,
               &found,
               None,
@@ -382,6 +395,26 @@ impl ModuleLoader for Loader {
               &found,
               None,
             ));
+          }
+          // Evaluated to a `CSSStyleSheet` by the runtime's custom module
+          // evaluation callback.
+          RequestedModuleType::Other(kind) if &**kind == "css" => {
+            return Ok(ModuleSource::new_with_redirect(
+              ModuleType::Other(kind.clone()),
+              ModuleSourceCode::String(text_without_bom(bytes)?.into()),
+              &specifier,
+              &found,
+              None,
+            ));
+          }
+          // A module imported as JSON must be JSON: whatever else it is, it
+          // is not run.
+          RequestedModuleType::Json if media_type != MediaType::Json => {
+            return Err(JsErrorBox::type_error(wording::expected_json(
+              &found,
+              media_type,
+              referrer.as_ref(),
+            )));
           }
           _ => {}
         }
@@ -413,6 +446,7 @@ impl ModuleLoader for Loader {
             if options.requested_module_type != RequestedModuleType::Json {
               return Err(err(wording::json_without_attribute(
                 &found,
+                is_static,
                 referrer.as_ref(),
               )));
             }

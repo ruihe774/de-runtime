@@ -6,6 +6,12 @@
 //! import" exemption: `import("./lit.js")` with a literal specifier is part of
 //! the program as written (upstream preloads it with the module graph), so it
 //! needs no read access; `import(expr)` is checked when it runs.
+//!
+//! Every decision is based on the real importing module, which deno_core
+//! passes as `ModuleLoadOptions::importer`, never on the `ModuleLoadReferrer`:
+//! that one is source-mapped, and a module's source map can claim any file
+//! (say `file:///x.ts` from a remote or `data:` module) as its origin. The
+//! referrer only supplies the position for messages.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -23,23 +29,31 @@ use deno_runtime::deno_permissions::CheckSpecifierKind;
 use deno_runtime::deno_permissions::PermissionsContainer;
 use deno_runtime::deno_permissions::PermissionsOptions;
 
-/// Hosts a program may import from without `--allow-import` (upstream's list).
-const DEFAULT_ALLOW_IMPORT: [&str; 6] = [
-  "deno.land:443",
+use crate::wording;
+
+/// Hosts a program may import from without `--allow-import` (upstream's list,
+/// `implicit_allow_import` in its `cli/args/mod.rs`).
+const DEFAULT_ALLOW_IMPORT: [&str; 7] = [
   "jsr.io:443",
+  "deno.land:443",
   "esm.sh:443",
+  "raw.esm.sh:443",
   "cdn.jsdelivr.net:443",
   "raw.githubusercontent.com:443",
   "gist.githubusercontent.com:443",
 ];
 
-/// Fills in the import permission a flag set implies: the default hosts when
-/// `--allow-import` is not given (an explicit list replaces them), plus the
-/// host of a remote main module. An empty list allows every host.
+/// Fills in the import permission a flag set implies when `--allow-import` is
+/// not given, as upstream does: the default hosts plus the host of a remote
+/// main module. An explicit `--allow-import` (a list, or none for every host)
+/// is used as it is.
 pub fn apply_import_defaults(
   options: &mut PermissionsOptions,
   main_module: &ModuleSpecifier,
 ) {
+  if options.allow_import.is_some() {
+    return;
+  }
   let main_host = match main_module.scheme() {
     "http" | "https" => main_module.host_str().map(|host| {
       format!(
@@ -49,16 +63,10 @@ pub fn apply_import_defaults(
     }),
     _ => None,
   };
-  match &mut options.allow_import {
-    Some(hosts) if hosts.is_empty() => {}
-    Some(hosts) => hosts.extend(main_host),
-    None => {
-      let mut hosts: Vec<String> =
-        DEFAULT_ALLOW_IMPORT.iter().map(|h| h.to_string()).collect();
-      hosts.extend(main_host);
-      options.allow_import = Some(hosts);
-    }
-  }
+  let mut hosts: Vec<String> =
+    DEFAULT_ALLOW_IMPORT.iter().map(|h| h.to_string()).collect();
+  hosts.extend(main_host);
+  options.allow_import = Some(hosts);
 }
 
 /// The permission checks of one module loader (the main worker's or a web
@@ -72,16 +80,6 @@ pub struct ImportPermissions {
   parent: Option<PermissionsContainer>,
   /// Resolved specifiers of literal dynamic imports in loaded modules.
   analyzed: RefCell<HashSet<ModuleSpecifier>>,
-}
-
-fn at(referrer: Option<&ModuleLoadReferrer>) -> String {
-  match referrer {
-    Some(r) => format!(
-      "\n    at {}:{}:{}",
-      r.specifier, r.line_number, r.column_number
-    ),
-    None => String::new(),
-  }
 }
 
 impl ImportPermissions {
@@ -99,16 +97,16 @@ impl ImportPermissions {
   /// Which permissions and which kind of check apply to a load.
   ///
   /// deno_core reports `is_dynamic_import` for every module of the graph an
-  /// `import()` starts, but only the root of it has no referrer: its
+  /// `import()` starts, but only the root of it has no importer: its
   /// dependencies are static imports of a module that is already loaded.
   fn select(
     &self,
     specifier: &ModuleSpecifier,
-    referrer: Option<&ModuleLoadReferrer>,
+    importer: Option<&ModuleSpecifier>,
     is_dynamic: bool,
   ) -> (&PermissionsContainer, CheckSpecifierKind) {
     let parent = self.parent.as_ref().unwrap_or(&self.own);
-    let dynamic_root = is_dynamic && referrer.is_none();
+    let dynamic_root = is_dynamic && importer.is_none();
     let analyzed = dynamic_root && self.analyzed.borrow().contains(specifier);
     // A web worker's graph started by the parent is checked against the
     // parent's permissions, what the worker imports itself against its own.
@@ -120,9 +118,9 @@ impl ImportPermissions {
     // Whatever a data: or blob: module imports, and a web worker's main
     // module, are not part of a graph the program was started with.
     let from_data =
-      referrer.is_some_and(|r| matches!(r.specifier.scheme(), "data" | "blob"));
+      importer.is_some_and(|i| matches!(i.scheme(), "data" | "blob"));
     let worker_main =
-      referrer.is_none() && !is_dynamic && self.parent.is_some();
+      importer.is_none() && !is_dynamic && self.parent.is_some();
     if (dynamic_root && !analyzed) || from_data || worker_main {
       (permissions, CheckSpecifierKind::Dynamic)
     } else {
@@ -130,18 +128,20 @@ impl ImportPermissions {
     }
   }
 
-  /// Checks that `specifier`, requested by `referrer`, may be loaded.
-  /// The error says where the import is (static imports only: a dynamic
-  /// import has no referrer here, its position is in the stack trace).
+  /// Checks that `specifier`, statically imported by `importer` (`None` for
+  /// the root of a load), may be loaded. `referrer` is where the import is:
+  /// the error names it (static imports only: a dynamic import has none, its
+  /// position is in the stack trace).
   pub fn check_load(
     &self,
     specifier: &ModuleSpecifier,
+    importer: Option<&ModuleSpecifier>,
     referrer: Option<&ModuleLoadReferrer>,
     is_dynamic: bool,
   ) -> Result<(), ModuleLoaderError> {
-    let location = at(referrer);
-    if let Some(r) = referrer {
-      let from = r.specifier.scheme();
+    let location = wording::at(referrer);
+    if let Some(importer) = importer {
+      let from = importer.scheme();
       if matches!(from, "http" | "https") && specifier.scheme() == "file" {
         return Err(JsErrorBox::type_error(format!(
           "Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: {specifier}{location}"
@@ -153,7 +153,7 @@ impl ImportPermissions {
         )));
       }
     }
-    let (permissions, kind) = self.select(specifier, referrer, is_dynamic);
+    let (permissions, kind) = self.select(specifier, importer, is_dynamic);
     permissions
       .check_specifier(specifier, kind)
       .map_err(|e| JsErrorBox::type_error(format!("{e}{location}")))
@@ -163,13 +163,14 @@ impl ImportPermissions {
   pub fn check_redirect(
     &self,
     hop: &ModuleSpecifier,
+    importer: Option<&ModuleSpecifier>,
     referrer: Option<&ModuleLoadReferrer>,
     is_dynamic: bool,
   ) -> Result<(), ModuleLoaderError> {
-    let (permissions, kind) = self.select(hop, referrer, is_dynamic);
-    permissions
-      .check_specifier(hop, kind)
-      .map_err(|e| JsErrorBox::type_error(format!("{e}{}", at(referrer))))
+    let (permissions, kind) = self.select(hop, importer, is_dynamic);
+    permissions.check_specifier(hop, kind).map_err(|e| {
+      JsErrorBox::type_error(format!("{e}{}", wording::at(referrer)))
+    })
   }
 
   /// Remembers the literal dynamic imports of a loaded module.
