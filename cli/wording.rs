@@ -123,7 +123,8 @@ pub fn unstable_raw_import(
   ))
 }
 
-/// A static import of a local module from a remote one.
+/// A static import of a local module from a remote one, or of an `http:` module
+/// from an `https:` one.
 pub fn remote_imports_local(
   specifier: &ModuleSpecifier,
   referrer: Option<&ModuleLoadReferrer>,
@@ -139,5 +140,37 @@ pub fn remote_imports_local(
       referrer,
     ));
   }
+  if r.specifier.scheme() == "https" && specifier.scheme() == "http" {
+    return Some(with_at(
+      format!(
+        "Modules imported via https are not allowed to import http modules.\n  Importing: {specifier}"
+      ),
+      referrer,
+    ));
+  }
   None
+}
+
+thread_local! {
+  /// Local modules whose dynamic import failed, with the error. Upstream's
+  /// module graph remembers such a failure, so importing the module again
+  /// fails the same way even if the file exists by then. (Per thread: every
+  /// worker has its own.)
+  static FAILED_DYNAMIC_IMPORTS: std::cell::RefCell<
+    std::collections::HashMap<ModuleSpecifier, String>,
+  > = Default::default();
+}
+
+pub fn failed_dynamic_import(specifier: &ModuleSpecifier) -> Option<String> {
+  FAILED_DYNAMIC_IMPORTS.with(|m| m.borrow().get(specifier).cloned())
+}
+
+pub fn remember_failed_dynamic_import(
+  specifier: &ModuleSpecifier,
+  message: String,
+) {
+  if specifier.scheme() == "file" {
+    FAILED_DYNAMIC_IMPORTS
+      .with(|m| m.borrow_mut().insert(specifier.clone(), message));
+  }
 }

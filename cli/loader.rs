@@ -230,6 +230,14 @@ impl ModuleLoader for Loader {
     {
       return ModuleLoadResponse::Sync(Err(err(message)));
     }
+    if options.is_dynamic_import
+      && let Some(message) = wording::failed_dynamic_import(&specifier)
+    {
+      return ModuleLoadResponse::Sync(Err(err(wording::with_at(
+        message,
+        referrer.as_ref(),
+      ))));
+    }
     if let Some(message) =
       wording::remote_imports_local(&specifier, referrer.as_ref())
     {
@@ -247,7 +255,15 @@ impl ModuleLoader for Loader {
           None => {
             read_source(&specifier, &cache_dir, &blob_store, &in_flight)
               .await
-              .map_err(|e| err(wording::with_at(e, referrer.as_ref())))?
+              .map_err(|e| {
+                if options.is_dynamic_import {
+                  wording::remember_failed_dynamic_import(
+                    &specifier,
+                    e.to_string(),
+                  );
+                }
+                err(wording::with_at(e, referrer.as_ref()))
+              })?
           }
         };
         let found = found.unwrap_or_else(|| specifier.clone());

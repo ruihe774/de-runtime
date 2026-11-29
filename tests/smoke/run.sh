@@ -66,6 +66,7 @@ check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
+source ./wording_checks.sh
 
 # Remote import: serve a TS module over HTTP with the runtime itself.
 "$BIN" run -A modules/remote_server.ts >/dev/null 2>&1 & server_pid=$!
