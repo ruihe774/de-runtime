@@ -88,15 +88,6 @@ jobs:
       - name: Install Rust target
         run: rustup target add ${{ matrix.target }}
 
-      - uses: zed-industries/setup-zig@node24
-        with:
-          version: 0.17.1
-          cache-key: debug-${{ matrix.target }}
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-zigbuild
-
       - uses: Swatinem/rust-cache@v2
         with:
           key: debug-cov-${{ matrix.target }}
@@ -112,8 +103,8 @@ jobs:
         env:
           RUSTFLAGS: -C instrument-coverage -C symbol-mangling-version=v0
         run: >
-          cargo zigbuild --locked -p de-runtime -p test_server
-          --target ${{ matrix.target }}.${{ env.GLIBC_VERSION }}
+          cargo build --locked -p de-runtime -p test_server
+          --target ${{ matrix.target }}
 
       - name: Smoke test
         env:
