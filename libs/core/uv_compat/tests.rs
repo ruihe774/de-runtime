@@ -5306,3 +5306,556 @@ async fn tcp_poll_read_eobufs_would_block_and_eof() {
   })
   .await;
 }
+
+// ========== Stream dispatch and write helpers ==========
+
+/// `uv_read_start`/`uv_read_stop` dispatch to pipe handles and validate TCP
+/// callback/closing arguments.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn stream_read_start_stop_dispatch() {
+  run_test(async |runtime, uv_loop| {
+    unsafe extern "C" fn noop_alloc(
+      _handle: *mut uv_handle_t,
+      _suggested_size: usize,
+      buf: *mut uv_buf_t,
+    ) {
+      unsafe {
+        (*buf).base = std::ptr::null_mut();
+        (*buf).len = 0;
+      }
+    }
+    unsafe extern "C" fn noop_read(
+      _stream: *mut uv_stream_t,
+      _nread: isize,
+      _buf: *const uv_buf_t,
+    ) {
+    }
+
+    // Pipe dispatch.
+    let mut fds = [0i32; 2];
+    assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+    let _write_guard = FdGuard(fds[1]);
+    let mut pipe = new_pipe(false);
+    unsafe {
+      assert_ok(pipe::uv_pipe_init(uv_loop, &mut pipe, 0));
+      assert_ok(pipe::uv_pipe_open(&mut pipe, fds[0]));
+      assert_ok(uv_read_start(
+        &mut pipe as *mut uv_pipe_t as *mut uv_stream_t,
+        Some(noop_alloc),
+        Some(noop_read),
+      ));
+    }
+    assert!(pipe.internal_reading);
+    unsafe {
+      assert_ok(uv_read_stop(
+        &mut pipe as *mut uv_pipe_t as *mut uv_stream_t,
+      ));
+    }
+    assert!(!pipe.internal_reading);
+
+    // TCP argument validation.
+    let mut tcp = std::mem::MaybeUninit::<uv_tcp_t>::uninit();
+    let tcp_ptr = tcp.as_mut_ptr();
+    unsafe {
+      uv_tcp_init(uv_loop, tcp_ptr);
+      let stream = tcp_ptr as *mut uv_stream_t;
+      assert_eq!(uv_read_start(stream, None, Some(noop_read)), UV_EINVAL);
+      assert_eq!(uv_read_start(stream, Some(noop_alloc), None), UV_EINVAL);
+      (*stream).flags |= UV_HANDLE_CLOSING;
+      assert_eq!(
+        uv_read_start(stream, Some(noop_alloc), Some(noop_read)),
+        UV_EINVAL
+      );
+      (*stream).flags &= !UV_HANDLE_CLOSING;
+      assert_ok(uv_read_start(stream, Some(noop_alloc), Some(noop_read)));
+      assert!((*tcp_ptr).internal_reading);
+      assert_ok(uv_read_stop(stream));
+      assert!(!(*tcp_ptr).internal_reading);
+      assert!((*tcp_ptr).internal_alloc_cb.is_none());
+      assert!((*tcp_ptr).internal_read_cb.is_none());
+    }
+
+    unsafe {
+      uv_close(&mut pipe as *mut uv_pipe_t as *mut uv_handle_t, None);
+      uv_close(tcp_ptr as *mut uv_handle_t, None);
+    }
+    tick(runtime).await;
+  })
+  .await;
+}
+
+/// `uv_stream_set_blocking` toggles O_NONBLOCK on the stream fd and reports
+/// EBADF / raw errno on failure.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn stream_set_blocking_toggles_fd_flag() {
+  run_test(async |runtime, uv_loop| {
+    // No fd at all.
+    let mut empty = std::mem::MaybeUninit::<uv_tcp_t>::uninit();
+    let empty_ptr = empty.as_mut_ptr();
+    unsafe {
+      uv_tcp_init(uv_loop, empty_ptr);
+      assert_eq!(
+        uv_stream_set_blocking(empty_ptr as *mut uv_stream_t, 1),
+        UV_EBADF
+      );
+    }
+
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0) };
+    assert!(fd >= 0);
+    let mut tcp = std::mem::MaybeUninit::<uv_tcp_t>::uninit();
+    let tcp_ptr = tcp.as_mut_ptr();
+    unsafe {
+      uv_tcp_init(uv_loop, tcp_ptr);
+      (*tcp_ptr).internal_fd = Some(fd);
+      // Start non-blocking, then switch to blocking and back.
+      let flags = libc::fcntl(fd, libc::F_GETFL);
+      libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+      assert_ok(uv_stream_set_blocking(tcp_ptr as *mut uv_stream_t, 1));
+      assert_eq!(libc::fcntl(fd, libc::F_GETFL) & libc::O_NONBLOCK, 0);
+      assert_ok(uv_stream_set_blocking(tcp_ptr as *mut uv_stream_t, 0));
+      assert_ne!(libc::fcntl(fd, libc::F_GETFL) & libc::O_NONBLOCK, 0);
+      // Already in the requested state: the F_SETFL branch is skipped.
+      assert_ok(uv_stream_set_blocking(tcp_ptr as *mut uv_stream_t, 0));
+
+      // A closed fd makes F_GETFL fail with the raw errno.
+      let closed = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
+      libc::close(closed);
+      (*tcp_ptr).internal_fd = Some(closed);
+      assert_eq!(
+        uv_stream_set_blocking(tcp_ptr as *mut uv_stream_t, 0),
+        -libc::EBADF
+      );
+
+      libc::close(fd);
+      (*tcp_ptr).internal_fd = None;
+      uv_close(tcp_ptr as *mut uv_handle_t, None);
+    }
+
+    // TTY streams use their own fd field; a pty is a valid target.
+    let (fdm, fds) = unsafe { open_pty_pair() };
+    let _fdm_guard = FdGuard(fdm);
+    let mut tty = std::mem::MaybeUninit::<uv_tty_t>::uninit();
+    let tty_ptr = tty.as_mut_ptr();
+    unsafe {
+      assert_ok(uv_tty_init(uv_loop, tty_ptr, fds, 0));
+      let tty_fd = (*tty_ptr).internal_fd;
+      assert!(tty_fd >= 0);
+      assert_ok(uv_stream_set_blocking(tty_ptr as *mut uv_stream_t, 0));
+      assert_ne!(libc::fcntl(tty_fd, libc::F_GETFL) & libc::O_NONBLOCK, 0);
+      uv_close(tty_ptr as *mut uv_handle_t, None);
+    }
+    tick(runtime).await;
+  })
+  .await;
+}
+
+/// `uv_try_writev` dispatches to the TCP, pipe and TTY write paths.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn stream_try_writev_dispatches_by_type() {
+  use std::io::Read;
+
+  run_test(async |runtime, uv_loop| {
+    // TCP: true scatter-gather.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut peer = std::net::TcpStream::connect(addr).unwrap();
+    let (accepted, _) = listener.accept().unwrap();
+    accepted.set_nonblocking(true).unwrap();
+    let stream = tokio::net::TcpStream::from_std(accepted).unwrap();
+    {
+      let _ready = stream.writable().await.unwrap();
+    }
+    let mut tcp = std::mem::MaybeUninit::<uv_tcp_t>::uninit();
+    let tcp_ptr = tcp.as_mut_ptr();
+    unsafe {
+      uv_tcp_init(uv_loop, tcp_ptr);
+      (*tcp_ptr).internal_stream = Some(stream);
+      let slices = [std::io::IoSlice::new(b"ab"), std::io::IoSlice::new(b"cd")];
+      assert_eq!(uv_try_writev(tcp_ptr as *mut uv_stream_t, &slices), 4);
+    }
+    peer
+      .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+      .unwrap();
+    let mut got = [0u8; 8];
+    assert_eq!(peer.read(&mut got).unwrap(), 4);
+    assert_eq!(&got[..4], b"abcd");
+
+    // Queue present -> EAGAIN.
+    unsafe {
+      (*tcp_ptr)
+        .internal_write_queue
+        .push_back(super::tcp::WritePending {
+          req: std::ptr::null_mut(),
+          data: Vec::new(),
+          offset: 0,
+          iovecs: None,
+          cb: None,
+          status: None,
+        });
+    }
+    assert_eq!(
+      unsafe {
+        uv_try_writev(
+          tcp_ptr as *mut uv_stream_t,
+          &[std::io::IoSlice::new(b"x")],
+        )
+      },
+      UV_EAGAIN
+    );
+    unsafe {
+      (*tcp_ptr).internal_write_queue.clear();
+    }
+
+    // Pipe dispatch.
+    let mut fds = [0i32; 2];
+    assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+    let read_fd = fds[0];
+    let mut pipe = new_pipe(false);
+    unsafe {
+      assert_ok(pipe::uv_pipe_init(uv_loop, &mut pipe, 0));
+      assert_ok(pipe::uv_pipe_open(&mut pipe, fds[1]));
+    }
+    let slices = [std::io::IoSlice::new(b"xy"), std::io::IoSlice::new(b"z")];
+    assert_eq!(
+      unsafe {
+        uv_try_writev(&mut pipe as *mut uv_pipe_t as *mut uv_stream_t, &slices)
+      },
+      3
+    );
+    let mut got = [0u8; 8];
+    let n = unsafe {
+      libc::read(read_fd, got.as_mut_ptr() as *mut c_void, got.len())
+    };
+    assert_eq!(n, 3);
+    assert_eq!(&got[..3], b"xyz");
+
+    // TTY dispatch.
+    let (fdm, fds) = unsafe { open_pty_pair() };
+    let _fdm_guard = FdGuard(fdm);
+    let mut tty = std::mem::MaybeUninit::<uv_tty_t>::uninit();
+    let tty_ptr = tty.as_mut_ptr();
+    unsafe {
+      assert_ok(uv_tty_init(uv_loop, tty_ptr, fds, 0));
+    }
+    assert_eq!(
+      unsafe {
+        uv_try_writev(
+          tty_ptr as *mut uv_stream_t,
+          &[std::io::IoSlice::new(b"t")],
+        )
+      },
+      1
+    );
+
+    unsafe {
+      uv_close(tcp_ptr as *mut uv_handle_t, None);
+      uv_close(&mut pipe as *mut uv_pipe_t as *mut uv_handle_t, None);
+      uv_close(tty_ptr as *mut uv_handle_t, None);
+      libc::close(read_fd);
+    }
+    tick(runtime).await;
+    drop(peer);
+  })
+  .await;
+}
+
+/// `uv_write` on a pipe collects buffers (skipping null/empty), writes
+/// synchronously, and defers its callback.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn stream_uv_write_pipe_and_collect_bufs() {
+  run_test(async |runtime, uv_loop| {
+    let status = Rc::new(Cell::new(0i32));
+    let status_ptr = Rc::into_raw(status.clone());
+    unsafe extern "C" fn write_cb(req: *mut uv_write_t, status: i32) {
+      let cell = unsafe { Rc::from_raw((*req).data as *const Cell<i32>) };
+      cell.set(status);
+      let _ = Rc::into_raw(cell);
+    }
+
+    let mut fds = [0i32; 2];
+    assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+    let read_fd = fds[0];
+    let mut pipe = new_pipe(false);
+    unsafe {
+      assert_ok(pipe::uv_pipe_init(uv_loop, &mut pipe, 0));
+      assert_ok(pipe::uv_pipe_open(&mut pipe, fds[1]));
+    }
+
+    let mut req = new_write();
+    req.data = status_ptr as *mut c_void;
+    let part = b"he";
+    let rest = b"llo";
+    // A null buffer and a zero-length buffer must both be skipped.
+    let bufs = [
+      uv_buf_t {
+        base: part.as_ptr() as *mut c_char,
+        len: part.len(),
+      },
+      uv_buf_t {
+        base: std::ptr::null_mut(),
+        len: 5,
+      },
+      uv_buf_t {
+        base: rest.as_ptr() as *mut c_char,
+        len: 0,
+      },
+      uv_buf_t {
+        base: rest.as_ptr() as *mut c_char,
+        len: rest.len(),
+      },
+    ];
+    unsafe {
+      assert_ok(uv_write(
+        &mut req,
+        &mut pipe as *mut uv_pipe_t as *mut uv_stream_t,
+        bufs.as_ptr(),
+        bufs.len() as u32,
+        Some(write_cb),
+      ));
+    }
+    assert_eq!(pipe.internal_write_queue.len(), 1);
+    assert_eq!(pipe.internal_write_queue[0].status, Some(0));
+
+    let mut got = [0u8; 8];
+    let n = unsafe {
+      libc::read(read_fd, got.as_mut_ptr() as *mut c_void, got.len())
+    };
+    assert_eq!(n, 5);
+    assert_eq!(&got[..5], b"hello");
+
+    // Callback is deferred to the event loop.
+    assert_eq!(status.get(), 0);
+    tick(runtime).await;
+    assert_eq!(status.get(), 0);
+
+    // TCP without a stream rejects the write with EBADF.
+    let mut tcp = std::mem::MaybeUninit::<uv_tcp_t>::uninit();
+    let tcp_ptr = tcp.as_mut_ptr();
+    unsafe {
+      uv_tcp_init(uv_loop, tcp_ptr);
+      assert_eq!(
+        uv_write(
+          &mut req,
+          tcp_ptr as *mut uv_stream_t,
+          bufs.as_ptr(),
+          1,
+          None,
+        ),
+        UV_EBADF
+      );
+    }
+
+    unsafe {
+      uv_close(&mut pipe as *mut uv_pipe_t as *mut uv_handle_t, None);
+      uv_close(tcp_ptr as *mut uv_handle_t, None);
+      libc::close(read_fd);
+    }
+    tick(runtime).await;
+    drop(unsafe { Rc::from_raw(status_ptr) });
+  })
+  .await;
+}
+
+/// Writing through a pipe whose fd was opened without an AsyncFd creates one
+/// lazily as a safety net.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn stream_uv_write_pipe_creates_async_fd() {
+  run_test(async |runtime, uv_loop| {
+    let mut fds = [0i32; 2];
+    assert_eq!(
+      unsafe {
+        libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr())
+      },
+      0
+    );
+    let peer = FdGuard(fds[0]);
+    let mut pipe = new_pipe(false);
+    unsafe {
+      assert_ok(pipe::uv_pipe_init(uv_loop, &mut pipe, 0));
+      // open_listener records the fd without registering an AsyncFd.
+      assert_ok(pipe::uv_pipe_open_listener(&mut pipe, fds[1]));
+    }
+    assert!(pipe.internal_async_fd.is_none());
+
+    let data = b"payload";
+    let buf = uv_buf_t {
+      base: data.as_ptr() as *mut c_char,
+      len: data.len(),
+    };
+    let mut req = new_write();
+    unsafe {
+      assert_ok(uv_write(
+        &mut req,
+        &mut pipe as *mut uv_pipe_t as *mut uv_stream_t,
+        &buf,
+        1,
+        None,
+      ));
+    }
+    assert!(
+      pipe.internal_async_fd.is_some(),
+      "write_pipe must register an AsyncFd when none exists"
+    );
+
+    unsafe {
+      uv_close(&mut pipe as *mut uv_pipe_t as *mut uv_handle_t, None);
+    }
+    tick(runtime).await;
+    drop(peer);
+  })
+  .await;
+}
+
+/// `uv_write_owned`, `uv_write_owned_tcp` and `uv_writev_owned` dispatch by
+/// handle type and reject handles without a stream.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn stream_owned_write_dispatch() {
+  use std::io::Read;
+
+  run_test(async |runtime, uv_loop| {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut peer = std::net::TcpStream::connect(addr).unwrap();
+    let (accepted, _) = listener.accept().unwrap();
+    accepted.set_nonblocking(true).unwrap();
+    let stream = tokio::net::TcpStream::from_std(accepted).unwrap();
+    let mut tcp = std::mem::MaybeUninit::<uv_tcp_t>::uninit();
+    let tcp_ptr = tcp.as_mut_ptr();
+    unsafe {
+      uv_tcp_init(uv_loop, tcp_ptr);
+      (*tcp_ptr).internal_stream = Some(stream);
+    }
+    let _ready = unsafe {
+      (*tcp_ptr)
+        .internal_stream
+        .as_ref()
+        .unwrap()
+        .writable()
+        .await
+        .unwrap()
+    };
+
+    let mut req = new_write();
+    unsafe {
+      assert_ok(uv_write_owned_tcp(&mut req, tcp_ptr, b"one".to_vec(), None));
+    }
+    assert_eq!(
+      unsafe { (*tcp_ptr).internal_write_queue.front().unwrap().offset },
+      3
+    );
+
+    peer
+      .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+      .unwrap();
+    let mut got = [0u8; 16];
+    assert_eq!(peer.read(&mut got).unwrap(), 3);
+    assert_eq!(&got[..3], b"one");
+    // Let the poll loop retire the queued (already written) entry.
+    tick(runtime).await;
+
+    // `uv_write_owned` on TCP takes the TCP shortcut.
+    unsafe {
+      assert_ok(uv_write_owned(
+        &mut req,
+        tcp_ptr as *mut uv_stream_t,
+        b"two".to_vec(),
+        None,
+      ));
+    }
+    assert_eq!(peer.read(&mut got).unwrap(), 3);
+    assert_eq!(&got[..3], b"two");
+    tick(runtime).await;
+
+    // `uv_writev_owned` on TCP keeps the scatter-gather layout.
+    let a = b"fo".to_vec();
+    let b = b"ur".to_vec();
+    let mut bufs: smallvec::SmallVec<[uv_buf_t; 4]> = smallvec::SmallVec::new();
+    bufs.push(uv_buf_t {
+      base: a.as_ptr() as *mut c_char,
+      len: a.len(),
+    });
+    bufs.push(uv_buf_t {
+      base: b.as_ptr() as *mut c_char,
+      len: b.len(),
+    });
+    unsafe {
+      assert_ok(uv_writev_owned(
+        &mut req,
+        tcp_ptr as *mut uv_stream_t,
+        bufs,
+        None,
+      ));
+    }
+    assert_eq!(peer.read(&mut got).unwrap(), 4);
+    assert_eq!(&got[..4], b"four");
+    tick(runtime).await;
+
+    // A handle with no stream rejects owned writes.
+    let mut empty = std::mem::MaybeUninit::<uv_tcp_t>::uninit();
+    let empty_ptr = empty.as_mut_ptr();
+    unsafe {
+      uv_tcp_init(uv_loop, empty_ptr);
+      assert_eq!(
+        uv_write_owned_tcp(&mut req, empty_ptr, b"x".to_vec(), None),
+        UV_EBADF
+      );
+    }
+
+    // Pipe handles go through the non-TCP fallback of both owned APIs.
+    let mut fds = [0i32; 2];
+    assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+    let read_fd = fds[0];
+    let mut pipe = new_pipe(false);
+    unsafe {
+      assert_ok(pipe::uv_pipe_init(uv_loop, &mut pipe, 0));
+      assert_ok(pipe::uv_pipe_open(&mut pipe, fds[1]));
+      assert_ok(uv_write_owned(
+        &mut req,
+        &mut pipe as *mut uv_pipe_t as *mut uv_stream_t,
+        b"lo".to_vec(),
+        None,
+      ));
+    }
+    // Drain the first pipe write so the next one can write synchronously.
+    tick(runtime).await;
+    unsafe {
+      assert_ok(uv_writev_owned(
+        &mut req,
+        &mut pipe as *mut uv_pipe_t as *mut uv_stream_t,
+        {
+          let mut b: smallvec::SmallVec<[uv_buf_t; 4]> =
+            smallvec::SmallVec::new();
+          b.push(uv_buf_t {
+            base: b"op".as_ptr() as *mut c_char,
+            len: 2,
+          });
+          b
+        },
+        None,
+      ));
+    }
+    tick(runtime).await;
+    let mut got = [0u8; 8];
+    let n = unsafe {
+      libc::read(read_fd, got.as_mut_ptr() as *mut c_void, got.len())
+    };
+    assert_eq!(n, 4);
+    assert_eq!(&got[..4], b"loop");
+
+    unsafe {
+      uv_close(tcp_ptr as *mut uv_handle_t, None);
+      uv_close(empty_ptr as *mut uv_handle_t, None);
+      uv_close(&mut pipe as *mut uv_pipe_t as *mut uv_handle_t, None);
+      libc::close(read_fd);
+    }
+    tick(runtime).await;
+    drop(peer);
+  })
+  .await;
+}
