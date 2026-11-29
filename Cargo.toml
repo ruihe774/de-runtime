@@ -13,7 +13,7 @@ repository = "https://github.com/denoland/deno"
 
 [workspace.dependencies]
 deno_ast = { version = "=0.53.3", features = ["transpiling"] }
-deno_error = "=0.7.1"
+deno_error = "=0.7.3"
 deno_media_type = { version = "=0.4.0", features = ["module_specifier"] }
 deno_native_certs = "0.3.0"
 deno_path_util = "=0.6.4"
@@ -76,8 +76,8 @@ chrono = { version = "0.4", default-features = false, features = ["std", "serde"
 color-print = "0.3.5"
 cooked-waker = "5"
 dashmap = "5.5.3"
-data-url = "=0.3.1"
-encoding_rs = "=0.8.35"
+data-url = "=0.3.2"
+encoding_rs = "=0.8.44"
 error_reporter = "1"
 fast-socks5 = "0.9.6"
 fastwebsockets = { version = "^0.8.1", features = ["upgrade", "unstable-split"] }
@@ -108,7 +108,7 @@ notify = "8.2.0"
 num-bigint = "0.4"
 num-traits = "0.2.19"
 once_cell = "1.17.1"
-os_pipe = { version = "=1.2.1", features = ["io_safety"] }
+os_pipe = { version = "=1.2.3", features = ["io_safety"] }
 parking_lot = "0.12.0"
 paste = "1.0"
 percent-encoding = "2.3.0"
@@ -119,14 +119,14 @@ prettyplease = "0.2.31"
 proc-macro2 = "1.0"
 proptest = "1"
 quinn = { version = "0.11.8", default-features = false }
-rand = "=0.8.5"
+rand = "=0.8.8"
 rayon = "1.11.0"
 rstest = "0"
 rustls = { version = "=0.23.46", default-features = false, features = ["logging", "std", "tls12", "aws_lc_rs"] }
 rustls-pki-types = "1.16"
-rustls-tokio-stream = "=0.8.0"
+rustls-tokio-stream = "=0.8.1"
 rustls-webpki = "0.103.16"
-rustyline = { version = "=17.0.0", features = ["custom-bindings"] }
+rustyline = { version = "=17.0.2", features = ["custom-bindings"] }
 same-file = "1.0.6"
 scopeguard = "1.2.0"
 serde = { version = "1.0.149", features = ["derive"] }
@@ -164,7 +164,7 @@ dunce = "1.0.5"
 rustc-hash = "2.1.1"
 unicode-normalization = "0.1"
 
-aes = "=0.8.3"
+aes = "=0.8.4"
 aes-gcm = "0.10"
 aes-kw = "0.2.1"
 const-oid = "0.9.5"
@@ -205,7 +205,7 @@ nix = "=0.30.1"
 tokio-vsock = "0.7"
 
 # windows deps
-junction = "=1.2.0"
+junction = "=1.4.2"
 windows-sys = { version = "0.59.0", features = ["Win32_Foundation", "Win32_Media", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_WindowsProgramming", "Wdk", "Wdk_System", "Wdk_System_SystemInformation", "Win32_Security", "Win32_System_Pipes", "Wdk_Storage_FileSystem", "Win32_System_Registry", "Win32_System_Kernel", "Win32_System_Threading", "Win32_UI", "Win32_UI_Shell"] }
 
 [profile.release]
