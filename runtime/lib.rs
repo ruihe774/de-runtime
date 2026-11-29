@@ -21,6 +21,7 @@ pub use deno_websocket;
 pub mod code_cache;
 pub mod coverage;
 pub mod cpu_profiler;
+pub mod extension_list;
 pub use cpu_profiler::CpuProfiler;
 pub use cpu_profiler::CpuProfilerConfig;
 pub use cpu_profiler::cpu_prof_filename;

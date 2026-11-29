@@ -9,6 +9,7 @@ use deno_core::ExtensionFileSource;
 use deno_core::ExtensionFileSourceCode;
 use deno_core::snapshot::*;
 
+use crate::extension_list::RuntimeExtensions;
 use crate::ops;
 use crate::ops::bootstrap::SnapshotOptions;
 use crate::shared::runtime;
@@ -50,33 +51,34 @@ pub fn create_runtime_snapshot(
   // NOTE: For embedders that wish to add additional extensions to the snapshot
   custom_extensions: Vec<Extension>,
 ) -> CreateRuntimeSnapshotOutput {
-  // NOTE(bartlomieju): ordering is important here, keep it in sync with
-  // `runtime/worker.rs`, `runtime/web_worker.rs`, `runtime/snapshot_info.rs`
-  // and `runtime/snapshot.rs`!
-  let mut extensions: Vec<Extension> = vec![
-    deno_telemetry::deno_telemetry::lazy_init(),
-    deno_webidl::deno_webidl::lazy_init(),
-    deno_web::deno_web::lazy_init(),
-    deno_fetch::deno_fetch::lazy_init(),
-    deno_websocket::deno_websocket::lazy_init(),
-    deno_crypto::deno_crypto::lazy_init(),
-    deno_net::deno_net::lazy_init(),
-    deno_tls::deno_tls::lazy_init(),
-    deno_http::deno_http::lazy_init(),
-    deno_io::deno_io::lazy_init(),
-    deno_fs::deno_fs::lazy_init(),
-    deno_os::deno_os::lazy_init(),
-    deno_process::deno_process::lazy_init(),
-    ops::runtime::deno_runtime::lazy_init(),
-    ops::worker_host::deno_worker_host::lazy_init(),
-    ops::fs_events::deno_fs_events::lazy_init(),
-    ops::permissions::deno_permissions::lazy_init(),
-    ops::tty::deno_tty::lazy_init(),
-    ops::http::deno_http_runtime::lazy_init(),
-    ops::bootstrap::deno_bootstrap::init(Some(snapshot_options), false),
-    runtime::lazy_init(),
-    ops::web_worker::deno_web_worker::lazy_init(),
-  ];
+  let mut extensions: Vec<Extension> = RuntimeExtensions {
+    telemetry: deno_telemetry::deno_telemetry::lazy_init(),
+    webidl: deno_webidl::deno_webidl::lazy_init(),
+    web: deno_web::deno_web::lazy_init(),
+    fetch: deno_fetch::deno_fetch::lazy_init(),
+    websocket: deno_websocket::deno_websocket::lazy_init(),
+    crypto: deno_crypto::deno_crypto::lazy_init(),
+    net: deno_net::deno_net::lazy_init(),
+    tls: deno_tls::deno_tls::lazy_init(),
+    http: deno_http::deno_http::lazy_init(),
+    io: deno_io::deno_io::lazy_init(),
+    fs: deno_fs::deno_fs::lazy_init(),
+    os: deno_os::deno_os::lazy_init(),
+    process: deno_process::deno_process::lazy_init(),
+    runtime_ops: ops::runtime::deno_runtime::lazy_init(),
+    worker_host: ops::worker_host::deno_worker_host::lazy_init(),
+    fs_events: ops::fs_events::deno_fs_events::lazy_init(),
+    permissions: ops::permissions::deno_permissions::lazy_init(),
+    tty: ops::tty::deno_tty::lazy_init(),
+    http_runtime: ops::http::deno_http_runtime::lazy_init(),
+    bootstrap: ops::bootstrap::deno_bootstrap::init(
+      Some(snapshot_options),
+      false,
+    ),
+    runtime: runtime::lazy_init(),
+    web_worker: ops::web_worker::deno_web_worker::lazy_init(),
+  }
+  .into_vec();
   extensions.extend(custom_extensions);
 
   let lazy_extension_files = collect_lazy_extension_files(&extensions);

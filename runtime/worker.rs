@@ -46,6 +46,7 @@ use crate::FeatureChecker;
 use crate::code_cache::CodeCache;
 use crate::code_cache::CodeCacheType;
 use crate::deno_inspector_server::get_inspector_server;
+use crate::extension_list::RuntimeExtensions;
 use crate::ops;
 use crate::shared::runtime;
 
@@ -943,42 +944,40 @@ fn common_extensions(
   has_snapshot: bool,
   unconfigured_runtime: bool,
 ) -> Vec<Extension> {
-  // NOTE(bartlomieju): ordering is important here, keep it in sync with
-  // `runtime/worker.rs`, `runtime/web_worker.rs`, `runtime/snapshot_info.rs`
-  // and `runtime/snapshot.rs`!
-  vec![
-    deno_telemetry::deno_telemetry::init(),
+  RuntimeExtensions {
+    telemetry: deno_telemetry::deno_telemetry::init(),
     // Web APIs
-    deno_webidl::deno_webidl::init(),
-    deno_web::deno_web::lazy_init(),
-    deno_fetch::deno_fetch::lazy_init(),
-    deno_websocket::deno_websocket::lazy_init(),
-    deno_crypto::deno_crypto::lazy_init(),
-    deno_net::deno_net::lazy_init(),
-    deno_tls::deno_tls::init(),
-    deno_http::deno_http::lazy_init(),
-    deno_io::deno_io::lazy_init(),
-    deno_fs::deno_fs::lazy_init(),
-    deno_os::deno_os::lazy_init(),
-    deno_process::deno_process::lazy_init(),
+    webidl: deno_webidl::deno_webidl::init(),
+    web: deno_web::deno_web::lazy_init(),
+    fetch: deno_fetch::deno_fetch::lazy_init(),
+    websocket: deno_websocket::deno_websocket::lazy_init(),
+    crypto: deno_crypto::deno_crypto::lazy_init(),
+    net: deno_net::deno_net::lazy_init(),
+    tls: deno_tls::deno_tls::init(),
+    http: deno_http::deno_http::lazy_init(),
+    io: deno_io::deno_io::lazy_init(),
+    fs: deno_fs::deno_fs::lazy_init(),
+    os: deno_os::deno_os::lazy_init(),
+    process: deno_process::deno_process::lazy_init(),
     // Ops from this crate
-    ops::runtime::deno_runtime::lazy_init(),
-    ops::worker_host::deno_worker_host::lazy_init(),
-    ops::fs_events::deno_fs_events::init(),
-    ops::permissions::deno_permissions::init(),
-    ops::tty::deno_tty::init(),
-    ops::http::deno_http_runtime::init(),
-    ops::bootstrap::deno_bootstrap::init(
+    runtime_ops: ops::runtime::deno_runtime::lazy_init(),
+    worker_host: ops::worker_host::deno_worker_host::lazy_init(),
+    fs_events: ops::fs_events::deno_fs_events::init(),
+    permissions: ops::permissions::deno_permissions::init(),
+    tty: ops::tty::deno_tty::init(),
+    http_runtime: ops::http::deno_http_runtime::init(),
+    bootstrap: ops::bootstrap::deno_bootstrap::init(
       has_snapshot.then(Default::default),
       unconfigured_runtime,
     ),
-    runtime::init(),
+    runtime: runtime::init(),
     // NOTE(bartlomieju): this is done, just so that ops from this extension
     // are available and importing them in `99_main.js` doesn't cause an
     // error because they're not defined. Trying to use these ops in non-worker
     // context will cause a panic.
-    ops::web_worker::deno_web_worker::init().disable(),
-  ]
+    web_worker: ops::web_worker::deno_web_worker::init().disable(),
+  }
+  .into_vec()
 }
 
 struct CommonRuntimeOptions {
