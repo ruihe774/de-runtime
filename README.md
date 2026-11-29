@@ -49,6 +49,8 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 - WebGPU, canvas, FFI and N-API.
 - Everything but `run`: no lsp, lint, fmt, test runner, bundler, REPL, type checker or `upgrade`.
 - `jsr:` imports, lockfiles and `deno.json` / `package.json` configuration.
+- Test sanitizers: `sanitizeOps` / `sanitizeResources` (and `sanitizeExit`) are accepted by the unit-test
+  harness but not enforced.
 
 ## Building
 
