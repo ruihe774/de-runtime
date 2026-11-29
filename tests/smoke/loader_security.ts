@@ -97,17 +97,22 @@ function expect(
   assertEquals(output.includes(RAN), want.ran ?? false, `ran: ${output}`);
 }
 
-// A data: module's imports need --allow-read, also when its source map claims
-// it is a local file.
-for (const map of ["", fakeSourceMap(fileUrl("fake.ts"))]) {
-  const code = `import t from "${fileUrl("secret.json")}" with { type: "json" }; export default t.secret;${map}`;
-  const name = write(
-    "data_import.js",
-    `try { console.log((await import("data:text/javascript," + ${JSON.stringify(encodeURIComponent(code))})).default); }
-     catch (e) { console.log(e.message); }`,
-  );
-  expect(await run(name), { code: 0, output: `Requires read access to "${dir}/secret.json"` });
-  expect(await run("--allow-read", name), { code: 0, output: "TOPSECRET" });
+// A data: or blob: module's imports need --allow-read, also when its source
+// map claims it is a local file.
+for (const kind of ["data", "blob"]) {
+  for (const map of ["", fakeSourceMap(fileUrl("fake.ts"))]) {
+    const code = `import t from "${fileUrl("secret.json")}" with { type: "json" }; export default t.secret;${map}`;
+    const url = kind === "data"
+      ? `"data:text/javascript," + ${JSON.stringify(encodeURIComponent(code))}`
+      : `URL.createObjectURL(new Blob([${JSON.stringify(code)}], { type: "text/javascript" }))`;
+    const name = write(
+      `${kind}_import.js`,
+      `try { console.log((await import(${url})).default); }
+       catch (e) { console.log(e.message); }`,
+    );
+    expect(await run(name), { code: 0, output: `Requires read access to "${dir}/secret.json"` });
+    expect(await run("--allow-read", name), { code: 0, output: "TOPSECRET" });
+  }
 }
 
 // A remote module may not import local ones, also when its source map claims

@@ -75,8 +75,10 @@ check "eval args"                0 "x y"          -- eval "console.log(Deno.args
 check "websocket: abort closes cleanly" 0 "ok"       -- run -A websocket_abort.ts
 check "test harness selftest"    0 "10 passed, 0 expected failures, 0 unexpected failures" \
   -- run -A ../harness/main.ts --quiet --flags=--enable-testing-features-do-not-use ../harness/selftest_test.ts
-check "test ops: absent by default" 0 "absent absent" -- run test_ops.js
-check "test ops: with --enable-testing-features-do-not-use" 0 "present present" \
+check "test ops: exact list by default" 0 "op_base64_encode_from_buffer op_set_exit_code
+worker: op_base64_encode_from_buffer op_set_exit_code" -- run test_ops.js
+check "test ops: exact list with --enable-testing-features-do-not-use" 0 "op_base64_encode_from_buffer op_pledge_test_permissions op_restore_test_permissions op_set_exit_code
+worker: op_base64_encode_from_buffer op_set_exit_code" \
   -- run --enable-testing-features-do-not-use test_ops.js
 check "test harness reports failures" 1 "1 passed, 0 expected failures, 4 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
 check "flags: none"              0 "undefined undefined a,b" -- run flags.js a b
@@ -95,6 +97,8 @@ check "flags: repeated deny lists add up" 0 "net:a.com=denied net:b.com=denied n
   -- run -A --deny-net=a.com --deny-net=b.com perm_state.js net:a.com net:b.com net:c.com
 check "flags: a bare flag adds nothing to a list" 0 "read:/etc=prompt read:/tmp=granted" \
   -- run -R --allow-read=/tmp perm_state.js read:/etc read:/tmp
+check "flags: merged short flags grant both" 0 "read:/etc=granted write:/tmp=granted" \
+  -- run -RW perm_state.js read:/etc write:/tmp
 check "flags: -A conflicts with --allow-*" 1 "error: --allow-all conflicts with --allow-read" -- run -A -R=/tmp flags.js
 check "flags: -A with --ignore-*" 0 "env:HOME=denied env:USER=granted" -- run -A --ignore-env=HOME perm_state.js env:HOME env:USER
 check "flags: non-UTF-8 argument" 0 $'undefined undefined \xef\xbf\xbd' -- run flags.js $'\xff'

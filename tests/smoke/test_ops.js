@@ -1,8 +1,21 @@
-// The test harness's permission ops (cli/test_ops.rs) are only there with
-// --enable-testing-features-do-not-use: they could undo a permission revocation.
-const ops = Deno[Deno.internal].core.ops;
-console.log(
-  ["op_pledge_test_permissions", "op_restore_test_permissions"]
-    .map((name) => typeof ops[name] === "function" ? "present" : "absent")
-    .join(" "),
-);
+// The exact ops exposed to user code. The test harness's permission ops
+// (cli/test_ops.rs) are only there with --enable-testing-features-do-not-use:
+// they could undo a permission revocation. Workers never get them.
+const core = Deno[Deno.internal].core;
+const names = () => Object.keys(core.ops).sort().join(" ");
+const worker = await new Promise((resolve, reject) => {
+  const w = new Worker(
+    "data:text/javascript,postMessage(Object.keys(Deno[Deno.internal].core.ops).sort())",
+    { type: "module" },
+  );
+  w.onmessage = (e) => {
+    w.terminate();
+    resolve(e.data.join(" "));
+  };
+  w.onerror = (e) => {
+    w.terminate();
+    reject(e.error ?? new Error(e.message));
+  };
+});
+console.log(names());
+console.log("worker:", worker);
