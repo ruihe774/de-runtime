@@ -5482,24 +5482,6 @@ fn is_normal_close(err: &(dyn std::error::Error + 'static)) -> bool {
     return false;
   }
 
-  if let Some(err) = err.downcast_ref::<deno_net::tunnel::Error>() {
-    if let deno_net::tunnel::Error::QuinnConnection(err) = err {
-      return is_normal_close(err);
-    }
-
-    return false;
-  }
-
-  if let Some(err) =
-    err.downcast_ref::<deno_net::tunnel::quinn::ConnectionError>()
-  {
-    if matches!(err, deno_net::tunnel::quinn::ConnectionError::LocallyClosed) {
-      return true;
-    }
-
-    return false;
-  }
-
   false
 }
 

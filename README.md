@@ -42,7 +42,9 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 
 ## Deliberately not included
 
-- Cloud and Deploy features: KV, cron, Cache API, tunnels.
+- Cloud and Deploy features: KV, cron, Cache API, the Deploy tunnel.
+- Telemetry: OpenTelemetry is an inert stub (`ext/telemetry` keeps the crate and extension names so
+  `ext/http` and `ext/fetch` stay mergeable with upstream).
 - Node compatibility: `node:*`, `npm:`, `process`, `Buffer`.
 - WebGPU, canvas, FFI and N-API.
 - Everything but `run`: no lsp, lint, fmt, test runner, bundler, REPL, type checker or `upgrade`.

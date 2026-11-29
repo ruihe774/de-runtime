@@ -1627,7 +1627,6 @@ dependencies = [
  "deno_permissions",
  "deno_signals",
  "deno_tls",
- "deno_tunnel",
  "hickory-proto",
  "hickory-resolver",
  "libc",
@@ -1871,22 +1870,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "webpki-roots 1.0.12",
-]
-
-[[package]]
-name = "deno_tunnel"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e432929e0c167f2a003b963ee406c714fcd947a87d4f9edc7b3255e87be9881d"
-dependencies = [
- "pin-project",
- "quinn",
- "serde",
- "serde_json",
- "socket2 0.6.4",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -2332,18 +2315,6 @@ dependencies = [
  "thiserror 1.0.69",
  "tokio",
  "tokio-stream",
-]
-
-[[package]]
-name = "fastbloom"
-version = "0.17.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef975e30683b2d965054bb0a836f8973857c4ebf6acf274fe46617cd285060d8"
-dependencies = [
- "foldhash",
- "libm",
- "portable-atomic",
- "siphasher 1.0.4",
 ]
 
 [[package]]
@@ -4321,7 +4292,6 @@ checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
  "aws-lc-rs",
  "bytes",
- "fastbloom",
  "getrandom 0.4.3",
  "lru-slab",
  "rand 0.10.4",
@@ -6276,7 +6246,6 @@ version = "0.1.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
 dependencies = [
- "log",
  "pin-project-lite",
  "tracing-attributes",
  "tracing-core",

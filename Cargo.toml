@@ -54,7 +54,6 @@ deno_snapshots = { version = "0.75.0", path = "./snapshot" }
 deno_subprocess_windows = { path = "./runtime/subprocess_windows", version = "0.55.0" }
 serde_v8 = { version = "0.322.0", path = "./libs/serde_v8", default-features = false }
 
-deno_tunnel = "0.8.1"
 
 # widely used libraries
 anyhow = "1.0.57"
