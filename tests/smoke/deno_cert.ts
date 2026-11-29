@@ -3,10 +3,10 @@
 // with the test certificate of tests/testdata/tls and runs the runtime with
 // `fetch()` and a remote import. Also checks the hint of an untrusted
 // certificate, which points at them.
-import { assert, assertEquals } from "./assert.ts";
+import { assert, assertEquals, fromFileUrl } from "./assert.ts";
 
 const tls = new URL("../testdata/tls/", import.meta.url);
-const rootCa = new URL("RootCA.pem", tls).pathname;
+const rootCa = fromFileUrl(new URL("RootCA.pem", tls));
 const server = Deno.serve({
   port: 0,
   hostname: "127.0.0.1",

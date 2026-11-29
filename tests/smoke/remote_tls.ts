@@ -2,10 +2,10 @@
 // `Content-Encoding` and the https -> http import rule. Serves its own modules
 // over https (test certificate of tests/testdata/tls) and runs the runtime on
 // them; the Download/DANGER log lines depend on the logger and are not checked.
-import { assert, assertEquals } from "./assert.ts";
+import { assert, assertEquals, fromFileUrl } from "./assert.ts";
 
 const tls = new URL("../testdata/tls/", import.meta.url);
-const rootCa = new URL("RootCA.pem", tls).pathname;
+const rootCa = fromFileUrl(new URL("RootCA.pem", tls));
 const encode = async (text: string, format: CompressionFormat) =>
   new Response(
     new Blob([text]).stream().pipeThrough(new CompressionStream(format)),

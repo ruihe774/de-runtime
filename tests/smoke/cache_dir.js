@@ -29,7 +29,13 @@ function cached(path) {
 }
 await run({ DE_RUNTIME_DIR: "rel" });
 await run({ DE_RUNTIME_DIR: "", XDG_CACHE_HOME: `${dir}/xdg` });
-await run({ DE_RUNTIME_DIR: "", XDG_CACHE_HOME: "relxdg", HOME: `${dir}/home` });
+// The home directory is $HOME on Unix and %USERPROFILE% on Windows.
+await run({
+  DE_RUNTIME_DIR: "",
+  XDG_CACHE_HOME: "relxdg",
+  HOME: `${dir}/home`,
+  USERPROFILE: `${dir}/home`,
+});
 console.log(
   cached("rel"),
   cached("xdg/de-runtime"),

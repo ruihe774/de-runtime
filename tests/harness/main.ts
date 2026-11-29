@@ -42,10 +42,11 @@ import {
   probeVsock,
   runWithTimeout,
   startServer,
+  fileUrlToPath,
 } from "./common.js";
 
 const MARKER = "#$#$#";
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileUrlToPath(new URL("../../", import.meta.url));
 
 interface TestResult {
   file: string;
@@ -304,8 +305,10 @@ async function runFile(file: string): Promise<FileResult> {
 
 // Test files are resolved against the caller's directory, but the runner
 // processes always run from the repository root.
+const cwd = Deno.cwd().replaceAll("\\", "/");
+const cwdUrl = `file://${cwd.startsWith("/") ? "" : "/"}${cwd}/`;
 const allFiles = targets.flatMap(collect).map((f) =>
-  new URL(f, `file://${Deno.cwd()}/`).pathname
+  fileUrlToPath(new URL(f, cwdUrl))
 );
 const skipped = opts.noSkip
   ? []

@@ -4,10 +4,13 @@
 // and checks its exit code, its output and, for the timeout, how long it took.
 // No test server is started. Use `tests/harness/run.sh --selftest`.
 
-const here = new URL(".", import.meta.url).pathname;
+const here = (() => {
+  const path = decodeURIComponent(new URL(".", import.meta.url).pathname);
+  return /^\/[A-Za-z]:/.test(path) ? path.slice(1) : path; // C:/x/ on Windows
+})();
 // A path relative to the caller's directory (main.ts runs in tests/harness).
 let bin = Deno.env.get("DE_RUNTIME") ?? `${here}../../target/debug/de-runtime`;
-if (bin.includes("/") && !bin.startsWith("/")) bin = `${Deno.cwd()}/${bin}`;
+if (bin.includes("/") && !bin.startsWith("/") && !/^[A-Za-z]:/.test(bin)) bin = `${Deno.cwd()}/${bin}`;
 
 interface Case {
   name: string;

@@ -88,7 +88,10 @@ const canPledge = typeof ops?.op_pledge_test_permissions === "function";
 let warnedNoPledge = false;
 
 function pathFromUrl(p: unknown): unknown {
-  if (p instanceof URL) return decodeURIComponent(p.pathname);
+  if (p instanceof URL) {
+    const path = decodeURIComponent(p.pathname);
+    return /^\/[A-Za-z]:/.test(path) ? path.slice(1) : path; // C:/x on Windows
+  }
   return p;
 }
 
@@ -325,7 +328,10 @@ async function runOne(def: TestDef, origin: string) {
 async function main() {
   const [file, ...rest] = Deno.args;
   const filter = rest.find((a) => a.startsWith("--filter="))?.slice(9);
-  const origin = new URL(file, `file://${Deno.cwd()}/`).href;
+  const cwd = Deno.cwd().replaceAll("\\", "/");
+  const origin = /^[A-Za-z]:[\\/]/.test(file)
+    ? new URL(`file:///${file.replaceAll("\\", "/")}`).href // an absolute Windows path
+    : new URL(file, `file://${cwd.startsWith("/") ? "" : "/"}${cwd}/`).href;
 
   try {
     await import(origin);

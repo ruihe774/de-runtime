@@ -3,10 +3,10 @@
 // decide how a module is loaded (`type: "json"` or `"css"` never runs code),
 // import map errors are final, and the --allow-import defaults.
 // Runs de-runtime children against a local server.
-import { assert, assertEquals } from "./assert.ts";
+import { assert, assertEquals, toFileUrl } from "./assert.ts";
 
 const dir = Deno.makeTempDirSync();
-const fileUrl = (name: string) => `file://${dir}/${name}`;
+const fileUrl = (name: string) => `${toFileUrl(dir)}/${name}`;
 
 /** An inline source map that claims `file` as the module's only source. */
 function fakeSourceMap(file: string): string {
@@ -110,7 +110,7 @@ for (const kind of ["data", "blob"]) {
       `try { console.log((await import(${url})).default); }
        catch (e) { console.log(e.message); }`,
     );
-    expect(await run(name), { code: 0, output: `Requires read access to "${dir}/secret.json"` });
+    expect(await run(name), { code: 0, output: `Requires read access to "${dir}${Deno.build.os === "windows" ? "\\" : "/"}secret.json"` });
     expect(await run("--allow-read", name), { code: 0, output: "TOPSECRET" });
   }
 }

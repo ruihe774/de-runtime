@@ -2,7 +2,13 @@
 
 // Helpers shared by tests/harness/main.ts and tests/specs_runner/main.js.
 
-const root = new URL("../../", import.meta.url).pathname;
+/** The path of a file: URL, with forward slashes (`C:/x/` on Windows, where `pathname` is `/C:/x/`). */
+export function fileUrlToPath(url) {
+  const path = decodeURIComponent(new URL(url).pathname);
+  return /^\/[A-Za-z]:/.test(path) ? path.slice(1) : path;
+}
+
+const root = fileUrlToPath(new URL("../../", import.meta.url));
 
 // The number of `ready:` lines tests/util/server prints once it is fully up
 // (TEST_SERVERS_COUNT in tests/util/server/servers/mod.rs).

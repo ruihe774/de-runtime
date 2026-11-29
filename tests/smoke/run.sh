@@ -4,6 +4,14 @@
 set -u
 start_dir=$PWD
 cd "$(dirname "$0")"
+# On Windows this runs under Git Bash/MSYS: the binary and everything handed to it must use native (C:/...)
+# paths, and MSYS must not rewrite arguments such as --allow-read=/etc into C:/Program Files/Git/etc.
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) windows=1; export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ;;
+  *) windows=0 ;;
+esac
+# Native form of a path for the runtime (C:/x on Windows, unchanged elsewhere).
+native() { if [ "$windows" = 1 ]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 # A binary given on the command line (or in DE_RUNTIME) is relative to where
 # the script was started, which is what the README does (`tests/smoke/run.sh
 # target/release/de-runtime` from the repository root); the default is the
@@ -15,15 +23,28 @@ elif [ "${bin#/}" = "$bin" ]; then
   bin="$start_dir/$bin"
 fi
 BIN="$(realpath -m "$bin")"
+if [ ! -x "$BIN" ] && [ -x "$BIN.exe" ]; then BIN="$BIN.exe"; fi
 if [ ! -x "$BIN" ]; then
   echo "de-runtime binary not found: $bin (build it with 'cargo build -p de-runtime')" >&2
   exit 1
 fi
+BIN="$(native "$BIN")"
 export DE_RUNTIME="$BIN"  # the test harness spawns this binary too
 export NO_COLOR=1  # assertions match plain text; CI would otherwise colorize
-export DE_RUNTIME_DIR="$(mktemp -d)"
+export DE_RUNTIME_DIR="$(native "$(mktemp -d)")"
 VERSION=$(tr -d '[:space:]' < ../../cli/version.txt)  # the Deno version the fork implements
-pass=0; fail=0
+# This directory as the runtime sees it: HERE is a path, HERE_URL a file: URL of it.
+HERE="$(native "$PWD")"
+if [ "$windows" = 1 ]; then HERE_URL="file:///$HERE"; else HERE_URL="file://$HERE"; fi
+pass=0; fail=0; skipped=0
+# unix_only <check function> <name> ...: run the check, or skip it on Windows.
+unix_only() {
+  if [ "$windows" = 1 ]; then
+    echo "skip $2 (Unix only)"; skipped=$((skipped + 1))
+  else
+    "$@"
+  fi
+}
 server_pid=""
 cleanup() { [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null; rm -rf "$DE_RUNTIME_DIR"; }
 trap cleanup EXIT
@@ -104,7 +125,7 @@ check "flags: merged short flags grant both" 0 "read:/etc=granted write:/tmp=gra
   -- run -RW perm_state.js read:/etc write:/tmp
 check "flags: -A conflicts with --allow-*" 1 "error: --allow-all conflicts with --allow-read" -- run -A -R=/tmp flags.js
 check "flags: -A with --ignore-*" 0 "env:HOME=denied env:USER=granted" -- run -A --ignore-env=HOME perm_state.js env:HOME env:USER
-check "flags: non-UTF-8 argument" 0 $'undefined undefined \xef\xbf\xbd' -- run flags.js $'\xff'
+unix_only check "flags: non-UTF-8 argument" 0 $'undefined undefined \xef\xbf\xbd' -- run flags.js $'\xff'
 check "flags: DENO_CERT" 0 "ok" -- run -A deno_cert.ts
 check "hint: CommonJS" 1 "de-runtime runs ES modules only: CommonJS" -- run "data:text/javascript,module.exports = 1"
 check "hint: removed API" 1 "Deno.openKv() is not available: de-runtime does not include Deno KV" \
@@ -112,17 +133,17 @@ check "hint: removed API" 1 "Deno.openKv() is not available: de-runtime does not
 check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaught (in promise) Error: boom x 1
   throw new Error(\`boom \${shape.name} \${id}\`, { cause: new TypeError(\"inner\") });
         ^
-    at fail (file://$PWD/uncaught.ts:7:9)" -- run uncaught.ts
+    at fail ($HERE_URL/uncaught.ts:7:9)" -- run uncaught.ts
 check "uncaught error: cause chain" 1 "Caused by: TypeError: inner" -- run uncaught.ts
 check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" -- run -A workers.js
 check "workers: args, seed, revoked blob URL" 0 "a,b seeded revoked blob workers started: 30" \
   -- run --seed=7 workers_inherit.js a b
-check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
-check "at most 32 blocking threads" 0 "ok"         -- run -A blocking_threads.js
-check "heap limit from system memory" 0 "ok"       -- run -A heap_limit.js
-check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
+unix_only check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
+unix_only check "at most 32 blocking threads" 0 "ok"         -- run -A blocking_threads.js
+unix_only check "heap limit from system memory" 0 "ok"       -- run -A heap_limit.js
+unix_only check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
 check "import map as a file: URL" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
-  -- run --import-map="file://$PWD/modules/import_map.json" modules/main.ts
+  -- run --import-map="$HERE_URL/modules/import_map.json" modules/main.ts
 check "remote import map is rejected" 1 "remote import maps are not supported" \
   -- run --import-map=https://example.com/map.json hello.js
 check "short permission flags"   0 "undefined undefined" -- run -RW -N=localhost flags.js
@@ -159,6 +180,7 @@ check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A remote_t
 check_pty() {
   local name=$1 want_code=$2 want_out=$3 answers=$4; shift 5
   local out code
+  if [ "$windows" = 1 ]; then echo "skip $name (needs a Unix pty)"; skipped=$((skipped + 1)); return; fi
   out=$(timeout 60 python3 pty_run.py "$answers" "$BIN" "$@" 2>&1); code=$?
   if [ "$code" = "$want_code" ] && [[ "$out" == *"$want_out"* ]]; then
     echo "ok   $name"; pass=$((pass + 1))
@@ -177,10 +199,11 @@ again true" y -- run prompt_access.js
 check_pty "prompt: n denies the API call (and remembers)" 1 "read NotCapable" n -- run prompt_access.js
 check_pty "prompt: --allow-read needs none" 0 "read true" "" -- run --allow-read prompt_access.js
 DENO_TRACE_PERMISSIONS=1 check_pty "prompt: DENO_TRACE_PERMISSIONS=1 shows the stack" 0 \
-  "└─ file://$PWD/prompt_access.js:3:" y -- run prompt_access.js
+  "└─ $HERE_URL/prompt_access.js:3:" y -- run prompt_access.js
 check_absent_pty() {
   local name=$1 unwanted=$2; shift 3
   local out
+  if [ "$windows" = 1 ]; then echo "skip $name (needs a Unix pty)"; skipped=$((skipped + 1)); return; fi
   out=$(timeout 60 python3 pty_run.py yyy "$BIN" "$@" 2>&1)
   if [[ "$out" != *"$unwanted"* ]]; then
     echo "ok   $name"; pass=$((pass + 1))
@@ -231,5 +254,5 @@ check "flags: --deny-net=:PORT wins over -A" 0 "error NotCapable" -- run -A --de
 kill "$server_pid" 2>/dev/null; server_pid=""; sleep 0.2
 check "remote import from cache" 0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 
-echo; echo "passed: $pass, failed: $fail"
+echo; echo "passed: $pass, failed: $fail, skipped: $skipped"
 [ "$fail" = 0 ]

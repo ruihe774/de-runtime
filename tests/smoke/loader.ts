@@ -1,6 +1,6 @@
 // Module loader details: `with { type: "text" | "bytes" }`, redirects and
 // content types of remote modules. Serves its own modules from a local server.
-import { assert, assertEquals } from "./assert.ts";
+import { assert, assertEquals, toFileUrl } from "./assert.ts";
 
 const server = Deno.serve({ port: 0, onListen() {} }, (req) => {
   const url = new URL(req.url);
@@ -52,7 +52,8 @@ assert(error.includes("Unknown module"), `text/html is not a module: ${error}`);
 // A BOM is stripped from text imports; any extension works.
 const dir = Deno.makeTempDirSync();
 Deno.writeTextFileSync(`${dir}/file`, "\ufeffhello text");
-const text = await import(`${dir}/file`, { with: { type: "text" } });
+const textUrl = `${toFileUrl(dir)}/file`;
+const text = await import(textUrl, { with: { type: "text" } });
 assertEquals(text.default, "hello text");
 assertEquals(
   (await import(`${base}/data.txt`, { with: { type: "text" } })).default,
@@ -60,7 +61,7 @@ assertEquals(
 );
 // `bytes` needs --unstable-raw-imports.
 let bytesError = "";
-await import(`${dir}/file`, { with: { type: "bytes" } }).catch((e) => (bytesError = String(e)));
+await import(textUrl, { with: { type: "bytes" } }).catch((e) => (bytesError = String(e)));
 assert(bytesError.includes("not a valid module type"), bytesError);
 
 Deno.removeSync(dir, { recursive: true });
