@@ -102,6 +102,30 @@ async function readAll(stream) {
   }
 }
 
+// spawn() with default (inherited) stdio.
+{
+  const child = new Deno.Command(exe, {
+    args: ["eval", "Deno.exit(0)"],
+  }).spawn();
+  const status = await child.status;
+  assertEquals(status.success, true);
+  assertEquals(status.code, 0);
+}
+
+// A shebang-less executable script falls back to /bin/sh (Unix only).
+if (Deno.build.os !== "windows") {
+  const dir = await Deno.makeTempDir();
+  try {
+    const script = `${dir}/script`;
+    await Deno.writeTextFile(script, "echo from-script\n");
+    await Deno.chmod(script, 0o755);
+    const out = await new Deno.Command(script).output();
+    assertEquals(new TextDecoder().decode(out.stdout).trim(), "from-script");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
 // A missing binary reports NotFound.
 {
   let error;
