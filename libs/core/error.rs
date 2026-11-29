@@ -3202,4 +3202,282 @@ mod tests {
     let back = JsError::from_v8(scope, v).unwrap();
     assert_eq!(err, back);
   }
+
+  fn plain_frame() -> JsStackFrame {
+    JsStackFrame {
+      type_name: None,
+      function_name: None,
+      method_name: None,
+      file_name: None,
+      line_number: None,
+      column_number: None,
+      eval_origin: None,
+      is_top_level: None,
+      is_eval: false,
+      is_native: false,
+      is_constructor: false,
+      is_async: false,
+      is_promise_all: false,
+      is_wasm: false,
+      promise_index: None,
+    }
+  }
+
+  fn file_frame(path: &str) -> JsStackFrame {
+    JsStackFrame {
+      file_name: Some(path.to_string()),
+      line_number: Some(10),
+      column_number: Some(3),
+      ..plain_frame()
+    }
+  }
+
+  #[test]
+  fn relative_specifier_cases() {
+    let base = Url::parse("file:///a/b/").unwrap();
+    let within = Url::parse("file:///a/b/c.js").unwrap();
+    assert_eq!(relative_specifier(&base, &within).unwrap(), "./c.js");
+
+    // The directory itself.
+    assert_eq!(relative_specifier(&base, &base).unwrap(), "./");
+
+    // Going up a directory is allowed here but rejected by the `_within`
+    // helper.
+    let outside = Url::parse("file:///a/d.js").unwrap();
+    assert_eq!(relative_specifier(&base, &outside).unwrap(), "../d.js");
+    assert_eq!(relative_specifier_within(&base, &outside), None);
+    assert_eq!(relative_specifier_within(&base, &within).unwrap(), "./c.js");
+
+    // Percent-encoded path segments are decoded for display.
+    let encoded = Url::parse("file:///a/b/c%20d.js").unwrap();
+    assert_eq!(relative_specifier(&base, &encoded).unwrap(), "./c d.js");
+
+    // Incompatible schemes produce no relative specifier.
+    let other = Url::parse("https://example.com/x.js").unwrap();
+    assert_eq!(relative_specifier(&base, &other), None);
+  }
+
+  #[test]
+  fn file_name_formatting() {
+    let cwd = Url::parse("file:///work/").unwrap();
+    let parts = format_file_name("file:///work/src/a.js", Some(&cwd));
+    assert_eq!(parts.working_dir_path.as_deref(), Some("file:///work/"));
+    assert_eq!(parts.file_name, "./src/a.js");
+
+    // Outside the working directory: absolute path, no working dir part.
+    let parts = format_file_name("file:///elsewhere/a.js", Some(&cwd));
+    assert_eq!(parts.working_dir_path, None);
+    assert_eq!(parts.file_name, "file:///elsewhere/a.js");
+
+    // Not a URL: percent-decoded fallback.
+    let parts = format_file_name("some%20file.js", None);
+    assert_eq!(parts.working_dir_path, None);
+    assert_eq!(parts.file_name, "some file.js");
+    // Invalid UTF-8 percent escapes keep the original string.
+    let parts = format_file_name("some%FFfile.js", None);
+    assert_eq!(parts.file_name, "some%FFfile.js");
+
+    // Short data URL is kept verbatim.
+    let short_data = "data:text/plain,hi";
+    let parts = format_file_name(short_data, None);
+    assert_eq!(parts.file_name, short_data);
+
+    // Long data URLs are abbreviated around the payload.
+    let payload = "a".repeat(200);
+    let long_data = format!("data:text/plain,{payload}");
+    let parts = format_file_name(&long_data, None);
+    assert!(parts.file_name.starts_with("data:text/plain,aaaa"));
+    assert!(parts.file_name.contains("......"));
+    assert!(parts.file_name.ends_with("aaaaaaaaaaaaaaaaaaaa"));
+  }
+
+  #[test]
+  fn file_name_parts_into_owned() {
+    let parts = FileNameParts {
+      working_dir_path: Some(Cow::Borrowed("w")),
+      file_name: Cow::Borrowed("f"),
+    }
+    .into_owned();
+    assert_eq!(parts.working_dir_path.as_deref(), Some("w"));
+    assert_eq!(parts.file_name, "f");
+
+    let parts = FileNameParts {
+      working_dir_path: Some(Cow::Owned("w2".to_string())),
+      file_name: Cow::Owned("f2".to_string()),
+    }
+    .into_owned();
+    assert_eq!(parts.working_dir_path.as_deref(), Some("w2"));
+    assert_eq!(parts.file_name, "f2");
+  }
+
+  #[test]
+  fn format_location_variants() {
+    // Native frames.
+    let frame = JsStackFrame {
+      is_native: true,
+      ..plain_frame()
+    };
+    assert_eq!(format_location::<NoAnsiColors>(&frame, None), "native");
+
+    // A file within the working directory.
+    let cwd = Url::parse("file:///work/").unwrap();
+    let frame = file_frame("file:///work/src/a.js");
+    assert_eq!(
+      format_location::<NoAnsiColors>(&frame, Some(&cwd)),
+      "file:///work/src/a.js:10:3"
+    );
+
+    // A file with no working directory is shown absolutely.
+    assert_eq!(
+      format_location::<NoAnsiColors>(&frame, None),
+      "file:///work/src/a.js:10:3"
+    );
+
+    // Line only.
+    let frame = JsStackFrame {
+      file_name: Some("file:///w.js".to_string()),
+      line_number: Some(7),
+      ..plain_frame()
+    };
+    assert_eq!(
+      format_location::<NoAnsiColors>(&frame, None),
+      "file:///w.js:7"
+    );
+
+    // Eval origin with no file name.
+    let frame = JsStackFrame {
+      is_eval: true,
+      eval_origin: Some("eval at foo (file:///work/e.js:1:5)".to_string()),
+      ..plain_frame()
+    };
+    assert_eq!(
+      format_location::<NoAnsiColors>(&frame, Some(&cwd)),
+      "eval at foo (file:///work/e.js:1:5), <anonymous>"
+    );
+
+    // Anonymous frame without eval.
+    let frame = JsStackFrame {
+      file_name: None,
+      ..plain_frame()
+    };
+    assert_eq!(format_location::<NoAnsiColors>(&frame, None), "<anonymous>");
+
+    // Wasm frame format.
+    let frame = JsStackFrame {
+      file_name: Some("file:///w.wasm".to_string()),
+      is_wasm: true,
+      line_number: Some(2),
+      column_number: Some(17),
+      ..plain_frame()
+    };
+    assert_eq!(
+      format_location::<NoAnsiColors>(&frame, None),
+      "file:///w.wasm:wasm-function[1]:0x10"
+    );
+  }
+
+  #[test]
+  fn format_frame_variants() {
+    let cwd = Url::parse("file:///work/").unwrap();
+    let location = "file:///work/src/a.js:10:3";
+
+    // Promise.all frames short-circuit after the label.
+    let frame = JsStackFrame {
+      is_async: true,
+      is_promise_all: true,
+      promise_index: Some(2),
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(
+      format_frame::<NoAnsiColors>(&frame, Some(&cwd)),
+      "async Promise.all (index 2)"
+    );
+
+    // A method call prints the receiver and an alias.
+    let frame = JsStackFrame {
+      type_name: Some("Bar".to_string()),
+      function_name: Some("foo".to_string()),
+      method_name: Some("baz".to_string()),
+      is_top_level: Some(false),
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(
+      format_frame::<NoAnsiColors>(&frame, Some(&cwd)),
+      format!("Bar.foo [as baz] ({location})")
+    );
+
+    // No duplicated type prefix or method alias.
+    let frame = JsStackFrame {
+      type_name: Some("Foo".to_string()),
+      function_name: Some("Foo.bar".to_string()),
+      method_name: Some("bar".to_string()),
+      is_top_level: Some(false),
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(
+      format_frame::<NoAnsiColors>(&frame, Some(&cwd)),
+      format!("Foo.bar ({location})")
+    );
+
+    // No function name: type and method stand in.
+    let frame = JsStackFrame {
+      type_name: Some("T".to_string()),
+      method_name: Some("m".to_string()),
+      is_top_level: Some(false),
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(
+      format_frame::<NoAnsiColors>(&frame, Some(&cwd)),
+      format!("T.m ({location})")
+    );
+
+    // No function name and no method name is anonymous.
+    let frame = JsStackFrame {
+      is_top_level: Some(false),
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(
+      format_frame::<NoAnsiColors>(&frame, Some(&cwd)),
+      format!("<anonymous> ({location})")
+    );
+
+    // Constructors are prefixed with `new`.
+    let frame = JsStackFrame {
+      function_name: Some("Thing".to_string()),
+      is_constructor: true,
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(
+      format_frame::<NoAnsiColors>(&frame, Some(&cwd)),
+      format!("new Thing ({location})")
+    );
+
+    // A constructor without a name is anonymous.
+    let frame = JsStackFrame {
+      is_constructor: true,
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(
+      format_frame::<NoAnsiColors>(&frame, Some(&cwd)),
+      format!("new <anonymous> ({location})")
+    );
+
+    // A top-level named frame is not treated as a method call.
+    let frame = JsStackFrame {
+      function_name: Some("top".to_string()),
+      is_top_level: Some(true),
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(
+      format_frame::<NoAnsiColors>(&frame, Some(&cwd)),
+      format!("top ({location})")
+    );
+
+    // A top-level frame without a function name falls back to the location.
+    let frame = JsStackFrame {
+      is_top_level: Some(true),
+      ..file_frame("file:///work/src/a.js")
+    };
+    assert_eq!(format_frame::<NoAnsiColors>(&frame, Some(&cwd)), location);
+  }
 }

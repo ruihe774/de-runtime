@@ -385,4 +385,51 @@ mod tests {
     drop(arena);
     drop(alloc);
   }
+
+  #[test]
+  fn test_accessors_and_metadata() {
+    type T = RefCell<usize>;
+    assert!(ArenaUnique::<T>::allocation_size() >= std::mem::size_of::<T>());
+    assert_eq!(
+      ArenaUnique::<T>::overhead(),
+      ArenaUnique::<T>::allocation_size() - std::mem::size_of::<T>()
+    );
+
+    let arena: ArenaUnique<RefCell<usize>> = ArenaUnique::with_capacity(4);
+    assert_eq!(arena.remaining(), 4);
+    let alloc = arena.allocate(RefCell::new(3));
+    // Deref and AsRef both reach the stored value.
+    assert_eq!(*alloc.borrow(), 3);
+    assert_eq!(*alloc.as_ref().borrow(), 3);
+    assert_eq!(arena.remaining(), 3);
+  }
+
+  #[test]
+  fn test_reservations() {
+    let arena: ArenaUnique<RefCell<usize>> = ArenaUnique::with_capacity(2);
+    let reservation =
+      unsafe { arena.reserve_space() }.expect("space should be available");
+    assert_eq!(arena.remaining(), 1);
+    unsafe { arena.forget_reservation(reservation) };
+    assert_eq!(arena.remaining(), 2);
+
+    let reservation = unsafe { arena.reserve_space() }.unwrap();
+    let alloc =
+      unsafe { arena.complete_reservation(reservation, RefCell::new(9)) };
+    assert_eq!(*alloc.borrow(), 9);
+    assert_eq!(arena.remaining(), 1);
+    drop(alloc);
+  }
+
+  #[test]
+  fn test_reservation_drop_panics() {
+    let arena: ArenaUnique<RefCell<usize>> = ArenaUnique::with_capacity(2);
+    let reservation = unsafe { arena.reserve_space() }.unwrap();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+      drop(reservation);
+    }));
+    assert!(result.is_err(), "a dropped reservation must panic");
+    // The reservation slot was never initialized, so do not drop the arena.
+    std::mem::forget(arena);
+  }
 }

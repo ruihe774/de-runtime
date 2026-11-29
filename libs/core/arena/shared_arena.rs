@@ -495,4 +495,92 @@ mod tests {
     drop(arena);
     drop(arc);
   }
+
+  #[test]
+  fn test_accessors_and_metadata() {
+    type T = RefCell<usize>;
+    assert!(ArenaShared::<T>::allocation_size() >= std::mem::size_of::<T>());
+    assert_eq!(
+      ArenaShared::<T>::overhead(),
+      ArenaShared::<T>::allocation_size() - std::mem::size_of::<T>()
+    );
+
+    let arena: ArenaShared<RefCell<usize>> = ArenaShared::with_capacity(4);
+    let arc = arena.allocate(RefCell::new(5));
+    assert_eq!(*arc.borrow(), 5);
+    assert_eq!(*arc.as_ref().borrow(), 5);
+  }
+
+  #[test]
+  fn test_raw_refcount_helpers() {
+    let arena: ArenaShared<RefCell<usize>> = ArenaShared::with_capacity(4);
+    let arc = arena.allocate(RefCell::new(7));
+    let raw = ArenaRc::into_raw(arc);
+
+    // Increment without an owner, then create a clone.
+    unsafe { ArenaRc::clone_raw_from_raw(raw) };
+    let clone = unsafe { ArenaRc::clone_from_raw(raw) };
+    assert_eq!(*clone.borrow(), 7);
+    drop(clone);
+
+    // Drop the ownerless reference, then reconstruct the original owner.
+    unsafe { ArenaRc::drop_from_raw(raw) };
+    let back = unsafe { ArenaRc::from_raw(raw) };
+    assert_eq!(*back.borrow(), 7);
+    drop(back);
+    drop(arena);
+  }
+
+  #[test]
+  fn test_allocate_if_space_exhausts() {
+    let arena: ArenaShared<RefCell<usize>> = ArenaShared::with_capacity(2);
+    let mut kept = Vec::new();
+    let mut exhausted = false;
+    for i in 0..16 {
+      match arena.allocate_if_space(RefCell::new(i)) {
+        Ok(arc) => kept.push(arc),
+        Err(data) => {
+          assert_eq!(*data.borrow(), i);
+          exhausted = true;
+          break;
+        }
+      }
+    }
+    assert!(
+      exhausted,
+      "allocate_if_space must fail once the block is full"
+    );
+    drop(kept);
+  }
+
+  #[test]
+  fn test_reservations() {
+    let arena: ArenaShared<RefCell<usize>> = ArenaShared::with_capacity(2);
+    let reservation = unsafe { arena.reserve_space() }.expect("free slot");
+    unsafe { arena.forget_reservation(reservation) };
+
+    let reservation = unsafe { arena.reserve_space() }.unwrap();
+    let arc =
+      unsafe { arena.complete_reservation(reservation, RefCell::new(4)) };
+    assert_eq!(*arc.borrow(), 4);
+    drop(arc);
+
+    // With the arena full, reserving returns None.
+    let fill = arena.allocate(RefCell::new(0));
+    let fill2 = arena.allocate(RefCell::new(1));
+    assert!(unsafe { arena.reserve_space() }.is_none());
+    drop(fill);
+    drop(fill2);
+  }
+
+  #[test]
+  fn test_reservation_drop_panics() {
+    let arena: ArenaShared<RefCell<usize>> = ArenaShared::with_capacity(2);
+    let reservation = unsafe { arena.reserve_space() }.unwrap();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+      drop(reservation);
+    }));
+    assert!(result.is_err(), "a dropped reservation must panic");
+    std::mem::forget(arena);
+  }
 }

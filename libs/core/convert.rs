@@ -2333,4 +2333,70 @@ function equal(a, b) {
       }
     );
   }
+
+  #[test]
+  fn test_bigint_num_bigint_conversion() {
+    for value in [0i64, 1, -1, i64::MAX, i64::MIN] {
+      let num = num_bigint::BigInt::from(value);
+      let ours = BigInt::from(num.clone());
+      assert_eq!(ours.sign_bit, value < 0);
+      let back: num_bigint::BigInt = ours.into();
+      assert_eq!(back, num);
+    }
+
+    // A multi-word value round-trips through both directions.
+    let num: num_bigint::BigInt =
+      "123456789012345678901234567890".parse().unwrap();
+    let ours = BigInt::from(num.clone());
+    assert!(!ours.sign_bit);
+    assert!(!ours.words.is_empty());
+    let back: num_bigint::BigInt = ours.into();
+    assert_eq!(back, num);
+
+    let neg: num_bigint::BigInt =
+      "-123456789012345678901234567890".parse().unwrap();
+    let ours = BigInt::from(neg.clone());
+    assert!(ours.sign_bit);
+    let back: num_bigint::BigInt = ours.into();
+    assert_eq!(back, neg);
+  }
+
+  #[test]
+  fn test_external_pointer_conversions() {
+    let mut value = 0u32;
+    let p_mut = &mut value as *mut u32 as *mut std::ffi::c_void;
+    let ep = ExternalPointer::from(p_mut);
+    let back: *mut std::ffi::c_void = ep.into();
+    assert_eq!(back, p_mut);
+
+    let p_const = p_mut as *const std::ffi::c_void;
+    let ep = ExternalPointer::from(p_const);
+    let back: *const std::ffi::c_void = ep.into();
+    assert_eq!(back, p_const);
+  }
+
+  #[test]
+  fn test_bytestring_accessors_and_conversions() {
+    let mut bytes = ByteString::from(&b"abc"[..]);
+    assert_eq!(bytes.as_ref(), b"abc");
+    // AsMut reaches the underlying buffer.
+    bytes.as_mut()[0] = b'z';
+    assert_eq!(bytes.as_ref(), b"zbc");
+    // DerefMut allows SmallVec operations.
+    bytes.push(b'!');
+    assert_eq!(bytes.as_ref(), b"zbc!");
+
+    let as_vec: Vec<u8> = bytes.clone().into();
+    assert_eq!(as_vec, b"zbc!");
+
+    let from_vec = ByteString::from(vec![1u8, 2, 3]);
+    assert_eq!(from_vec.as_ref(), &[1, 2, 3]);
+    let from_str = ByteString::from("hi");
+    assert_eq!(from_str.as_ref(), b"hi");
+    let from_string = ByteString::from(String::from("yo"));
+    assert_eq!(from_string.as_ref(), b"yo");
+
+    // Deref exposes the SmallVec target.
+    assert_eq!(bytes.len(), 4);
+  }
 }

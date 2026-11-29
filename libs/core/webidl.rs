@@ -1961,4 +1961,125 @@ mod tests {
     );
     assert!(converted.is_err());
   }
+
+  #[test]
+  fn context_fn_variants() {
+    let f = ContextFn::new(|| "new context".into());
+    assert_eq!(f.call(), "new context");
+    // Borrowing an owned context keeps working without reallocation.
+    let borrowed = f.borrowed();
+    assert_eq!(borrowed.call(), "new context");
+
+    let f: ContextFn<'_> = (|| "from fn".into()).into();
+    assert_eq!(f.call(), "from fn");
+    assert_eq!(ContextFn::new_borrowed(&|| "dyn".into()).call(), "dyn");
+  }
+
+  #[test]
+  fn error_display_messages() {
+    fn render(kind: WebIdlErrorKind) -> String {
+      WebIdlError {
+        prefix: "prefix".into(),
+        context: "context".into(),
+        kind,
+      }
+      .to_string()
+    }
+
+    assert_eq!(
+      render(WebIdlErrorKind::ConvertToConverterType("Foo")),
+      "prefix: context can not be converted to a Foo"
+    );
+    assert_eq!(
+      render(WebIdlErrorKind::DictionaryCannotConvertKey {
+        converter: "Foo",
+        key: "bar",
+      }),
+      "prefix: context can not be converted to 'Foo' because 'bar' is required in 'Foo'"
+    );
+    assert_eq!(
+      render(WebIdlErrorKind::NotFinite),
+      "prefix: context is not a finite number"
+    );
+    assert_eq!(
+      render(WebIdlErrorKind::IntRange {
+        lower_bound: 0.0,
+        upper_bound: 10.0,
+      }),
+      "prefix: context is outside the accepted range of $0 to $10, inclusive"
+    );
+    assert_eq!(
+      render(WebIdlErrorKind::InvalidByteString),
+      "prefix: context is not a valid ByteString"
+    );
+    assert_eq!(
+      render(WebIdlErrorKind::Precision),
+      "prefix: context is outside the range of a single-precision floating-point value"
+    );
+    assert_eq!(
+      render(WebIdlErrorKind::InvalidEnumVariant {
+        converter: "Foo",
+        variant: "baz".to_string(),
+      }),
+      "prefix: context can not be converted to 'Foo' because 'baz' is not a valid enum value"
+    );
+    assert_eq!(
+      render(WebIdlErrorKind::InvalidSequenceLength {
+        expected: SequenceLengthExpectation {
+          first: 2,
+          second: 4,
+        },
+        actual: 3,
+      }),
+      "prefix: context must have exactly 2 or 4 elements, received 3"
+    );
+    assert_eq!(
+      render(WebIdlErrorKind::Other(Box::new(std::fmt::Error))),
+      "prefix: context an error occurred when formatting an argument"
+    );
+
+    // The `other` constructor wraps an arbitrary error.
+    let err = WebIdlError::other(
+      "prefix".into(),
+      (|| "context".into()).into(),
+      std::fmt::Error,
+    );
+    assert_eq!(
+      err.to_string(),
+      "prefix: context an error occurred when formatting an argument"
+    );
+
+    // A sequence length expectation renders on its own too.
+    assert_eq!(
+      SequenceLengthExpectation {
+        first: 1,
+        second: 0,
+      }
+      .to_string(),
+      "exactly 1 or 0 elements"
+    );
+  }
+
+  #[test]
+  fn type_of_reports_each_js_type() {
+    let mut runtime = JsRuntime::new(Default::default());
+    deno_core::scope!(scope, runtime);
+
+    let v = v8::null(scope);
+    assert_eq!(type_of(scope, v.into()), Type::Null);
+    let v = v8::undefined(scope);
+    assert_eq!(type_of(scope, v.into()), Type::Undefined);
+    let v = v8::Boolean::new(scope, true);
+    assert_eq!(type_of(scope, v.into()), Type::Boolean);
+    let v = v8::Number::new(scope, 1.0);
+    assert_eq!(type_of(scope, v.into()), Type::Number);
+    let v = v8::String::new(scope, "s").unwrap();
+    assert_eq!(type_of(scope, v.into()), Type::String);
+    let v = v8::Symbol::new(scope, None);
+    assert_eq!(type_of(scope, v.into()), Type::Symbol);
+    let v = v8::BigInt::new_from_u64(scope, 1);
+    assert_eq!(type_of(scope, v.into()), Type::BigInt);
+    let v = v8::Object::new(scope);
+    assert_eq!(type_of(scope, v.into()), Type::Object);
+  }
 }

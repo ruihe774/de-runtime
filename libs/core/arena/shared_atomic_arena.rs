@@ -551,6 +551,85 @@ mod tests {
   }
 
   #[test]
+  fn test_accessors_and_metadata() {
+    type T = RefCell<usize>;
+    assert!(
+      ArenaSharedAtomic::<T>::allocation_size() >= std::mem::size_of::<T>()
+    );
+    assert_eq!(
+      ArenaSharedAtomic::<T>::overhead(),
+      ArenaSharedAtomic::<T>::allocation_size() - std::mem::size_of::<T>()
+    );
+
+    let arena: ArenaSharedAtomic<RefCell<usize>> =
+      ArenaSharedAtomic::with_capacity(4);
+    let arc = arena.allocate(RefCell::new(5));
+    assert_eq!(*arc.borrow(), 5);
+    assert_eq!(*arc.as_ref().borrow(), 5);
+  }
+
+  #[test]
+  fn test_raw_refcount_helpers() {
+    let arena: ArenaSharedAtomic<RefCell<usize>> =
+      ArenaSharedAtomic::with_capacity(4);
+    let arc = arena.allocate(RefCell::new(7));
+    let raw = ArenaArc::into_raw(arc);
+
+    unsafe { ArenaArc::clone_raw_from_raw(raw) };
+    let clone = unsafe { ArenaArc::clone_from_raw(raw) };
+    assert_eq!(*clone.borrow(), 7);
+    drop(clone);
+
+    unsafe { ArenaArc::drop_from_raw(raw) };
+    let back = unsafe { ArenaArc::from_raw(raw) };
+    assert_eq!(*back.borrow(), 7);
+    drop(back);
+    drop(arena);
+  }
+
+  #[test]
+  fn test_allocate_if_space_succeeds() {
+    // NOTE: only the success path is exercised. `allocate_if_space` returns
+    // from inside `lock()` without releasing the arena mutex when the block
+    // is full, which deadlocks on the next access; see the report on this
+    // bug rather than adding a test that would hang.
+    let arena: ArenaSharedAtomic<RefCell<usize>> =
+      ArenaSharedAtomic::with_capacity(2);
+    let first = arena.allocate_if_space(RefCell::new(1)).ok().unwrap();
+    let second = arena.allocate_if_space(RefCell::new(2)).ok().unwrap();
+    assert_eq!(*first.borrow(), 1);
+    assert_eq!(*second.borrow(), 2);
+    drop(first);
+    drop(second);
+  }
+
+  #[test]
+  fn test_reservations() {
+    let arena: ArenaSharedAtomic<RefCell<usize>> =
+      ArenaSharedAtomic::with_capacity(4);
+    let reservation = unsafe { arena.reserve_space() }.expect("free slot");
+    unsafe { arena.forget_reservation(reservation) };
+
+    let reservation = unsafe { arena.reserve_space() }.unwrap();
+    let arc =
+      unsafe { arena.complete_reservation(reservation, RefCell::new(4)) };
+    assert_eq!(*arc.borrow(), 4);
+    drop(arc);
+  }
+
+  #[test]
+  fn test_reservation_drop_panics() {
+    let arena: ArenaSharedAtomic<RefCell<usize>> =
+      ArenaSharedAtomic::with_capacity(2);
+    let reservation = unsafe { arena.reserve_space() }.unwrap();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+      drop(reservation);
+    }));
+    assert!(result.is_err(), "a dropped reservation must panic");
+    std::mem::forget(arena);
+  }
+
+  #[test]
   fn test_threaded() {
     let arena: Arc<Mutex<ArenaSharedAtomic<RefCell<usize>>>> =
       Arc::new(Mutex::new(ArenaSharedAtomic::with_capacity(2000)));
