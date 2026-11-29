@@ -412,6 +412,12 @@ pub fn load_certs(
 
   let certs = certs.map_err(|_| TlsError::CertInvalid)?;
 
+  // The PEM decoder accepts base64 that rustls-pemfile rejected, so check
+  // that each entry really is an X.509 certificate.
+  for cert in &certs {
+    webpki::EndEntityCert::try_from(cert).map_err(|_| TlsError::CertInvalid)?;
+  }
+
   if certs.is_empty() {
     return Err(TlsError::CertsNotFound);
   }
@@ -473,6 +479,12 @@ pub fn load_private_keys(
 
   if keys.is_empty() {
     return Err(TlsError::KeysNotFound);
+  }
+
+  // Same as in `load_certs`: reject bodies that are not a usable key.
+  for key in &keys {
+    rustls::crypto::aws_lc_rs::sign::any_supported_type(key)
+      .map_err(|_| TlsError::KeyDecode)?;
   }
 
   Ok(keys)
