@@ -228,7 +228,10 @@ jobs:
       - name: Run upstream unit tests
         run: |
           chmod +x target/debug/de-runtime target/debug/test_server
-          tests/harness/run.sh --quiet
+          # The binary is built with -C instrument-coverage, which makes RSA key
+          # generation (num-bigint-dig) ~10-25x slower: webcrypto_test.ts takes
+          # 5+ minutes instead of 30s and overran the default 120s per-file timeout.
+          tests/harness/run.sh --quiet --timeout=1500
         env:
           LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
 
