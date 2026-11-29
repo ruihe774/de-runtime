@@ -190,8 +190,6 @@ struct WorkerConfig {
   location: Option<ModuleSpecifier>,
   enable_testing_features: bool,
   unsafely_ignore_certificate_errors: Option<Vec<String>>,
-  /// The `--cert` files.
-  certs: Vec<String>,
   cert_store: Arc<CertStore>,
   /// The main thread's module client. Each Web Worker builds its own: pooled
   /// connections are driven by the runtime that opened them, so a shared
@@ -249,6 +247,7 @@ impl WorkerConfig {
       }
     }
     remote::warn_unsafe_certificates(&flags.unsafely_ignore_certificate_errors);
+    let cert_store = Arc::new(CertStore::load(&flags.certs)?);
     Ok(Self {
       import_map,
       cache_dir: cache_dir()?,
@@ -257,10 +256,9 @@ impl WorkerConfig {
       unsafely_ignore_certificate_errors: flags
         .unsafely_ignore_certificate_errors
         .clone(),
-      certs: flags.certs.clone(),
-      cert_store: Arc::new(CertStore::load(&flags.certs)?),
+      cert_store: cert_store.clone(),
       http_client: remote::build_client(
-        &flags.certs,
+        cert_store.store(),
         flags.unsafely_ignore_certificate_errors.clone(),
       )?,
       feature_checker: Arc::new(feature_checker),
@@ -302,15 +300,15 @@ impl WorkerConfig {
       sources: Default::default(),
       http_client,
       raw_imports: self.enable_raw_imports,
+      failed_dynamic_imports: Default::default(),
     }
   }
 
-  /// A module client for a Web Worker's thread (see `http_client`). The
-  /// `--cert` files were read at startup; should that fail now, the main
-  /// thread's client still works.
+  /// A module client for a Web Worker's thread (see `http_client`). Should
+  /// building it fail, the main thread's client still works.
   fn worker_http_client(&self) -> reqwest::Client {
     remote::build_client(
-      &self.certs,
+      self.cert_store.store(),
       self.unsafely_ignore_certificate_errors.clone(),
     )
     .unwrap_or_else(|_| self.http_client.clone())

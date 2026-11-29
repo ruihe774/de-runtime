@@ -20,15 +20,15 @@ JS
 
 ## Numbers
 - Diff of the removal: 14 files, +55 / -1204.
-- Not compiled anymore: ext/node (40.3k Rust + 132.9k JS/TS), ext/node_crypto (12.3k), libs/node_resolver (6.8k), libs/resolver (22.1k) ≈ 215k LOC.
+- Gone from the tree (no longer compiled at the time of the removal): ext/node (40.3k Rust + 132.9k JS/TS), ext/node_crypto (12.3k), libs/node_resolver (6.8k), libs/resolver (22.1k) ≈ 215k LOC.
 - Crates in the runtime's normal dependency tree: 584 -> 508 (-76). Debug binary 872 MB -> 705 MB.
 
 ## Globals / APIs lost
-`process`, `Buffer`, `setImmediate`, `clearImmediate`, `global`; all `node:*` imports/require; `Worker` `{type:"node"}`/worker_threads; process IPC (`Deno.Command` `ipc` option still compiles in ext/process but nothing consumes it). Not provided as shims. Everything in `Deno.*` kept (109 keys, same as before). setTimeout/setInterval/clear* are now web timers (ids are numbers, not Timeout objects; `.unref()` objects gone, use `Deno.unrefTimer`).
+`process`, `Buffer`, `setImmediate`, `clearImmediate`, `global`; all `node:*` imports/require; `Worker` `{type:"node"}`/worker_threads; process IPC (`Deno.Command` `ipc` option compiled in ext/process but nothing consumed it). Not provided as shims. Everything in `Deno.*` kept (109 keys, same as before). setTimeout/setInterval/clear* are now web timers (ids are numbers, not Timeout objects; `.unref()` objects gone, use `Deno.unrefTimer`).
 
 ## Entanglement / surprises
-- Only real hard deps from other ext crates: ext/crypto needs `internals.kKeyObject` (was defined in ext/node constants.ts) — fixed with a 1-line shim. Nothing else in deno_process/os/fs/io/net/http/websocket/fetch/web imports deno_node; they only have comments, optional hooks (ext/http 02_websocket.ts node-socket branch, fetch/websocket inspector hooks), and ext/process `needsNpmProcessState` / `kExtraStdio` (inert w/o node). Left untouched (ext crates not edited).
-- ext/napi still depends on deno_node (already pruned from runtime).
+- Only real hard deps from other ext crates: ext/crypto needs `internals.kKeyObject` (was defined in ext/node constants.ts) — fixed with a 1-line shim. Nothing else in deno_process/os/fs/io/net/http/websocket/fetch/web imports deno_node; they only have comments, optional hooks (ext/http 02_websocket.ts node-socket branch, fetch/websocket inspector hooks), and ext/process `needsNpmProcessState` / `kExtraStdio` (inert w/o node). The ext crates were not edited at the time of the removal.
+- ext/napi depended on deno_node; it is no longer in the tree.
 - The `internals.uint8ArrayToHex` capture was node-buffer only.
 - Previously `Deno.refTimer/unrefTimer` used web timers while global setTimeout used node timers (mismatched ids); now consistent.
-- Not touched / will not compile: `cli/`, `cli/lib`, `cli/rt` (they pass node_services, oom_triggered, node_ipc_init etc.).
+- At the time of the removal `cli/`, `cli/lib` and `cli/rt` were not touched and did not compile (they passed node_services, oom_triggered, node_ipc_init etc.). `cli/` has since been rewritten for this runtime; `cli/lib` and `cli/rt` are gone.

@@ -11,7 +11,3 @@ trim_trailing_whitespace = true
 [*.out] # make editor neutral to .out files
 insert_final_newline = unset
 trim_trailing_whitespace = unset
-
-[tests/node_compat/test/**]
-insert_final_newline = unset
-trim_trailing_whitespace = unset

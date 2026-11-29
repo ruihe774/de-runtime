@@ -6,7 +6,9 @@ The `upstream` remote, if configured, points to `denoland/deno`.
 ## Layout
 
 - `cli/` — the binary: `flags.rs` (argument parsing), `loader.rs` (module loader + TS transpile),
-  `worker.rs` (worker construction, event-loop driver).
+  `worker.rs` (worker construction, event-loop driver), `remote.rs` (remote module fetch + on-disk cache),
+  `import_permissions.rs` (`--allow-import` and dynamic-import read checks), `certs.rs` (root cert store from
+  `--cert`), `wording.rs` (upstream's module-load error messages).
 - `snapshot/` — build script producing the V8 startup snapshot.
 - `runtime/` — `deno_runtime`: worker assembly, bootstrap JS (`runtime/js/`), permissions.
 - `ext/` — extensions (Rust ops + JS). `libs/` — `deno_core` and friends.

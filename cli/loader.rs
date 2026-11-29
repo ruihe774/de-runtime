@@ -33,10 +33,10 @@ use deno_core::futures::future::Shared;
 use deno_error::JsErrorBox;
 use deno_error::JsErrorClass;
 
-use crate::import_permissions::FetchError;
-use crate::import_permissions::HopCheck;
 use crate::import_permissions::ImportPermissions;
+use crate::remote::FetchError;
 use crate::remote::Fetched;
+use crate::remote::HopCheck;
 use crate::remote::fetch_remote;
 use crate::wording;
 
@@ -67,6 +67,10 @@ pub struct Loader {
   pub http_client: reqwest::Client,
   /// `--unstable-raw-imports`: `with { type: "bytes" | "css" }` is allowed.
   pub raw_imports: bool,
+  /// Local modules whose dynamic import failed, with the error. Upstream's
+  /// module graph remembers such a failure, so importing the module again
+  /// fails the same way even if the file exists by then.
+  pub failed_dynamic_imports: Rc<RefCell<HashMap<ModuleSpecifier, String>>>,
   pub imports: Rc<ImportPermissions>,
 }
 
@@ -91,11 +95,15 @@ async fn read_source(
     }
     "file" => {
       let path = specifier.to_file_path().map_err(|_| err("bad file URL"))?;
-      Ok((
-        wording::read_local(&path, specifier).map_err(err)?,
-        None,
-        None,
-      ))
+      let specifier = specifier.clone();
+      // The file system is used off the event loop thread.
+      let bytes = tokio::task::spawn_blocking(move || {
+        wording::read_local(&path, &specifier)
+      })
+      .await
+      .map_err(err)?
+      .map_err(err)?;
+      Ok((bytes, None, None))
     }
     "http" | "https" => {
       let fetch = {
@@ -300,6 +308,7 @@ impl ModuleLoader for Loader {
     let in_flight = self.in_flight.clone();
     let sources = self.sources.clone();
     let http_client = self.http_client.clone();
+    let failed_dynamic_imports = self.failed_dynamic_imports.clone();
     let referrer = maybe_referrer.cloned();
     let is_static = importer.is_some();
     if !self.raw_imports
@@ -313,7 +322,8 @@ impl ModuleLoader for Loader {
       return ModuleLoadResponse::Sync(Err(err(message)));
     }
     if options.is_dynamic_import
-      && let Some(message) = wording::failed_dynamic_import(&specifier)
+      && let Some(message) =
+        failed_dynamic_imports.borrow().get(&specifier).cloned()
     {
       return ModuleLoadResponse::Sync(Err(err(wording::with_at(
         message,
@@ -349,11 +359,10 @@ impl ModuleLoader for Loader {
             )
             .await
             .map_err(|e| {
-              if options.is_dynamic_import {
-                wording::remember_failed_dynamic_import(
-                  &specifier,
-                  e.to_string(),
-                );
+              if options.is_dynamic_import && specifier.scheme() == "file" {
+                failed_dynamic_imports
+                  .borrow_mut()
+                  .insert(specifier.clone(), e.to_string());
               }
               // A denied import already names the importer (see
               // `ImportPermissions::check_redirect`) and stays a TypeError.
@@ -383,24 +392,24 @@ impl ModuleLoader for Loader {
           };
         // Like browsers, decode leniently: invalid UTF-8 becomes U+FFFD and is
         // then a syntax error for JS and JSON, or part of the text.
-        let text = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
-          Ok(String::from_utf8_lossy(&bytes).into_owned())
+        let text = |bytes: Vec<u8>| -> String {
+          String::from_utf8_lossy(&bytes).into_owned()
         };
         // `with { type: "text" | "bytes" | "css" }` imports any file as that
         // type, whatever its extension or content type (as upstream, which
         // loads them as assets): the content is never run as a module.
-        let text_without_bom = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
-          let mut text = text(bytes)?;
+        let text_without_bom = |bytes: Vec<u8>| -> String {
+          let mut text = text(bytes);
           if text.starts_with('\u{feff}') {
             text.remove(0);
           }
-          Ok(text)
+          text
         };
         match &options.requested_module_type {
           RequestedModuleType::Text => {
             return Ok(ModuleSource::new_with_redirect(
               ModuleType::Text,
-              ModuleSourceCode::String(text_without_bom(bytes)?.into()),
+              ModuleSourceCode::String(text_without_bom(bytes).into()),
               &specifier,
               &found,
               None,
@@ -420,7 +429,7 @@ impl ModuleLoader for Loader {
           RequestedModuleType::Other(kind) if &**kind == "css" => {
             return Ok(ModuleSource::new_with_redirect(
               ModuleType::Other(kind.clone()),
-              ModuleSourceCode::String(text_without_bom(bytes)?.into()),
+              ModuleSourceCode::String(text_without_bom(bytes).into()),
               &specifier,
               &found,
               None,
@@ -471,7 +480,7 @@ impl ModuleLoader for Loader {
             }
             (
               ModuleType::Json,
-              ModuleSourceCode::String(text(bytes)?.into()),
+              ModuleSourceCode::String(text(bytes).into()),
             )
           }
           MediaType::Wasm => (
@@ -488,7 +497,7 @@ impl ModuleLoader for Loader {
           | MediaType::Dcts
           | MediaType::Tsx
           | MediaType::Jsx => {
-            let original: Arc<str> = text(bytes)?.into();
+            let original: Arc<str> = text(bytes).into();
             let parsed = parse(&found, original.to_string(), media_type)?;
             imports.record_dynamic_imports(&found, &parsed, |s| {
               resolve_specifier(&import_map, s, found.as_str()).ok()
@@ -498,7 +507,7 @@ impl ModuleLoader for Loader {
             (ModuleType::JavaScript, ModuleSourceCode::String(js.into()))
           }
           _ => {
-            let code = text(bytes)?;
+            let code = text(bytes);
             if may_have_dynamic_import(&code)
               && let Ok(parsed) =
                 parse(&found, code.clone(), MediaType::JavaScript)

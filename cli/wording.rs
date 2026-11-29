@@ -141,27 +141,3 @@ pub fn unstable_raw_import(
     referrer,
   ))
 }
-
-thread_local! {
-  /// Local modules whose dynamic import failed, with the error. Upstream's
-  /// module graph remembers such a failure, so importing the module again
-  /// fails the same way even if the file exists by then. (Per thread: every
-  /// worker has its own.)
-  static FAILED_DYNAMIC_IMPORTS: std::cell::RefCell<
-    std::collections::HashMap<ModuleSpecifier, String>,
-  > = Default::default();
-}
-
-pub fn failed_dynamic_import(specifier: &ModuleSpecifier) -> Option<String> {
-  FAILED_DYNAMIC_IMPORTS.with(|m| m.borrow().get(specifier).cloned())
-}
-
-pub fn remember_failed_dynamic_import(
-  specifier: &ModuleSpecifier,
-  message: String,
-) {
-  if specifier.scheme() == "file" {
-    FAILED_DYNAMIC_IMPORTS
-      .with(|m| m.borrow_mut().insert(specifier.clone(), message));
-  }
-}

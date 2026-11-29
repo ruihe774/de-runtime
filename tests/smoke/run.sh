@@ -22,6 +22,7 @@ fi
 export DE_RUNTIME="$BIN"  # the test harness spawns this binary too
 export NO_COLOR=1  # assertions match plain text; CI would otherwise colorize
 export DE_RUNTIME_DIR="$(mktemp -d)"
+VERSION=$(tr -d '[:space:]' < ../../cli/version.txt)  # the Deno version the fork implements
 pass=0; fail=0
 server_pid=""
 cleanup() { [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null; rm -rf "$DE_RUNTIME_DIR"; }
@@ -129,10 +130,10 @@ check "harness: expected failures" 0 "1 passed, 4 expected failures, 0 unexpecte
 check "harness: unexpected pass fails" 1 "UNEXPECTED PASS passes" \
   -- run -A ../harness/main.ts --quiet --expectations=../harness/fixtures/stale.expect.json ../harness/fixtures/failing.ts
 STDIN='console.log("stdin", Deno.args.join())' check "run from stdin" 0 "stdin x,y" -- run - x y
-check "version: Deno.version.deno" 0 "2.9.8"      -- eval -p "Deno.version.deno"
-check "version: user agent"      0 "Deno/2.9.8"    -- eval -p "navigator.userAgent"
-check "version: worker"          0 "Deno/2.9.8 2.9.8" -- eval "new Worker('data:text/javascript,postMessage(navigator.userAgent+\" \"+Deno.version.deno)',{type:'module'}).onmessage=e=>{console.log(e.data);Deno.exit(0)}"
-check "version: --version"       0 "implements deno 2.9.8" -- --version
+check "version: Deno.version.deno" 0 "$VERSION"      -- eval -p "Deno.version.deno"
+check "version: user agent"      0 "Deno/$VERSION"    -- eval -p "navigator.userAgent"
+check "version: worker"          0 "Deno/$VERSION $VERSION" -- eval "new Worker('data:text/javascript,postMessage(navigator.userAgent+\" \"+Deno.version.deno)',{type:'module'}).onmessage=e=>{console.log(e.data);Deno.exit(0)}"
+check "version: --version"       0 "implements deno $VERSION" -- --version
 check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
 check "import permissions"       0 "ok"            -- run -A import_permissions.ts
 check "module cache: records, refetch, redirects re-checked" 0 "ok" -- run -A module_cache.ts

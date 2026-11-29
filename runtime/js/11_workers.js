@@ -143,7 +143,7 @@ class Worker extends EventTarget {
       core.print(
         `Warning: ${
           ArrayPrototypeJoin(unsupported, ", ")
-        } option(s) are not supported for web Workers and will be ignored. Use the node:worker_threads module instead.\n`,
+        } option(s) are not supported for web Workers and will be ignored.\n`,
         true,
       );
     }

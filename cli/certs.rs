@@ -34,6 +34,12 @@ impl CertStore {
   }
 }
 
+impl CertStore {
+  pub fn store(&self) -> &RootCertStore {
+    &self.0
+  }
+}
+
 impl RootCertStoreProvider for CertStore {
   fn get_or_try_init(&self) -> Result<&RootCertStore, JsErrorBox> {
     Ok(&self.0)

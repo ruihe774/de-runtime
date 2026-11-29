@@ -635,116 +635,16 @@ function exposeUnstableFeaturesForWindowOrWorkerGlobalScope(unstableFeatures) {
 // NOTE(bartlomieju): remove all the ops that have already been imported using
 // "virtual op module" (`ext:core/ops`).
 const NOT_IMPORTED_OPS = [
-  // Related to `Deno.bench()` API
-  "op_bench_now",
-  "op_dispatch_bench_event",
-  "op_register_bench",
-  "op_bench_get_origin",
-
-  // Related to `Deno.jupyter` REPL API
-  "op_jupyter_broadcast",
-  "op_jupyter_input",
-  "op_jupyter_create_png_from_texture",
-  "op_jupyter_get_buffer",
-  // Related to the Jupyter ZMQ kernel worker
-  "op_jupyter_get_connection_info",
-  "op_jupyter_repl_evaluate",
-  "op_jupyter_repl_get_properties",
-  "op_jupyter_repl_global_lexical_scope_names",
-  "op_jupyter_repl_call_function_on_args",
-  "op_jupyter_repl_call_function_on",
-  "op_jupyter_repl_interrupt",
-  "op_jupyter_repl_cancel_interrupt",
-  "op_jupyter_recv_iopub",
-  "op_jupyter_recv_input",
-  "op_jupyter_send_input_reply",
-  "op_jupyter_deno_version",
-  "op_jupyter_typescript_version",
-  // Used in jupyter API
   "op_base64_encode_from_buffer",
-
-  // Used in the lint API
-  "op_lint_report",
-  "op_lint_get_source",
-  "op_lint_create_serialized_ast",
-  "op_is_cancelled",
-
-  // Related to `Deno.test()` API
-  "op_test_event_step_result_failed",
-  "op_test_event_step_result_ignored",
-  "op_test_event_step_result_ok",
-  "op_test_event_step_wait",
-  "op_test_op_sanitizer_collect",
-  "op_test_op_sanitizer_finish",
-  "op_test_op_sanitizer_get_async_message",
-  "op_test_op_sanitizer_report",
   "op_restore_test_permissions",
-  "op_register_test_step",
-  "op_register_test_hook",
-  "op_register_test",
-  "op_test_get_origin",
-  "op_test_event_exit",
-  "op_test_isolate_exit",
   "op_pledge_test_permissions",
-  "op_test_snapshot_in_update_mode",
-  "op_test_snapshot_read",
-  "op_test_snapshot_write",
-  "op_test_event_snapshot_summary",
-
-  // TODO(bartlomieju): used in various integration tests - figure out a way
-  // to not depend on them.
   "op_set_exit_code",
-  "op_napi_open",
-
-  // Related to `Deno.desktop` API (deno compile --desktop)
-  "BrowserWindow",
-  "Dock",
-  "Tray",
-  "Notification",
-  "op_desktop_apply_patch",
-  "op_desktop_confirm_update",
-  "op_desktop_verify_ed25519",
-  "op_desktop_init",
-  "op_desktop_recv_event",
-  "op_desktop_resolve_bind_call",
-  "op_desktop_reject_bind_call",
-  "op_desktop_alert",
-  "op_desktop_confirm",
-  "op_desktop_prompt",
-  "op_desktop_read_clipboard_text",
-  "op_desktop_write_clipboard_text",
-  "op_desktop_send_error_report",
-  "op_desktop_request_notification_permission",
-  "op_desktop_query_notification_permission",
-
-  // deno deploy subcommand
-  "op_deploy_token_get",
-  "op_deploy_token_set",
-  "op_deploy_token_delete",
 ];
 
-// Ops from NOT_IMPORTED_OPS that stay out of worker scope.
-//
-// The Clipboard API is `partial interface Navigator` in the spec, so the web
-// exposes `navigator.clipboard` on Window only; `WorkerNavigator` has no
-// clipboard. The desktop init script installs the JS API in the main scope
-// for the same reason, so leaving the raw ops reachable in workers would give
-// a plain `new Worker(...)` the ability to read whatever the user last copied
-// with no matching API and no way to ask for it. The other desktop ops are
-// dialogs, notifications and update plumbing: either user-visible or inert.
-const WORKER_EXCLUDED_OPS = [
-  "op_desktop_read_clipboard_text",
-  "op_desktop_write_clipboard_text",
-];
-
-function removeImportedOps(isWorker = false) {
+function removeImportedOps() {
   const allOpNames = ObjectKeys(ops);
   for (let i = 0; i < allOpNames.length; i++) {
     const opName = allOpNames[i];
-    if (isWorker && ArrayPrototypeIncludes(WORKER_EXCLUDED_OPS, opName)) {
-      delete ops[opName];
-      continue;
-    }
     if (!ArrayPrototypeIncludes(NOT_IMPORTED_OPS, opName)) {
       delete ops[opName];
     }
@@ -1145,7 +1045,7 @@ function bootstrapWorkerRuntime(
 
     closeOnIdle = runtimeOptions[11];
 
-    removeImportedOps(true);
+    removeImportedOps();
 
     performance.setTimeOrigin();
     globalThis_ = globalThis;

@@ -624,7 +624,7 @@ impl ModuleMap {
 
     // The compile_function body is `"use strict"; return (<IIFE>);`. For
     // residual lazy scripts this wrapping is performed at build time
-    // (`cli/snapshot/build.rs`), so `source` is a `&'static` external string we
+    // (`snapshot/build.rs`), so `source` is a `&'static` external string we
     // can hand to V8 without an owned heap copy (avoiding a per-script source
     // string in the V8 heap). Sources that arrive unwrapped (e.g. consumed
     // during snapshot creation, before that path is build-time wrapped) are

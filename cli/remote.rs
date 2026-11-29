@@ -13,16 +13,16 @@
 //! deleted or edited file) is a cache miss and the module is fetched again.
 
 use std::io::Write;
+use std::rc::Rc;
+
+use deno_core::error::ModuleLoaderError;
+use deno_error::JsErrorBox;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
-use crate::import_permissions::FetchError;
-use crate::import_permissions::HopCheck;
-use crate::import_permissions::failed;
-use crate::import_permissions::get_checked;
 use crate::version::USER_AGENT;
 use deno_core::ModuleSpecifier;
 use deno_core::serde::Deserialize;
@@ -31,6 +31,7 @@ use deno_core::serde_json;
 use deno_runtime::deno_tls::SocketUse;
 use deno_runtime::deno_tls::TlsClientConfigOptions;
 use deno_runtime::deno_tls::create_client_config;
+use deno_runtime::deno_tls::rustls::RootCertStore;
 use sha2::Digest;
 use sha2::Sha256;
 
@@ -39,23 +40,17 @@ use sha2::Sha256;
 pub type Fetched = (Vec<u8>, Option<String>, Option<ModuleSpecifier>);
 
 /// Builds the client remote modules are fetched with. TLS follows the same
-/// rules as `fetch()`: the bundled Mozilla roots plus the `--cert` files, or
+/// rules as `fetch()`: the root store (see `certs.rs`), or
 /// no verification for the hosts of `--unsafely-ignore-certificate-errors`
 /// (for all hosts when the list is empty). The proxy environment variables
 /// (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`) are honoured by
 /// reqwest itself; response bodies are decoded (gzip, brotli, deflate).
 pub fn build_client(
-  cert_files: &[String],
+  root_cert_store: &RootCertStore,
   unsafely_ignore_certificate_errors: Option<Vec<String>>,
 ) -> Result<reqwest::Client, String> {
-  let ca_certs = cert_files
-    .iter()
-    .map(|path| {
-      std::fs::read(path).map_err(|e| format!("--cert `{path}`: {e}"))
-    })
-    .collect::<Result<Vec<_>, _>>()?;
   let tls = create_client_config(TlsClientConfigOptions {
-    ca_certs,
+    root_cert_store: Some(root_cert_store.clone()),
     unsafely_ignore_certificate_errors,
     socket_use: SocketUse::Http,
     ..Default::default()
@@ -67,7 +62,7 @@ pub fn build_client(
     // build they serve from it.
     .user_agent(USER_AGENT)
     // Redirects are followed by hand so that every hop can be checked against
-    // the import permissions (see `import_permissions::get_checked`).
+    // the import permissions (see `get_checked`).
     .redirect(reqwest::redirect::Policy::none())
     .build()
     .map_err(|e| format!("HTTP client: {e}"))
@@ -240,6 +235,72 @@ pub fn describe(specifier: &ModuleSpecifier, error: &reqwest::Error) -> String {
     message.push_str(&format!("\n    {index}: {cause}"));
   }
   message
+}
+
+/// Checks a redirect hop of a remote module against the import permissions.
+pub type HopCheck = Rc<dyn Fn(&ModuleSpecifier) -> Result<(), String>>;
+
+#[derive(Clone)]
+pub enum FetchError {
+  /// An import permission check failed.
+  Denied(String),
+  Failed(String),
+}
+
+impl From<FetchError> for ModuleLoaderError {
+  fn from(e: FetchError) -> Self {
+    match e {
+      FetchError::Denied(message) => JsErrorBox::type_error(message),
+      FetchError::Failed(message) => JsErrorBox::generic(message),
+    }
+  }
+}
+
+pub fn failed(e: impl std::fmt::Display) -> FetchError {
+  FetchError::Failed(e.to_string())
+}
+
+const MAX_REDIRECTS: usize = 10;
+
+/// GET with the redirects followed by hand: every hop must pass `check`
+/// (reqwest's own policy would fetch from a host that is not allowed).
+/// Returns the final response and the hops (the redirect targets, in order).
+pub async fn get_checked(
+  client: &reqwest::Client,
+  url: &ModuleSpecifier,
+  check: &HopCheck,
+) -> Result<(reqwest::Response, Vec<ModuleSpecifier>), FetchError> {
+  let mut current = url.clone();
+  let mut hops = Vec::new();
+  loop {
+    let response = client
+      .get(current.as_str())
+      .send()
+      .await
+      .map_err(|e| failed(describe(&current, &e)))?;
+    let location = response
+      .status()
+      .is_redirection()
+      .then(|| response.headers().get(reqwest::header::LOCATION))
+      .flatten();
+    let Some(location) = location else {
+      return Ok((response, hops));
+    };
+    if hops.len() == MAX_REDIRECTS {
+      return Err(failed("too many redirects"));
+    }
+    let next = location
+      .to_str()
+      .map_err(failed)
+      .and_then(|l| current.join(l).map_err(failed))?;
+    if !matches!(next.scheme(), "http" | "https") {
+      return Err(failed(format!("redirect to `{next}` is not supported")));
+    }
+    check(&next).map_err(FetchError::Denied)?;
+    log::info!("Download {next}");
+    hops.push(next.clone());
+    current = next;
+  }
 }
 
 /// Fetches a remote module, through the on-disk cache. Every redirect hop,
