@@ -199,6 +199,9 @@ check "flags: -- ends the flags" 0 "hi"            -- run -- hello.js
 check "flags: bare --v8-flags keeps the script" 0 "hi" -- run --v8-flags hello.js
 check "flags: -A takes no value" 1 '`-A` does not take a value' -- run -A=foo hello.js
 check "flags: unknown V8 flag"   1 "V8 did not recognize flag" -- run --v8-flags=--nope hello.js
+check "flags: --v8-flags=--help needs no script" 0 "--stack-size" -- run --v8-flags=--help
+check_absent "flags: --v8-flags=--help runs nothing" "script ran" -- eval --v8-flags=--help "console.log('script ran')"
+check "flags: -AR=<list> is R's list" 1 "error: --allow-all conflicts with --allow-read" -- run -AR=/tmp hello.js
 check_absent "log: no warning when permissions came first" "Permission flags have likely" \
   -- run -R hello.js --allow-net
 # --coverage writes V8 JSON for the script, also when it ends in Deno.exit().

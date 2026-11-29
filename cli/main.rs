@@ -83,6 +83,10 @@ fn main() {
       eprintln!("\nFor a list of V8 flags, use '--v8-flags=--help'");
       std::process::exit(1);
     }
+    if flags.v8_help() {
+      // As upstream: V8 has printed its flags; nothing is run.
+      std::process::exit(0);
+    }
   }
 
   logger::init(flags.log_level);

@@ -133,6 +133,16 @@ pub struct RunFlags {
   pub eval: Option<String>,
 }
 
+impl RunFlags {
+  /// `--v8-flags=--help` (or `DENO_V8_FLAGS`): V8 prints its flags.
+  pub fn v8_help(&self) -> bool {
+    self
+      .v8_flags
+      .iter()
+      .any(|flag| flag == "--help" || flag == "-help")
+  }
+}
+
 #[allow(
   clippy::large_enum_variant,
   reason = "constructed once at startup; boxing RunFlags adds churn for no gain"
@@ -305,8 +315,9 @@ fn parse_with_env(
     } else if is_short_cluster(&arg) {
       // `-R`, `-RW`, `-RNE=a,b` (the value belongs to the last letter).
       let (letters, list) = split_list(&arg[1..]);
-      if !list.is_empty() && letters.contains('A') {
-        // `-A=foo` used to be accepted and its value ignored.
+      if !list.is_empty() && letters.ends_with('A') {
+        // `-A=foo` used to be accepted and its value ignored. (In `-AR=a` the
+        // value is R's.)
         return Err("`-A` does not take a value".to_string());
       }
       let last = letters.len() - 1;
@@ -339,6 +350,11 @@ fn parse_with_env(
     flags.allow_all = true;
   }
   if args.is_empty() {
+    if flags.v8_help() {
+      // As upstream, `--v8-flags=--help` lists V8's flags without a script
+      // (`main` exits once V8 has printed them).
+      return Ok(Command::Run(flags));
+    }
     return Err(
       if is_eval {
         "missing code to evaluate"
@@ -870,6 +886,29 @@ mod tests {
     assert_eq!(
       run(&["run", "-RA=foo", "m.js"]).err().as_deref(),
       Some("`-A` does not take a value")
+    );
+    // The value belongs to the last letter, here R (and `-A` then conflicts
+    // with it, as upstream).
+    assert_eq!(
+      run(&["run", "-AR=/tmp", "m.js"]).err().as_deref(),
+      Some("--allow-all conflicts with --allow-read")
+    );
+  }
+
+  #[test]
+  fn v8_help_needs_no_script() {
+    for args in [
+      &["run", "--v8-flags=--help"][..],
+      &["run", "--v8-flags=-help"][..],
+      &["eval", "--v8-flags=--help"][..],
+    ] {
+      assert!(run(args).unwrap().v8_help(), "{args:?}");
+    }
+    let f = parse_env(&["run"], &[("DENO_V8_FLAGS", "--help")]).unwrap();
+    assert!(f.v8_help());
+    assert_eq!(
+      run(&["run", "--v8-flags=--jitless"]).err().as_deref(),
+      Some("missing script to run")
     );
   }
 
