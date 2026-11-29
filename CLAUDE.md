@@ -60,7 +60,7 @@ cargo clippy -p de-runtime
 
 ## Pending work
 
-- Conformance: the `websocketWriteLock` race and `fetch/api/abort/keepalive.html` (aborting a
-  fetch whose `Response` was dropped does not close the connection after GC; the abort signal's dependent signal is collected).
+- Conformance: the `websocketWriteLock` race. `fetch/api/abort/keepalive.html` passes its first subtest; the
+  second ("aborting a detached keepalive fetch...") needs an iframe/DOM, which the WPT runner (plain runtime) lacks.
 - Single-source the four duplicated extension lists (`runtime/{worker,web_worker,snapshot,snapshot_info}.rs`).
 - Permission prompts and `--allow-import` enforcement in the loader.
