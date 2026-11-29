@@ -112,6 +112,12 @@ impl WorkerConfig {
       })
       .transpose()?;
     let mut feature_checker = FeatureChecker::default();
+    feature_checker.set_exit_cb(Box::new(|feature, api_name| {
+      eprintln!(
+        "Unstable API '{api_name}'. The `--unstable-{feature}` flag must be provided."
+      );
+      std::process::exit(70);
+    }));
     let mut unstable_features = Vec::new();
     for feature in UNSTABLE_FEATURES {
       if flags.unstable.contains(&feature.name) {
