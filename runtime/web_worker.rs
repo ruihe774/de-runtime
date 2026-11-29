@@ -54,6 +54,7 @@ use crate::coverage::CoverageCollector;
 use crate::cpu_profiler::CpuProfiler;
 use crate::cpu_profiler::CpuProfilerConfig;
 use crate::deno_inspector_server::MainInspectorSessionChannel;
+use crate::extension_list::RuntimeExtensions;
 use crate::ops;
 use crate::shared::runtime;
 use crate::worker::FormatJsErrorFn;
@@ -436,20 +437,17 @@ impl WebWorker {
     // Permissions: many ops depend on this
     let enable_testing_features = options.bootstrap.enable_testing_features;
 
-    // NOTE(bartlomieju): ordering is important here, keep it in sync with
-    // `runtime/worker.rs`, `runtime/web_worker.rs`, `runtime/snapshot_info.rs`
-    // and `runtime/snapshot.rs`!
-    let mut extensions = vec![
-      deno_telemetry::deno_telemetry::init(),
+    let mut extensions = RuntimeExtensions {
+      telemetry: deno_telemetry::deno_telemetry::init(),
       // Web APIs
-      deno_webidl::deno_webidl::init(),
-      deno_web::deno_web::init(
+      webidl: deno_webidl::deno_webidl::init(),
+      web: deno_web::deno_web::init(
         services.blob_store,
         Some(options.main_module.clone()),
         Default::default(),
         services.broadcast_channel,
       ),
-      deno_fetch::deno_fetch::init(deno_fetch::Options {
+      fetch: deno_fetch::deno_fetch::init(deno_fetch::Options {
         user_agent: options.bootstrap.user_agent.clone(),
         root_cert_store_provider: services.root_cert_store_provider.clone(),
         unsafely_ignore_certificate_errors: options
@@ -459,38 +457,41 @@ impl WebWorker {
         request_builder_hook: Some(request_builder_hook),
         ..Default::default()
       }),
-      deno_websocket::deno_websocket::init(),
-      deno_crypto::deno_crypto::init(options.seed),
-      deno_net::deno_net::init(
+      websocket: deno_websocket::deno_websocket::init(),
+      crypto: deno_crypto::deno_crypto::init(options.seed),
+      net: deno_net::deno_net::init(
         services.root_cert_store_provider.clone(),
         options.unsafely_ignore_certificate_errors.clone(),
       ),
-      deno_tls::deno_tls::init(),
-      deno_http::deno_http::init(deno_http::Options {
+      tls: deno_tls::deno_tls::init(),
+      http: deno_http::deno_http::init(deno_http::Options {
         no_legacy_abort: options.bootstrap.no_legacy_abort,
         ..Default::default()
       }),
-      deno_io::deno_io::init(Some(options.stdio)),
-      deno_fs::deno_fs::init(services.fs.clone()),
-      deno_os::deno_os::init(Some(deno_os::ExitCode::default())),
-      deno_process::deno_process::init(None),
+      io: deno_io::deno_io::init(Some(options.stdio)),
+      fs: deno_fs::deno_fs::init(services.fs.clone()),
+      os: deno_os::deno_os::init(Some(deno_os::ExitCode::default())),
+      process: deno_process::deno_process::init(None),
       // Runtime ops that are always initialized for WebWorkers
-      ops::runtime::deno_runtime::init(options.main_module.clone()),
-      ops::worker_host::deno_worker_host::init(
+      runtime_ops: ops::runtime::deno_runtime::init(
+        options.main_module.clone(),
+      ),
+      worker_host: ops::worker_host::deno_worker_host::init(
         options.create_web_worker_cb,
         options.format_js_error_fn,
       ),
-      ops::fs_events::deno_fs_events::init(),
-      ops::permissions::deno_permissions::init(),
-      ops::tty::deno_tty::init(),
-      ops::http::deno_http_runtime::init(),
-      ops::bootstrap::deno_bootstrap::init(
+      fs_events: ops::fs_events::deno_fs_events::init(),
+      permissions: ops::permissions::deno_permissions::init(),
+      tty: ops::tty::deno_tty::init(),
+      http_runtime: ops::http::deno_http_runtime::init(),
+      bootstrap: ops::bootstrap::deno_bootstrap::init(
         options.startup_snapshot.and_then(|_| Default::default()),
         false,
       ),
-      runtime::init(),
-      ops::web_worker::deno_web_worker::init(),
-    ];
+      runtime: runtime::init(),
+      web_worker: ops::web_worker::deno_web_worker::init(),
+    }
+    .into_vec();
 
     for extension in &mut extensions {
       if options.startup_snapshot.is_some() {

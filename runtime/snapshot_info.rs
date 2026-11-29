@@ -4,44 +4,45 @@ use std::sync::Arc;
 
 use deno_core::Extension;
 
+use crate::extension_list::RuntimeExtensions;
 use crate::ops;
 use crate::shared::runtime;
 
 pub fn get_extensions_in_snapshot() -> Vec<Extension> {
-  // NOTE(bartlomieju): ordering is important here, keep it in sync with
-  // `runtime/worker.rs`, `runtime/web_worker.rs`, `runtime/snapshot_info.rs`
-  // and `runtime/snapshot.rs`!
   let fs = std::sync::Arc::new(deno_fs::RealFs);
-  vec![
-    deno_telemetry::deno_telemetry::init(),
-    deno_webidl::deno_webidl::init(),
-    deno_web::deno_web::init(
+  RuntimeExtensions {
+    telemetry: deno_telemetry::deno_telemetry::init(),
+    webidl: deno_webidl::deno_webidl::init(),
+    web: deno_web::deno_web::init(
       deno_web::BlobStore::default_arc(),
       Default::default(),
       Default::default(),
       deno_web::InMemoryBroadcastChannel::default(),
     ),
-    deno_fetch::deno_fetch::init(Default::default()),
-    deno_websocket::deno_websocket::init(),
-    deno_crypto::deno_crypto::init(None),
-    deno_net::deno_net::init(None, None),
-    deno_tls::deno_tls::init(),
-    deno_http::deno_http::init(deno_http::Options::default()),
-    deno_io::deno_io::init(Some(Default::default())),
-    deno_fs::deno_fs::init(fs.clone()),
-    deno_os::deno_os::init(Default::default()),
-    deno_process::deno_process::init(Default::default()),
-    ops::runtime::deno_runtime::init("deno:runtime".parse().unwrap()),
-    ops::worker_host::deno_worker_host::init(
+    fetch: deno_fetch::deno_fetch::init(Default::default()),
+    websocket: deno_websocket::deno_websocket::init(),
+    crypto: deno_crypto::deno_crypto::init(None),
+    net: deno_net::deno_net::init(None, None),
+    tls: deno_tls::deno_tls::init(),
+    http: deno_http::deno_http::init(deno_http::Options::default()),
+    io: deno_io::deno_io::init(Some(Default::default())),
+    fs: deno_fs::deno_fs::init(fs.clone()),
+    os: deno_os::deno_os::init(Default::default()),
+    process: deno_process::deno_process::init(Default::default()),
+    runtime_ops: ops::runtime::deno_runtime::init(
+      "deno:runtime".parse().unwrap(),
+    ),
+    worker_host: ops::worker_host::deno_worker_host::init(
       Arc::new(|_| unreachable!("not used in snapshot.")),
       None,
     ),
-    ops::fs_events::deno_fs_events::init(),
-    ops::permissions::deno_permissions::init(),
-    ops::tty::deno_tty::init(),
-    ops::http::deno_http_runtime::init(),
-    ops::bootstrap::deno_bootstrap::init(None, false),
-    runtime::init(),
-    ops::web_worker::deno_web_worker::init(),
-  ]
+    fs_events: ops::fs_events::deno_fs_events::init(),
+    permissions: ops::permissions::deno_permissions::init(),
+    tty: ops::tty::deno_tty::init(),
+    http_runtime: ops::http::deno_http_runtime::init(),
+    bootstrap: ops::bootstrap::deno_bootstrap::init(None, false),
+    runtime: runtime::init(),
+    web_worker: ops::web_worker::deno_web_worker::init(),
+  }
+  .into_vec()
 }

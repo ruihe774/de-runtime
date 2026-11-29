@@ -47,10 +47,11 @@ cargo clippy -p de-runtime
 
 ## Things to know
 
-- Adding/removing an extension touches several lists that must stay in the same order:
-  `runtime/worker.rs`, `runtime/web_worker.rs`, `runtime/snapshot.rs`, `runtime/snapshot_info.rs`,
-  the `deps` list in `runtime/shared.rs`, and the JS globals in `runtime/js/90_deno_ns.js` and
-  `98_global_scope_*.js`.
+- Extension order is defined once, in `runtime/extension_list.rs` (`RuntimeExtensions` + `into_vec`). Adding/removing an
+  extension means editing that file; the compiler then flags the four construction sites (`runtime/worker.rs`,
+  `runtime/web_worker.rs`, `runtime/snapshot.rs`, `runtime/snapshot_info.rs`, which differ in `init`/`lazy_init` and
+  arguments). Also update the lazily-initialised `args` list in `worker.rs` (same relative order as the `lazy_init`
+  entries), the `deps` list in `runtime/shared.rs`, and the JS globals in `runtime/js/90_deno_ns.js` and `98_global_scope_*.js`.
 - Extension JS is baked into the snapshot; rebuild after changing it.
 - No Node compat: do not reintroduce `node:`-dependent code in `ext/*`.
 - `deno_*` crate names stay unchanged so upstream changes remain mergeable.
@@ -63,5 +64,4 @@ cargo clippy -p de-runtime
 
 - Conformance: the `websocketWriteLock` race and `fetch/api/abort/keepalive.html` (aborting a
   fetch whose `Response` was dropped does not close the connection after GC; the abort signal's dependent signal is collected).
-- Single-source the four duplicated extension lists (`runtime/{worker,web_worker,snapshot,snapshot_info}.rs`).
 - Permission prompts and `--allow-import` enforcement in the loader.
