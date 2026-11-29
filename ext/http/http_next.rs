@@ -6222,7 +6222,7 @@ mod raw_helper_tests {
   fn raw_request_body_take_paths() {
     // No body: taking it returns an empty buffer and marks it taken.
     let rec = record(RawRequestHeaders::empty(), false);
-    assert_eq!(rec.request_body_taken_full(), false);
+    assert!(!rec.request_body_taken_full());
     assert_eq!(rec.try_take_full_request_body(), Some(Vec::new()));
     assert!(rec.request_body_taken_full());
     assert_eq!(rec.try_take_full_request_body(), Some(Vec::new()));
@@ -6414,12 +6414,12 @@ mod raw_helper_tests {
     // Setting a response body on a raw external aborts it instead.
     external.set_response_body(ResponseBytesInner::Empty);
     external.clone().complete();
-    assert!(external.cancelled() == false);
+    assert!(!external.cancelled());
   }
 
   #[test]
   fn http_next_error_conversions() {
-    let io_error = h1::Error::Io(io::Error::new(io::ErrorKind::Other, "x"));
+    let io_error = h1::Error::Io(io::Error::other("x"));
     assert!(matches!(
       HttpNextError::from(io_error),
       HttpNextError::Io(_)
