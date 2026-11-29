@@ -99,11 +99,12 @@ jobs:
       # runs it (smoke, harness, specs, wpt) also measures coverage. Only workspace crates
       # are instrumented (the wrapper skips registry crates, build scripts and proc-macros):
       # instrumenting num-bigint-dig made RSA key generation 10-25x slower.
-      # v0 mangling is what llvm-cov expects for readable names.
+      # The wrapper also sets v0 mangling (what llvm-cov expects for readable names) on
+      # those crates. Don't set RUSTFLAGS here: it would replace the rustflags of
+      # .cargo/config.toml (--cfg tokio_unstable, ...) instead of adding to them.
       - name: Build
         env:
           RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/tests/coverage/rustc-wrapper.sh
-          RUSTFLAGS: -C symbol-mangling-version=v0
         run: >
           cargo build --locked -p de-runtime -p test_server
           --target ${{ matrix.target }}
