@@ -327,12 +327,12 @@ impl ModuleLoader for Loader {
                   e.to_string(),
                 );
               }
-              let class_is_type_error = JsErrorClass::get_class(&e) == "TypeError";
-              let message = wording::with_at(e, referrer.as_ref());
-              if class_is_type_error {
-                JsErrorBox::type_error(message)
+              // A denied import already names the importer (see
+              // `ImportPermissions::check_redirect`) and stays a TypeError.
+              if JsErrorClass::get_class(&e) == "TypeError" {
+                JsErrorBox::type_error(e.to_string())
               } else {
-                err(message)
+                err(wording::with_at(e, referrer.as_ref()))
               }
             })?
           }
