@@ -123,7 +123,6 @@ rand = "=0.8.5"
 rayon = "1.11.0"
 rstest = "0"
 rustls = { version = "=0.23.46", default-features = false, features = ["logging", "std", "tls12", "aws_lc_rs"] }
-rustls-pemfile = "2"
 rustls-tokio-stream = "=0.8.0"
 rustls-webpki = "0.103.16"
 rustyline = { version = "=17.0.0", features = ["custom-bindings"] }

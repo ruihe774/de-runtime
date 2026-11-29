@@ -19,7 +19,6 @@ deno_error.workspace = true
 deno_native_certs.workspace = true
 log.workspace = true
 rustls.workspace = true
-rustls-pemfile.workspace = true
 rustls-tokio-stream.workspace = true
 rustls-webpki.workspace = true
 serde.workspace = true

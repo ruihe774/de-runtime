@@ -12,6 +12,9 @@ use rustls_tokio_stream::TlsStream;
 use rustls_tokio_stream::rustls;
 use rustls_tokio_stream::rustls::pki_types::CertificateDer;
 use rustls_tokio_stream::rustls::pki_types::PrivateKeyDer;
+use rustls_tokio_stream::rustls::pki_types::PrivatePkcs1KeyDer;
+use rustls_tokio_stream::rustls::pki_types::PrivatePkcs8KeyDer;
+use rustls_tokio_stream::rustls::pki_types::pem::PemObject;
 use tokio::net::TcpStream;
 
 use crate::testdata_path;
@@ -102,26 +105,30 @@ pub fn get_tls_config(
   let ca_path = testdata_path().join(ca);
 
   let cert_file = std::fs::File::open(cert_path)?;
-  let key_file = std::fs::File::open(key_path)?;
   let ca_file = std::fs::File::open(ca_path)?;
 
   let certs_result: Result<Vec<CertificateDer<'static>>, io::Error> = {
     let mut cert_reader = io::BufReader::new(cert_file);
-    rustls_pemfile::certs(&mut cert_reader).collect()
+    CertificateDer::pem_reader_iter(&mut cert_reader)
+      .collect::<Result<_, _>>()
+      .map_err(io::Error::other)
   };
   let certs = certs_result?;
 
   let mut ca_cert_reader = io::BufReader::new(ca_file);
-  let ca_cert = rustls_pemfile::certs(&mut ca_cert_reader)
-    .collect::<Vec<_>>()
-    .remove(0)?;
+  let ca_cert = CertificateDer::pem_reader_iter(&mut ca_cert_reader)
+    .next()
+    .unwrap()
+    .map_err(io::Error::other)?;
 
-  let mut key_reader = io::BufReader::new(key_file);
+  let key_pem = std::fs::read(key_path)?;
   let key = {
-    let pkcs8_keys = rustls_pemfile::pkcs8_private_keys(&mut key_reader)
-      .collect::<Result<Vec<_>, _>>()?;
-    let rsa_keys = rustls_pemfile::rsa_private_keys(&mut key_reader)
-      .collect::<Result<Vec<_>, _>>()?;
+    let pkcs8_keys = PrivatePkcs8KeyDer::pem_slice_iter(&key_pem)
+      .collect::<Result<Vec<_>, _>>()
+      .map_err(io::Error::other)?;
+    let rsa_keys = PrivatePkcs1KeyDer::pem_slice_iter(&key_pem)
+      .collect::<Result<Vec<_>, _>>()
+      .map_err(io::Error::other)?;
 
     if !pkcs8_keys.is_empty() {
       let key = pkcs8_keys[0].clone_key();

@@ -18,12 +18,11 @@ use rustls::client::danger::ServerCertVerified;
 use rustls::client::danger::ServerCertVerifier;
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::PrivateKeyDer;
+use rustls::pki_types::PrivatePkcs1KeyDer;
+use rustls::pki_types::PrivatePkcs8KeyDer;
+use rustls::pki_types::PrivateSec1KeyDer;
 use rustls::pki_types::ServerName;
-pub use rustls_pemfile;
-use rustls_pemfile::certs;
-use rustls_pemfile::ec_private_keys;
-use rustls_pemfile::pkcs8_private_keys;
-use rustls_pemfile::rsa_private_keys;
+use rustls::pki_types::pem::PemObject;
 pub use rustls_tokio_stream::*;
 use serde::Deserialize;
 pub use webpki;
@@ -39,9 +38,9 @@ pub enum TlsError {
   #[class(generic)]
   #[error(transparent)]
   Rustls(#[from] rustls::Error),
-  #[class(inherit)]
+  #[class(generic)]
   #[error("Unable to add pem file to certificate store: {0}")]
-  UnableAddPemFileToCert(std::io::Error),
+  UnableAddPemFileToCert(rustls::pki_types::pem::Error),
   #[class("InvalidData")]
   #[error("Unable to decode certificate")]
   CertInvalid,
@@ -332,7 +331,7 @@ pub fn create_client_config(
   for cert in ca_certs {
     let reader = &mut BufReader::new(Cursor::new(cert));
     // This function does not return specific errors, if it fails give a generic message.
-    for r in rustls_pemfile::certs(reader) {
+    for r in CertificateDer::pem_reader_iter(reader) {
       match r {
         Ok(cert) => {
           root_cert_store.add(cert)?;
@@ -387,7 +386,8 @@ fn add_alpn(client: &mut ClientConfig, socket_use: SocketUse) {
 pub fn load_certs(
   reader: &mut dyn BufRead,
 ) -> Result<Vec<CertificateDer<'static>>, TlsError> {
-  let certs: Result<Vec<_>, _> = certs(reader).collect();
+  let certs: Result<Vec<_>, _> =
+    CertificateDer::pem_reader_iter(reader).collect();
 
   let certs = certs.map_err(|_| TlsError::CertInvalid)?;
 
@@ -400,29 +400,28 @@ pub fn load_certs(
 
 /// Starts with -----BEGIN RSA PRIVATE KEY-----
 fn load_rsa_keys(
-  mut bytes: &[u8],
+  bytes: &[u8],
 ) -> Result<Vec<PrivateKeyDer<'static>>, TlsError> {
-  let keys: Result<Vec<_>, _> = rsa_private_keys(&mut bytes).collect();
+  let keys: Result<Vec<_>, _> =
+    PrivatePkcs1KeyDer::pem_slice_iter(bytes).collect();
   let keys = keys.map_err(|_| TlsError::KeyDecode)?;
   Ok(keys.into_iter().map(PrivateKeyDer::Pkcs1).collect())
 }
 
 /// Starts with -----BEGIN EC PRIVATE KEY-----
-fn load_ec_keys(
-  mut bytes: &[u8],
-) -> Result<Vec<PrivateKeyDer<'static>>, TlsError> {
-  let keys: Result<Vec<_>, std::io::Error> =
-    ec_private_keys(&mut bytes).collect();
+fn load_ec_keys(bytes: &[u8]) -> Result<Vec<PrivateKeyDer<'static>>, TlsError> {
+  let keys: Result<Vec<_>, _> =
+    PrivateSec1KeyDer::pem_slice_iter(bytes).collect();
   let keys2 = keys.map_err(|_| TlsError::KeyDecode)?;
   Ok(keys2.into_iter().map(PrivateKeyDer::Sec1).collect())
 }
 
 /// Starts with -----BEGIN PRIVATE KEY-----
 fn load_pkcs8_keys(
-  mut bytes: &[u8],
+  bytes: &[u8],
 ) -> Result<Vec<PrivateKeyDer<'static>>, TlsError> {
-  let keys: Result<Vec<_>, std::io::Error> =
-    pkcs8_private_keys(&mut bytes).collect();
+  let keys: Result<Vec<_>, _> =
+    PrivatePkcs8KeyDer::pem_slice_iter(bytes).collect();
   let keys2 = keys.map_err(|_| TlsError::KeyDecode)?;
   Ok(keys2.into_iter().map(PrivateKeyDer::Pkcs8).collect())
 }
