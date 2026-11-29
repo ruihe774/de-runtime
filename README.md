@@ -105,14 +105,54 @@ APIs:
 | WebGPU (`navigator.gpu`), canvas | ❌ Probably too heavy for a JS runtime. |
 | FFI, N-API | ❌ They undermine the permission model. |
 
+## Installing
+
+Download the archive for your platform from the
+[latest release](https://github.com/ruihe774/de-runtime/releases/latest) (see [CHANGES.md](CHANGES.md)):
+
+| Platform | Archive |
+| --- | --- |
+| Linux x86_64 (glibc 2.31+) | `de-runtime-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux aarch64 (glibc 2.31+) | `de-runtime-aarch64-unknown-linux-gnu.tar.gz` |
+| Windows x86_64 | `de-runtime-x86_64-pc-windows-msvc.zip` |
+
+Linux:
+```bash
+target=x86_64-unknown-linux-gnu   # or aarch64-unknown-linux-gnu
+base=https://github.com/ruihe774/de-runtime/releases/latest/download
+curl -fsSLO "$base/de-runtime-$target.tar.gz"
+curl -fsSL "$base/SHA256SUMS" | grep "de-runtime-$target.tar.gz" | sha256sum -c -
+tar -xzf "de-runtime-$target.tar.gz"
+install -m 755 "de-runtime-$target/de-runtime" ~/.local/bin/   # any directory on your PATH
+de-runtime --version
+```
+
+Windows (PowerShell): extract the zip, e.g. `Expand-Archive de-runtime-x86_64-pc-windows-msvc.zip .`,
+and put the folder with `de-runtime.exe` on your `PATH`. `SHA256SUMS` in the release lists the checksums.
+
 ## Building
 
-You need a recent stable Rust toolchain and a C toolchain.
+You need Rust (`rustup` installs the toolchain pinned in `rust-toolchain.toml`), `git`, and a
+C toolchain (`gcc`/`clang` and `make` on Linux, the Visual Studio C++ build tools on Windows).
+The build downloads a prebuilt V8 archive (about 200 MB), so it needs network access the first time.
 
 ```bash
+git clone https://github.com/ruihe774/de-runtime && cd de-runtime
 cargo build --release -p de-runtime
 ./target/release/de-runtime run -A script.ts
 ```
+
+The binary is `target/release/de-runtime` (`de-runtime.exe` on Windows); copy it anywhere, or run
+`cargo install --path cli --locked`. The V8 startup snapshot is generated during the build on the
+build machine, so build on the architecture you run on. Release binaries are built with
+`cargo zigbuild` against glibc 2.31 (see the `build-release` job in `.github/workflows/CI.yml`).
+
+## Releasing
+
+Add a `## <version>` section to [CHANGES.md](CHANGES.md), merge it to `main`, and push the tag once CI has
+started on that commit: `git tag v<version> && git push origin v<version>`. The
+[Release workflow](.github/workflows/release.yml) waits for that CI run to pass, packages the binaries CI built,
+and creates the GitHub release with the section as its notes.
 
 ## Testing
 

@@ -12,6 +12,8 @@ workflows:
         - 'swatinem/rust-cache@v2'
         - 'taiki-e/install-action@v2'
         - 'zed-industries/setup-zig@node24'
+    '.github/workflows/release.yml':
+        - 'actions/checkout@v7'
 dependencies:
     'actions/checkout@v7':
         ref: 'v7'
