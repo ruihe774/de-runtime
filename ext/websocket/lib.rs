@@ -941,6 +941,17 @@ pub async fn op_ws_close(
 
   const EMPTY_PAYLOAD: &[u8] = &[];
 
+  // 1005 ("no status received") is a reserved, local-only code that must never
+  // appear in a Close frame (RFC 6455 section 7.4.1); a peer rejects it as an
+  // invalid close code. The server-side event loop reports it when the read
+  // ended without a status (a close frame with an empty body, or the read
+  // cancelled by a server shutdown) and then closes with the same code. Send
+  // a status-less Close frame in that case.
+  let (code, reason) = match code {
+    Some(1005) => (None, None),
+    _ => (code, reason),
+  };
+
   let frame = reason
     .map(|reason| match code {
       Some(code) => Frame::close(code, &reason.into_bytes()),
