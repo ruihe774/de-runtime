@@ -1260,6 +1260,7 @@ impl Drop for HttpRecordResponse {
 
 #[cfg(test)]
 mod tests {
+  use std::borrow::Cow;
   use std::error::Error as StdError;
 
   use bytes::Buf;
@@ -1364,5 +1365,86 @@ mod tests {
     )?;
     assert_eq!(server_state_check.strong_count(), 1);
     Ok(())
+  }
+
+  #[test]
+  fn signalling_rc_poll_complete_tracks_last_reference() {
+    let waker = deno_core::futures::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    let value = SignallingRc::new(0u8);
+    assert_eq!(value.strong_count(), 1);
+    // Holding a clone keeps the future pending.
+    let clone = value.clone();
+    assert_eq!(value.strong_count(), 2);
+    assert!(matches!(value.poll_complete(&mut cx), Poll::Pending));
+    // Dropping the last other reference fulfils it.
+    drop(clone);
+    assert_eq!(value.strong_count(), 1);
+    assert!(matches!(value.poll_complete(&mut cx), Poll::Ready(())));
+  }
+
+  struct CloseTrackingResource {
+    closed: Rc<Cell<bool>>,
+  }
+
+  impl deno_core::Resource for CloseTrackingResource {
+    fn name(&self) -> Cow<'_, str> {
+      "closeTracking".into()
+    }
+
+    fn close(self: Rc<Self>) {
+      self.closed.set(true);
+    }
+  }
+
+  #[test]
+  fn request_body_autocloser_closes_resource_on_drop() {
+    let mut op_state = OpState::new(None);
+    let closed = Rc::new(Cell::new(false));
+    let rid = op_state.resource_table.add(CloseTrackingResource {
+      closed: closed.clone(),
+    });
+    let op_state = Rc::new(RefCell::new(op_state));
+    {
+      let _autocloser = HttpRequestBodyAutocloser::new(rid, op_state.clone());
+    }
+    assert!(closed.get());
+    // Dropping another autocloser for an already-taken resource is a no-op.
+    let _autocloser = HttpRequestBodyAutocloser::new(rid, op_state);
+  }
+
+  #[test]
+  fn active_websockets_shutdown_transitions() {
+    let registry = ActiveWebSockets::default();
+    assert_eq!(registry.next_key(), 0);
+    assert_eq!(registry.next_key(), 1);
+    // Force the wrapping counter through zero.
+    registry.next_key.set(u64::MAX);
+    assert_eq!(registry.next_key(), u64::MAX);
+    assert_eq!(registry.next_key(), 0);
+
+    // None -> Graceful -> (redundant graceful) -> Forced -> (redundant).
+    registry.begin_shutdown(WsShutdownMode::Graceful);
+    assert!(matches!(
+      registry.shutting_down.get(),
+      Some(WsShutdownMode::Graceful)
+    ));
+    registry.begin_shutdown(WsShutdownMode::Graceful);
+    assert!(matches!(
+      registry.shutting_down.get(),
+      Some(WsShutdownMode::Graceful)
+    ));
+    registry.begin_shutdown(WsShutdownMode::Forced);
+    assert!(matches!(
+      registry.shutting_down.get(),
+      Some(WsShutdownMode::Forced)
+    ));
+    registry.begin_shutdown(WsShutdownMode::Graceful);
+    assert!(matches!(
+      registry.shutting_down.get(),
+      Some(WsShutdownMode::Forced)
+    ));
+    // Removing an unknown key is harmless.
+    registry.remove(42);
   }
 }

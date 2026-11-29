@@ -1813,4 +1813,85 @@ mod tests {
     let result = connect_fut.await;
     assert!(matches!(result, Err(NetError::Canceled(_))));
   }
+
+  #[test]
+  fn ares_codes_for_dns_errors() {
+    use hickory_proto::op::Query;
+
+    fn no_records(response_code: ResponseCode) -> ResolveError {
+      ResolveError::from(ProtoError::nx_error(
+        Box::new(Query::new()),
+        None,
+        None,
+        None,
+        response_code,
+        true,
+        None,
+      ))
+    }
+
+    // Parse failures and NXDOMAIN/no-record responses map to c-ares codes.
+    assert_eq!(
+      NetError::DnsInvalidName("bad..name".to_string()).ares_code(),
+      "EBADNAME"
+    );
+    assert_eq!(
+      NetError::DnsNotFound(no_records(ResponseCode::NXDomain)).ares_code(),
+      "ENOTFOUND"
+    );
+    assert_eq!(
+      NetError::DnsNotFound(no_records(ResponseCode::NoError)).ares_code(),
+      "ENODATA"
+    );
+    assert_eq!(
+      NetError::Dns(no_records(ResponseCode::NXDomain)).ares_code(),
+      "ENOTFOUND"
+    );
+
+    // Non-proto resolver errors and unrelated variants have no mapping.
+    assert_eq!(
+      NetError::Dns(ResolveError::from(ResolveErrorKind::Message("boom")))
+        .ares_code(),
+      ""
+    );
+    assert_eq!(NetError::NoResolvedAddress.ares_code(), "");
+    assert_eq!(NetError::VsockUnsupported.ares_code(), "");
+  }
+
+  #[test]
+  fn net_perm_token_includes_and_check_host() {
+    let token = NetPermToken {
+      hostname: "example.com".to_string(),
+      port: Some(443),
+      resolved_ips: vec!["127.0.0.1".to_string(), "::1".to_string()],
+    };
+    assert!(token.includes("127.0.0.1"));
+    assert!(token.includes("::1"));
+    assert!(!token.includes("10.0.0.1"));
+    // A resolved IP is checked under the original hostname; an unrelated
+    // address is checked as itself.
+    assert_eq!(token.check_host("127.0.0.1"), "example.com");
+    assert_eq!(token.check_host("10.0.0.1"), "10.0.0.1");
+  }
+
+  #[test]
+  fn connection_option_defaults() {
+    assert!(default_auto_select_family());
+    assert_eq!(
+      default_attempt_delay(),
+      crate::happy_eyeballs::DEFAULT_ATTEMPT_DELAY_MS
+    );
+    // The serde defaults are the values used when the field is absent.
+    assert!(default_auto_select_family());
+    assert!(default_attempt_delay() > 0);
+  }
+
+  #[test]
+  fn accept_err_maps_interrupts_to_listener_closed() {
+    let interrupted =
+      accept_err(std::io::Error::from(std::io::ErrorKind::Interrupted));
+    assert!(matches!(interrupted, NetError::ListenerClosed));
+    let other = accept_err(std::io::Error::from(std::io::ErrorKind::Other));
+    assert!(matches!(other, NetError::Io(_)));
+  }
 }
