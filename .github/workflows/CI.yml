@@ -202,7 +202,11 @@ jobs:
           cache-on-failure: true
 
       - name: Test
-        run: cargo test --workspace --locked
+        run: |
+          cargo test --workspace --locked --no-fail-fast --exclude deno_core
+          # deno_core's tests create V8 isolates and snapshots concurrently,
+          # which crashes V8 (and races on fd numbers) unless run serially.
+          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
 
   harness:
     name: Harness (${{ matrix.target }})
