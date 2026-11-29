@@ -34,6 +34,8 @@ use deno_runtime::UNSTABLE_FEATURES;
 
 use crate::certs::CertStore;
 use crate::flags::RunFlags;
+use crate::import_permissions::ImportPermissions;
+use crate::import_permissions::apply_import_defaults;
 use crate::loader::Loader;
 use crate::remote;
 use crate::version::DENO_VERSION;
@@ -183,8 +185,10 @@ impl WorkerConfig {
   fn loader(
     &self,
     eval_source: Option<(ModuleSpecifier, Arc<String>)>,
+    imports: Rc<ImportPermissions>,
   ) -> Loader {
     Loader {
+      imports,
       import_map: self.import_map.clone(),
       cache_dir: self.cache_dir.clone(),
       eval_source,
@@ -208,7 +212,13 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
       main_inspector_session_tx: Default::default(),
-      module_loader: Rc::new(config.loader(None)),
+      module_loader: Rc::new(config.loader(
+        None,
+        ImportPermissions::new(
+          args.permissions.clone(),
+          Some(args.parent_permissions),
+        ),
+      )),
       permissions: args.permissions,
       root_cert_store_provider: Some(config.cert_store.clone()),
       shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
@@ -270,6 +280,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     .map(|code| (main_module.clone(), Arc::new(code)));
   let config = WorkerConfig::from_flags(&flags)?;
 
+  let mut flags = flags;
+  apply_import_defaults(&mut flags.permissions, &main_module);
   let parser = Arc::new(RuntimePermissionDescriptorParser::new(Sys::default()));
   let permissions = if flags.allow_all {
     PermissionsContainer::allow_all(parser)
@@ -290,7 +302,10 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       broadcast_channel: config.broadcast_channel.clone(),
       feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
-      module_loader: Rc::new(config.loader(eval_source)),
+      module_loader: Rc::new(config.loader(
+        eval_source,
+        ImportPermissions::new(permissions.clone(), None),
+      )),
       permissions,
       root_cert_store_provider: Some(config.cert_store.clone()),
       fetch_dns_resolver: Default::default(),

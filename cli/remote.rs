@@ -9,6 +9,10 @@ use std::hash::Hash;
 use std::hash::Hasher;
 use std::path::PathBuf;
 
+use crate::import_permissions::FetchError;
+use crate::import_permissions::HopCheck;
+use crate::import_permissions::failed;
+use crate::import_permissions::get_checked;
 use deno_core::ModuleSpecifier;
 use deno_runtime::deno_tls::SocketUse;
 use deno_runtime::deno_tls::TlsClientConfigOptions;
@@ -17,9 +21,6 @@ use deno_runtime::deno_tls::create_client_config;
 /// A fetched module: its body, its `Content-Type` and the URL it was
 /// redirected to, if that differs from the requested one.
 pub type Fetched = (Vec<u8>, Option<String>, Option<ModuleSpecifier>);
-
-/// Redirects followed for one module, as in upstream.
-const MAX_REDIRECTS: usize = 10;
 
 /// Builds the client remote modules are fetched with. TLS follows the same
 /// rules as `fetch()`: the bundled Mozilla roots plus the `--cert` files, or
@@ -44,18 +45,11 @@ pub fn build_client(
     ..Default::default()
   })
   .map_err(|e| format!("TLS configuration: {e}"))?;
-  // Every redirect hop is a download of its own.
-  let redirects = reqwest::redirect::Policy::custom(|attempt| {
-    if attempt.previous().len() >= MAX_REDIRECTS {
-      attempt.error("too many redirects")
-    } else {
-      log::info!("Download {}", attempt.url());
-      attempt.follow()
-    }
-  });
   reqwest::Client::builder()
     .use_preconfigured_tls(tls)
-    .redirect(redirects)
+    // Redirects are followed by hand so that every hop can be checked against
+    // the import permissions (see `import_permissions::get_checked`).
+    .redirect(reqwest::redirect::Policy::none())
     .build()
     .map_err(|e| format!("HTTP client: {e}"))
 }
@@ -83,7 +77,7 @@ fn cache_key(specifier: &ModuleSpecifier) -> String {
 
 /// The error message of a failed request, with its causes numbered like
 /// upstream (the first one shows the whole chain).
-fn describe(specifier: &ModuleSpecifier, error: &reqwest::Error) -> String {
+pub fn describe(specifier: &ModuleSpecifier, error: &reqwest::Error) -> String {
   let mut causes = vec![error.to_string()];
   let mut source = std::error::Error::source(error);
   while let Some(cause) = source {
@@ -98,40 +92,44 @@ fn describe(specifier: &ModuleSpecifier, error: &reqwest::Error) -> String {
   message
 }
 
-/// Fetches a remote module, through the on-disk cache.
+/// Fetches a remote module, through the on-disk cache. Every redirect hop,
+/// cached or not, goes through `check`.
 pub async fn fetch_remote(
   client: reqwest::Client,
   specifier: ModuleSpecifier,
   cache_dir: PathBuf,
-) -> Result<Fetched, String> {
+  check: HopCheck,
+) -> Result<Fetched, FetchError> {
   let key = cache_key(&specifier);
   let body_path = cache_dir.join(&key);
   let type_path = cache_dir.join(format!("{key}.content-type"));
   let found_path = cache_dir.join(format!("{key}.url"));
   if body_path.exists() {
-    let body = std::fs::read(&body_path).map_err(|e| e.to_string())?;
-    let found = std::fs::read_to_string(&found_path)
-      .ok()
-      .and_then(|url| ModuleSpecifier::parse(&url).ok());
+    let body = std::fs::read(&body_path).map_err(failed)?;
+    // One redirect target per line, the last one is where the module is.
+    let hops: Vec<ModuleSpecifier> = std::fs::read_to_string(&found_path)
+      .unwrap_or_default()
+      .lines()
+      .filter_map(|url| ModuleSpecifier::parse(url).ok())
+      .collect();
+    for hop in &hops {
+      check(hop).map_err(FetchError::Denied)?;
+    }
+    let found = hops.last().cloned().map(|mut url| {
+      url.set_fragment(specifier.fragment());
+      url
+    });
     return Ok((body, std::fs::read_to_string(&type_path).ok(), found));
   }
   log::info!("Download {specifier}");
-  let response = client
-    .get(specifier.as_str())
-    .send()
-    .await
-    .map_err(|e| describe(&specifier, &e))?
-    .error_for_status()
-    .map_err(|e| e.to_string())?;
+  let (response, hops) = get_checked(&client, &specifier, &check).await?;
+  let response = response.error_for_status().map_err(failed)?;
   // Relative imports of a module that was redirected resolve against the URL
-  // it ended up at (the response URL has no fragment; keep the requested one).
-  let found = ModuleSpecifier::parse(response.url().as_str())
-    .ok()
-    .map(|mut url| {
-      url.set_fragment(specifier.fragment());
-      url
-    })
-    .filter(|url| *url != specifier);
+  // it ended up at (keep the requested fragment).
+  let found = hops.last().cloned().map(|mut url| {
+    url.set_fragment(specifier.fragment());
+    url
+  });
   let content_type = response
     .headers()
     .get("content-type")
@@ -140,7 +138,7 @@ pub async fn fetch_remote(
   let body = response
     .bytes()
     .await
-    .map_err(|e| describe(&specifier, &e))?
+    .map_err(|e| failed(describe(&specifier, &e)))?
     .to_vec();
   // The cache is best effort.
   let _ = std::fs::create_dir_all(&cache_dir);
@@ -148,8 +146,9 @@ pub async fn fetch_remote(
   if let Some(ct) = &content_type {
     let _ = std::fs::write(&type_path, ct);
   }
-  if let Some(found) = &found {
-    let _ = std::fs::write(&found_path, found.as_str());
+  if !hops.is_empty() {
+    let lines: Vec<&str> = hops.iter().map(|hop| hop.as_str()).collect();
+    let _ = std::fs::write(&found_path, lines.join("\n"));
   }
   Ok((body, content_type, found))
 }

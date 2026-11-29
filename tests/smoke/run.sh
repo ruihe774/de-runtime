@@ -81,6 +81,7 @@ check "version: user agent"      0 "Deno/2.9.8"    -- eval -p "navigator.userAge
 check "version: worker"          0 "Deno/2.9.8 2.9.8" -- eval "new Worker('data:text/javascript,postMessage(navigator.userAgent+\" \"+Deno.version.deno)',{type:'module'}).onmessage=e=>{console.log(e.data);Deno.exit(0)}"
 check "version: --version"       0 "implements deno 2.9.8" -- --version
 check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
+check "import permissions"       0 "ok"            -- run -A import_permissions.ts
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
 check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for allow-run" -- run --allow-run=no-such-bin hello.js
 check_absent "log: -q silences info" "Failed to resolve" -- run -q --allow-run=no-such-bin hello.js
@@ -99,9 +100,10 @@ source ./wording_checks.sh
 # Remote import: serve a TS module over HTTP with the runtime itself.
 "$BIN" run -A modules/remote_server.ts >/dev/null 2>&1 & server_pid=$!
 for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18431) 2>/dev/null && break; sleep 0.1; done
-check "remote import (+cache)"   0 "remote 7"      -- run modules/remote_main.ts
+check "remote import needs --allow-import" 1 "Requires import access to \"127.0.0.1:18431\"" -- run modules/remote_main.ts
+check "remote import (+cache)"   0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 kill "$server_pid" 2>/dev/null; server_pid=""; sleep 0.2
-check "remote import from cache" 0 "remote 7"      -- run modules/remote_main.ts
+check "remote import from cache" 0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 
 echo; echo "passed: $pass, failed: $fail"
 [ "$fail" = 0 ]

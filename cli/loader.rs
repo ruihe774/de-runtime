@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use deno_ast::MediaType;
 use deno_ast::ParseParams;
+use deno_ast::ParsedSource;
 use deno_ast::SourceMapOption;
 use deno_core::ModuleLoadOptions;
 use deno_core::ModuleLoadReferrer;
@@ -30,12 +31,16 @@ use deno_core::futures::FutureExt;
 use deno_core::futures::future::LocalBoxFuture;
 use deno_core::futures::future::Shared;
 use deno_error::JsErrorBox;
+use deno_error::JsErrorClass;
 
+use crate::import_permissions::FetchError;
+use crate::import_permissions::HopCheck;
+use crate::import_permissions::ImportPermissions;
 use crate::remote::Fetched;
 use crate::remote::fetch_remote;
 use crate::wording;
 
-type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, String>>>;
+type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, FetchError>>>;
 /// Remote fetches in progress, so that concurrent imports of the same URL
 /// share one request.
 pub type InFlight = Rc<RefCell<HashMap<ModuleSpecifier, SharedFetch>>>;
@@ -58,6 +63,7 @@ pub struct Loader {
   pub http_client: reqwest::Client,
   /// `--unstable-raw-imports`: `with { type: "bytes" | "css" }` is allowed.
   pub raw_imports: bool,
+  pub imports: Rc<ImportPermissions>,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
@@ -70,6 +76,7 @@ async fn read_source(
   blob_store: &deno_runtime::deno_web::BlobStore,
   in_flight: &InFlight,
   http_client: &reqwest::Client,
+  check: HopCheck,
 ) -> Result<Fetched, ModuleLoaderError> {
   match specifier.scheme() {
     "blob" => {
@@ -96,6 +103,7 @@ async fn read_source(
               http_client.clone(),
               specifier.clone(),
               cache_dir.to_path_buf(),
+              check,
             )
             .boxed_local()
             .shared()
@@ -104,7 +112,7 @@ async fn read_source(
       };
       let result = fetch.await;
       in_flight.borrow_mut().remove(specifier);
-      result.map_err(err)
+      Ok(result?)
     }
     "data" => {
       let data =
@@ -130,12 +138,12 @@ fn record(
   }
 }
 
-fn transpile(
+fn parse(
   specifier: &ModuleSpecifier,
   text: String,
   media_type: MediaType,
-) -> Result<(String, Option<String>), ModuleLoaderError> {
-  let parsed = deno_ast::parse_module(ParseParams {
+) -> Result<ParsedSource, ModuleLoaderError> {
+  deno_ast::parse_module(ParseParams {
     specifier: specifier.clone(),
     text: text.into(),
     media_type,
@@ -143,7 +151,12 @@ fn transpile(
     scope_analysis: false,
     maybe_syntax: None,
   })
-  .map_err(err)?;
+  .map_err(err)
+}
+
+fn transpile(
+  parsed: ParsedSource,
+) -> Result<(String, Option<String>), ModuleLoaderError> {
   let emitted = parsed
     .transpile(
       &Default::default(),
@@ -156,6 +169,37 @@ fn transpile(
     .map_err(err)?
     .into_source();
   Ok((emitted.text, emitted.source_map))
+}
+
+/// Whether `text` may contain a dynamic `import(...)`: the keyword followed
+/// by `(`. Saves parsing the modules that cannot.
+fn may_have_dynamic_import(text: &str) -> bool {
+  text
+    .match_indices("import")
+    .any(|(i, _)| text[i + "import".len()..].trim_start().starts_with('('))
+}
+
+fn resolve_specifier(
+  import_map: &Option<import_map::ImportMap>,
+  specifier: &str,
+  referrer: &str,
+) -> ModuleResolveResponse {
+  if let Some(import_map) = import_map.as_ref()
+    && let Ok(referrer) = ModuleSpecifier::parse(referrer)
+    && let Ok(resolved) = import_map.resolve(specifier, &referrer)
+  {
+    return Ok(wording::normalize_file_url(resolved));
+  }
+  for prefix in ["npm:", "jsr:", "node:"] {
+    if specifier.starts_with(prefix) {
+      return Err(err(format!(
+        "`{specifier}` is not supported by de-runtime ({prefix} specifiers are not implemented)"
+      )));
+    }
+  }
+  deno_core::resolve_import(specifier, referrer)
+    .map(wording::normalize_file_url)
+    .map_err(wording::resolve_error)
 }
 
 impl ModuleLoader for Loader {
@@ -205,22 +249,7 @@ impl ModuleLoader for Loader {
     referrer: &str,
     _kind: ResolutionKind,
   ) -> ModuleResolveResponse {
-    if let Some(import_map) = self.import_map.as_ref()
-      && let Ok(referrer) = ModuleSpecifier::parse(referrer)
-      && let Ok(resolved) = import_map.resolve(specifier, &referrer)
-    {
-      return Ok(wording::normalize_file_url(resolved));
-    }
-    for prefix in ["npm:", "jsr:", "node:"] {
-      if specifier.starts_with(prefix) {
-        return Err(err(format!(
-          "`{specifier}` is not supported by de-runtime ({prefix} specifiers are not implemented)"
-        )));
-      }
-    }
-    deno_core::resolve_import(specifier, referrer)
-      .map(wording::normalize_file_url)
-      .map_err(wording::resolve_error)
+    resolve_specifier(&self.import_map, specifier, referrer)
   }
 
   fn load(
@@ -229,6 +258,25 @@ impl ModuleLoader for Loader {
     maybe_referrer: Option<&ModuleLoadReferrer>,
     options: ModuleLoadOptions,
   ) -> ModuleLoadResponse {
+    if let Err(e) = self.imports.check_load(
+      specifier,
+      maybe_referrer,
+      options.is_dynamic_import,
+    ) {
+      return ModuleLoadResponse::Sync(Err(e));
+    }
+    let imports = self.imports.clone();
+    let import_map = self.import_map.clone();
+    let check: HopCheck = {
+      let imports = imports.clone();
+      let referrer = maybe_referrer.cloned();
+      let is_dynamic = options.is_dynamic_import;
+      Rc::new(move |hop| {
+        imports
+          .check_redirect(hop, referrer.as_ref(), is_dynamic)
+          .map_err(|e| e.to_string())
+      })
+    };
     let specifier = specifier.clone();
     let cache_dir = self.cache_dir.clone();
     let blob_store = self.blob_store.clone();
@@ -253,11 +301,6 @@ impl ModuleLoader for Loader {
         referrer.as_ref(),
       ))));
     }
-    if let Some(message) =
-      wording::remote_imports_local(&specifier, referrer.as_ref())
-    {
-      return ModuleLoadResponse::Sync(Err(err(message)));
-    }
     let eval_source = self
       .eval_source
       .as_ref()
@@ -274,6 +317,7 @@ impl ModuleLoader for Loader {
               &blob_store,
               &in_flight,
               &http_client,
+              check,
             )
             .await
             .map_err(|e| {
@@ -283,7 +327,13 @@ impl ModuleLoader for Loader {
                   e.to_string(),
                 );
               }
-              err(wording::with_at(e, referrer.as_ref()))
+              let class_is_type_error = JsErrorClass::get_class(&e) == "TypeError";
+              let message = wording::with_at(e, referrer.as_ref());
+              if class_is_type_error {
+                JsErrorBox::type_error(message)
+              } else {
+                err(message)
+              }
             })?
           }
         };
@@ -381,13 +431,24 @@ impl ModuleLoader for Loader {
           | MediaType::Tsx
           | MediaType::Jsx => {
             let original: Arc<str> = text(bytes)?.into();
-            let (js, source_map) =
-              transpile(&found, original.to_string(), media_type)?;
+            let parsed = parse(&found, original.to_string(), media_type)?;
+            imports.record_dynamic_imports(&found, &parsed, |s| {
+              resolve_specifier(&import_map, s, found.as_str()).ok()
+            });
+            let (js, source_map) = transpile(parsed)?;
             record(&sources, &specifier, &found, original, source_map);
             (ModuleType::JavaScript, ModuleSourceCode::String(js.into()))
           }
           _ => {
             let code = text(bytes)?;
+            if may_have_dynamic_import(&code)
+              && let Ok(parsed) =
+                parse(&found, code.clone(), MediaType::JavaScript)
+            {
+              imports.record_dynamic_imports(&found, &parsed, |s| {
+                resolve_specifier(&import_map, s, found.as_str()).ok()
+              });
+            }
             // Positions are in the text itself (a `sourceMappingURL` comment
             // is the runtime's business), only the source line is needed.
             record(&sources, &specifier, &found, code.as_str().into(), None);

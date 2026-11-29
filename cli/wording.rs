@@ -123,34 +123,6 @@ pub fn unstable_raw_import(
   ))
 }
 
-/// A static import of a local module from a remote one, or of an `http:` module
-/// from an `https:` one.
-pub fn remote_imports_local(
-  specifier: &ModuleSpecifier,
-  referrer: Option<&ModuleLoadReferrer>,
-) -> Option<String> {
-  let r = referrer?;
-  if matches!(r.specifier.scheme(), "http" | "https")
-    && specifier.scheme() == "file"
-  {
-    return Some(with_at(
-      format!(
-        "Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: {specifier}"
-      ),
-      referrer,
-    ));
-  }
-  if r.specifier.scheme() == "https" && specifier.scheme() == "http" {
-    return Some(with_at(
-      format!(
-        "Modules imported via https are not allowed to import http modules.\n  Importing: {specifier}"
-      ),
-      referrer,
-    ));
-  }
-  None
-}
-
 thread_local! {
   /// Local modules whose dynamic import failed, with the error. Upstream's
   /// module graph remembers such a failure, so importing the module again

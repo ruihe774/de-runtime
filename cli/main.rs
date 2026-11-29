@@ -2,6 +2,7 @@
 
 mod certs;
 mod flags;
+mod import_permissions;
 mod loader;
 mod logger;
 mod remote;
