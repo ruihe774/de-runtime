@@ -22,6 +22,8 @@ interface Case {
   maxSeconds?: number;
   /** A command line no process may have once the case is over. */
   noLeftover?: string;
+  /** Needs signals (SIGKILL) or Unix commands: skipped on Windows. */
+  unixOnly?: boolean;
 }
 
 /** The pids of the live (not zombie) processes with this command line (`name args`). */
@@ -98,12 +100,14 @@ const cases: Case[] = [
     args: [fixture("crash_after_tests.ts")],
     code: 1,
     out: ["process ended (signal SIGKILL) without the runner's summary"],
+    unixOnly: true,
   },
   {
     name: "an exit status that does not match the summary is incomplete",
     args: [fixture("killed_after_summary.ts")],
     code: 1,
     out: ["signal SIGKILL after the summary, expected exit code 0"],
+    unixOnly: true,
   },
   {
     name: "a timeout ends the run although a grandchild holds the pipes",
@@ -113,6 +117,7 @@ const cases: Case[] = [
     maxSeconds: 8,
     // The test's `sleep` is killed with the runner's process group.
     noLeftover: "sleep 29.517",
+    unixOnly: true,
   },
   {
     name: "a filter that matches no test fails the run",
@@ -135,7 +140,13 @@ const cases: Case[] = [
 ];
 
 let failures = 0;
+let skipped = 0;
 for (const c of cases) {
+  if (c.unixOnly && Deno.build.os === "windows") {
+    skipped++;
+    console.log(`skip ${c.name} (Unix only)`);
+    continue;
+  }
   const before = c.noLeftover ? running(c.noLeftover) : new Set();
   const start = performance.now();
   const { code, stdout, stderr } = await new Deno.Command(bin, {
@@ -173,5 +184,7 @@ for (const c of cases) {
     console.log(`ok   ${c.name} (${seconds.toFixed(1)}s)`);
   }
 }
-console.log(`\nharness self-test: ${cases.length - failures} passed, ${failures} failed`);
+console.log(
+  `\nharness self-test: ${cases.length - failures - skipped} passed, ${failures} failed, ${skipped} skipped`,
+);
 Deno.exit(failures ? 1 : 0);

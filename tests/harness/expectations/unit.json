@@ -44,6 +44,16 @@
       "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"
     }
   },
+  "windows": {
+    "tests": {
+      "tests/unit/fetch_test.ts": {
+        "fetchWithInvalidContentLength2": "Windows: closing the server socket early resets the connection (ConnectionReset, os error 10054) where Unix sees an orderly close; the test then closes an already closed listener (BadResource)"
+      },
+      "tests/unit/tls_test.ts": {
+        "tlsHandshakeWithTcpCorruptionImmediately": "Windows: the corrupted handshake is reported as InvalidData instead of UnexpectedEof"
+      }
+    }
+  },
   "conditional": {
     "vsock": {
       "reason": "needs vsock loopback (the vsock_loopback kernel module); GitHub-hosted runners have none and connecting fails with ENETUNREACH",

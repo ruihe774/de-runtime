@@ -23,7 +23,8 @@
 //   { "files": { "tests/unit/kv_test.ts": "<why>" },
 //     "tests": { "tests/unit/x_test.ts": { "test name": "<why>" } },
 //     "conditional": { "vsock": { "reason": "<why>",
-//       "tests": { "tests/unit/x_test.ts": ["test name"] } } } }
+//       "tests": { "tests/unit/x_test.ts": ["test name"] } } },
+//     "windows": { "files": {...}, "tests": {...} } }   (same shapes; merged only on Windows)
 // Conditional tests are skipped (reported as ignored) when the environment
 // lacks the named capability (probed once, with tests/harness/probe_vsock.py,
 // not with the runtime under test; only "vsock" is known) and run normally,
@@ -170,12 +171,36 @@ interface Expectations {
     string,
     { reason: string; tests: Record<string, string[]> }
   >;
+  // Extra "files" and "tests" entries that only apply on Windows (merged on load there).
+  windows?: {
+    files?: Record<string, string>;
+    tests?: Record<string, Record<string, string>>;
+  };
 }
 function loadExpectations(): Expectations {
   const empty: Expectations = { files: {}, tests: {}, conditional: {} };
   if (!opts.expectations) return empty;
   try {
-    return { ...empty, ...JSON.parse(Deno.readTextFileSync(opts.expectations)) };
+    const loaded: Expectations = {
+      ...empty,
+      ...JSON.parse(Deno.readTextFileSync(opts.expectations)),
+    };
+    if (Deno.build.os !== "windows" || !loaded.windows) return loaded;
+    if (opts.update) {
+      console.error(
+        "--update-expectations would merge the \"windows\" entries into the common ones: run it on Linux",
+      );
+      Deno.exit(2);
+    }
+    const tests = { ...loaded.tests };
+    for (const [file, known] of Object.entries(loaded.windows.tests ?? {})) {
+      tests[file] = { ...tests[file], ...known };
+    }
+    return {
+      ...loaded,
+      files: { ...loaded.files, ...loaded.windows.files },
+      tests,
+    };
   } catch (e) {
     if (e instanceof Deno.errors.NotFound && opts.update) return empty;
     throw e;
@@ -553,6 +578,7 @@ if (opts.update) {
         files: sorted(expectations.files),
         tests: sorted(tests),
         conditional: expectations.conditional,
+        ...(expectations.windows ? { windows: expectations.windows } : {}),
       },
       null,
       2,

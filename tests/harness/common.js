@@ -38,7 +38,9 @@ export function parseJobs(value) {
  * With `stdin: "piped"`, `input` (a string) is written to it and it is closed.
  */
 export async function runWithTimeout(command, options, timeoutMs, input = "") {
-  const child = new Deno.Command(command, { ...options, detached: true })
+  // Windows has no sessions or process groups to kill: `taskkill /T` takes the process tree.
+  const windows = Deno.build.os === "windows";
+  const child = new Deno.Command(command, { ...options, detached: !windows })
     .spawn();
   const write = async () => {
     if (options.stdin !== "piped") return;
@@ -69,7 +71,16 @@ export async function runWithTimeout(command, options, timeoutMs, input = "") {
   const timer = setTimeout(() => {
     timedOut = true;
     try {
-      Deno.kill(-child.pid, "SIGKILL");
+      if (windows) {
+        new Deno.Command("taskkill", {
+          args: ["/T", "/F", "/PID", String(child.pid)],
+          stdin: "null",
+          stdout: "null",
+          stderr: "null",
+        }).outputSync();
+      } else {
+        Deno.kill(-child.pid, "SIGKILL");
+      }
     } catch { /* the group is gone already */ }
     cancelTimer = setTimeout(() => {
       for (const r of readers) r.cancel().catch(() => {});
@@ -132,6 +143,10 @@ export async function startServer(path) {
  * Resolves to `{ available: true }` or `{ available: false, why }`.
  */
 export async function probeVsock() {
+  // Windows has no AF_VSOCK sockets (and Python's `socket` lacks the constant there).
+  if (Deno.build.os === "windows") {
+    return { available: false, why: "vsock is not available on Windows" };
+  }
   let out;
   try {
     out = await new Deno.Command("python3", {
