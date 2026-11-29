@@ -37,9 +37,12 @@ OPTIONS:
                                  modules into DIR (also set by NODE_V8_COVERAGE)
         --enable-testing-features-do-not-use
                                  Expose APIs only meant for the conformance tests
-        --no-prompt, --no-lock, --no-config, --no-check
-                                 Accepted and ignored (there are no prompts,
-                                 lockfile, config files or type checker)
+        --no-prompt              Never ask on the terminal for a missing permission
+                                 (also DENO_NO_PROMPT=1); without a terminal on
+                                 stdin and stderr it is denied anyway
+        --no-lock, --no-config, --no-check
+                                 Accepted and ignored (there are no lockfile,
+                                 config files or type checker)
     -q, --quiet                  Suppress informational output (log level: error)
     -L, --log-level <LEVEL>      Log level: trace, debug, info, warn or error
     -p, --print                  (eval) Print the result of the expression
@@ -49,6 +52,7 @@ OPTIONS:
 ENVIRONMENT:
     DE_RUNTIME_DIR                 Cache directory (default: ~/.cache/de-runtime)
     DENO_PERMISSION_BROKER_PATH    Unix socket of a permission broker
+    DENO_NO_PROMPT                 `1`: same as --no-prompt
 ";
 
 pub struct RunFlags {
@@ -108,7 +112,12 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     import_map: None,
     // Like `deno eval`, `eval` runs with all permissions.
     allow_all: is_eval,
-    permissions: PermissionsOptions::default(),
+    permissions: PermissionsOptions {
+      // Prompt for missing permissions on a terminal (`--no-prompt` and
+      // `DENO_NO_PROMPT=1` turn that off); without one they are denied.
+      prompt: std::env::var("DENO_NO_PROMPT").as_deref() != Ok("1"),
+      ..PermissionsOptions::default()
+    },
     location: None,
     certs: Vec::new(),
     unsafely_ignore_certificate_errors: None,
@@ -180,10 +189,10 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
         .find(|f| f.name == name)
         .ok_or_else(|| format!("unknown flag `{arg}`"))?;
       flags.unstable.push(feature.name);
-    } else if matches!(
-      arg.as_str(),
-      "--no-prompt" | "--no-lock" | "--no-config" | "--no-check"
-    ) {
+    } else if arg == "--no-prompt" {
+      flags.permissions.prompt = false;
+    } else if matches!(arg.as_str(), "--no-lock" | "--no-config" | "--no-check")
+    {
       // Accepted for compatibility with scripts written for `deno`.
     } else if arg == "-q" || arg == "--quiet" {
       flags.log_level = Some(log::Level::Error);

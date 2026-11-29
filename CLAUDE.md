@@ -57,6 +57,10 @@ cargo clippy -p de-runtime
 - `deno_*` crate names stay unchanged so upstream changes remain mergeable.
 - `cli/version.txt` is the Deno version the fork implements (`Deno.version.deno`, `Deno/x.y.z` user agent). Update it
   with every merge from upstream (it is the `version.txt` upstream keeps in `cli/lib/`).
+- Permission prompts: the runtime prompts (upstream's `TtyPrompter`) when stdin and stderr are terminals; otherwise a
+  missing permission is denied. `--no-prompt`/`DENO_NO_PROMPT=1` turn it off. `--allow-import` is enforced by
+  `cli/import_permissions.rs`. `tests/smoke/pty_run.py` drives prompts on a pty (answer after the prompt is displayed:
+  the prompt flushes pending input).
 - Keep changes minimal; add a smoke test in `tests/smoke/` for behaviour changes.
 - Commit messages: imperative, descriptive subject. No force pushes.
 
@@ -64,4 +68,3 @@ cargo clippy -p de-runtime
 
 - Conformance: `fetch/api/abort/keepalive.html` (aborting a
   fetch whose `Response` was dropped does not close the connection after GC; the abort signal's dependent signal is collected).
-- Permission prompts and `--allow-import` enforcement in the loader.

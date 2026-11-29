@@ -95,6 +95,43 @@ check "unstable API without its flag" 70 "Unstable API 'Worker.deno.permissions'
   -- run -A --enable-testing-features-do-not-use workers_unstable.js
 check "worker: unsupported options warn" 0 "Warning: env, workerData option(s) are not supported for web Workers" -- run -A workers_options.js
 check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A --allow-import remote_tls.ts
+# check_pty <name> <exit code> <output substring> <answers> -- <args...>: like check, on a terminal
+# whose permission prompts get <answers> (see pty_run.py).
+check_pty() {
+  local name=$1 want_code=$2 want_out=$3 answers=$4; shift 5
+  local out code
+  out=$(timeout 60 python3 pty_run.py "$answers" "$BIN" "$@" 2>&1); code=$?
+  if [ "$code" = "$want_code" ] && [[ "$out" == *"$want_out"* ]]; then
+    echo "ok   $name"; pass=$((pass + 1))
+  else
+    echo "FAIL $name (exit $code, want $want_code; want output containing: $want_out)"
+    echo "$out" | head -20 | sed 's/^/     | /'; fail=$((fail + 1))
+  fi
+}
+
+check_pty "prompt: answers (y, n, y)" 0 "read=granted env=denied env=granted
+read ok" yny -- run prompt.js
+check_pty "prompt: allow all of a kind" 0 "read=granted env=granted env=granted" yA -- run prompt.js
+check_pty "prompt: text" 0 'Deno requests read access to "/etc".' n -- run prompt.js
+check_pty "prompt: an API call asks, y grants (and remembers)" 0 "read true
+again true" y -- run prompt_access.js
+check_pty "prompt: n denies the API call (and remembers)" 1 "read NotCapable" n -- run prompt_access.js
+check_pty "prompt: --allow-read needs none" 0 "read true" "" -- run --allow-read prompt_access.js
+check_absent_pty() {
+  local name=$1 unwanted=$2; shift 3
+  local out
+  out=$(timeout 60 python3 pty_run.py yyy "$BIN" "$@" 2>&1)
+  if [[ "$out" != *"$unwanted"* ]]; then
+    echo "ok   $name"; pass=$((pass + 1))
+  else
+    echo "FAIL $name (output contains: $unwanted)"
+    echo "$out" | head -20 | sed 's/^/     | /'; fail=$((fail + 1))
+  fi
+}
+check_absent_pty "prompt: --no-prompt does not ask" "Allow?" -- run --no-prompt prompt.js
+DENO_NO_PROMPT=1 check_absent_pty "prompt: DENO_NO_PROMPT=1 does not ask" "Allow?" -- run prompt.js
+check "prompt: denied without a terminal" 0 "read=denied env=denied env=denied
+read NotCapable" -- run prompt.js
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 # --coverage writes V8 JSON for the script, also when it ends in Deno.exit().
