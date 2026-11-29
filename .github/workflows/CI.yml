@@ -2,8 +2,21 @@ name: CI
 
 on:
   push:
+    # Other branches are covered by pull_request (or a manual run).
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+# Only actions/checkout uses the GITHUB_TOKEN; artifacts, caches and Codecov
+# authenticate otherwise.
+permissions:
+  contents: read
+
+concurrency:
+  # Pull requests: one group per PR, a new commit cancels the run of the previous one.
+  # main: one group per commit, so every commit on main gets a full run.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
