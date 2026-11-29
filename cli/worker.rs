@@ -378,7 +378,6 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       close_on_idle: args.close_on_idle,
       maybe_main_module_blob: args.maybe_main_module_blob,
       maybe_coverage_dir: config.coverage_dir.clone(),
-      maybe_cpu_prof_config: None,
       enable_raw_imports: config.enable_raw_imports,
       enable_stack_trace_arg_in_ops: config.trace_permissions,
       wait_for_debugger_on_start: false,

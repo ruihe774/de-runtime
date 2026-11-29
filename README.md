@@ -58,6 +58,7 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 - Web Storage: `localStorage`, `sessionStorage` and `Storage` are not included.
 - Node compatibility: `node:*`, `npm:`, `process`, `Buffer`.
 - WebGPU, canvas, FFI and N-API.
+- CPU profiling: `--cpu-prof` and the runtime's built-in profiler.
 - Everything but `run` and `eval`: no lsp, lint, fmt, test runner, bundler, REPL, type checker or `upgrade`.
 - `jsr:` imports, lockfiles and `deno.json` / `package.json` configuration.
 - Test sanitizers: `sanitizeOps` / `sanitizeResources` (and `sanitizeExit`) are accepted by the unit-test
