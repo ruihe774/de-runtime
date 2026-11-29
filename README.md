@@ -70,6 +70,41 @@ The `--unstable-*` flags of the features above (`--unstable-kv`, `--unstable-cro
 `--unstable-detect-cjs`, ...) and the permission flags of a removed capability (`--allow-ffi`,
 `--deny-ffi`) are rejected with an error rather than silently ignored.
 
+## Support at a glance
+
+CLI features:
+
+| Feature | Supported |
+| --- | :---: |
+| `run`, `eval` | ✅ |
+| Permission flags (`-A`, `--allow-*`, `--deny-*`) | ✅ |
+| `--cert` / `DENO_CERT` | ✅ |
+| `--import-map`, `--location`, `--seed`, `--v8-flags`, `--coverage` | ✅ |
+| `--no-prompt`, `--ignore-read`/`--ignore-env`, `--unsafely-ignore-certificate-errors`, `-q`/`-L` | ✅ |
+| `--unstable-*` flags of included features (`net`, `worker-options`, `vsock`, `raw-imports`, ...) | ✅ |
+| `--no-lock`, `--no-config`, `--no-check` (accepted, no effect) | ✅ |
+| `--inspect`, `--inspect-brk`, `--inspect-wait` | ✅ |
+| `file:`, `http(s):`, `data:` imports; TS/TSX/JSX, JSON, Wasm | ✅ |
+| `--cpu-prof` | ❌ Use `--inspect` and CDP profiling instead. |
+| `jsr:`, `npm:`, `node:` imports | ❌ Use import maps or https://esm.sh/ instead. |
+| `--lock`, `--config`, `--node-modules-dir`; lockfiles and `deno.json` / `package.json` | ❌ Use whatever package manager you prefer instead (`npm`, `pnpm`, `yarn`, `bun`) and configure an import map. |
+| lsp, lint, fmt, test runner, bundler, REPL, type checker, `upgrade` | ❌ Use whatever dev tools you prefer instead (`tsc`, `eslint`, `oxlint`, `esbuild`, `swc`, `bun`). |
+
+APIs:
+
+| API | Supported |
+| --- | :---: |
+| Web APIs (URL, URLPattern, streams, fetch, WebSocket, Web Workers, WebCrypto, Blob/File, timers, EventTarget, MessageChannel, compression, BroadcastChannel, console) | ✅ |
+| `Deno.*` file system, I/O, OS, signals, TCP/TLS | ✅ |
+| `Deno.Command`, `Deno.serve`, `Deno.test` | ✅ |
+| `alert`, `confirm`, `prompt` | ✅ |
+| Web Storage (`localStorage`, `sessionStorage`, `Storage`) | ❌ Just write to a file instead. |
+| Node APIs (`process`, `Buffer`) | ❌ Use Deno or Web APIs instead. |
+| KV, cron, Cache API, Deploy tunnel | ❌ No vendor lock-in. |
+| OpenTelemetry, `Deno.telemetry` | ❌ No telemetry. |
+| WebGPU (`navigator.gpu`), canvas | ❌ Probably too heavy for a JS runtime. |
+| FFI, N-API | ❌ They undermine the permission model. |
+
 ## Building
 
 You need a recent stable Rust toolchain and a C toolchain.
