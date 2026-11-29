@@ -67,9 +67,7 @@
       "tests/unit/tls_test.ts": {
         "tlsHandshakeWithTcpCorruptionImmediately": "Windows: the corrupted handshake is reported as InvalidData instead of UnexpectedEof"
       }
-    }
-  },
-  "windows": {
+    },
     "skip": {
       "tests/unit/inspector_test.ts": [
         "inspector_break_on_first_line_in_test",
