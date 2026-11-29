@@ -5584,3 +5584,850 @@ pub async fn op_http_close(
 
   Ok(())
 }
+
+#[cfg(test)]
+mod raw_helper_tests {
+  use deno_net::raw::NetworkStreamType;
+
+  use super::*;
+
+  fn header(name: &'static [u8], value: &'static [u8]) -> h1::Header<'static> {
+    h1::Header { name, value }
+  }
+
+  fn raw_header(name: &[u8], value: &[u8]) -> RawHeader {
+    RawHeader {
+      name: name.to_vec(),
+      value: value.to_vec(),
+    }
+  }
+
+  fn request_info() -> HttpConnectionProperties {
+    HttpConnectionProperties {
+      peer_address: "".into(),
+      peer_port: None,
+      local_port: None,
+      stream_type: NetworkStreamType::Tcp,
+      scheme: "http://",
+      fallback_host: "localhost".into(),
+    }
+  }
+
+  fn record(
+    headers: RawRequestHeaders,
+    automatic_compression: bool,
+  ) -> Rc<RawHttpRecord> {
+    RawHttpRecord::new(
+      request_info(),
+      RawMethod::Get,
+      "/".to_string(),
+      headers,
+      RawHttpRecordOptions {
+        request_body: None,
+        upgrade: None,
+        automatic_compression,
+        server_state: HttpServerState::new(),
+      },
+    )
+  }
+
+  #[test]
+  fn raw_method_classification() {
+    assert!(matches!(RawMethod::from_bytes(b"GET"), RawMethod::Get));
+    assert!(matches!(RawMethod::from_bytes(b"POST"), RawMethod::Post));
+    assert!(RawMethod::from_bytes(b"HEAD").is_head());
+    assert!(!RawMethod::from_bytes(b"GET").is_head());
+    assert!(RawMethod::from_bytes(b"CONNECT").is_connect());
+    assert!(!RawMethod::from_bytes(b"GET").is_connect());
+    assert!(RawMethod::from_bytes(b"OPTIONS").is_options());
+    assert!(!RawMethod::from_bytes(b"GET").is_options());
+    assert!(matches!(RawMethod::from_bytes(b"PUT"), RawMethod::Put));
+    assert!(matches!(
+      RawMethod::from_bytes(b"DELETE"),
+      RawMethod::Delete
+    ));
+    assert!(matches!(RawMethod::from_bytes(b"TRACE"), RawMethod::Trace));
+    assert!(matches!(RawMethod::from_bytes(b"PATCH"), RawMethod::Patch));
+    match RawMethod::from_bytes(b"PROPFIND") {
+      RawMethod::Other(method) => assert_eq!(method, "PROPFIND"),
+      _ => panic!("expected Other"),
+    }
+    // Non-UTF8 method bytes are replaced lossily.
+    match RawMethod::from_bytes(b"BAD\xff") {
+      RawMethod::Other(method) => assert!(method.contains('\u{fffd}')),
+      _ => panic!("expected Other"),
+    }
+  }
+
+  #[test]
+  fn raw_request_headers_lookup() {
+    let headers = RawRequestHeaders::from_h1(&[
+      header(b"Host", b"example.com"),
+      header(b"authorization", b"one"),
+      header(b"authorization", b"two"),
+      header(b"Cookie", b"a=1"),
+      header(b"cookie", b"b=2"),
+      header(b"accept-encoding", b"gzip"),
+    ]);
+    assert_eq!(headers.len(), 6);
+    assert_eq!(headers.iter().count(), 6);
+    // host uses the cached index, but is still case-insensitive.
+    assert_eq!(headers.get(b"host"), Some(&b"example.com"[..]));
+    assert_eq!(headers.get(b"HOST"), Some(&b"example.com"[..]));
+    assert_eq!(headers.get(b"missing"), None);
+    // Multiple authorization headers must not be exposed as one value.
+    assert_eq!(headers.get_single_authorization(), None);
+    assert_eq!(
+      headers.get_joined(b"cookie", b"; "),
+      Some(b"a=1; b=2".to_vec())
+    );
+    assert_eq!(headers.get_joined(b"missing", b", "), None);
+    assert_eq!(request_header_value_separator(b"Cookie"), b"; ");
+    assert_eq!(request_header_value_separator(b"accept"), b", ");
+  }
+
+  #[test]
+  fn raw_request_headers_single_authorization_and_accept_encoding() {
+    let headers = RawRequestHeaders::from_h1(&[
+      header(b"authorization", b"Bearer x"),
+      header(b"accept-encoding", b"br"),
+      header(b"accept-encoding", b"gzip"),
+    ]);
+    assert_eq!(headers.get_single_authorization(), Some(&b"Bearer x"[..]));
+
+    // The zero-arg fast path only keeps accept-encoding.
+    let filtered = RawRequestHeaders::from_h1_accept_encoding(&[
+      header(b"Host", b"example.com"),
+      header(b"Accept-Encoding", b"br"),
+      header(b"X-Other", b"1"),
+    ]);
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered.get(b"host"), None);
+    assert_eq!(filtered.get(b"accept-encoding"), Some(&b"br"[..]));
+
+    let empty = RawRequestHeaders::empty();
+    assert_eq!(empty.len(), 0);
+    assert_eq!(empty.get(b"host"), None);
+    assert_eq!(empty.get_single_authorization(), None);
+    assert_eq!(empty.get_joined(b"x", b", "), None);
+  }
+
+  #[test]
+  fn raw_request_headers_remove_adjusts_cached_indices() {
+    let mut headers = RawRequestHeaders::from_h1(&[
+      header(b"x-first", b"1"),
+      header(b"host", b"example.com"),
+      header(b"x-last", b"2"),
+    ]);
+    assert_eq!(headers.remove(b"x-first"), Some(b"1".to_vec()));
+    // The host index shifted after removing an earlier entry.
+    assert_eq!(headers.get(b"host"), Some(&b"example.com"[..]));
+    assert_eq!(headers.remove(b"x-first"), None);
+    assert_eq!(headers.len(), 2);
+  }
+
+  #[test]
+  fn raw_request_compression_variants() {
+    fn compression(accept_encoding: &'static [u8]) -> Compression {
+      let headers = RawRequestHeaders::from_h1(&[header(
+        b"accept-encoding",
+        accept_encoding,
+      )]);
+      raw_request_compression(&headers)
+    }
+    assert!(matches!(
+      compression(b"gzip, deflate, br"),
+      Compression::Brotli
+    ));
+    assert!(matches!(
+      compression(b"gzip, deflate, br, zstd"),
+      Compression::Brotli
+    ));
+    assert!(matches!(compression(b"gzip"), Compression::GZip));
+    assert!(matches!(compression(b"br"), Compression::Brotli));
+    assert!(matches!(compression(b"identity"), Compression::None));
+    assert!(matches!(compression(b"\xff"), Compression::None));
+    assert!(matches!(
+      raw_request_compression(&RawRequestHeaders::empty()),
+      Compression::None
+    ));
+  }
+
+  #[test]
+  fn raw_response_metadata_compressibility() {
+    let text = [raw_header(b"content-type", b"text/plain")];
+    assert!(raw_response_metadata_is_compressible(&text, None, false));
+    // Default text content type when no header is present.
+    assert!(raw_response_metadata_is_compressible(&[], None, true));
+    assert!(!raw_response_metadata_is_compressible(&[], None, false));
+    // Explicit content type wins.
+    assert!(raw_response_metadata_is_compressible(
+      &[],
+      Some(b"text/html"),
+      false
+    ));
+    // Invalid header value.
+    assert!(!raw_response_metadata_is_compressible(
+      &[raw_header(b"content-type", b"text/\x01")],
+      None,
+      false
+    ));
+    // Not compressible media type.
+    assert!(!raw_response_metadata_is_compressible(
+      &[raw_header(b"content-type", b"image/png")],
+      None,
+      false
+    ));
+    // Already encoded / ranged.
+    assert!(!raw_response_metadata_is_compressible(
+      &[
+        raw_header(b"content-type", b"text/plain"),
+        raw_header(b"content-encoding", b"gzip"),
+      ],
+      None,
+      false
+    ));
+    assert!(!raw_response_metadata_is_compressible(
+      &[
+        raw_header(b"content-type", b"text/plain"),
+        raw_header(b"content-range", b"bytes 0-1/2"),
+      ],
+      None,
+      false
+    ));
+    // Cache-Control: no-transform opts out.
+    assert!(!raw_response_metadata_is_compressible(
+      &[
+        raw_header(b"content-type", b"text/plain"),
+        raw_header(b"cache-control", b"no-transform"),
+      ],
+      None,
+      false
+    ));
+  }
+
+  #[test]
+  fn raw_compression_header_rewrites() {
+    let mut headers = vec![
+      raw_header(b"content-length", b"100"),
+      raw_header(b"etag", b"\"abc\""),
+    ];
+    apply_raw_response_compression_headers(&mut headers, &Compression::Brotli);
+    assert!(
+      headers
+        .iter()
+        .all(|header| !header.name.eq_ignore_ascii_case(b"content-length"))
+    );
+    assert!(headers.iter().any(|header| {
+      header.name.eq_ignore_ascii_case(b"content-encoding")
+        && header.value == b"br"
+    }));
+    assert!(headers.iter().any(|header| {
+      header.name.eq_ignore_ascii_case(b"vary")
+        && header.value == b"Accept-Encoding"
+    }));
+    assert!(headers.iter().any(|header| {
+      header.name.eq_ignore_ascii_case(b"etag") && header.value == b"W/\"abc\""
+    }));
+
+    let mut gzip = Vec::new();
+    apply_raw_response_compression_headers(&mut gzip, &Compression::GZip);
+    assert!(gzip.iter().any(|header| header.value == b"gzip"));
+  }
+
+  #[test]
+  fn raw_vary_and_etag_helpers() {
+    // Existing Vary without accept-encoding is prefixed.
+    let mut headers = vec![raw_header(b"vary", b"Origin")];
+    ensure_raw_vary_accept_encoding(&mut headers);
+    assert_eq!(headers[0].value, b"Accept-Encoding, Origin");
+
+    // Existing Vary that already mentions it is untouched (case-insensitive).
+    let mut headers = vec![raw_header(b"vary", b"origin, accept-encoding")];
+    ensure_raw_vary_accept_encoding(&mut headers);
+    assert_eq!(headers[0].value, b"origin, accept-encoding");
+
+    // Invalid UTF-8 Vary is left alone.
+    let mut headers = vec![raw_header(b"vary", b"\xff")];
+    ensure_raw_vary_accept_encoding(&mut headers);
+    assert_eq!(headers[0].value, b"\xff");
+
+    // Already-weak etags are left alone; etags are otherwise weakened.
+    let mut headers = vec![raw_header(b"etag", b"W/\"x\"")];
+    weaken_raw_etag(&mut headers);
+    assert_eq!(headers[0].value, b"W/\"x\"");
+    let mut headers = vec![raw_header(b"etag", b"\"x\"")];
+    weaken_raw_etag(&mut headers);
+    assert_eq!(headers[0].value, b"W/\"x\"");
+    weaken_raw_etag(&mut Vec::new());
+  }
+
+  #[test]
+  fn hyper_compression_helpers() {
+    fn map(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+      let mut map = HeaderMap::new();
+      for (name, value) in pairs {
+        map.append(
+          HeaderName::from_static(name),
+          HeaderValue::from_static(value),
+        );
+      }
+      map
+    }
+
+    assert!(!is_response_compressible(&map(&[])));
+    assert!(is_response_compressible(&map(&[(
+      "content-type",
+      "text/plain"
+    )])));
+    assert!(!is_response_compressible(&map(&[
+      ("content-type", "text/plain"),
+      ("content-encoding", "gzip"),
+    ])));
+    assert!(!is_response_compressible(&map(&[
+      ("content-type", "text/plain"),
+      ("content-range", "bytes 0-1/2"),
+    ])));
+    assert!(!is_response_compressible(&map(&[
+      ("content-type", "text/plain"),
+      ("cache-control", "no-transform"),
+    ])));
+    assert!(!is_response_compressible(&map(&[(
+      "content-type",
+      "image/png"
+    )])));
+
+    // is_request_compressible short-circuits small bodies and parses headers.
+    let headers = map(&[("accept-encoding", "br")]);
+    assert!(matches!(
+      is_request_compressible(Some(10), &headers),
+      Compression::None
+    ));
+    assert!(matches!(
+      is_request_compressible(Some(100), &headers),
+      Compression::Brotli
+    ));
+    assert!(matches!(
+      is_request_compressible(Some(100), &HeaderMap::new()),
+      Compression::None
+    ));
+    assert!(matches!(
+      is_request_compressible(Some(100), &map(&[("accept-encoding", "gzip")])),
+      Compression::GZip
+    ));
+
+    // modify returns None when there is nothing to compress and rewrites
+    // headers otherwise.
+    let mut out = map(&[("content-type", "text/plain")]);
+    assert!(matches!(
+      modify_compressibility_from_response(Compression::None, &mut out),
+      Compression::None
+    ));
+    let mut out = map(&[("content-type", "image/png")]);
+    assert!(matches!(
+      modify_compressibility_from_response(Compression::Brotli, &mut out),
+      Compression::None
+    ));
+    let mut out = map(&[
+      ("content-type", "text/plain"),
+      ("content-length", "100"),
+      ("etag", "\"x\""),
+      ("vary", "origin"),
+    ]);
+    assert!(matches!(
+      modify_compressibility_from_response(Compression::Brotli, &mut out),
+      Compression::Brotli
+    ));
+    assert_eq!(out.get("content-encoding").unwrap(), "br");
+    assert_eq!(out.get("vary").unwrap(), "Accept-Encoding, origin");
+    assert_eq!(out.get("etag").unwrap(), "W/\"x\"");
+    assert!(!out.contains_key("content-length"));
+  }
+
+  #[test]
+  fn split_absolute_form_target_cases() {
+    assert_eq!(
+      split_absolute_form_target("http://example.com"),
+      Some(("http", "example.com", "/"))
+    );
+    assert_eq!(
+      split_absolute_form_target("https://example.com/a?b=1"),
+      Some(("https", "example.com", "/a?b=1"))
+    );
+    assert_eq!(
+      split_absolute_form_target("http://example.com?q"),
+      Some(("http", "example.com", "?q"))
+    );
+    assert_eq!(split_absolute_form_target("example.com/path"), None);
+    assert_eq!(split_absolute_form_target("://example.com"), None);
+    assert_eq!(split_absolute_form_target("http://"), None);
+    assert_eq!(split_absolute_form_target("http:///path"), None);
+  }
+
+  #[test]
+  fn h1_reason_for_statuses() {
+    assert_eq!(h1_reason_for(200), b"OK");
+    assert_eq!(h1_reason_for(404), b"Not Found");
+    assert_eq!(h1_reason_for(999), b"");
+  }
+
+  #[test]
+  fn raw_date_cache_and_overflow() {
+    let now = raw_h1_date();
+    assert_eq!(now.len(), RAW_H1_DATE_LEN);
+    // Subsequent calls within the same second reuse the cached value.
+    assert_eq!(raw_h1_date(), now);
+
+    let mut cache = RawH1DateCache {
+      next_update: SystemTime::UNIX_EPOCH,
+      pos: 0,
+      value: [0; RAW_H1_DATE_LEN],
+    };
+    assert!(fmt::Write::write_str(&mut cache, "abc").is_ok());
+    assert_eq!(cache.pos, 3);
+    let too_long = "x".repeat(RAW_H1_DATE_LEN);
+    assert_eq!(
+      fmt::Write::write_str(&mut cache, &too_long),
+      Err(fmt::Error)
+    );
+  }
+
+  fn parts(
+    status: u16,
+    headers: Vec<RawHeader>,
+    trailers: Vec<RawHeader>,
+    default_text_content_type: bool,
+    content_type: Option<Vec<u8>>,
+  ) -> RawResponseParts {
+    RawResponseParts {
+      status,
+      headers,
+      trailers,
+      default_text_content_type,
+      content_type,
+    }
+  }
+
+  #[test]
+  fn raw_response_parts_helpers() {
+    let with_trailers = parts(
+      200,
+      vec![
+        raw_header(b"content-type", b"text/plain"),
+        raw_header(b"content-length", b"42"),
+      ],
+      vec![raw_header(b"x-trailer", b"1")],
+      false,
+      None,
+    );
+    assert_eq!(raw_response_content_length(&with_trailers), Some(42));
+    assert!(!raw_response_has_transfer_encoding(&with_trailers));
+    // Trailers force chunking.
+    assert!(raw_response_needs_chunked(&with_trailers));
+    let rendered_trailers = raw_response_trailers(&with_trailers);
+    assert_eq!(rendered_trailers.len(), 1);
+    assert_eq!(rendered_trailers[0].name, b"x-trailer");
+
+    let no_trailers = parts(
+      200,
+      vec![raw_header(b"content-length", b"42")],
+      Vec::new(),
+      false,
+      None,
+    );
+    assert!(!raw_response_needs_chunked(&no_trailers));
+
+    let encoding = parts(
+      200,
+      vec![raw_header(b"transfer-encoding", b"chunked")],
+      Vec::new(),
+      false,
+      None,
+    );
+    assert!(raw_response_has_transfer_encoding(&encoding));
+    assert!(raw_response_needs_chunked(&encoding));
+
+    // Content length parsing rejects junk and overflow.
+    let invalid = parts(
+      200,
+      vec![raw_header(b"content-length", b"4x")],
+      Vec::new(),
+      false,
+      None,
+    );
+    assert_eq!(raw_response_content_length(&invalid), None);
+    let overflow = parts(
+      200,
+      vec![raw_header(
+        b"content-length",
+        b"999999999999999999999999999999",
+      )],
+      Vec::new(),
+      false,
+      None,
+    );
+    assert_eq!(raw_response_content_length(&overflow), None);
+    assert_eq!(raw_response_content_length(&no_trailers), Some(42));
+
+    // Headers include the default/explicit content type and a single date.
+    let date = b"date-value";
+    let default_text =
+      parts(200, vec![raw_header(b"x-a", b"1")], Vec::new(), true, None);
+    let rendered = raw_response_headers(&default_text, date);
+    assert!(rendered.iter().any(|h| {
+      h.name == b"content-type" && h.value == b"text/plain;charset=UTF-8"
+    }));
+    assert!(
+      rendered
+        .iter()
+        .any(|h| h.name == b"date" && h.value == date)
+    );
+    assert_eq!(rendered.iter().filter(|h| h.name == b"date").count(), 1);
+
+    let explicit = parts(
+      200,
+      Vec::new(),
+      Vec::new(),
+      false,
+      Some(b"application/json".to_vec()),
+    );
+    let rendered = raw_response_headers(&explicit, date);
+    assert!(
+      rendered
+        .iter()
+        .any(|h| h.name == b"content-type" && h.value == b"application/json")
+    );
+
+    // A user-provided date wins over the generated one.
+    let with_date = parts(
+      200,
+      vec![raw_header(b"date", b"custom")],
+      Vec::new(),
+      false,
+      None,
+    );
+    let rendered = raw_response_headers(&with_date, date);
+    assert_eq!(rendered.iter().filter(|h| h.name == b"date").count(), 1);
+    assert!(rendered.iter().any(|h| h.value == b"custom"));
+  }
+
+  #[test]
+  fn limit_fixed_response_chunk_cases() {
+    let mut remaining = None;
+    assert_eq!(
+      limit_fixed_response_chunk(b"abcdef", &mut remaining),
+      (&b"abcdef"[..], false)
+    );
+    let mut remaining = Some(3);
+    assert_eq!(
+      limit_fixed_response_chunk(b"abcdef", &mut remaining),
+      (&b"abc"[..], true)
+    );
+    assert_eq!(remaining, Some(0));
+    let mut remaining = Some(10);
+    assert_eq!(
+      limit_fixed_response_chunk(b"ab", &mut remaining),
+      (&b"ab"[..], false)
+    );
+    assert_eq!(remaining, Some(8));
+  }
+
+  #[test]
+  fn raw_response_body_compression_detection() {
+    assert!(!raw_response_body_is_compressed(&ResponseBytesInner::Empty));
+    assert!(!raw_response_body_is_compressed(&ResponseBytesInner::Done));
+    assert!(!raw_response_body_is_compressed(
+      &ResponseBytesInner::from_vec(Compression::None, vec![1])
+    ));
+    assert!(!raw_response_body_is_compressed(
+      &ResponseBytesInner::from_vec(Compression::GZip, vec![1])
+    ));
+  }
+
+  #[test]
+  fn raw_response_record_status_headers_and_body() {
+    let rec = record(RawRequestHeaders::empty(), false);
+    rec.set_status(201);
+    rec.append_response_header(b"x-a".to_vec(), b"1".to_vec());
+    rec.set_response_trailers(vec![raw_header(b"x-t", b"2")]);
+    rec.set_default_text_content_type();
+    rec.set_content_type(b"text/plain".to_vec());
+    rec.set_flat_response_body(FlatResponseBody::Empty);
+    let (parts, body) = rec.clone().into_flat_response().unwrap();
+    assert_eq!(parts.status, 201);
+    assert_eq!(parts.headers.len(), 1);
+    assert_eq!(parts.trailers.len(), 1);
+    assert!(parts.default_text_content_type);
+    assert_eq!(parts.content_type.as_deref(), Some(&b"text/plain"[..]));
+    assert!(matches!(
+      body,
+      RawResponseBody::Flat(FlatResponseBody::Empty)
+    ));
+    // The body is consumed, so a second take yields nothing.
+    assert!(rec.into_flat_response().is_none());
+  }
+
+  #[test]
+  fn raw_response_record_stream_compression() {
+    // Small bodies are not compressed.
+    let rec = record(
+      RawRequestHeaders::from_h1(&[header(b"accept-encoding", b"br")]),
+      true,
+    );
+    rec.set_content_type(b"text/plain".to_vec());
+    assert!(matches!(
+      rec.prepare_stream_compression(Some(10)),
+      Compression::None
+    ));
+    // Compressible response with a large body is compressed and rewrites the
+    // response headers.
+    assert!(matches!(
+      rec.prepare_stream_compression(Some(1000)),
+      Compression::Brotli
+    ));
+    assert!(rec.0.borrow().response_headers.iter().any(|h| {
+      h.name.eq_ignore_ascii_case(b"content-encoding") && h.value == b"br"
+    }));
+
+    // Automatic compression disabled: never compress.
+    let rec = record(
+      RawRequestHeaders::from_h1(&[header(b"accept-encoding", b"br")]),
+      false,
+    );
+    rec.set_content_type(b"text/plain".to_vec());
+    assert!(matches!(
+      rec.prepare_stream_compression(None),
+      Compression::None
+    ));
+
+    // No acceptable encoding or a non-compressible response: no compression.
+    let rec = record(RawRequestHeaders::empty(), true);
+    rec.set_content_type(b"text/plain".to_vec());
+    assert!(matches!(
+      rec.prepare_stream_compression(None),
+      Compression::None
+    ));
+    let rec = record(
+      RawRequestHeaders::from_h1(&[header(b"accept-encoding", b"br")]),
+      true,
+    );
+    rec.set_content_type(b"image/png".to_vec());
+    assert!(matches!(
+      rec.prepare_stream_compression(None),
+      Compression::None
+    ));
+  }
+
+  #[test]
+  fn raw_request_body_take_paths() {
+    // No body: taking it returns an empty buffer and marks it taken.
+    let rec = record(RawRequestHeaders::empty(), false);
+    assert_eq!(rec.request_body_taken_full(), false);
+    assert_eq!(rec.try_take_full_request_body(), Some(Vec::new()));
+    assert!(rec.request_body_taken_full());
+    assert_eq!(rec.try_take_full_request_body(), Some(Vec::new()));
+    assert!(rec.take_request_body().is_none());
+
+    // A prebuffered body is returned once.
+    let rec = RawHttpRecord::new(
+      request_info(),
+      RawMethod::Post,
+      "/".to_string(),
+      RawRequestHeaders::empty(),
+      RawHttpRecordOptions {
+        request_body: Some(RawRequestBody::Prebuffered(b"hello".to_vec())),
+        upgrade: None,
+        automatic_compression: false,
+        server_state: HttpServerState::new(),
+      },
+    );
+    assert_eq!(
+      rec.try_take_full_request_body().as_deref(),
+      Some(&b"hello"[..])
+    );
+    assert_eq!(rec.try_take_full_request_body(), Some(Vec::new()));
+  }
+
+  #[test]
+  fn raw_request_cancel_signals() {
+    let rec = record(RawRequestHeaders::empty(), false);
+    assert!(!rec.cancelled());
+    let waker = deno_core::futures::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    let mut cancelled = std::pin::pin!(rec.request_cancelled());
+    // Poll once: pending, and a waker is stored for completion.
+    assert!(matches!(cancelled.as_mut().poll(&mut cx), Poll::Pending));
+    rec.cancel_request();
+    assert!(rec.cancelled());
+    assert!(matches!(
+      cancelled.as_mut().poll(&mut cx),
+      Poll::Ready(true)
+    ));
+    // cancel_unfinished_request is a no-op once the response completed.
+    rec.complete();
+    rec.cancel_unfinished_request();
+    assert!(rec.cancelled());
+  }
+
+  #[test]
+  fn direct_response_conversion() {
+    // Empty body with default text headers.
+    let rec = record(RawRequestHeaders::empty(), false);
+    let (parts, body) = raw_response_from_direct_response(
+      &rec,
+      DirectResponse {
+        status: 204,
+        headers: DirectResponseHeaders::DefaultText,
+        body: DirectResponseBody::Empty,
+      },
+    );
+    assert_eq!(parts.status, 204);
+    assert!(parts.default_text_content_type);
+    assert!(matches!(
+      body,
+      RawResponseBody::Flat(FlatResponseBody::Empty)
+    ));
+    assert!(parts.headers.is_empty());
+
+    // Content-Type equal to the default maps to default_text_content_type.
+    let (parts, _) = raw_response_from_direct_response(
+      &rec,
+      DirectResponse {
+        status: 200,
+        headers: DirectResponseHeaders::ContentType(
+          b"text/plain;charset=UTF-8".to_vec(),
+        ),
+        body: DirectResponseBody::Empty,
+      },
+    );
+    assert!(parts.default_text_content_type);
+    assert!(parts.content_type.is_none());
+
+    // Any other content type is kept verbatim.
+    let (parts, _) = raw_response_from_direct_response(
+      &rec,
+      DirectResponse {
+        status: 200,
+        headers: DirectResponseHeaders::ContentType(
+          b"application/json".to_vec(),
+        ),
+        body: DirectResponseBody::Empty,
+      },
+    );
+    assert!(!parts.default_text_content_type);
+    assert_eq!(
+      parts.content_type.as_deref(),
+      Some(&b"application/json"[..])
+    );
+
+    // Header list and byte body.
+    let (parts, body) = raw_response_from_direct_response(
+      &rec,
+      DirectResponse {
+        status: 201,
+        headers: DirectResponseHeaders::List(vec![(
+          b"x-a".to_vec(),
+          b"1".to_vec(),
+        )]),
+        body: DirectResponseBody::Bytes(BufView::from(b"body".to_vec())),
+      },
+    );
+    assert_eq!(parts.status, 201);
+    assert_eq!(parts.headers.len(), 1);
+    match body {
+      RawResponseBody::Flat(FlatResponseBody::Bytes(bytes)) => {
+        assert_eq!(&bytes[..], b"body");
+      }
+      _ => panic!("expected flat bytes"),
+    }
+  }
+
+  #[test]
+  fn direct_response_conversion_compresses_large_text() {
+    let rec = record(
+      RawRequestHeaders::from_h1(&[header(b"accept-encoding", b"br")]),
+      true,
+    );
+    let (parts, body) = raw_response_from_direct_response(
+      &rec,
+      DirectResponse {
+        status: 200,
+        headers: DirectResponseHeaders::ContentType(b"text/plain".to_vec()),
+        body: DirectResponseBody::Bytes(BufView::from(vec![b'x'; 1000])),
+      },
+    );
+    assert!(parts.headers.iter().any(|h| {
+      h.name.eq_ignore_ascii_case(b"content-encoding") && h.value == b"br"
+    }));
+    assert!(matches!(body, RawResponseBody::Stream(_)));
+
+    // A small body takes the flat path without compression.
+    let (_, body) = raw_response_from_direct_response(
+      &rec,
+      DirectResponse {
+        status: 200,
+        headers: DirectResponseHeaders::ContentType(b"text/plain".to_vec()),
+        body: DirectResponseBody::Bytes(BufView::from(b"small".to_vec())),
+      },
+    );
+    assert!(matches!(
+      body,
+      RawResponseBody::Flat(FlatResponseBody::Bytes(_))
+    ));
+
+    // Disabled compression leaves even a large body flat.
+    let rec = record(
+      RawRequestHeaders::from_h1(&[header(b"accept-encoding", b"br")]),
+      false,
+    );
+    let (_, body) = raw_response_from_direct_response(
+      &rec,
+      DirectResponse {
+        status: 200,
+        headers: DirectResponseHeaders::ContentType(b"text/plain".to_vec()),
+        body: DirectResponseBody::Bytes(BufView::from(vec![b'x'; 1000])),
+      },
+    );
+    assert!(matches!(
+      body,
+      RawResponseBody::Flat(FlatResponseBody::Bytes(_))
+    ));
+  }
+
+  #[test]
+  fn http_record_external_raw_operations() {
+    let rec = record(RawRequestHeaders::empty(), false);
+    let external = HttpRecordExternal::Raw(rec.clone());
+    assert!(!external.cancelled());
+    external.set_status(418);
+    external.append_response_header(b"x-a".to_vec(), b"1".to_vec());
+    external.set_default_text_content_type();
+    external.set_content_type(b"text/plain".to_vec());
+    external.set_flat_response_body(FlatResponseBody::Empty);
+    let (parts, _) = rec.clone().into_flat_response().unwrap();
+    assert_eq!(parts.status, 418);
+    // The raw record cannot back the hyper-only operations.
+    assert!(matches!(
+      HttpRecordExternal::Raw(rec.clone()).into_hyper("op"),
+      Err(HttpNextError::Other(_))
+    ));
+    // Setting a response body on a raw external aborts it instead.
+    external.set_response_body(ResponseBytesInner::Empty);
+    external.clone().complete();
+    assert!(external.cancelled() == false);
+  }
+
+  #[test]
+  fn http_next_error_conversions() {
+    let io_error = h1::Error::Io(io::Error::new(io::ErrorKind::Other, "x"));
+    assert!(matches!(
+      HttpNextError::from(io_error),
+      HttpNextError::Io(_)
+    ));
+    let parse = h1::Error::Parse(h1::ParseError::Invalid);
+    assert!(matches!(
+      HttpNextError::from(parse),
+      HttpNextError::Other(_)
+    ));
+  }
+}
