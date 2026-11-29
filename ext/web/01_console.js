@@ -1,5 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+/// <reference path="../../core/internal.d.ts" />
 
 // The console/inspect implementation lives in Rust (ext/web/console/); this
 // file is a thin shim that wires the cppgc-wrapped `Console` class and the

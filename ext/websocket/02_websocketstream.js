@@ -1,5 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+/// <reference path="../../core/internal.d.ts" />
 
 import { core, primordials } from "ext:core/mod.js";
 import {

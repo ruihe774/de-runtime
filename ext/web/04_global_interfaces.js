@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
+/// <reference path="../../core/internal.d.ts" />
 
 (function () {
 const { core, primordials } = __bootstrap;
