@@ -30,7 +30,7 @@ jobs:
       - name: Install Rust target
         run: rustup target add ${{ matrix.target }}
 
-      - uses: mlugg/setup-zig@v2
+      - uses: zed-industries/setup-zig@node24
         with:
           version: 0.17.1
           cache-key: release-${{ matrix.target }}
@@ -82,7 +82,7 @@ jobs:
       - name: Install Rust target
         run: rustup target add ${{ matrix.target }}
 
-      - uses: mlugg/setup-zig@v2
+      - uses: zed-industries/setup-zig@node24
         with:
           version: 0.17.1
           cache-key: debug-${{ matrix.target }}
