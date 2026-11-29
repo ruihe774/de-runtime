@@ -89,6 +89,40 @@ mod infra {
 
   use syn::File;
 
+  /// Rewrites `Ident { sym: X, span: bytes(a..b) }` in `Debug` output to
+  /// `Ident(X)`. Generated code embeds `{:?}` of `syn` types, and `Ident`
+  /// prints its span only if some crate in the build enables
+  /// `proc-macro2/span-locations` (cargo unifies it across the workspace).
+  fn normalize_ident_debug(s: &str) -> String {
+    const START: &str = "Ident { sym: ";
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(start) = rest.find(START) {
+      let tail = &rest[start + START.len()..];
+      let Some(end) = tail.find(" }") else { break };
+      let body = &tail[..end];
+      let sym = body.split(',').next().unwrap_or(body);
+      out.push_str(&rest[..start]);
+      out.push_str("Ident(");
+      out.push_str(sym);
+      out.push(')');
+      rest = &tail[end + " }".len()..];
+    }
+    out.push_str(rest);
+    out
+  }
+
+  #[test]
+  fn normalize_ident_debug_drops_spans() {
+    assert_eq!(
+      normalize_ident_debug(
+        "a Ident { sym: Wrap, span: bytes(784..788) } b Ident { sym: r#type } c"
+      ),
+      "a Ident(Wrap) b Ident(r#type) c"
+    );
+    assert_eq!(normalize_ident_debug("Ident(Wrap)"), "Ident(Wrap)");
+  }
+
   pub fn run_macro_expansion_test<F, I>(input: PathBuf, expander: F)
   where
     F: FnOnce(File) -> I,
@@ -116,7 +150,7 @@ deno_ops_compile_test_runner::prelude!();";
       .map(|tokens| {
         println!("======== Raw tokens ========:\n{}", tokens.clone());
         let tree = syn::parse2(tokens).unwrap();
-        let actual = prettyplease::unparse(&tree);
+        let actual = normalize_ident_debug(&prettyplease::unparse(&tree));
         println!("======== Generated ========:\n{}", actual);
         actual
       })
