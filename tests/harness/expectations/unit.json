@@ -46,6 +46,9 @@
   },
   "windows": {
     "tests": {
+      "tests/unit/command_test.ts": {
+        "commandWindowsRawArguments": "runs `deno --version` through cmd.exe and expects a real Deno (\"typescript\" in the output); the harness hides any installed deno from PATH"
+      },
       "tests/unit/fetch_test.ts": {
         "fetchWithInvalidContentLength2": "Windows: closing the server socket early resets the connection (ConnectionReset, os error 10054) where Unix sees an orderly close; the test then closes an already closed listener (BadResource)"
       },

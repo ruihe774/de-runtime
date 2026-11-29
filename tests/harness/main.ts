@@ -216,6 +216,22 @@ const probes: Record<
   string,
   () => Promise<{ available: boolean; why?: string }>
 > = { vsock: probeVsock };
+// PATH without the directories of a real `deno`: some tests spawn `deno` (command_test.ts's
+// commandWindowsRawArguments runs `deno --version`), which must behave the same whether or not
+// one is installed on the machine. It is not there on CI; without this, it is on a developer's.
+const pathWithoutDeno = (() => {
+  const delimiter = Deno.build.os === "windows" ? ";" : ":";
+  const exe = Deno.build.os === "windows" ? "deno.exe" : "deno";
+  return (Deno.env.get("PATH") ?? "").split(delimiter).filter((dir) => {
+    if (!dir) return true;
+    try {
+      Deno.statSync(`${dir}/${exe}`);
+      return false;
+    } catch {
+      return true;
+    }
+  }).join(delimiter);
+})();
 // Test names to skip per file (keys relative to the repository root).
 const skipByFile = new Map<string, string[]>();
 for (const [cap, entry] of Object.entries(expectations.conditional)) {
@@ -276,6 +292,7 @@ async function runFile(file: string): Promise<FileResult> {
       // it unset); an empty value counts as unset.
       env: {
         NO_COLOR: "",
+        PATH: pathWithoutDeno,
         DE_HARNESS_SKIP: JSON.stringify(skipByFile.get(rel(file)) ?? []),
         TMPDIR: tmp,
       },
