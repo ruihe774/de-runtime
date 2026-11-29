@@ -3213,4 +3213,659 @@ mod tests {
     }
     Ok(())
   }
+
+  /// An `AsyncRead` that is immediately at EOF and an `AsyncWrite` that never
+  /// accepts bytes, to drive the `WriteZero` error paths.
+  struct ZeroWriteIo;
+
+  impl AsyncRead for ZeroWriteIo {
+    fn poll_read(
+      self: Pin<&mut Self>,
+      _cx: &mut Context<'_>,
+      _buf: &mut TokioReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+      Poll::Ready(Ok(()))
+    }
+  }
+
+  impl AsyncWrite for ZeroWriteIo {
+    fn poll_write(
+      self: Pin<&mut Self>,
+      _cx: &mut Context<'_>,
+      _buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+      Poll::Ready(Ok(0))
+    }
+
+    fn poll_flush(
+      self: Pin<&mut Self>,
+      _cx: &mut Context<'_>,
+    ) -> Poll<io::Result<()>> {
+      Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(
+      self: Pin<&mut Self>,
+      _cx: &mut Context<'_>,
+    ) -> Poll<io::Result<()>> {
+      Poll::Ready(Ok(()))
+    }
+  }
+
+  fn head(status: u16, version: Version) -> ResponseHead<'static> {
+    ResponseHead {
+      version,
+      status,
+      reason: b"",
+      headers: &[],
+      keep_alive: true,
+    }
+  }
+
+  #[test]
+  fn into_upgrade_parts_returns_io_and_unread_bytes() {
+    let parts = Conn::new(FragmentIo::new(&[])).into_upgrade_parts();
+    assert!(parts.io.written.is_empty());
+    assert!(parts.read_buf.filled().is_empty());
+
+    let (io, buffered) = SharedConn::new(FragmentIo::new(&[])).into_upgrade_parts();
+    assert!(io.written.is_empty());
+    assert!(buffered.is_empty());
+  }
+
+  #[tokio::test]
+  async fn next_request_reports_eof_and_head_too_large() -> TestResult<()> {
+    // EOF before any bytes: clean end of connection, not an error.
+    let mut conn = Conn::new(FragmentIo::new(&[]));
+    {
+      let mut headers = [Header::EMPTY; crate::MAX_HEADERS];
+      assert!(conn.next_request(&mut headers).await?.is_none());
+    }
+
+    // A head that never terminates must be rejected once it exceeds the cap.
+    let oversized = vec![b'a'; MAX_HEAD_BYTES + 1];
+    let mut conn = Conn::new(FragmentIo::new(&[&oversized]));
+    let mut headers = [Header::EMPTY; crate::MAX_HEADERS];
+    assert!(matches!(
+      conn.next_request(&mut headers).await,
+      Err(Error::HeadTooLarge)
+    ));
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn next_request_rejects_malformed_head() -> TestResult<()> {
+    let mut headers = [Header::EMPTY; crate::MAX_HEADERS];
+    let mut conn =
+      Conn::new(FragmentIo::new(&[b"GET / HTTP/1.1\r\nBad Name: x\r\n\r\n"]));
+    assert!(matches!(
+      conn.next_request(&mut headers).await,
+      Err(Error::Parse(_))
+    ));
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn read_body_reports_unexpected_eof() -> TestResult<()> {
+    let input = b"POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nhel";
+    let mut conn = Conn::new(FragmentIo::new(&[input]));
+    let mut headers = [Header::EMPTY; crate::MAX_HEADERS];
+    assert!(conn.next_request(&mut headers).await?.is_some());
+    match conn.read_body_to_end(&mut Vec::new()).await {
+      Err(Error::Io(err)) => {
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+      }
+      other => panic!("expected unexpected EOF, got {other:?}"),
+    }
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn start_fixed_response_enforces_state_and_length() -> TestResult<()> {
+    let mut conn = Conn::new(FragmentIo::new(&[]));
+
+    // Nothing is active yet.
+    assert!(matches!(
+      conn.write_response_chunk(b"x").await,
+      Err(Error::ResponseStreamInactive)
+    ));
+    assert!(matches!(
+      conn.finish_response(&[]).await,
+      Err(Error::ResponseStreamInactive)
+    ));
+
+    conn.start_fixed_response(head(200, Version::Http11), 4).await?;
+    // A second response cannot start on the same connection.
+    assert!(matches!(
+      conn.start_fixed_response(head(200, Version::Http11), 1).await,
+      Err(Error::ResponseStreamActive)
+    ));
+    // Overlong and then short bodies are rejected.
+    assert!(matches!(
+      conn.write_response_chunk(b"toolong").await,
+      Err(Error::ResponseBodyTooLong)
+    ));
+    conn.write_response_chunk(b"ab").await?;
+    assert!(matches!(
+      conn.finish_response(&[]).await,
+      Err(Error::ResponseBodyTooShort)
+    ));
+    conn.write_response_chunk(b"cd").await?;
+    conn.finish_response(&[]).await?;
+    assert!(matches!(
+      conn.write_response_chunk(b"x").await,
+      Err(Error::ResponseStreamInactive)
+    ));
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn no_body_status_ignores_streamed_chunks() -> TestResult<()> {
+    let mut conn = Conn::new(FragmentIo::new(&[]));
+    conn.start_fixed_response(head(204, Version::Http11), 10).await?;
+    // 204 has no body; chunks are dropped rather than counted against the
+    // declared content length.
+    conn.write_response_chunk(b"ignored").await?;
+    conn.finish_response(&[]).await?;
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn http10_streaming_response_is_close_delimited() -> TestResult<()> {
+    let mut conn = Conn::new(FragmentIo::new(&[]));
+    conn.start_chunked_response(head(200, Version::Http10)).await?;
+    conn.write_response_chunk(b"body").await?;
+    conn.finish_response(&[]).await?;
+    // The connection can be reused for the next response.
+    conn.start_chunked_response(head(200, Version::Http11)).await?;
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn chunked_response_skips_empty_chunks() -> TestResult<()> {
+    let mut conn = Conn::new(FragmentIo::new(&[]));
+    conn.start_chunked_response(head(200, Version::Http11)).await?;
+    conn.write_response_chunk(b"").await?;
+    conn.write_response_chunk(b"abc").await?;
+    conn.finish_response(&[Header {
+      name: b"x-trailer",
+      value: b"1",
+    }])
+    .await?;
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn shared_conn_fast_response_respects_capacity_and_state() -> TestResult<()>
+  {
+    let mut conn = SharedConn::new(FragmentIo::new(&[]));
+    let mut scratch = SharedScratch::new(1024, 512);
+
+    // A body that cannot fit in the scratch buffer takes the slow path.
+    let large = vec![b'a'; scratch.write_buf.capacity()];
+    assert!(
+      !conn
+        .try_write_default_text_response_with_scratch(
+          &mut scratch,
+          b"date",
+          &large,
+          true,
+        )
+        .await?
+    );
+
+    // Small responses are written directly.
+    assert!(
+      conn
+        .try_write_default_text_response_with_scratch(
+          &mut scratch,
+          b"date",
+          b"hi",
+          true,
+        )
+        .await?
+    );
+    let long_type = vec![b'x'; scratch.write_buf.capacity()];
+    assert!(
+      !conn
+        .try_write_content_type_response_with_scratch(
+          &mut scratch,
+          &long_type,
+          b"date",
+          b"hi",
+          true,
+        )
+        .await?
+    );
+    assert!(
+      conn
+        .try_write_content_type_response_with_scratch(
+          &mut scratch,
+          b"text/plain",
+          b"date",
+          b"hi",
+          true,
+        )
+        .await?
+    );
+
+    // Once a streaming response is active the fast path must refuse to write.
+    let mut head_writer =
+      SharedChunkedResponseHeadWriter::new(head(200, Version::Http11));
+    std::future::poll_fn(|cx| {
+      conn.poll_start_chunked_response_with(cx, &mut scratch, &mut head_writer)
+    })
+    .await?;
+    assert!(matches!(
+      conn
+        .try_write_default_text_response_with_scratch(
+          &mut scratch,
+          b"date",
+          b"hi",
+          true,
+        )
+        .await,
+      Err(Error::ResponseStreamActive)
+    ));
+    assert!(matches!(
+      conn
+        .try_write_content_type_response_with_scratch(
+          &mut scratch,
+          b"text/plain",
+          b"date",
+          b"hi",
+          true,
+        )
+        .await,
+      Err(Error::ResponseStreamActive)
+    ));
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn shared_conn_fixed_response_state_machine() -> TestResult<()> {
+    let mut conn = SharedConn::new(FragmentIo::new(&[]));
+    let mut scratch = SharedScratch::default();
+
+    // Not active yet.
+    assert!(matches!(
+      std::future::poll_fn(|cx| conn.poll_write_response_chunk_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseChunkWriter::new(b"x"),
+      ))
+      .await,
+      Err(Error::ResponseStreamInactive)
+    ));
+    assert!(matches!(
+      std::future::poll_fn(|cx| conn.poll_finish_response_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseEndWriter::new(&[]),
+      ))
+      .await,
+      Err(Error::ResponseStreamInactive)
+    ));
+
+    let mut fixed_writer =
+      SharedFixedResponseHeadWriter::new(head(200, Version::Http11), 4);
+    std::future::poll_fn(|cx| {
+      conn.poll_start_fixed_response_with(cx, &mut scratch, &mut fixed_writer)
+    })
+    .await?;
+    // Cannot start another response while this one is active.
+    assert!(matches!(
+      std::future::poll_fn(|cx| conn.poll_start_fixed_response_with(
+        cx,
+        &mut scratch,
+        &mut SharedFixedResponseHeadWriter::new(head(200, Version::Http11), 1),
+      ))
+      .await,
+      Err(Error::ResponseStreamActive)
+    ));
+    // Overlong body.
+    assert!(matches!(
+      std::future::poll_fn(|cx| conn.poll_write_response_chunk_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseChunkWriter::new(b"toolong"),
+      ))
+      .await,
+      Err(Error::ResponseBodyTooLong)
+    ));
+    std::future::poll_fn(|cx| {
+      conn.poll_write_response_chunk_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseChunkWriter::new(b"ab"),
+      )
+    })
+    .await?;
+    // Underflow at finish.
+    assert!(matches!(
+      std::future::poll_fn(|cx| conn.poll_finish_response_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseEndWriter::new(&[]),
+      ))
+      .await,
+      Err(Error::ResponseBodyTooShort)
+    ));
+    std::future::poll_fn(|cx| {
+      conn.poll_write_response_chunk_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseChunkWriter::new(b"cd"),
+      )
+    })
+    .await?;
+    std::future::poll_fn(|cx| conn.poll_finish_response_with(
+      cx,
+      &mut scratch,
+      &mut SharedResponseEndWriter::new(&[]),
+    ))
+    .await?;
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn shared_conn_body_writer_tracks_response_state() -> TestResult<()> {
+    let mut conn = SharedConn::new(FragmentIo::new(&[]));
+    let mut scratch = SharedScratch::default();
+
+    // Idle: no response stream.
+    assert!(matches!(
+      std::future::poll_fn(|cx| conn.poll_write_response_body_with(
+        cx,
+        &mut SharedResponseBodyWriter::new(b"x"),
+      ))
+      .await,
+      Err(Error::ResponseStreamInactive)
+    ));
+
+    // NoBody: body bytes are silently dropped.
+    let mut head_writer =
+      SharedFixedResponseHeadWriter::new(head(204, Version::Http11), 4);
+    std::future::poll_fn(|cx| {
+      conn.poll_start_fixed_response_with(cx, &mut scratch, &mut head_writer)
+    })
+    .await?;
+    std::future::poll_fn(|cx| {
+      conn.poll_write_response_body_with(
+        cx,
+        &mut SharedResponseBodyWriter::new(b"ignored"),
+      )
+    })
+    .await?;
+    std::future::poll_fn(|cx| conn.poll_finish_response_with(
+      cx,
+      &mut scratch,
+      &mut SharedResponseEndWriter::new(&[]),
+    ))
+    .await?;
+
+    // Chunked responses must use the chunk api, not the raw body api.
+    let mut head_writer =
+      SharedChunkedResponseHeadWriter::new(head(200, Version::Http11));
+    std::future::poll_fn(|cx| {
+      conn.poll_start_chunked_response_with(cx, &mut scratch, &mut head_writer)
+    })
+    .await?;
+    assert!(matches!(
+      std::future::poll_fn(|cx| conn.poll_write_response_body_with(
+        cx,
+        &mut SharedResponseBodyWriter::new(b"x"),
+      ))
+      .await,
+      Err(Error::ResponseStreamInactive)
+    ));
+    // A NoBody chunked response drops chunks and finishes cleanly.
+    std::future::poll_fn(|cx| conn.poll_finish_response_with(
+      cx,
+      &mut scratch,
+      &mut SharedResponseEndWriter::new(&[]),
+    ))
+    .await?;
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn shared_conn_close_delimited_body_api() -> TestResult<()> {
+    let mut conn = SharedConn::new(FragmentIo::new(&[]));
+    let mut scratch = SharedScratch::default();
+    let mut head_writer =
+      SharedChunkedResponseHeadWriter::new(head(200, Version::Http10));
+    std::future::poll_fn(|cx| {
+      conn.poll_start_chunked_response_with(cx, &mut scratch, &mut head_writer)
+    })
+    .await?;
+    std::future::poll_fn(|cx| {
+      conn.poll_write_response_body_with(
+        cx,
+        &mut SharedResponseBodyWriter::new(b"body"),
+      )
+    })
+    .await?;
+    std::future::poll_fn(|cx| conn.poll_write_response_chunk_with(
+      cx,
+      &mut scratch,
+      &mut SharedResponseChunkWriter::new(b"more"),
+    ))
+    .await?;
+    std::future::poll_fn(|cx| conn.poll_finish_response_with(
+      cx,
+      &mut scratch,
+      &mut SharedResponseEndWriter::new(&[]),
+    ))
+    .await?;
+    Ok(())
+  }
+
+  /// Accepts at most `remaining` bytes total, then reports a zero write.
+  struct LimitedWriteIo {
+    remaining: usize,
+  }
+
+  impl AsyncRead for LimitedWriteIo {
+    fn poll_read(
+      self: Pin<&mut Self>,
+      _cx: &mut Context<'_>,
+      _buf: &mut TokioReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+      Poll::Ready(Ok(()))
+    }
+  }
+
+  impl AsyncWrite for LimitedWriteIo {
+    fn poll_write(
+      mut self: Pin<&mut Self>,
+      _cx: &mut Context<'_>,
+      buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+      let n = buf.len().min(self.remaining);
+      self.remaining -= n;
+      Poll::Ready(Ok(n))
+    }
+
+    fn poll_flush(
+      self: Pin<&mut Self>,
+      _cx: &mut Context<'_>,
+    ) -> Poll<io::Result<()>> {
+      Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(
+      self: Pin<&mut Self>,
+      _cx: &mut Context<'_>,
+    ) -> Poll<io::Result<()>> {
+      Poll::Ready(Ok(()))
+    }
+  }
+
+  #[tokio::test]
+  async fn shared_conn_write_zero_is_reported() -> TestResult<()> {
+    // Small body: head + body coalesced into one write that accepts nothing.
+    let mut conn = SharedConn::new(ZeroWriteIo);
+    let mut scratch = SharedScratch::default();
+    let response = Response {
+      version: Version::Http11,
+      status: 200,
+      reason: b"OK",
+      headers: &[],
+      body: ResponseBody::Bytes(b"body"),
+      keep_alive: true,
+    };
+    let mut writer = SharedResponseWriter::new(response);
+    assert!(matches!(
+      std::future::poll_fn(|cx| {
+        conn.poll_write_response_with(cx, &mut scratch, &mut writer)
+      })
+      .await,
+      Err(Error::Io(_))
+    ));
+
+    // Body too large to coalesce: the separate head write accepts nothing.
+    let mut conn = SharedConn::new(ZeroWriteIo);
+    let mut scratch = SharedScratch::default();
+    let large = vec![b'a'; scratch.write_buf.capacity()];
+    let response = Response {
+      version: Version::Http11,
+      status: 200,
+      reason: b"OK",
+      headers: &[],
+      body: ResponseBody::Bytes(&large),
+      keep_alive: true,
+    };
+    let mut writer = SharedResponseWriter::new(response);
+    assert!(matches!(
+      std::future::poll_fn(|cx| {
+        conn.poll_write_response_with(cx, &mut scratch, &mut writer)
+      })
+      .await,
+      Err(Error::Io(_))
+    ));
+
+    // Head fits, then the body write accepts nothing.
+    let mut conn = SharedConn::new(LimitedWriteIo { remaining: 100 });
+    let mut scratch = SharedScratch::default();
+    let large = vec![b'a'; scratch.write_buf.capacity()];
+    let response = Response {
+      version: Version::Http11,
+      status: 200,
+      reason: b"OK",
+      headers: &[],
+      body: ResponseBody::Bytes(&large),
+      keep_alive: true,
+    };
+    let mut writer = SharedResponseWriter::new(response);
+    assert!(matches!(
+      std::future::poll_fn(|cx| {
+        conn.poll_write_response_with(cx, &mut scratch, &mut writer)
+      })
+      .await,
+      Err(Error::Io(_))
+    ));
+
+    // Fixed response head write fails.
+    let mut conn = SharedConn::new(ZeroWriteIo);
+    let mut scratch = SharedScratch::default();
+    let mut fixed_writer =
+      SharedFixedResponseHeadWriter::new(head(200, Version::Http11), 1);
+    assert!(matches!(
+      std::future::poll_fn(|cx| {
+        conn.poll_start_fixed_response_with(cx, &mut scratch, &mut fixed_writer)
+      })
+      .await,
+      Err(Error::Io(_))
+    ));
+
+    // Flushing a pending chunked buffer fails.
+    let mut conn = SharedConn::new(ZeroWriteIo);
+    let mut scratch = SharedScratch::default();
+    scratch.write_buf.extend_from_slice(b"pending");
+    assert!(matches!(
+      std::future::poll_fn(|cx| conn.poll_flush_write_buf(cx, &mut scratch))
+        .await,
+      Err(Error::Io(_))
+    ));
+
+    // Close-delimited body writes fail.
+    let mut conn = SharedConn::new(ZeroWriteIo);
+    let mut writer = SharedResponseBodyWriter::new(b"body");
+    // The head is written first on a real close-delimited response; with a
+    // zero-write sink it fails, so drive the body path with the state forced.
+    conn.response_state = ResponseState::CloseDelimited;
+    assert!(matches!(
+      std::future::poll_fn(|cx| {
+        conn.poll_write_response_body_with(cx, &mut writer)
+      })
+      .await,
+      Err(Error::Io(_))
+    ));
+    // And the raw chunk api's close-delimited path.
+    let mut conn = SharedConn::new(ZeroWriteIo);
+    conn.response_state = ResponseState::CloseDelimited;
+    let mut chunk_writer = SharedResponseChunkWriter::new(b"body");
+    assert!(matches!(
+      std::future::poll_fn(|cx| {
+        conn.poll_write_response_chunk_with(
+          cx,
+          &mut SharedScratch::default(),
+          &mut chunk_writer,
+        )
+      })
+      .await,
+      Err(Error::Io(_))
+    ));
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn shared_conn_next_request_handles_eof_and_large_head() -> TestResult<()> {
+    // EOF: no request, no error.
+    let mut conn = SharedConn::new(FragmentIo::new(&[]));
+    let mut scratch = SharedScratch::default();
+    let request = std::future::poll_fn(|cx| {
+      conn.poll_next_request_with(cx, &mut scratch, |request| {
+        request.method.to_vec()
+      })
+    })
+    .await?;
+    assert!(request.is_none());
+
+    // An oversized unterminated head is rejected.
+    let oversized = vec![b'a'; MAX_HEAD_BYTES + 1];
+    let mut conn = SharedConn::new(FragmentIo::new(&[&oversized]));
+    let mut scratch = SharedScratch::default();
+    assert!(matches!(
+      std::future::poll_fn(|cx| {
+        conn.poll_next_request_with(cx, &mut scratch, |request| {
+          request.method.to_vec()
+        })
+      })
+      .await,
+      Err(Error::HeadTooLarge)
+    ));
+    Ok(())
+  }
+
+  #[tokio::test]
+  async fn shared_conn_read_body_to_end_with_scratch() -> TestResult<()> {
+    let (mut client, server) = tokio::io::duplex(64 * 1024);
+    client
+      .write_all(b"POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nhello")
+      .await?;
+    let mut conn = SharedConn::new(server);
+    let mut scratch = SharedScratch::default();
+    let body_kind = std::future::poll_fn(|cx| {
+      conn.poll_next_request_with(cx, &mut scratch, |request| request.body)
+    })
+    .await?
+    .unwrap();
+    assert_eq!(body_kind, BodyKind::ContentLength(5));
+    let mut body = Vec::new();
+    conn.read_body_to_end_with_scratch(&mut scratch, &mut body).await?;
+    assert_eq!(body, b"hello");
+    Ok(())
+  }
 }
