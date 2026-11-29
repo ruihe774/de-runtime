@@ -62,6 +62,11 @@ check "flags: location/unstable" 0 "http://x.test/ function a,b" \
   -- run --location http://x.test/ --unstable-net --no-prompt -q --v8-flags=--expose-gc flags.js a b
 check "flags: unknown unstable"  2 "unknown flag"  -- run --unstable-nope flags.js
 check "flags: missing --cert"    1 "--cert"        -- run --cert does-not-exist.pem flags.js
+check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaught (in promise) Error: boom x 1
+  throw new Error(\`boom \${shape.name} \${id}\`, { cause: new TypeError(\"inner\") });
+        ^
+    at fail (file://$PWD/uncaught.ts:7:9)" -- run uncaught.ts
+check "uncaught error: cause chain" 1 "Caused by: TypeError: inner" -- run uncaught.ts
 check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" -- run -A workers.js
 check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
 check "short permission flags"   0 "undefined undefined" -- run -RW -N=localhost flags.js
