@@ -142,6 +142,9 @@ unix_only check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit
 unix_only check "at most 32 blocking threads" 0 "ok"         -- run -A blocking_threads.js
 unix_only check "heap limit from system memory" 0 "ok"       -- run -A heap_limit.js
 unix_only check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
+check "command: output/status/spawn/stdio/kill" 0 "ok" -- run -A process.js
+check "command: run permission denied" 0 "ok" -- run command_denied.js
+unix_only check "signals: listener delivery and removal" 0 "ok" -- run -A signals.js
 check "import map as a file: URL" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
   -- run --import-map="$HERE_URL/modules/import_map.json" modules/main.ts
 check "remote import map is rejected" 1 "remote import maps are not supported" \
