@@ -63,9 +63,3 @@ cargo clippy -p de-runtime
   the prompt flushes pending input).
 - Keep changes minimal; add a smoke test in `tests/smoke/` for behaviour changes.
 - Commit messages: imperative, descriptive subject. No force pushes.
-
-## Pending work
-
-- Conformance: `fetch/api/abort/keepalive.html` passes its first subtest (the suspected GC problem with dropped
-  responses did not reproduce); the second ("aborting a detached keepalive fetch...") needs an iframe/DOM, which the WPT
-  runner (plain runtime) lacks.
