@@ -23,6 +23,7 @@ use crate::import_permissions::FetchError;
 use crate::import_permissions::HopCheck;
 use crate::import_permissions::failed;
 use crate::import_permissions::get_checked;
+use crate::version::USER_AGENT;
 use deno_core::ModuleSpecifier;
 use deno_core::serde::Deserialize;
 use deno_core::serde::Serialize;
@@ -62,6 +63,9 @@ pub fn build_client(
   .map_err(|e| format!("TLS configuration: {e}"))?;
   reqwest::Client::builder()
     .use_preconfigured_tls(tls)
+    // What `fetch` and WebSocket requests send; esm.sh and others pick the
+    // build they serve from it.
+    .user_agent(USER_AGENT)
     // Redirects are followed by hand so that every hop can be checked against
     // the import permissions (see `import_permissions::get_checked`).
     .redirect(reqwest::redirect::Policy::none())
@@ -280,6 +284,11 @@ pub async fn fetch_remote(
       "Import '{specifier}' failed: the {status} response of '{}' has no Location header",
       response.url()
     )));
+  }
+  if status == reqwest::StatusCode::NOT_FOUND {
+    // Like upstream, a missing module is "Module not found", not a bare
+    // status error.
+    return Err(failed(format!("Module not found \"{}\".", response.url())));
   }
   let response = response.error_for_status().map_err(failed)?;
   // Only a complete body is a module (no Range header is sent).

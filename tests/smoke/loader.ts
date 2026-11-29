@@ -18,6 +18,12 @@ const server = Deno.serve({ port: 0, onListen() {} }, (req) => {
       return new Response("export default 'plain ok';", { headers: { "content-type": "text/plain" } });
     case "/data.txt":
       return new Response("\ufeffremote text", { headers: { "content-type": "text/plain" } });
+    // What the download sends (esm.sh and others pick a build from it).
+    case "/user-agent.js":
+      return new Response(
+        `export default ${JSON.stringify(req.headers.get("user-agent"))};`,
+        { headers: js },
+      );
     default:
       return new Response("not found", { status: 404 });
   }
@@ -26,6 +32,18 @@ const base = `http://localhost:${server.addr.port}`;
 
 assertEquals((await import(`${base}/start.js`)).default, "from real/dep.js");
 assertEquals((await import(`${base}/plain.js`)).default, "plain ok");
+assertEquals(
+  (await import(`${base}/user-agent.js`)).default,
+  navigator.userAgent,
+);
+
+// A 404 is "Module not found", like a missing local module.
+let notFound = "";
+await import(`${base}/missing.js`).catch((e) => (notFound = String(e)));
+assertEquals(
+  notFound,
+  `TypeError: Module not found "${base}/missing.js".`,
+);
 
 let error = "";
 await import(`${base}/page.html`).catch((e) => (error = String(e)));

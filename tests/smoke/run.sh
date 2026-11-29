@@ -117,6 +117,9 @@ check "import permissions"       0 "ok"            -- run -A import_permissions.
 check "module cache: records, refetch, redirects re-checked" 0 "ok" -- run -A module_cache.ts
 check "loader security: importer, attributes, import map, defaults" 0 "ok" -- run -A loader_security.ts
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
+check "loader: decorators (TC39)" 0 "decorator class Greeter
+hello" -- run decorators.ts
+check "loader: .d.ts is an empty module" 0 "declaration imported" -- run import_dts.ts
 check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for allow-run" -- run --allow-run=no-such-bin hello.js
 check_absent "log: -q silences info" "Failed to resolve" -- run -q --allow-run=no-such-bin hello.js
 check_absent "log: --log-level=error silences info" "Failed to resolve" -- run --log-level=error --allow-run=no-such-bin hello.js

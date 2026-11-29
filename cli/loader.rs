@@ -161,9 +161,16 @@ fn parse(
 fn transpile(
   parsed: ParsedSource,
 ) -> Result<(String, Option<String>), ModuleLoaderError> {
+  // Decorators are transpiled with TC39 (`Ecma`) semantics, as upstream does
+  // when no tsconfig asks for the legacy TypeScript ones. `Default` leaves
+  // them as they are, which V8 then rejects.
+  let options = deno_ast::TranspileOptions {
+    decorators: deno_ast::DecoratorsTranspileOption::Ecma,
+    ..Default::default()
+  };
   let emitted = parsed
     .transpile(
-      &Default::default(),
+      &options,
       &Default::default(),
       &deno_ast::EmitOptions {
         source_map: SourceMapOption::Separate,
@@ -223,12 +230,11 @@ impl ModuleLoader for Loader {
     std::fs::read(path).ok().map(Cow::Owned)
   }
 
-  fn source_map_source_exists(&self, url: &str) -> Option<bool> {
-    let url = ModuleSpecifier::parse(url).ok()?;
-    if self.sources.borrow().contains_key(url.as_str()) {
-      return Some(true);
-    }
-    Some(url.to_file_path().ok()?.exists())
+  /// Like upstream, every source a source map names counts as existing: the
+  /// file is not touched, which would leak to a module without read
+  /// permission whether a local file exists.
+  fn source_map_source_exists(&self, _url: &str) -> Option<bool> {
+    Some(true)
   }
 
   /// The line (0-based) of the original source of `file_name`.
@@ -472,9 +478,14 @@ impl ModuleLoader for Loader {
             ModuleType::Wasm,
             ModuleSourceCode::Bytes(bytes.into_boxed_slice().into()),
           ),
+          // Declaration files only declare types: they transpile to an empty
+          // module, which is what upstream runs for them too.
           MediaType::TypeScript
           | MediaType::Mts
           | MediaType::Cts
+          | MediaType::Dts
+          | MediaType::Dmts
+          | MediaType::Dcts
           | MediaType::Tsx
           | MediaType::Jsx => {
             let original: Arc<str> = text(bytes)?.into();
