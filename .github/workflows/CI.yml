@@ -337,8 +337,6 @@ jobs:
 
   wpt:
     name: WPT (x86_64-unknown-linux-gnu)
-    # Slow (about 10 minutes): pull requests and manual runs only.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     needs: build-debug
     runs-on: ubuntu-26.04
     timeout-minutes: 60
