@@ -1436,3 +1436,450 @@ pub fn open_options_for_checked_path(
 
   opts
 }
+
+#[cfg(test)]
+mod tests {
+  use std::sync::atomic::AtomicU64;
+  use std::sync::atomic::Ordering;
+
+  use super::*;
+
+  static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+  struct TempDir(PathBuf);
+
+  impl TempDir {
+    fn new() -> Self {
+      let path = std::env::temp_dir().join(format!(
+        "deno_fs_std_test_{}_{}_{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed),
+        rand::random::<u32>()
+      ));
+      fs::create_dir_all(&path).unwrap();
+      Self(path)
+    }
+
+    fn path(&self) -> &Path {
+      &self.0
+    }
+
+    fn child(&self, name: &str) -> PathBuf {
+      self.0.join(name)
+    }
+  }
+
+  impl Drop for TempDir {
+    fn drop(&mut self) {
+      let _ = fs::remove_dir_all(&self.0);
+    }
+  }
+
+  fn checked(path: &Path) -> CheckedPath<'_> {
+    CheckedPath::unsafe_new(Cow::Borrowed(path))
+  }
+
+  fn checked_buf(path: &Path) -> CheckedPathBuf {
+    CheckedPathBuf::unsafe_new(path.to_path_buf())
+  }
+
+  #[test]
+  fn write_read_stat_utime_and_truncate() {
+    let tmp = TempDir::new();
+    let fs_impl = RealFs;
+    let file = tmp.child("a.txt");
+
+    fs_impl
+      .write_file_sync(
+        &checked(&file),
+        OpenOptions::write(true, false, false, Some(0o640)),
+        b"hello",
+      )
+      .unwrap();
+    let read = fs_impl
+      .read_file_sync(&checked(&file), OpenOptions::read())
+      .unwrap();
+    assert_eq!(&*read, b"hello");
+
+    let stat = fs_impl.stat_sync(&checked(&file)).unwrap();
+    assert!(stat.is_file);
+    assert!(!stat.is_directory);
+    assert_eq!(stat.size, 5);
+    #[cfg(unix)]
+    assert_eq!(stat.mode & 0o777, 0o640);
+
+    let lstat = fs_impl.lstat_sync(&checked(&file)).unwrap();
+    assert!(lstat.is_file);
+
+    // `utime_sync` sets both times (in milliseconds).
+    fs_impl
+      .utime_sync(&checked(&file), 1_600_000_000, 0, 1_600_000_001, 0)
+      .unwrap();
+    let stat = fs_impl.stat_sync(&checked(&file)).unwrap();
+    assert_eq!(stat.mtime, Some(1_600_000_001_000));
+
+    fs_impl.truncate_sync(&checked(&file), 2).unwrap();
+    let read = fs_impl
+      .read_file_sync(&checked(&file), OpenOptions::read())
+      .unwrap();
+    assert_eq!(&*read, b"he");
+  }
+
+  #[test]
+  fn chmod_chown_lchmod_lchown_and_lutime() {
+    let tmp = TempDir::new();
+    let fs_impl = RealFs;
+    let file = tmp.child("b.txt");
+    fs::write(&file, b"x").unwrap();
+
+    #[cfg(unix)]
+    {
+      use std::os::unix::fs::PermissionsExt;
+      fs_impl.chmod_sync(&checked(&file), 0o600).unwrap();
+      assert_eq!(
+        fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+      );
+
+      // chown with no changes is a no-op that still exercises the syscall.
+      fs_impl.chown_sync(&checked(&file), None, None).unwrap();
+
+      // Linux has no lchmod; the implementation reports NotSupported.
+      let err = fs_impl.lchmod_sync(&checked(&file), 0o600).unwrap_err();
+      assert!(matches!(err, FsError::NotSupported));
+    }
+
+    let link = tmp.child("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(&file, &link).unwrap();
+
+    // lchown with no changes and lutime on the symlink itself.
+    fs_impl.lchown_sync(&checked(&link), None, None).unwrap();
+    fs_impl
+      .lutime_sync(&checked(&link), 1_500_000_000, 0, 1_500_000_001, 0)
+      .unwrap();
+  }
+
+  #[test]
+  fn mkdir_remove_and_read_dir() {
+    let tmp = TempDir::new();
+    let fs_impl = RealFs;
+    let dir = tmp.child("dir");
+
+    // `mode` exercises the unix DirBuilder branch.
+    fs_impl
+      .mkdir_sync(&checked(&dir), false, Some(0o700))
+      .unwrap();
+    assert!(dir.is_dir());
+    // Recursive creation of nested directories.
+    fs_impl
+      .mkdir_sync(&checked(&tmp.child("a/b/c")), true, None)
+      .unwrap();
+    assert!(tmp.child("a/b/c").is_dir());
+    assert!(fs_impl.exists_sync(&checked(&tmp.child("a/b/c"))));
+
+    fs::write(dir.join("file"), b"data").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.join("file"), dir.join("link")).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(dir.join("file"), dir.join("link"))
+      .unwrap();
+
+    let mut names: Vec<_> = fs_impl
+      .read_dir_sync(&checked(&dir))
+      .unwrap()
+      .into_iter()
+      .map(|e| e.name)
+      .collect();
+    names.sort();
+    assert_eq!(names, ["file", "link"]);
+
+    // Removing a file, a symlink, an empty directory and a tree.
+    fs_impl
+      .remove_sync(&checked(&dir.join("link")), false)
+      .unwrap();
+    fs_impl
+      .remove_sync(&checked(&dir.join("file")), false)
+      .unwrap();
+    fs_impl.remove_sync(&checked(&dir), false).unwrap();
+    assert!(!dir.exists());
+    fs_impl
+      .remove_sync(&checked(&tmp.child("a")), true)
+      .unwrap();
+    assert!(!tmp.child("a").exists());
+
+    // Removing a missing path reports an error.
+    assert!(
+      fs_impl
+        .remove_sync(&checked(&tmp.child("missing")), true)
+        .is_err()
+    );
+  }
+
+  #[test]
+  fn rename_link_symlink_read_link_and_realpath() {
+    let tmp = TempDir::new();
+    let fs_impl = RealFs;
+    let a = tmp.child("a");
+    let b = tmp.child("b");
+    let link = tmp.child("link");
+    fs::write(&a, b"data").unwrap();
+
+    fs_impl.rename_sync(&checked(&a), &checked(&b)).unwrap();
+    assert!(!a.exists());
+    assert!(b.exists());
+
+    let hard = tmp.child("hard");
+    fs_impl.link_sync(&checked(&b), &checked(&hard)).unwrap();
+    assert_eq!(fs::read(&hard).unwrap(), b"data");
+
+    fs_impl
+      .symlink_sync(&checked(&b), &checked(&link), Some(FsFileType::File))
+      .unwrap();
+    assert_eq!(fs_impl.read_link_sync(&checked(&link)).unwrap(), b);
+
+    let real = fs_impl.realpath_sync(&checked(&link)).unwrap();
+    assert_eq!(real, b.canonicalize().unwrap());
+    assert!(fs_impl.exists_sync(&checked(&b)));
+    assert!(!fs_impl.exists_sync(&checked(&tmp.child("nope"))));
+  }
+
+  #[test]
+  fn copy_file_and_cp() {
+    let tmp = TempDir::new();
+    let fs_impl = RealFs;
+    let src = tmp.child("src");
+    fs::write(&src, b"payload").unwrap();
+
+    // Copying a file onto itself is rejected.
+    assert!(copy_file(&src, &src).is_err());
+    assert!(
+      fs_impl
+        .copy_file_sync(&checked(&src), &checked(&src))
+        .is_err()
+    );
+
+    let dst = tmp.child("dst");
+    fs_impl
+      .copy_file_sync(&checked(&src), &checked(&dst))
+      .unwrap();
+    assert_eq!(fs::read(&dst).unwrap(), b"payload");
+
+    // Directory trees, including symlinks and empty directories.
+    let tree = tmp.child("tree");
+    fs::create_dir(&tree).unwrap();
+    fs::write(tree.join("one"), b"1").unwrap();
+    fs::create_dir(tree.join("empty")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(tree.join("one"), tree.join("link")).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(tree.join("one"), tree.join("link"))
+      .unwrap();
+
+    let copy = tmp.child("copy");
+    fs_impl.cp_sync(&checked(&tree), &checked(&copy)).unwrap();
+    assert_eq!(fs::read(copy.join("one")).unwrap(), b"1");
+    assert!(copy.join("empty").is_dir());
+    assert!(copy.join("link").is_symlink());
+
+    // Copying a source file into an existing directory keeps its file name.
+    let into = tmp.child("into");
+    fs::create_dir(&into).unwrap();
+    fs_impl.cp_sync(&checked(&src), &checked(&into)).unwrap();
+    assert_eq!(fs::read(into.join("src")).unwrap(), b"payload");
+
+    // A source identical to the destination is rejected.
+    assert!(fs_impl.cp_sync(&checked(&src), &checked(&src)).is_err());
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn cp_rejects_sockets() {
+    let tmp = TempDir::new();
+    let fs_impl = RealFs;
+    let socket_path = tmp.child("sock");
+    let _listener =
+      std::os::unix::net::UnixListener::bind(&socket_path).unwrap();
+    let err = fs_impl
+      .cp_sync(&checked(&socket_path), &checked(&tmp.child("out")))
+      .unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+  }
+
+  #[test]
+  fn statfs_and_open_options() {
+    let tmp = TempDir::new();
+    let fs_impl = RealFs;
+
+    let stat = fs_impl.statfs_sync(&checked(tmp.path()), false).unwrap();
+    assert!(stat.bsize > 0);
+    let stat64 = fs_impl.statfs_sync(&checked(tmp.path()), true).unwrap();
+    assert!(stat64.bsize > 0);
+    assert!(statfs(tmp.path(), false).is_ok());
+    assert!(statfs(&tmp.child("missing"), false).is_err());
+
+    // O_RDONLY | O_CREAT: create if missing, then open read-only.
+    let file = tmp.child("created");
+    let options = OpenOptions::from(libc::O_RDONLY | libc::O_CREAT);
+    let mut opened = open_with_checked_path(options, &checked(&file)).unwrap();
+    assert_eq!(opened.read(&mut [0u8; 1]).unwrap_or(0), 0);
+    assert!(file.exists());
+
+    // mode + custom_flags go through the unix builder branches.
+    let with_flags = OpenOptions {
+      read: true,
+      write: true,
+      create: true,
+      custom_flags: Some(libc::O_CLOEXEC),
+      mode: Some(0o600),
+      ..Default::default()
+    };
+    let _ = open_with_checked_path(with_flags, &checked(&file)).unwrap();
+
+    // `open_options` covers truncate suppression when create_new is set.
+    let rebuilt = open_options(OpenOptions {
+      write: true,
+      create_new: true,
+      truncate: true,
+      ..Default::default()
+    });
+    // create_new still fails on the now-existing file.
+    let _ = open_with_checked_path(
+      OpenOptions {
+        write: true,
+        create_new: true,
+        truncate: true,
+        ..Default::default()
+      },
+      &checked(&file),
+    )
+    .unwrap_err();
+    let _ = rebuilt;
+  }
+
+  #[tokio::test]
+  async fn async_file_system_methods() {
+    let tmp = TempDir::new();
+    let fs_impl = RealFs;
+    let file = tmp.child("async.txt");
+
+    fs_impl
+      .write_file_async(
+        checked_buf(&file),
+        OpenOptions::write(true, false, false, Some(0o644)),
+        b"async".to_vec().into_boxed_slice(),
+      )
+      .await
+      .unwrap();
+    let read = fs_impl
+      .read_file_async(checked_buf(&file), OpenOptions::read())
+      .await
+      .unwrap();
+    assert_eq!(&*read, b"async");
+
+    fs_impl.truncate_async(checked_buf(&file), 2).await.unwrap();
+    assert_eq!(fs::read(&file).unwrap(), b"as");
+
+    let stat = fs_impl.stat_async(checked_buf(&file)).await.unwrap();
+    assert_eq!(stat.size, 2);
+    let lstat = fs_impl.lstat_async(checked_buf(&file)).await.unwrap();
+    assert!(lstat.is_file);
+
+    fs_impl
+      .utime_async(checked_buf(&file), 1_700_000_000, 0, 1_700_000_001, 0)
+      .await
+      .unwrap();
+
+    let dir = tmp.child("dir");
+    fs_impl
+      .mkdir_async(checked_buf(&dir), false, Some(0o755))
+      .await
+      .unwrap();
+    assert!(dir.is_dir());
+
+    let link = tmp.child("link");
+    fs_impl
+      .symlink_async(checked_buf(&file), checked_buf(&link), None)
+      .await
+      .unwrap();
+    fs_impl
+      .lutime_async(checked_buf(&link), 1_700_000_000, 0, 1_700_000_001, 0)
+      .await
+      .unwrap();
+    fs_impl
+      .lchown_async(checked_buf(&link), None, None)
+      .await
+      .unwrap();
+    assert_eq!(
+      fs_impl.read_link_async(checked_buf(&link)).await.unwrap(),
+      file
+    );
+
+    // Directory listing through the async reader.
+    fs::write(dir.join("x"), b"x").unwrap();
+    let reader = fs_impl.read_dir_async(checked_buf(&dir)).await.unwrap();
+    let mut saw = None;
+    while let Some(entry) = reader.next().await.unwrap() {
+      saw = Some(entry.name);
+    }
+    assert_eq!(saw.as_deref(), Some("x"));
+
+    let statfs2 = fs_impl
+      .statfs_async(checked_buf(tmp.path()), false)
+      .await
+      .unwrap();
+    assert!(statfs2.bsize > 0);
+    assert!(fs_impl.exists_async(checked_buf(&file)).await.unwrap());
+    assert!(
+      !fs_impl
+        .exists_async(checked_buf(&tmp.child("nope")))
+        .await
+        .unwrap()
+    );
+    assert_eq!(
+      fs_impl.realpath_async(checked_buf(&link)).await.unwrap(),
+      file.canonicalize().unwrap()
+    );
+
+    let copy = tmp.child("copy.txt");
+    fs_impl
+      .copy_file_async(checked_buf(&file), checked_buf(&copy))
+      .await
+      .unwrap();
+    assert_eq!(fs::read(&copy).unwrap(), b"as");
+
+    let renamed = tmp.child("renamed.txt");
+    fs_impl
+      .rename_async(checked_buf(&copy), checked_buf(&renamed))
+      .await
+      .unwrap();
+    assert!(renamed.exists());
+
+    let hard = tmp.child("hard.txt");
+    fs_impl
+      .link_async(checked_buf(&renamed), checked_buf(&hard))
+      .await
+      .unwrap();
+    assert_eq!(fs::read(&hard).unwrap(), b"as");
+
+    let tree_dest = tmp.child("tree_dest");
+    fs_impl
+      .cp_async(checked_buf(&file), checked_buf(&tree_dest))
+      .await
+      .unwrap();
+    assert_eq!(fs::read(&tree_dest).unwrap(), b"as");
+
+    #[cfg(unix)]
+    fs_impl
+      .chmod_async(checked_buf(&renamed), 0o600)
+      .await
+      .unwrap();
+
+    // A non-empty directory cannot be removed with rmdir.
+    assert!(fs_impl.rmdir_async(checked_buf(&dir)).await.is_err());
+    fs_impl.remove_async(checked_buf(&dir), true).await.unwrap();
+    assert!(!dir.exists());
+  }
+}
