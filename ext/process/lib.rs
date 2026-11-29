@@ -63,11 +63,6 @@ use serde::Deserialize;
 #[cfg(unix)]
 use tokio::process::Child as AsyncChild;
 
-pub mod ipc;
-use ipc::IpcAdvancedStreamResource;
-use ipc::IpcJsonStreamResource;
-use ipc::IpcRefTracker;
-
 pub const UNSTABLE_FEATURE_NAME: &str = "process";
 #[cfg(unix)]
 use deno_io::DENO_EXTRA_STDIO_FDS_ENV_VAR;
@@ -123,7 +118,6 @@ pub enum Stdio {
   Inherit,
   Piped,
   Null,
-  IpcForInternalUse,
 }
 
 impl Stdio {
@@ -132,8 +126,6 @@ impl Stdio {
       Stdio::Inherit => StdStdio::inherit(),
       Stdio::Piped => StdStdio::piped(),
       Stdio::Null => StdStdio::null(),
-      // IPC uses a pipe internally
-      Stdio::IpcForInternalUse => StdStdio::piped(),
     }
   }
 }
@@ -156,9 +148,6 @@ impl<'de> Deserialize<'de> for StdioOrFd {
         "inherit" => Ok(StdioOrFd::Stdio(Stdio::Inherit)),
         "piped" => Ok(StdioOrFd::Stdio(Stdio::Piped)),
         "null" => Ok(StdioOrFd::Stdio(Stdio::Null)),
-        "ipc_for_internal_use" => {
-          Ok(StdioOrFd::Stdio(Stdio::IpcForInternalUse))
-        }
         val => Err(serde::de::Error::unknown_variant(
           val,
           &["inherit", "piped", "null"],
@@ -315,10 +304,6 @@ impl StdioOrFd {
       }
     }
   }
-
-  pub fn is_ipc(&self) -> bool {
-    matches!(self, StdioOrFd::Stdio(Stdio::IpcForInternalUse))
-  }
 }
 
 #[allow(clippy::disallowed_types, reason = "definition")]
@@ -427,9 +412,6 @@ pub struct SpawnArgs {
   #[cfg(windows)]
   #[serde(default)]
   windows_hide: bool,
-  ipc: Option<i32>,
-
-  serialization: Option<ChildIpcSerialization>,
 
   #[serde(flatten)]
   stdio: ChildStdio,
@@ -467,26 +449,6 @@ pub struct SpawnArgs {
 enum KillSignal {
   String(String),
   Number(i32),
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ChildIpcSerialization {
-  Json,
-  Advanced,
-}
-
-impl std::fmt::Display for ChildIpcSerialization {
-  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    write!(
-      f,
-      "{}",
-      match self {
-        ChildIpcSerialization::Json => "json",
-        ChildIpcSerialization::Advanced => "advanced",
-      }
-    )
-  }
 }
 
 #[cfg(unix)]
@@ -635,12 +597,7 @@ pub struct SpawnOutput {
   killed_by_max_buffer: bool,
 }
 
-type CreateCommand = (
-  Command,
-  Option<ResourceId>,
-  Vec<Option<i64>>,
-  Vec<deno_io::RawBiPipeHandle>,
-);
+type CreateCommand = (Command, Vec<Option<i64>>, Vec<deno_io::RawBiPipeHandle>);
 
 pub fn npm_process_state_tempfile(
   contents: &[u8],
@@ -800,9 +757,7 @@ fn create_command(
   command.env_clear();
   command.envs(run_env.envs.into_iter().map(|(k, v)| (k.into_inner(), v)));
 
-  if args.stdio.stdin.is_ipc() {
-    args.ipc = Some(0);
-  } else if args.input.is_some() {
+  if args.input.is_some() {
     command.stdin(StdStdio::piped());
   } else {
     command.stdin(args.stdio.stdin.as_stdio()?);
@@ -834,44 +789,9 @@ fn create_command(
     let mut child_extra_stdio_fds = Vec::new();
     let mut fds_to_dup = Vec::new();
     let mut fds_to_close = Vec::new();
-    let mut ipc_rid = None;
     if let Some(fd) = maybe_npm_process_state {
       fds_to_close.push(fd);
     }
-    if let Some(ipc) = args.ipc
-      && ipc >= 0
-    {
-      let (ipc_fd1, ipc_fd2) = deno_io::bi_pipe_pair_raw()?;
-      fds_to_dup.push((ipc_fd2, ipc, false));
-      fds_to_close.push(ipc_fd2);
-      /* One end returned to parent process (this) */
-      let pipe_rid = match args.serialization {
-        Some(ChildIpcSerialization::Json) | None => {
-          state.resource_table.add(IpcJsonStreamResource::new(
-            ipc_fd1 as _,
-            IpcRefTracker::new(state.external_ops_tracker.clone()),
-          )?)
-        }
-        Some(ChildIpcSerialization::Advanced) => {
-          state.resource_table.add(IpcAdvancedStreamResource::new(
-            ipc_fd1 as _,
-            IpcRefTracker::new(state.external_ops_tracker.clone()),
-          )?)
-        }
-      };
-
-      /* The other end passed to child process via NODE_CHANNEL_FD */
-      command.env("NODE_CHANNEL_FD", format!("{}", ipc));
-      command.env(
-        "NODE_CHANNEL_SERIALIZATION_MODE",
-        args
-          .serialization
-          .unwrap_or(ChildIpcSerialization::Json)
-          .to_string(),
-      );
-      ipc_rid = Some(pipe_rid);
-    }
-
     for (i, stdio) in args.extra_stdio.into_iter().enumerate() {
       // index 0 in `extra_stdio` actually refers to fd 3
       // because we handle stdin,stdout,stderr specially
@@ -956,7 +876,7 @@ fn create_command(
       command.env_remove(DENO_EXTRA_STDIO_FDS_ENV_VAR);
     }
 
-    Ok((command, ipc_rid, extra_pipe_fds, fds_to_close))
+    Ok((command, extra_pipe_fds, fds_to_close))
   }
 
   #[cfg(windows)]
@@ -964,47 +884,10 @@ fn create_command(
     let mut extra_pipe_fds: Vec<Option<i64>> =
       Vec::with_capacity(args.extra_stdio.len());
 
-    let mut ipc_rid = None;
     let mut handles_to_close = Vec::with_capacity(1);
     if let Some(handle) = maybe_npm_process_state {
       handles_to_close.push(handle);
     }
-    if let Some(ipc) = args.ipc
-      && ipc >= 0
-    {
-      let (hd1, hd2) = deno_io::bi_pipe_pair_raw()?;
-
-      /* One end returned to parent process (this) */
-      let pipe_rid = match args.serialization {
-        Some(ChildIpcSerialization::Json) | None => {
-          state.resource_table.add(IpcJsonStreamResource::new(
-            hd1 as _,
-            IpcRefTracker::new(state.external_ops_tracker.clone()),
-          )?)
-        }
-        Some(ChildIpcSerialization::Advanced) => {
-          state.resource_table.add(IpcAdvancedStreamResource::new(
-            hd1 as _,
-            IpcRefTracker::new(state.external_ops_tracker.clone()),
-          )?)
-        }
-      };
-
-      /* The other end passed to child process via NODE_CHANNEL_FD */
-      command.env("NODE_CHANNEL_FD", format!("{}", hd2 as i64));
-      command.env(
-        "NODE_CHANNEL_SERIALIZATION_MODE",
-        args
-          .serialization
-          .unwrap_or(ChildIpcSerialization::Json)
-          .to_string(),
-      );
-
-      handles_to_close.push(hd2);
-
-      ipc_rid = Some(pipe_rid);
-    }
-
     for (i, stdio) in args.extra_stdio.into_iter().enumerate() {
       // index 0 in `extra_stdio` actually refers to fd 3
       // because we handle stdin,stdout,stderr specially
@@ -1065,7 +948,7 @@ fn create_command(
       }
     }
 
-    Ok((command, ipc_rid, extra_pipe_fds, handles_to_close))
+    Ok((command, extra_pipe_fds, handles_to_close))
   }
 }
 
@@ -1076,7 +959,6 @@ struct Child {
   stdin_rid: Option<ResourceId>,
   stdout_rid: Option<ResourceId>,
   stderr_rid: Option<ResourceId>,
-  ipc_pipe_rid: Option<ResourceId>,
   extra_pipe_rids: Vec<Option<ResourceId>>,
 }
 
@@ -1087,7 +969,6 @@ struct NodeChild {
   stdin_fd: Option<i64>,
   stdout_fd: Option<i64>,
   stderr_fd: Option<i64>,
-  ipc_pipe_rid: Option<ResourceId>,
   extra_pipe_fds: Vec<Option<i64>>,
 }
 
@@ -1160,7 +1041,6 @@ fn spawn_command(command: Command) -> Result<(AsyncChild, u32), ProcessError> {
 fn spawn_child(
   state: &mut OpState,
   command: Command,
-  ipc_pipe_rid: Option<ResourceId>,
   extra_pipe_fds: Vec<Option<i64>>,
   detached: bool,
 ) -> Result<Child, ProcessError> {
@@ -1236,7 +1116,6 @@ fn spawn_child(
     stdin_rid,
     stdout_rid,
     stderr_rid,
-    ipc_pipe_rid,
     extra_pipe_rids,
   })
 }
@@ -1284,7 +1163,6 @@ macro_rules! child_stdio_to_fd {
 fn spawn_child_node(
   state: &mut OpState,
   command: Command,
-  ipc_pipe_rid: Option<ResourceId>,
   extra_pipe_fds: Vec<Option<i64>>,
   detached: bool,
 ) -> Result<NodeChild, ProcessError> {
@@ -1306,7 +1184,6 @@ fn spawn_child_node(
     stdin_fd,
     stdout_fd,
     stderr_fd,
-    ipc_pipe_rid,
     extra_pipe_fds,
   })
 }
@@ -1598,21 +1475,21 @@ fn op_spawn_child(
   let detached = args.detached;
   #[cfg(unix)]
   let retry_args = args.clone();
-  let (command, pipe_rid, extra_pipe_fds, handles_to_close) = create_command(
+  let (command, extra_pipe_fds, handles_to_close) = create_command(
     state, args, &api_name, /* allow_cwd_inherit */ false,
     /* wrap_in_shell */ false,
   )?;
-  let child = spawn_child(state, command, pipe_rid, extra_pipe_fds, detached);
+  let child = spawn_child(state, command, extra_pipe_fds, detached);
   for handle in handles_to_close {
     deno_io::close_raw_handle(handle);
   }
   #[cfg(unix)]
   if matches!(&child, Err(err) if err.is_enoexec()) {
-    let (command, pipe_rid, extra_pipe_fds, handles_to_close) = create_command(
+    let (command, extra_pipe_fds, handles_to_close) = create_command(
       state, retry_args, &api_name, /* allow_cwd_inherit */ false,
       /* wrap_in_shell */ true,
     )?;
-    let child = spawn_child(state, command, pipe_rid, extra_pipe_fds, detached);
+    let child = spawn_child(state, command, extra_pipe_fds, detached);
     for handle in handles_to_close {
       deno_io::close_raw_handle(handle);
     }
@@ -1634,23 +1511,21 @@ fn op_node_spawn_child(
   let retry_args = args.clone();
   // `child_process.spawn` in Node tolerates the parent's cwd being unlinked
   // by inheriting it, so allow cwd inheritance for Node-compat spawns.
-  let (command, pipe_rid, extra_pipe_fds, handles_to_close) = create_command(
+  let (command, extra_pipe_fds, handles_to_close) = create_command(
     state, args, &api_name, /* allow_cwd_inherit */ true,
     /* wrap_in_shell */ false,
   )?;
-  let child =
-    spawn_child_node(state, command, pipe_rid, extra_pipe_fds, detached);
+  let child = spawn_child_node(state, command, extra_pipe_fds, detached);
   for handle in handles_to_close {
     deno_io::close_raw_handle(handle);
   }
   #[cfg(unix)]
   if matches!(&child, Err(err) if err.is_enoexec()) {
-    let (command, pipe_rid, extra_pipe_fds, handles_to_close) = create_command(
+    let (command, extra_pipe_fds, handles_to_close) = create_command(
       state, retry_args, &api_name, /* allow_cwd_inherit */ true,
       /* wrap_in_shell */ true,
     )?;
-    let child =
-      spawn_child_node(state, command, pipe_rid, extra_pipe_fds, detached);
+    let child = spawn_child_node(state, command, extra_pipe_fds, detached);
     for handle in handles_to_close {
       deno_io::close_raw_handle(handle);
     }
@@ -1700,7 +1575,7 @@ fn op_spawn_sync(
   let kill_signal = args.kill_signal.clone();
   #[cfg(unix)]
   let retry_args = args.clone();
-  let (mut command, _, _, _) = create_command(
+  let (mut command, _, _) = create_command(
     state,
     args,
     "Deno.Command().outputSync()",
@@ -1731,7 +1606,7 @@ fn op_spawn_sync(
     // POSIX `execvp` / Node.js behavior.
     #[cfg(unix)]
     Err(err) if err.raw_os_error() == Some(libc::ENOEXEC) => {
-      let (mut command, _, _, _) = create_command(
+      let (mut command, _, _) = create_command(
         state,
         retry_args,
         "Deno.Command().outputSync()",
@@ -2589,13 +2464,12 @@ mod tests {
     assert!(matches!(value, StdioOrFd::Stdio(super::Stdio::Piped)));
     let value: StdioOrFd = serde_json::from_str(r#""null""#).unwrap();
     assert!(matches!(value, StdioOrFd::Stdio(super::Stdio::Null)));
-    let value: StdioOrFd =
-      serde_json::from_str(r#""ipc_for_internal_use""#).unwrap();
-    assert!(value.is_ipc());
+    assert!(
+      serde_json::from_str::<StdioOrFd>(r#""ipc_for_internal_use""#).is_err()
+    );
 
     let value: StdioOrFd = serde_json::from_str("7").unwrap();
     assert!(matches!(value, StdioOrFd::Fd(7)));
-    assert!(!value.is_ipc());
 
     // Invalid values are rejected with descriptive errors.
     assert!(serde_json::from_str::<StdioOrFd>("-1").is_err());
@@ -2603,8 +2477,6 @@ mod tests {
     assert!(serde_json::from_str::<StdioOrFd>(r#""bogus""#).is_err());
     assert!(serde_json::from_str::<StdioOrFd>("true").is_err());
 
-    // `Stdio::as_stdio` covers the internal IPC variant.
-    let _ = super::Stdio::IpcForInternalUse.as_stdio();
     let _ = super::Stdio::Null.as_stdio();
 
     // `StdioOrFd::as_stdio` dups valid fds and rejects invalid ones.
@@ -2615,15 +2487,6 @@ mod tests {
     assert!(StdioOrFd::Fd(fd).as_stdio().is_ok());
     let err = StdioOrFd::Fd(-1).as_stdio().unwrap_err();
     assert!(matches!(err, super::ProcessError::Io(_)));
-  }
-
-  #[test]
-  fn child_ipc_serialization_display() {
-    assert_eq!(super::ChildIpcSerialization::Json.to_string(), "json");
-    assert_eq!(
-      super::ChildIpcSerialization::Advanced.to_string(),
-      "advanced"
-    );
   }
 
   #[test]

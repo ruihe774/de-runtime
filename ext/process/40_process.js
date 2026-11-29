@@ -179,9 +179,7 @@ function run({
 }
 
 const kExtraStdio = Symbol("extraStdio");
-const kIpc = Symbol("ipc");
 const kNeedsNpmProcessState = Symbol("needsNpmProcessState");
-const kSerialization = Symbol("serialization");
 const kArgv0 = Symbol("argv0");
 
 const illegalConstructorKey = Symbol("illegalConstructorKey");
@@ -199,9 +197,7 @@ function spawnChildInner(command, apiName, {
   stderr = "piped",
   windowsRawArguments = false,
   detached = false,
-  [kSerialization]: serialization = "json",
   [kExtraStdio]: extraStdio = [],
-  [kIpc]: ipc = -1,
   [kNeedsNpmProcessState]: needsNpmProcessState = false,
   [kArgv0]: argv0 = undefined,
 } = EMPTY_OPTIONS) {
@@ -218,8 +214,6 @@ function spawnChildInner(command, apiName, {
     stdout,
     stderr,
     windowsRawArguments,
-    ipc,
-    serialization,
     extraStdio,
     detached,
     needsNpmProcessState,
@@ -273,13 +267,11 @@ async function readAllRid(rid) {
   return result;
 }
 
-const _ipcPipeRid = Symbol("[[ipcPipeRid]]");
 const _extraPipeRids = Symbol("[[_extraPipeRids]]");
 const _stdinRid = Symbol("[[stdinRid]]");
 const _stdoutRid = Symbol("[[stdoutRid]]");
 const _stderrRid = Symbol("[[stderrRid]]");
 
-internals.getIpcPipeRid = (process) => process[_ipcPipeRid];
 internals.getExtraPipeRids = (process) => process[_extraPipeRids];
 internals.kExtraStdio = kExtraStdio;
 
@@ -299,8 +291,6 @@ function nodeSpawnChild(command, {
   stderr = "piped",
   windowsRawArguments = false,
   windowsHide = false,
-  ipc = -1,
-  serialization = "json",
   extraStdio = [],
   detached = false,
   needsNpmProcessState = false,
@@ -319,8 +309,6 @@ function nodeSpawnChild(command, {
     stderr,
     windowsRawArguments,
     windowsHide,
-    ipc,
-    serialization,
     extraStdio,
     detached,
     needsNpmProcessState,
@@ -340,7 +328,6 @@ function nodeSpawnChild(command, {
     stdinFd: child.stdinFd,
     stdoutFd: child.stdoutFd,
     stderrFd: child.stderrFd,
-    ipcPipeRid: child.ipcPipeRid,
     extraPipeFds: child.extraPipeFds,
     status,
     kill(signal) {
@@ -437,7 +424,6 @@ class ChildProcess {
   #waitPromise;
   #waitComplete = false;
 
-  [_ipcPipeRid];
   [_extraPipeRids];
   [_stdinRid];
   [_stdoutRid];
@@ -479,7 +465,6 @@ class ChildProcess {
     stdinRid,
     stdoutRid,
     stderrRid,
-    ipcPipeRid, // internal
     extraPipeRids,
   } = null) {
     if (key !== illegalConstructorKey) {
@@ -488,7 +473,6 @@ class ChildProcess {
 
     this.#rid = rid;
     this.#pid = pid;
-    this[_ipcPipeRid] = ipcPipeRid;
     this[_extraPipeRids] = extraPipeRids;
     this[_stdinRid] = stdinRid;
     this[_stdoutRid] = stdoutRid;
@@ -668,8 +652,6 @@ function spawnInner(command, {
     stdout,
     stderr,
     windowsRawArguments,
-    ipc: -1,
-    serialization: "json",
     extraStdio: [],
     detached: false,
     needsNpmProcessState,
@@ -876,11 +858,9 @@ return {
   Command,
   kArgv0,
   kExtraStdio,
-  kIpc,
   kInputOption,
   kKillSignalOption,
   kNeedsNpmProcessState,
-  kSerialization,
   kTimeoutOption,
   kill,
   nodeSpawnChild,
