@@ -336,18 +336,24 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.0
 
-      - name: Set up WPT
+      - name: Create WPT venv
         run: |
           chmod +x target/debug/de-runtime
-          tests/wpt/run.sh setup
+          uv venv --python 3.11 target/wpt-venv
+          uv pip install --python target/wpt-venv/bin/python pyyaml==6.0.1 zstandard
 
       # run.sh can bind the entries over /etc/hosts in a user namespace, but
-      # runners may forbid those; add them for real instead.
+      # runners may forbid those; add them for real instead (before
+      # `setup`, which needs them to resolve).
       - name: Add web-platform.test host names
         run: |
           (cd tests/wpt/suite && ../../../target/wpt-venv/bin/python wpt \
             --venv ../../../target/wpt-venv --skip-venv-setup make-hosts-file) \
             | sudo tee -a /etc/hosts >/dev/null
+
+      - name: Set up WPT
+        run: |
+          tests/wpt/run.sh setup
 
       - name: Run WPT
         run: tests/wpt/run.sh run --all --quiet
