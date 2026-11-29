@@ -136,6 +136,7 @@ check "flags: -A conflicts with --allow-*" 1 "error: --allow-all conflicts with 
 check "flags: -A with --ignore-*" 0 "env:HOME=denied env:USER=granted" -- run -A --ignore-env=HOME perm_state.js env:HOME env:USER
 unix_only check "flags: non-UTF-8 argument" 0 $'undefined undefined \xef\xbf\xbd' -- run flags.js $'\xff'
 check "flags: DENO_CERT" 0 "ok" -- run -A deno_cert.ts
+DENO_STARTUP_PHASES=1 check "diagnostics: startup phases" 0 "MainWorker::bootstrap (99_main)" -- run hello.js
 check "hint: CommonJS" 1 "de-runtime runs ES modules only: CommonJS" -- run "data:text/javascript,module.exports = 1"
 check "hint: removed API" 1 "Deno.openKv() is not available: de-runtime does not include Deno KV" \
   -- run "data:text/javascript,await Deno.openKv()"
