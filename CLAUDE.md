@@ -21,6 +21,10 @@ The `upstream` remote, if configured, points to `denoland/deno`.
   `run <flags cli/flags.rs accepts> <script>` (the rest is skipped with the reason "unsupported flag or feature: ...");
   known failures are in `tests/specs_runner/expectations.json` (same rules as the harness; `--update-expectations`).
   Needs `cargo build -p test_server`; `run.sh --selftest` checks the `[WILDCARD]` matcher port.
+- `tests/pty_runner/` — PTY tests ported from upstream's `tests/integration/run_tests.rs` (`.with_pty(...)`: permission prompts,
+  `prompt()`/`confirm()`, stdin), driven on a pseudo-terminal by `ptylib.py` (port of the unix side of `tests/util/lib/pty.rs`).
+  `tests/pty_runner/run.sh [--filter=x]`; known failures in `tests/pty_runner/expectations.json` (same rules as the harness).
+  Upstream's tests that need `repl`, `eval` or Node APIs are not ported (see its README.md).
 - `tests/wpt/` — web-platform-tests: `tests/wpt/run.sh setup|run|update` (needs `uv`; see `tests/wpt/README.md`). The suite in
   `tests/wpt/suite` is a pruned vendored copy (`tests/wpt/vendor_suite.py`), the results are checked against
   `tests/wpt/runner/expectations/`. Always use `run.sh`: it provides the `web-platform.test` host names without root.

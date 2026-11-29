@@ -288,6 +288,12 @@ jobs:
         env:
           LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
 
+      # PTY tests ported from upstream's tests/integration (they need a terminal; see tests/pty_runner/README.md).
+      - name: Run PTY tests
+        run: tests/pty_runner/run.sh
+        env:
+          LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
+
       - run: rustup component add llvm-tools
         if: ${{ !cancelled() }}
 
