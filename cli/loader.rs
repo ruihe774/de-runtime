@@ -53,6 +53,10 @@ pub struct Loader {
   pub cache_dir: PathBuf,
   /// Source of the virtual module run by `eval`, with its specifier.
   pub eval_source: Option<(ModuleSpecifier, Arc<String>)>,
+  /// A Web Worker's root `blob:` module, captured when the worker was created
+  /// (its URL may be revoked before the worker loads it), with its specifier.
+  pub main_module_blob:
+    Option<(ModuleSpecifier, Arc<deno_runtime::deno_web::Blob>)>,
   /// Resolves `blob:` URLs (e.g. `new Worker(URL.createObjectURL(blob))`).
   pub blob_store: Arc<deno_runtime::deno_web::BlobStore>,
   pub in_flight: InFlight,
@@ -306,11 +310,20 @@ impl ModuleLoader for Loader {
       .as_ref()
       .filter(|(url, _)| *url == specifier)
       .map(|(_, code)| code.as_bytes().to_vec());
+    let main_module_blob = self
+      .main_module_blob
+      .as_ref()
+      .filter(|(url, _)| *url == specifier)
+      .map(|(_, blob)| blob.clone());
     ModuleLoadResponse::Async(
       async move {
-        let (bytes, content_type, found) = match eval_source {
-          Some(bytes) => (bytes, None, None),
-          None => {
+        let (bytes, content_type, found) = match (eval_source, main_module_blob)
+        {
+          (Some(bytes), _) => (bytes, None, None),
+          (None, Some(blob)) => {
+            (blob.read_all().await, Some(blob.media_type.clone()), None)
+          }
+          (None, None) => {
             read_source(
               &specifier,
               &cache_dir,

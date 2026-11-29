@@ -75,6 +75,8 @@ check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaugh
     at fail (file://$PWD/uncaught.ts:7:9)" -- run uncaught.ts
 check "uncaught error: cause chain" 1 "Caused by: TypeError: inner" -- run uncaught.ts
 check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" -- run -A workers.js
+check "workers: args, seed, revoked blob URL" 0 "a,b seeded revoked blob workers started: 30" \
+  -- run --seed=7 workers_inherit.js a b
 check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
 check "short permission flags"   0 "undefined undefined" -- run -RW -N=localhost flags.js
 check "deny flag"                0 "denied"       -- run -A --deny-net=example.com perm_deny.js

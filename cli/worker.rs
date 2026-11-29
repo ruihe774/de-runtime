@@ -22,6 +22,7 @@ use deno_runtime::deno_os::OpExitCallbacks;
 use deno_runtime::deno_permissions::Permissions;
 use deno_runtime::deno_permissions::PermissionsContainer;
 use deno_runtime::deno_permissions::RuntimePermissionDescriptorParser;
+use deno_runtime::deno_web::Blob;
 use deno_runtime::deno_web::BlobStore;
 use deno_runtime::deno_web::InMemoryBroadcastChannel;
 use deno_runtime::fmt_errors::format_js_error;
@@ -113,7 +114,12 @@ struct WorkerConfig {
   location: Option<ModuleSpecifier>,
   enable_testing_features: bool,
   unsafely_ignore_certificate_errors: Option<Vec<String>>,
+  /// The `--cert` files.
+  certs: Vec<String>,
   cert_store: Arc<CertStore>,
+  /// The main thread's module client. Each Web Worker builds its own: pooled
+  /// connections are driven by the runtime that opened them, so a shared
+  /// client stalls a worker's imports while the main thread is busy.
   http_client: reqwest::Client,
   /// The `--unstable-*` features that are on, and their bootstrap ids.
   feature_checker: Arc<FeatureChecker>,
@@ -121,6 +127,9 @@ struct WorkerConfig {
   no_legacy_abort: bool,
   enable_raw_imports: bool,
   coverage_dir: Option<PathBuf>,
+  /// `Deno.args`, in the main worker and in Web Workers.
+  args: Vec<String>,
+  seed: Option<u64>,
   // Shared by the main worker and every Web Worker, so that blob URLs,
   // `BroadcastChannel`, `SharedArrayBuffer` and `WebAssembly.Module` work
   // across them.
@@ -170,6 +179,7 @@ impl WorkerConfig {
       unsafely_ignore_certificate_errors: flags
         .unsafely_ignore_certificate_errors
         .clone(),
+      certs: flags.certs.clone(),
       cert_store: Arc::new(CertStore::load(&flags.certs)?),
       http_client: remote::build_client(
         &flags.certs,
@@ -185,6 +195,8 @@ impl WorkerConfig {
         .map(std::path::absolute)
         .transpose()
         .map_err(|e| format!("--coverage: {e}"))?,
+      args: flags.script_args.clone(),
+      seed: flags.seed,
       blob_store: Arc::new(BlobStore::default()),
       broadcast_channel: Default::default(),
       shared_array_buffer_store: Default::default(),
@@ -195,19 +207,33 @@ impl WorkerConfig {
   fn loader(
     &self,
     eval_source: Option<(ModuleSpecifier, Arc<String>)>,
+    main_module_blob: Option<(ModuleSpecifier, Arc<Blob>)>,
     imports: Rc<ImportPermissions>,
+    http_client: reqwest::Client,
   ) -> Loader {
     Loader {
       imports,
       import_map: self.import_map.clone(),
       cache_dir: self.cache_dir.clone(),
       eval_source,
+      main_module_blob,
       blob_store: self.blob_store.clone(),
       in_flight: Default::default(),
       sources: Default::default(),
-      http_client: self.http_client.clone(),
+      http_client,
       raw_imports: self.enable_raw_imports,
     }
+  }
+
+  /// A module client for a Web Worker's thread (see `http_client`). The
+  /// `--cert` files were read at startup; should that fail now, the main
+  /// thread's client still works.
+  fn worker_http_client(&self) -> reqwest::Client {
+    remote::build_client(
+      &self.certs,
+      self.unsafely_ignore_certificate_errors.clone(),
+    )
+    .unwrap_or_else(|_| self.http_client.clone())
   }
 }
 
@@ -222,13 +248,22 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
       main_inspector_session_tx: Default::default(),
-      module_loader: Rc::new(config.loader(
-        None,
-        ImportPermissions::new(
-          args.permissions.clone(),
-          Some(args.parent_permissions),
+      module_loader: Rc::new(
+        config.loader(
+          None,
+          // The root blob, captured when the worker was created: the
+          // program may revoke its URL right after `new Worker(url)`.
+          args
+            .maybe_main_module_blob
+            .clone()
+            .map(|blob| (args.main_module.clone(), blob)),
+          ImportPermissions::new(
+            args.permissions.clone(),
+            Some(args.parent_permissions),
+          ),
+          config.worker_http_client(),
         ),
-      )),
+      ),
       permissions: args.permissions,
       root_cert_store_provider: Some(config.cert_store.clone()),
       shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
@@ -238,6 +273,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       main_module: args.main_module.clone(),
       worker_id: args.worker_id,
       bootstrap: BootstrapOptions {
+        args: config.args.clone(),
         location: Some(args.main_module),
         mode: WorkerExecutionMode::Worker,
         deno_version: DENO_VERSION.to_string(),
@@ -255,7 +291,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
         .unsafely_ignore_certificate_errors
         .clone(),
       create_params: None,
-      seed: None,
+      seed: config.seed,
       create_web_worker_cb: create_web_worker_callback(config.clone()),
       format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       worker_type: args.worker_type,
@@ -314,7 +350,9 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       fs: Arc::new(RealFs),
       module_loader: Rc::new(config.loader(
         eval_source,
+        None,
         ImportPermissions::new(permissions.clone(), None),
+        config.http_client.clone(),
       )),
       permissions,
       root_cert_store_provider: Some(config.cert_store.clone()),
@@ -327,7 +365,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     };
     let options = WorkerOptions {
       bootstrap: BootstrapOptions {
-        args: flags.script_args,
+        args: config.args.clone(),
         deno_version: DENO_VERSION.to_string(),
         user_agent: USER_AGENT.to_string(),
         location: config.location.clone(),
@@ -336,7 +374,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         no_legacy_abort: config.no_legacy_abort,
         ..Default::default()
       },
-      seed: flags.seed,
+      seed: config.seed,
       unsafely_ignore_certificate_errors: config
         .unsafely_ignore_certificate_errors
         .clone(),
