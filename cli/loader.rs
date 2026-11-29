@@ -184,22 +184,24 @@ fn resolve_specifier(
   specifier: &str,
   referrer: &str,
 ) -> ModuleResolveResponse {
-  if let Some(import_map) = import_map.as_ref()
-    && let Ok(referrer) = ModuleSpecifier::parse(referrer)
-    && let Ok(resolved) = import_map.resolve(specifier, &referrer)
-  {
-    return Ok(wording::normalize_file_url(resolved));
+  let resolved = match (import_map.as_ref(), ModuleSpecifier::parse(referrer)) {
+    // Like upstream, an import map has the last word: it maps what it lists,
+    // resolves other relative and URL specifiers as usual, and its errors (a
+    // `null` entry, a bare specifier it does not list, ...) are final.
+    // (The main module is resolved against ".", which is no URL.)
+    (Some(import_map), Ok(referrer)) => import_map
+      .resolve(specifier, &referrer)
+      .map_err(JsErrorBox::from_err)?,
+    _ => deno_core::resolve_import(specifier, referrer)
+      .map_err(wording::resolve_error)?,
+  };
+  if matches!(resolved.scheme(), "npm" | "jsr" | "node") {
+    return Err(err(format!(
+      "`{resolved}` is not supported by de-runtime ({}: specifiers are not implemented)",
+      resolved.scheme()
+    )));
   }
-  for prefix in ["npm:", "jsr:", "node:"] {
-    if specifier.starts_with(prefix) {
-      return Err(err(format!(
-        "`{specifier}` is not supported by de-runtime ({prefix} specifiers are not implemented)"
-      )));
-    }
-  }
-  deno_core::resolve_import(specifier, referrer)
-    .map(wording::normalize_file_url)
-    .map_err(wording::resolve_error)
+  Ok(wording::normalize_file_url(resolved))
 }
 
 impl ModuleLoader for Loader {

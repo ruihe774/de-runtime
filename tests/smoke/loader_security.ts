@@ -153,6 +153,25 @@ expect(await run("--unstable-raw-imports", "--allow-read", css), {
   output: "./a.css CSSStyleSheet 1\n./notjson.js CSSStyleSheet",
 });
 
+// Import map errors are final: a `null` entry blocks the import.
+write("blocked.js", `console.log("${RAN}");`);
+write("map.json", JSON.stringify({ imports: { "./blocked.js": null, "blocked/": null } }));
+expect(await run("--import-map=map.json", write("null.js", 'import "./blocked.js";')), {
+  code: 1,
+  output: `Blocked by null entry for ""${fileUrl("blocked.js")}""\n    at ${fileUrl("null.js")}:1:8`,
+});
+expect(await run("--import-map=map.json", write("null_prefix.js", 'import "blocked/x.js";')), {
+  code: 1,
+  output: 'Blocked by null entry for ""blocked/""',
+});
+expect(
+  await run(
+    "--import-map=map.json",
+    write("null_dynamic.js", 'await import("./blocked.js").catch((e) => console.log(e.name, e.message));'),
+  ),
+  { code: 0, output: `TypeError Blocked by null entry for ""${fileUrl("blocked.js")}""` },
+);
+
 await server.shutdown();
 Deno.removeSync(dir, { recursive: true });
 console.log("ok");
