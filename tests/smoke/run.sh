@@ -78,6 +78,8 @@ check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" --
 check "workers: args, seed, revoked blob URL" 0 "a,b seeded revoked blob workers started: 30" \
   -- run --seed=7 workers_inherit.js a b
 check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
+check "at most 32 blocking threads" 0 "ok"         -- run -A blocking_threads.js
+check "heap limit from system memory" 0 "ok"       -- run -A heap_limit.js
 check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
 check "import map as a file: URL" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
   -- run --import-map="file://$PWD/modules/import_map.json" modules/main.ts
@@ -129,6 +131,8 @@ check_pty "prompt: an API call asks, y grants (and remembers)" 0 "read true
 again true" y -- run prompt_access.js
 check_pty "prompt: n denies the API call (and remembers)" 1 "read NotCapable" n -- run prompt_access.js
 check_pty "prompt: --allow-read needs none" 0 "read true" "" -- run --allow-read prompt_access.js
+DENO_TRACE_PERMISSIONS=1 check_pty "prompt: DENO_TRACE_PERMISSIONS=1 shows the stack" 0 \
+  "└─ file://$PWD/prompt_access.js:3:" y -- run prompt_access.js
 check_absent_pty() {
   local name=$1 unwanted=$2; shift 3
   local out

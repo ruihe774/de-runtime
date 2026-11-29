@@ -27,6 +27,7 @@ use deno_runtime::deno_web::BlobStore;
 use deno_runtime::deno_web::InMemoryBroadcastChannel;
 use deno_runtime::fmt_errors::format_js_error;
 use deno_runtime::ops::worker_host::CreateWebWorkerCb;
+use deno_runtime::tokio_util::create_and_run_current_thread_with_maybe_metrics;
 use deno_runtime::web_worker::WebWorker;
 use deno_runtime::web_worker::WebWorkerOptions;
 use deno_runtime::web_worker::WebWorkerServiceOptions;
@@ -119,6 +120,68 @@ fn load_import_map(path: &str) -> Result<import_map::ImportMap, String> {
     .map_err(|e| format!("import map `{url}`: {e}"))
 }
 
+/// Whether `DENO_TRACE_PERMISSIONS=1`: permission prompts show the stack trace
+/// of the call that asks (upstream's `has_trace_permissions_enabled`).
+fn trace_permissions() -> bool {
+  std::env::var_os("DENO_TRACE_PERMISSIONS").is_some_and(|v| v == "1")
+}
+
+/// The memory V8 sizes its heap limits from, instead of its browser-tab
+/// default of about 1.4 GB (upstream's `create_isolate_create_params`): the
+/// system memory or, on Linux with `DENO_USE_CGROUPS` set, the memory limit of
+/// the process's cgroup.
+fn heap_memory_limit() -> Option<u64> {
+  let total = deno_runtime::deno_os::sys_info::mem_info().map(|m| m.total);
+  #[cfg(any(target_os = "android", target_os = "linux"))]
+  if std::env::var_os("DENO_USE_CGROUPS").is_some() {
+    return cgroup_memory_limit().or(total);
+  }
+  total
+}
+
+/// The memory limit of the cgroup (v1 or v2) the process is in.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn cgroup_memory_limit() -> Option<u64> {
+  let self_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+  let mut limit_file = None;
+  for line in self_cgroup.lines() {
+    match line.split(':').collect::<Vec<_>>()[..] {
+      // The v1 memory controller wins (hybrid hierarchies have both).
+      [_, "memory", path] => {
+        limit_file = Some(
+          std::path::Path::new("/sys/fs/cgroup/memory")
+            .join(path.trim_start_matches('/'))
+            .join("memory.limit_in_bytes"),
+        );
+        break;
+      }
+      ["0", "", path] => {
+        limit_file = Some(
+          std::path::Path::new("/sys/fs/cgroup")
+            .join(path.trim_start_matches('/'))
+            .join("memory.max"),
+        );
+      }
+      _ => {}
+    }
+  }
+  // `max` (no limit) does not parse.
+  std::fs::read_to_string(limit_file?)
+    .ok()?
+    .trim()
+    .parse()
+    .ok()
+}
+
+fn create_params(
+  heap_memory_limit: Option<u64>,
+) -> Option<deno_core::v8::CreateParams> {
+  heap_memory_limit.map(|memory| {
+    deno_core::v8::CreateParams::default()
+      .heap_limits_from_system_memory(memory, 0)
+  })
+}
+
 /// Settings every worker, main or Web Worker, is created with.
 #[derive(Clone)]
 struct WorkerConfig {
@@ -143,6 +206,8 @@ struct WorkerConfig {
   /// `Deno.args`, in the main worker and in Web Workers.
   args: Vec<String>,
   seed: Option<u64>,
+  heap_memory_limit: Option<u64>,
+  trace_permissions: bool,
   // Shared by the main worker and every Web Worker, so that blob URLs,
   // `BroadcastChannel`, `SharedArrayBuffer` and `WebAssembly.Module` work
   // across them.
@@ -210,6 +275,8 @@ impl WorkerConfig {
         .map_err(|e| format!("--coverage: {e}"))?,
       args: flags.script_args.clone(),
       seed: flags.seed,
+      heap_memory_limit: heap_memory_limit(),
+      trace_permissions: trace_permissions(),
       blob_store: Arc::new(BlobStore::default()),
       broadcast_channel: Default::default(),
       shared_array_buffer_store: Default::default(),
@@ -303,7 +370,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       unsafely_ignore_certificate_errors: config
         .unsafely_ignore_certificate_errors
         .clone(),
-      create_params: None,
+      create_params: create_params(config.heap_memory_limit),
       seed: config.seed,
       create_web_worker_cb: create_web_worker_callback(config.clone()),
       format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
@@ -315,7 +382,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       maybe_coverage_dir: config.coverage_dir.clone(),
       maybe_cpu_prof_config: None,
       enable_raw_imports: config.enable_raw_imports,
-      enable_stack_trace_arg_in_ops: false,
+      enable_stack_trace_arg_in_ops: config.trace_permissions,
       wait_for_debugger_on_start: false,
       wait_for_page_wait_for_debugger: false,
     };
@@ -352,11 +419,11 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     PermissionsContainer::new(parser, permissions)
   };
 
-  let runtime = tokio::runtime::Builder::new_current_thread()
-    .enable_all()
-    .build()
-    .map_err(|e| e.to_string())?;
-  let code = runtime.block_on(async move {
+  // Upstream's runtime: at most 32 blocking threads, a bigger stack for them
+  // in debug builds, the `DENO_TOKIO_*` settings. It is shut down without
+  // waiting for blocking tasks, such as a read on a FIFO that nothing will
+  // ever write to, which would hang the exit.
+  let code = create_and_run_current_thread_with_maybe_metrics(async move {
     let services = WorkerServiceOptions {
       blob_store: config.blob_store.clone(),
       broadcast_channel: config.broadcast_channel.clone(),
@@ -395,6 +462,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
       residual_lazy_js_sources: deno_snapshots::RESIDUAL_LAZY_JS,
       residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
+      create_params: create_params(config.heap_memory_limit),
       create_web_worker_cb: create_web_worker_callback(config.clone()),
       // The conformance tests' per-test permissions (see `test_ops.rs`).
       extensions: if config.enable_testing_features {
@@ -403,6 +471,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         vec![]
       },
       enable_raw_imports: config.enable_raw_imports,
+      enable_stack_trace_arg_in_ops: config.trace_permissions,
       // Handed down to the Web Workers, which print their uncaught errors.
       format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       ..Default::default()
@@ -437,9 +506,6 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     }
     code
   });
-  // Dropping the runtime would wait for blocking tasks, such as a read on a
-  // FIFO that nothing will ever write to, and hang the exit.
-  runtime.shutdown_background();
   Ok(code)
 }
 
