@@ -50,15 +50,32 @@ fn cache_dir() -> PathBuf {
 }
 
 fn load_import_map(path: &str) -> Result<import_map::ImportMap, String> {
-  let path = std::fs::canonicalize(path)
-    .map_err(|e| format!("import map `{path}`: {e}"))?;
-  let url = ModuleSpecifier::from_file_path(&path)
-    .map_err(|_| format!("bad import map path `{}`", path.display()))?;
-  let text = std::fs::read_to_string(&path)
-    .map_err(|e| format!("import map `{}`: {e}", path.display()))?;
-  import_map::parse_from_json(url, &text)
+  // A `file:` path (made absolute without requiring that it exists) or a
+  // `data:` URL.
+  let url = match ModuleSpecifier::parse(path) {
+    Ok(url) if url.scheme() == "data" => url,
+    _ => {
+      let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+      let absolute =
+        std::fs::canonicalize(path).unwrap_or_else(|_| cwd.join(path));
+      ModuleSpecifier::from_file_path(&absolute)
+        .map_err(|_| format!("bad import map path `{path}`"))?
+    }
+  };
+  let unable = |e: &dyn std::fmt::Display| {
+    format!("Unable to load '{url}' import map\n\nCaused by:\n    {e}")
+  };
+  let text = if url.scheme() == "data" {
+    let data = deno_media_type::data_url::RawDataUrl::parse(&url)
+      .map_err(|e| unable(&e))?;
+    String::from_utf8_lossy(&data.bytes).into_owned()
+  } else {
+    let file = url.to_file_path().expect("a file URL");
+    std::fs::read_to_string(file).map_err(|e| unable(&e))?
+  };
+  import_map::parse_from_json(url.clone(), &text)
     .map(|result| result.import_map)
-    .map_err(|e| format!("import map `{}`: {e}", path.display()))
+    .map_err(|e| format!("import map `{url}`: {e}"))
 }
 
 fn resolve_entry(entry: &str) -> Result<ModuleSpecifier, String> {
@@ -156,6 +173,7 @@ impl WorkerConfig {
       eval_source,
       blob_store: self.blob_store.clone(),
       in_flight: Default::default(),
+      raw_imports: self.enable_raw_imports,
     }
   }
 }
@@ -274,6 +292,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         no_legacy_abort: config.no_legacy_abort,
         ..Default::default()
       },
+      seed: flags.seed,
       unsafely_ignore_certificate_errors: config
         .unsafely_ignore_certificate_errors
         .clone(),

@@ -100,3 +100,44 @@ pub fn resolve_error(
     e => deno_error::JsErrorBox::from_err(e),
   }
 }
+
+/// A static `with { type: "bytes" | "css" }` import without
+/// `--unstable-raw-imports`. (A dynamic one is rejected when the attributes
+/// are validated.)
+pub fn unstable_raw_import(
+  specifier: &ModuleSpecifier,
+  requested: &deno_core::RequestedModuleType,
+  referrer: Option<&ModuleLoadReferrer>,
+) -> Option<String> {
+  let kind = match requested {
+    deno_core::RequestedModuleType::Bytes => "bytes",
+    deno_core::RequestedModuleType::Other(kind) if &**kind == "css" => "css",
+    _ => return None,
+  };
+  referrer?;
+  Some(with_at(
+    format!(
+      "The import attribute type of \"{kind}\" is unsupported.\n  Specifier: {specifier}\n  hint: run with --unstable-raw-imports"
+    ),
+    referrer,
+  ))
+}
+
+/// A static import of a local module from a remote one.
+pub fn remote_imports_local(
+  specifier: &ModuleSpecifier,
+  referrer: Option<&ModuleLoadReferrer>,
+) -> Option<String> {
+  let r = referrer?;
+  if matches!(r.specifier.scheme(), "http" | "https")
+    && specifier.scheme() == "file"
+  {
+    return Some(with_at(
+      format!(
+        "Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: {specifier}"
+      ),
+      referrer,
+    ));
+  }
+  None
+}

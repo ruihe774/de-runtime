@@ -90,9 +90,12 @@ pub fn create_validate_import_attributes_callback(
     move |scope: &mut v8::PinScope<'_, '_>,
           attributes: &HashMap<String, String>,
           context: &deno_core::ImportAttributesContext| {
+      // A static `bytes`/`css` import without `--unstable-raw-imports` is
+      // rejected by the module loader, which can name the module.
+      let is_static = context.line_number.is_some();
       let valid_attribute = |kind: &str| {
         matches!(kind, "json" | "text")
-          || (enable_raw_imports.load(Ordering::Relaxed)
+          || ((is_static || enable_raw_imports.load(Ordering::Relaxed))
             && matches!(kind, "bytes" | "css"))
       };
       for (key, value) in attributes {

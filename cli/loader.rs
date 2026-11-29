@@ -48,6 +48,8 @@ pub struct Loader {
   /// Resolves `blob:` URLs (e.g. `new Worker(URL.createObjectURL(blob))`).
   pub blob_store: Arc<deno_runtime::deno_web::BlobStore>,
   pub in_flight: InFlight,
+  /// `--unstable-raw-imports`: `with { type: "bytes" | "css" }` is allowed.
+  pub raw_imports: bool,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
@@ -219,6 +221,20 @@ impl ModuleLoader for Loader {
     let blob_store = self.blob_store.clone();
     let in_flight = self.in_flight.clone();
     let referrer = maybe_referrer.cloned();
+    if !self.raw_imports
+      && let Some(message) = wording::unstable_raw_import(
+        &specifier,
+        &options.requested_module_type,
+        referrer.as_ref(),
+      )
+    {
+      return ModuleLoadResponse::Sync(Err(err(message)));
+    }
+    if let Some(message) =
+      wording::remote_imports_local(&specifier, referrer.as_ref())
+    {
+      return ModuleLoadResponse::Sync(Err(err(message)));
+    }
     let eval_source = self
       .eval_source
       .as_ref()
