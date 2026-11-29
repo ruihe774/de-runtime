@@ -4,6 +4,7 @@
 //! transpilation (type stripping only, no type checking), JSON and Wasm
 //! modules, import maps and an on-disk cache for remote modules.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -38,6 +39,9 @@ type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, String>>>;
 /// share one request.
 pub type InFlight = Rc<RefCell<HashMap<ModuleSpecifier, SharedFetch>>>;
 
+/// Module URL -> (original source text, source map of the emitted code).
+pub type Sources = Rc<RefCell<HashMap<String, (Arc<str>, Option<Arc<str>>)>>>;
+
 pub struct Loader {
   pub import_map: Arc<Option<import_map::ImportMap>>,
   pub cache_dir: PathBuf,
@@ -46,6 +50,9 @@ pub struct Loader {
   /// Resolves `blob:` URLs (e.g. `new Worker(URL.createObjectURL(blob))`).
   pub blob_store: Arc<deno_runtime::deno_web::BlobStore>,
   pub in_flight: InFlight,
+  /// Original text and source map of the modules loaded so far, for source
+  /// lines and mapped positions in error reports.
+  pub sources: Sources,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
@@ -149,11 +156,26 @@ async fn read_source(
   }
 }
 
+fn record(
+  sources: &Sources,
+  specifier: &ModuleSpecifier,
+  found: &ModuleSpecifier,
+  original: Arc<str>,
+  source_map: Option<String>,
+) {
+  let source_map: Option<Arc<str>> = source_map.map(Into::into);
+  let mut sources = sources.borrow_mut();
+  sources.insert(found.to_string(), (original.clone(), source_map.clone()));
+  if specifier != found {
+    sources.insert(specifier.to_string(), (original, source_map));
+  }
+}
+
 fn transpile(
   specifier: &ModuleSpecifier,
   text: String,
   media_type: MediaType,
-) -> Result<String, ModuleLoaderError> {
+) -> Result<(String, Option<String>), ModuleLoaderError> {
   let parsed = deno_ast::parse_module(ParseParams {
     specifier: specifier.clone(),
     text: text.into(),
@@ -168,16 +190,56 @@ fn transpile(
       &Default::default(),
       &Default::default(),
       &deno_ast::EmitOptions {
-        source_map: SourceMapOption::None,
+        source_map: SourceMapOption::Separate,
         ..Default::default()
       },
     )
     .map_err(err)?
     .into_source();
-  Ok(emitted.text)
+  Ok((emitted.text, emitted.source_map))
 }
 
 impl ModuleLoader for Loader {
+  fn get_source_map(&self, file_name: &str) -> Option<Cow<'_, [u8]>> {
+    let sources = self.sources.borrow();
+    let map = sources.get(file_name)?.1.as_ref()?;
+    Some(Cow::Owned(map.as_bytes().to_vec()))
+  }
+
+  /// Reads the map a `sourceMappingURL` comment points to (`data:` URLs are
+  /// handled by the runtime itself).
+  fn load_external_source_map(&self, url: &str) -> Option<Cow<'_, [u8]>> {
+    let url = ModuleSpecifier::parse(url).ok()?;
+    let path = url.to_file_path().ok()?;
+    std::fs::read(path).ok().map(Cow::Owned)
+  }
+
+  fn source_map_source_exists(&self, url: &str) -> Option<bool> {
+    let url = ModuleSpecifier::parse(url).ok()?;
+    if self.sources.borrow().contains_key(url.as_str()) {
+      return Some(true);
+    }
+    Some(url.to_file_path().ok()?.exists())
+  }
+
+  /// The line (0-based) of the original source of `file_name`.
+  fn get_source_mapped_source_line(
+    &self,
+    file_name: &str,
+    line: usize,
+  ) -> Option<String> {
+    if let Some((text, _)) = self.sources.borrow().get(file_name) {
+      return text.lines().nth(line).map(String::from);
+    }
+    // A file a source map points to that was not loaded itself.
+    let path = ModuleSpecifier::parse(file_name)
+      .ok()?
+      .to_file_path()
+      .ok()?;
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines().nth(line).map(String::from)
+  }
+
   fn resolve(
     &self,
     specifier: &str,
@@ -210,6 +272,7 @@ impl ModuleLoader for Loader {
     let cache_dir = self.cache_dir.clone();
     let blob_store = self.blob_store.clone();
     let in_flight = self.in_flight.clone();
+    let sources = self.sources.clone();
     let eval_source = self
       .eval_source
       .as_ref()
@@ -308,13 +371,19 @@ impl ModuleLoader for Loader {
           | MediaType::Cts
           | MediaType::Tsx
           | MediaType::Jsx => {
-            let js = transpile(&found, text(bytes)?, media_type)?;
+            let original: Arc<str> = text(bytes)?.into();
+            let (js, source_map) =
+              transpile(&found, original.to_string(), media_type)?;
+            record(&sources, &specifier, &found, original, source_map);
             (ModuleType::JavaScript, ModuleSourceCode::String(js.into()))
           }
-          _ => (
-            ModuleType::JavaScript,
-            ModuleSourceCode::String(text(bytes)?.into()),
-          ),
+          _ => {
+            let code = text(bytes)?;
+            // Positions are in the text itself (a `sourceMappingURL` comment
+            // is the runtime's business), only the source line is needed.
+            record(&sources, &specifier, &found, code.as_str().into(), None);
+            (ModuleType::JavaScript, ModuleSourceCode::String(code.into()))
+          }
         };
         Ok(ModuleSource::new_with_redirect(
           module_type,
