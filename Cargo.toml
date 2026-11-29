@@ -2,7 +2,7 @@
 
 [workspace]
 resolver = "2"
-members = ["cli", "snapshot", "tests/util/server"]
+members = ["cli", "libs/ops/compile_test_runner", "snapshot", "tests/util/server"]
 default-members = ["cli", "snapshot"]
 
 [workspace.package]
