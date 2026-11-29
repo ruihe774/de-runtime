@@ -43,5 +43,19 @@
     "tests/unit/websocket_test.ts": {
       "websocketWriteLock": "race, not yet understood: after Deno.serve's signal aborts, the server sends a close frame with code 1005 (same bytes as Deno 2.9.8) and the client raises 'Invalid close code' before `await server.finished` returns; with Deno 2.9.8 the test calls ws.close() first. Fails on debug and optimized builds"
     }
+  },
+  "conditional": {
+    "vsock": {
+      "reason": "needs vsock loopback (the vsock_loopback kernel module); GitHub-hosted runners have none and connecting fails with ENETUNREACH",
+      "tests": {
+        "tests/unit/serve_test.ts": [
+          "httpServerVsockSocket",
+          "httpServerVsockWebSocketUpgrade"
+        ],
+        "tests/unit/websocket_test.ts": [
+          "WebSocket with custom http client with vsock proxy"
+        ]
+      }
+    }
   }
 }

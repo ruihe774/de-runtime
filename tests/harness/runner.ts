@@ -318,12 +318,18 @@ async function main() {
     realExit(1);
   }
 
+  // Tests the harness skips because the environment lacks something they need
+  // (see "conditional" in the expectations); reported as ignored.
+  const skip = new Set<string>(
+    JSON.parse(Deno.env.get("DE_HARNESS_SKIP") || "[]"),
+  );
+
   const hasOnly = tests.some((t) => t.only);
   let failed = 0, passed = 0, ignored = 0;
   for (const hook of hooks.beforeAll) await hook();
   for (const def of tests) {
     if (filter && !def.name.includes(filter)) continue;
-    if (def.ignore || (hasOnly && !def.only)) {
+    if (def.ignore || skip.has(def.name) || (hasOnly && !def.only)) {
       ignored++;
       emit({ type: "test", name: def.name, status: "ignored", ms: 0 });
       continue;

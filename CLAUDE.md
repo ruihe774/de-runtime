@@ -14,7 +14,7 @@ The `upstream` remote, if configured, points to `denoland/deno`.
 - `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
   `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).
   Known failures and skipped files live in `tests/harness/expectations/unit.json` (each with a reason); the run
-  fails on any new failure *and* on a listed test that now passes. `--update-expectations` rewrites the list.
+  fails on any new failure *and* on a listed test that now passes. Tests that need a missing capability (vsock loopback) are listed under `conditional` and skipped only when it is absent. `--update-expectations` rewrites the list.
   `tests/util/vendor_std.py` regenerates the vendored `tests/util/std` and `import_map.json`.
 - `tests/wpt/` — web-platform-tests: `tests/wpt/run.sh setup|run|update` (needs `uv`; see `tests/wpt/README.md`). The suite in
   `tests/wpt/suite` is a pruned vendored copy (`tests/wpt/vendor_suite.py`), the results are checked against

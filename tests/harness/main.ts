@@ -19,7 +19,12 @@
 //
 // Expectations (default for --profile=unit: tests/harness/expectations/unit.json):
 //   { "files": { "tests/unit/kv_test.ts": "<why>" },
-//     "tests": { "tests/unit/x_test.ts": { "test name": "<why>" } } }
+//     "tests": { "tests/unit/x_test.ts": { "test name": "<why>" } },
+//     "conditional": { "vsock": { "reason": "<why>",
+//       "tests": { "tests/unit/x_test.ts": ["test name"] } } } }
+// Conditional tests are skipped (reported as ignored) when the environment
+// lacks the named capability (probed once; only "vsock" is known) and run
+// normally, expected to pass, when it has it.
 // Skipped files are not run. A listed test must fail: a listed test that
 // passes, or a failure that is not listed, makes the run fail, so the list can
 // only shrink as the runtime improves. The exit code is 0 only without any of
@@ -124,9 +129,13 @@ if (opts.update && (opts.filter || targets.length > 1)) {
 interface Expectations {
   files: Record<string, string>;
   tests: Record<string, Record<string, string>>;
+  conditional: Record<
+    string,
+    { reason: string; tests: Record<string, string[]> }
+  >;
 }
 function loadExpectations(): Expectations {
-  const empty: Expectations = { files: {}, tests: {} };
+  const empty: Expectations = { files: {}, tests: {}, conditional: {} };
   if (!opts.expectations) return empty;
   try {
     return { ...empty, ...JSON.parse(Deno.readTextFileSync(opts.expectations)) };
@@ -139,6 +148,43 @@ const expectations = loadExpectations();
 // Expectation keys are paths relative to the repository root.
 const rel = (file: string) =>
   file.startsWith(root) ? file.slice(root.length) : file;
+
+// Capabilities the environment may lack (see "conditional" in the expectations).
+async function probeVsock(): Promise<boolean> {
+  // Loopback (cid 1) needs the vsock_loopback kernel module, which e.g.
+  // GitHub-hosted runners do not have. Probed in a child process, because
+  // vsock is behind --unstable-vsock.
+  const script = `
+    const port = 49123;
+    const listener = Deno.listen({ transport: "vsock", cid: -1, port });
+    const conn = await Deno.connect({ transport: "vsock", cid: 1, port });
+    conn.close();
+    listener.close();
+    Deno.exit(0);`;
+  try {
+    const { success } = await new Deno.Command(opts.bin, {
+      args: ["eval", "--unstable-vsock", script],
+      stdout: "null",
+      stderr: "null",
+      signal: AbortSignal.timeout(10_000),
+    }).output();
+    return success;
+  } catch {
+    return false;
+  }
+}
+const probes: Record<string, () => Promise<boolean>> = { vsock: probeVsock };
+// Test names to skip per file (keys relative to the repository root).
+const skipByFile = new Map<string, string[]>();
+for (const [cap, entry] of Object.entries(expectations.conditional)) {
+  const probe = probes[cap];
+  if (!probe) throw new Error(`unknown capability in expectations: ${cap}`);
+  if (await probe()) continue;
+  console.log(`skipping conditional tests, ${cap} unavailable: ${entry.reason}`);
+  for (const [file, names] of Object.entries(entry.tests)) {
+    skipByFile.set(file, [...(skipByFile.get(file) ?? []), ...names]);
+  }
+}
 
 function collect(target: string): string[] {
   const stat = Deno.statSync(target);
@@ -174,7 +220,10 @@ async function runFile(file: string): Promise<FileResult> {
     stderr: "piped",
     // An inherited NO_COLOR=1 changes `Deno.noColor` (tty_color_test expects it
     // unset); an empty value counts as unset.
-    env: { NO_COLOR: "" },
+    env: {
+      NO_COLOR: "",
+      DE_HARNESS_SKIP: JSON.stringify(skipByFile.get(rel(file)) ?? []),
+    },
   }).spawn();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -446,7 +495,11 @@ if (opts.update) {
   Deno.writeTextFileSync(
     opts.expectations!,
     JSON.stringify(
-      { files: sorted(expectations.files), tests: sorted(tests) },
+      {
+        files: sorted(expectations.files),
+        tests: sorted(tests),
+        conditional: expectations.conditional,
+      },
       null,
       2,
     ) + "\n",
