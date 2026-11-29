@@ -9,6 +9,9 @@ use std::sync::Arc;
 use deno_core::CompiledWasmModuleStore;
 use deno_core::ModuleSpecifier;
 use deno_core::SharedArrayBufferStore;
+use deno_core::error::CoreError;
+use deno_core::error::CoreErrorKind;
+use deno_core::error::JsError;
 use deno_runtime::BootstrapOptions;
 use deno_runtime::FeatureChecker;
 use deno_runtime::WorkerExecutionMode;
@@ -18,6 +21,7 @@ use deno_runtime::deno_permissions::PermissionsContainer;
 use deno_runtime::deno_permissions::RuntimePermissionDescriptorParser;
 use deno_runtime::deno_web::BlobStore;
 use deno_runtime::deno_web::InMemoryBroadcastChannel;
+use deno_runtime::fmt_errors::format_js_error;
 use deno_runtime::ops::worker_host::CreateWebWorkerCb;
 use deno_runtime::web_worker::WebWorker;
 use deno_runtime::web_worker::WebWorkerOptions;
@@ -149,6 +153,7 @@ impl WorkerConfig {
       eval_source,
       blob_store: self.blob_store.clone(),
       in_flight: Default::default(),
+      sources: Default::default(),
     }
   }
 }
@@ -193,7 +198,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       create_params: None,
       seed: None,
       create_web_worker_cb: create_web_worker_callback(config.clone()),
-      format_js_error_fn: None,
+      format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       worker_type: args.worker_type,
       stdio: Default::default(),
       trace_ops: None,
@@ -276,6 +281,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       create_web_worker_cb: create_web_worker_callback(config.clone()),
       extensions: vec![crate::test_ops::de_test_harness::init()],
       enable_raw_imports: config.enable_raw_imports,
+      // Handed down to the Web Workers, which print their uncaught errors.
+      format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       ..Default::default()
     };
     let mut worker =
@@ -283,7 +290,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     match drive(&mut worker, &main_module).await {
       Ok(code) => code,
       Err(e) => {
-        eprintln!("error: {e}");
+        eprintln!("error: {}", format_error(&*e));
         1
       }
     }
@@ -311,4 +318,36 @@ async fn drive(
   }
   worker.dispatch_unload_event()?;
   Ok(worker.exit_code())
+}
+
+/// The report of an error that ended the program: the formatted JavaScript
+/// error (source line, cause chain, hints) when it is one, else its message.
+fn format_error(e: &(dyn std::error::Error + 'static)) -> String {
+  let cwd = std::env::current_dir()
+    .ok()
+    .and_then(|dir| ModuleSpecifier::from_directory_path(dir).ok());
+  if let Some(js) = js_error(e) {
+    return format_js_error(js, cwd.as_ref());
+  }
+  e.to_string()
+}
+
+fn js_error<'a>(
+  e: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a JsError> {
+  if let Some(core) = e.downcast_ref::<CoreError>() {
+    match core.as_kind() {
+      CoreErrorKind::Js(js) => return Some(js),
+      CoreErrorKind::JsBox(b) => {
+        if let Some(js) = b.get_inner_ref().and_then(|e| e.downcast_ref()) {
+          return Some(js);
+        }
+      }
+      _ => {}
+    }
+  }
+  if let Some(js) = e.downcast_ref::<Box<JsError>>() {
+    return Some(js);
+  }
+  e.downcast_ref::<JsError>()
 }
