@@ -43,7 +43,7 @@ The `upstream` remote, if configured, points to `denoland/deno`.
   profiles into `target/coverage/<suite>.lcov`, uploaded to Codecov with the suite as flag. `rust-tests` uses `cargo llvm-cov`
   (target dir `target/llvm-cov-target`). `codecov.yml` carries `wpt` (PR-only) forward. Locally: build with that env var, run a
   suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
-  `--coverage=<dir>`/`NODE_V8_COVERAGE` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
+  `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
 
 ## Commands
 

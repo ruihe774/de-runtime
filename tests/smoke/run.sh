@@ -171,6 +171,12 @@ check "prompt: denied without a terminal" 0 "read=denied env=denied env=denied
 read NotCapable" -- run prompt.js
 check "unknown flag"             1 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
+check "flags: -- ends the flags" 0 "hi"            -- run -- hello.js
+check "flags: bare --v8-flags keeps the script" 0 "hi" -- run --v8-flags hello.js
+check "flags: -A takes no value" 1 '`-A` does not take a value' -- run -A=foo hello.js
+check "flags: unknown V8 flag"   1 "V8 did not recognize flag" -- run --v8-flags=--nope hello.js
+check_absent "log: no warning when permissions came first" "Permission flags have likely" \
+  -- run -R hello.js --allow-net
 # --coverage writes V8 JSON for the script, also when it ends in Deno.exit().
 for mode in "" exit; do
   cov="$DE_RUNTIME_DIR/cov-${mode:-end}"
@@ -178,6 +184,12 @@ for mode in "" exit; do
   check "coverage: ${mode:-normal end} output" 0 "unused" -- eval -A \
     "for (const f of Deno.readDirSync('$cov')) console.log(Deno.readTextFileSync('$cov/' + f.name))"
 done
+# DENO_COVERAGE_DIR is the environment variable (NODE_V8_COVERAGE is not read:
+# Node tools set it for their child processes).
+env_cov="$DE_RUNTIME_DIR/cov-env"
+DENO_COVERAGE_DIR="$env_cov" check "coverage: DENO_COVERAGE_DIR" 0 "" -- run coverage.js
+check "coverage: DENO_COVERAGE_DIR output" 0 "unused" -- eval -A \
+  "for (const f of Deno.readDirSync('$env_cov')) console.log(Deno.readTextFileSync('$env_cov/' + f.name))"
 
 source ./wording_checks.sh
 
@@ -187,6 +199,8 @@ for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18431) 2>/dev/null && break; 
 check "remote import needs --allow-import" 1 "Requires import access to \"127.0.0.1:18431\"" -- run modules/remote_main.ts
 check "remote import (+cache)"   0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 check "cache dir: DE_RUNTIME_DIR, XDG_CACHE_HOME, HOME" 0 "true true true false" -- run -A cache_dir.js
+check "flags: --allow-net=:PORT covers the local hosts" 0 "status 200" -- run -N=:18431 net_bare_port.ts
+check "flags: --deny-net=:PORT wins over -A" 0 "error NotCapable" -- run -A --deny-net=:18431 net_bare_port.ts
 kill "$server_pid" 2>/dev/null; server_pid=""; sleep 0.2
 check "remote import from cache" 0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 

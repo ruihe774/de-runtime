@@ -11,7 +11,37 @@ mod version;
 mod wording;
 mod worker;
 
+/// As upstream: a panicking task must not leave the process running with a
+/// half-dead runtime (Tokio does not exit when a task panics), and a panic is
+/// a bug to report rather than a normal exit.
+fn setup_panic_hook() {
+  let orig_hook = std::panic::take_hook();
+  std::panic::set_hook(Box::new(move |panic_info| {
+    eprintln!("\n============================================================");
+    eprintln!("de-runtime has panicked. This is a bug in de-runtime.");
+    eprintln!("If you can reliably reproduce this panic, include the");
+    eprintln!("reproduction steps and re-run with the RUST_BACKTRACE=1 env");
+    eprintln!("var set and include the backtrace in your report.");
+    eprintln!();
+    eprintln!(
+      "Platform: {} {}",
+      std::env::consts::OS,
+      std::env::consts::ARCH
+    );
+    eprintln!(
+      "Version: {} (implements deno {})",
+      env!("CARGO_PKG_VERSION"),
+      version::DENO_VERSION
+    );
+    eprintln!("Args: {:?}", std::env::args().collect::<Vec<_>>());
+    eprintln!();
+    orig_hook(panic_info);
+    std::process::exit(1);
+  }));
+}
+
 fn main() {
+  setup_panic_hook();
   // As in `deno`, arguments that are not valid UTF-8 are converted lossily
   // (U+FFFD) instead of making the program panic.
   let args: Vec<String> = std::env::args_os()
@@ -39,14 +69,19 @@ fn main() {
     }
   };
 
-  if !flags.v8_flags.is_empty() {
+  {
     // The first element stands in for the program name.
     let mut v8_args = vec!["UNUSED_BUT_NECESSARY_ARG0".to_string()];
+    v8_args.extend(flags::DEFAULT_V8_FLAGS.iter().map(|flag| flag.to_string()));
     v8_args.extend(flags.v8_flags.iter().cloned());
     let unknown = deno_core::v8_set_flags(v8_args);
     if unknown.len() > 1 {
-      eprintln!("error: unknown V8 flags: {}", unknown[1..].join(" "));
-      std::process::exit(2);
+      eprintln!(
+        "error: V8 did not recognize flag '{}'",
+        unknown[1..].join("', '")
+      );
+      eprintln!("\nFor a list of V8 flags, use '--v8-flags=--help'");
+      std::process::exit(1);
     }
   }
 

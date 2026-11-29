@@ -40,9 +40,10 @@ OPTIONS:
         --unsafe-proto           Enable `Object.prototype.__proto__`
                                  (same as --unstable-unsafe-proto)
         --seed=<NUMBER>          Seed `Math.random()` and `crypto.getRandomValues()`
-        --v8-flags=<FLAGS>       Comma-separated V8 flags
-        --coverage=<DIR>         Collect V8 JavaScript coverage of the script and its local
-                                 modules into DIR (also set by NODE_V8_COVERAGE)
+        --v8-flags=<FLAGS>       Comma-separated V8 flags (appended after DENO_V8_FLAGS)
+        --coverage[=<DIR>]       Collect V8 JavaScript coverage of the script and its local
+                                 modules into DIR (default: coverage/; also set by
+                                 DENO_COVERAGE_DIR)
         --enable-testing-features-do-not-use
                                  Expose APIs only meant for the conformance tests
         --no-prompt              Never ask on the terminal for a missing permission
@@ -65,9 +66,20 @@ ENVIRONMENT:
     DENO_CERT                      PEM file of extra CA certificates, used when no
                                    --cert is given
     DENO_V8_FLAGS                  Comma-separated V8 flags (before --v8-flags)
+    DENO_COVERAGE_DIR              Directory --coverage writes to without a <DIR>
     DENO_PERMISSION_BROKER_PATH    Unix socket of a permission broker
     DENO_NO_PROMPT                 `1`: same as --no-prompt
 ";
+
+/// The V8 flags `deno` sets for `run` and `eval` (its
+/// `get_default_v8_flags`), before `DENO_V8_FLAGS` and `--v8-flags`. Its
+/// `--inspector-live-edit` is left out: it only enables the
+/// `Debugger.setScriptSource` inspector command, and de-runtime has no
+/// inspector.
+pub const DEFAULT_V8_FLAGS: &[&str] = &[
+  "--stack-size=1024",
+  "--external-memory-max-reasonable-size=0",
+];
 
 /// `--unstable-*` features whose functionality de-runtime does not include,
 /// with what that is. They are rejected rather than silently accepted. Every
@@ -107,7 +119,7 @@ pub struct RunFlags {
   /// Names of the enabled `--unstable-*` features.
   pub unstable: Vec<&'static str>,
   pub v8_flags: Vec<String>,
-  /// `--coverage`/`NODE_V8_COVERAGE`: where to write V8 coverage JSON.
+  /// `--coverage`/`DENO_COVERAGE_DIR`: where to write V8 coverage JSON.
   pub coverage_dir: Option<String>,
   /// `--seed`: seeds `Math.random()` (V8's `--random-seed`) and `crypto`.
   pub seed: Option<u64>,
@@ -180,7 +192,7 @@ fn parse_with_env(
           .collect()
       })
       .unwrap_or_default(),
-    coverage_dir: env("NODE_V8_COVERAGE").filter(|d| !d.is_empty()),
+    coverage_dir: env("DENO_COVERAGE_DIR").filter(|d| !d.is_empty()),
     seed: None,
     enable_testing_features: false,
     log_level: None,
@@ -191,6 +203,11 @@ fn parse_with_env(
   let mut allow_all_flag = false;
   while args.first().is_some_and(|a| a.starts_with('-') && a != "-") {
     let arg = args.remove(0);
+    if arg == "--" {
+      // `run -- <script>`: the flags end here, even when the script starts
+      // with a `-`.
+      break;
+    }
     if arg == "-h" || arg == "--help" {
       return Ok(Command::Help);
     }
@@ -207,12 +224,21 @@ fn parse_with_env(
       flags.location = Some(url);
     } else if let Some(path) = value(&arg, "--cert", &mut args)? {
       flags.certs.push(path);
-    } else if let Some(list) = value(&arg, "--v8-flags", &mut args)? {
-      flags
-        .v8_flags
-        .extend(list.split(',').filter(|f| !f.is_empty()).map(String::from));
-    } else if let Some(dir) = value(&arg, "--coverage", &mut args)? {
-      flags.coverage_dir = Some(dir);
+    } else if let Some(list) = value_eq(&arg, "--v8-flags") {
+      // As upstream, only `--v8-flags=<FLAGS>` carries a value: a bare
+      // `--v8-flags` adds nothing instead of taking the script for one.
+      if let Some(list) = list {
+        flags
+          .v8_flags
+          .extend(list.split(',').filter(|f| !f.is_empty()).map(String::from));
+      }
+    } else if let Some(dir) = value_eq(&arg, "--coverage") {
+      // `--coverage=<DIR>`, or `coverage/` for a bare `--coverage`.
+      flags.coverage_dir = Some(
+        dir
+          .filter(|dir| !dir.is_empty())
+          .unwrap_or_else(|| "coverage".to_string()),
+      );
     } else if let Some(seed) = value(&arg, "--seed", &mut args)? {
       let seed = seed
         .parse::<u64>()
@@ -263,6 +289,10 @@ fn parse_with_env(
     } else if is_short_cluster(&arg) {
       // `-R`, `-RW`, `-RNE=a,b` (the value belongs to the last letter).
       let (letters, list) = split_list(&arg[1..]);
+      if !list.is_empty() && letters.contains('A') {
+        // `-A=foo` used to be accepted and its value ignored.
+        return Err("`-A` does not take a value".to_string());
+      }
       let last = letters.len() - 1;
       for (i, letter) in letters.chars().enumerate() {
         let list = if i == last { list.clone() } else { Vec::new() };
@@ -320,10 +350,12 @@ fn parse_with_env(
     });
     flags.entry = "$deno$eval.mts".to_string();
   }
-  flags.permission_flags_after_script = !is_eval
-    && args.iter().any(|a| {
-      a == "-A" || a.starts_with("--allow-") || a.starts_with("--deny-")
-    });
+  // As upstream: warn only when no permission was granted before the script
+  // and one was given after it, where the runtime takes it for a script arg.
+  let granted =
+    flags.allow_all || first_allow_flag(&flags.permissions).is_some();
+  flags.permission_flags_after_script =
+    !is_eval && !granted && args.iter().any(|a| is_permission_flag(a));
   flags.script_args = args;
   if flags.certs.is_empty() {
     // As upstream, `--cert` replaces `DENO_CERT` rather than adding to it.
@@ -408,12 +440,41 @@ fn value(
   )
 }
 
+/// Matches `--name=value` and a bare `--name` only: the flags upstream
+/// defines with `require_equals` never take the next argument, which is the
+/// script.
+fn value_eq(arg: &str, name: &str) -> Option<Option<String>> {
+  if arg == name {
+    return Some(None);
+  }
+  let value = arg.strip_prefix(name)?.strip_prefix('=')?;
+  Some(Some(value.to_string()))
+}
+
 /// Splits `a=x,y` into `("a", ["x", "y"])`; without `=` the list is empty.
 fn split_list(arg: &str) -> (&str, Vec<String>) {
   match arg.split_once('=') {
     Some((name, v)) => (name, v.split(',').map(String::from).collect()),
     None => (arg, Vec::new()),
   }
+}
+
+/// Expands a bare port (`:8080`) into the local hosts on that port, as
+/// upstream does: `0.0.0.0:8080`, `127.0.0.1:8080` and `localhost:8080`.
+fn expand_bare_ports(list: Vec<String>) -> Vec<String> {
+  let mut out = Vec::with_capacity(list.len());
+  for entry in list {
+    if let Some(port) = entry.strip_prefix(':')
+      && port.parse::<u16>().is_ok()
+    {
+      for host in ["0.0.0.0", "127.0.0.1", "localhost"] {
+        out.push(format!("{host}:{port}"));
+      }
+    } else {
+      out.push(entry);
+    }
+  }
+  out
 }
 
 /// Adds the values of one occurrence of a list flag. As upstream, the values
@@ -426,12 +487,16 @@ fn append(field: &mut Option<Vec<String>>, list: Vec<String>) {
 fn set_allow(
   p: &mut PermissionsOptions,
   kind: &str,
-  list: Vec<String>,
+  mut list: Vec<String>,
 ) -> Result<(), ()> {
   let field = match kind {
     "read" => &mut p.allow_read,
     "write" => &mut p.allow_write,
-    "net" => &mut p.allow_net,
+    "net" => {
+      // As upstream, `--allow-net=:8080` means the local hosts on that port.
+      list = expand_bare_ports(list);
+      &mut p.allow_net
+    }
     "env" => &mut p.allow_env,
     "run" => &mut p.allow_run,
     "sys" => &mut p.allow_sys,
@@ -446,12 +511,15 @@ fn set_allow(
 fn set_deny(
   p: &mut PermissionsOptions,
   kind: &str,
-  list: Vec<String>,
+  mut list: Vec<String>,
 ) -> Result<(), ()> {
   let field = match kind {
     "read" => &mut p.deny_read,
     "write" => &mut p.deny_write,
-    "net" => &mut p.deny_net,
+    "net" => {
+      list = expand_bare_ports(list);
+      &mut p.deny_net
+    }
     "env" => &mut p.deny_env,
     "run" => &mut p.deny_run,
     "sys" => &mut p.deny_sys,
@@ -487,6 +555,14 @@ fn is_short_cluster(arg: &str) -> bool {
   };
   let (letters, _) = rest.split_once('=').unwrap_or((rest, ""));
   !letters.is_empty() && letters.chars().all(|c| "ARWNESI".contains(c))
+}
+
+/// Whether `arg` looks like a permission flag: what the warning about flags
+/// after the script argument is about.
+fn is_permission_flag(arg: &str) -> bool {
+  arg.starts_with("--allow-")
+    || arg.starts_with("--deny-")
+    || is_short_cluster(arg)
 }
 
 fn has_deny_or_ignore(p: &PermissionsOptions) -> bool {
@@ -689,7 +765,115 @@ mod tests {
   fn script_args_are_not_flags() {
     let f = run(&["run", "-R", "m.js", "--allow-net", "-A"]).unwrap();
     assert_eq!(f.script_args, ["--allow-net", "-A"]);
-    assert!(f.permission_flags_after_script);
+    // The permissions were granted before the script: no warning (as
+    // upstream).
+    assert!(!f.permission_flags_after_script);
     assert!(!f.allow_all);
+  }
+
+  #[test]
+  fn permission_flags_after_script() {
+    for args in [
+      &["run", "m.js", "--allow-net"][..],
+      &["run", "m.js", "--allow-read=/tmp"][..],
+      &["run", "m.js", "--deny-net=a.com"][..],
+      &["run", "m.js", "-A"][..],
+      &["run", "m.js", "-N"][..],
+      &["run", "m.js", "-RW=/tmp"][..],
+    ] {
+      assert!(run(args).unwrap().permission_flags_after_script, "{args:?}");
+    }
+    for args in [
+      &["run", "m.js"][..],
+      // Granted before the script (the case that used to warn as well).
+      &["run", "--allow-net", "m.js", "--allow-read"][..],
+      &["run", "-R", "m.js", "--allow-net"][..],
+      &["run", "-A", "m.js", "--allow-net"][..],
+      // Script arguments that are not permission flags.
+      &["run", "m.js", "--title", "-h"][..],
+    ] {
+      assert!(
+        !run(args).unwrap().permission_flags_after_script,
+        "{args:?}"
+      );
+    }
+  }
+
+  #[test]
+  fn bare_ports_expand_to_local_hosts() {
+    let hosts = list(&["0.0.0.0:8080", "127.0.0.1:8080", "localhost:8080"]);
+    let f = run(&["run", "-N=:8080", "m.js"]).unwrap();
+    assert_eq!(f.permissions.allow_net, hosts);
+    let f = run(&["run", "-A", "--deny-net=:8080", "m.js"]).unwrap();
+    assert_eq!(f.permissions.deny_net, hosts);
+    // Anything else is left as it is.
+    let f = run(&["run", "-N=localhost:8080", "m.js"]).unwrap();
+    assert_eq!(f.permissions.allow_net, list(&["localhost:8080"]));
+    let f = run(&["run", "-N=:not-a-port", "m.js"]).unwrap();
+    assert_eq!(f.permissions.allow_net, list(&[":not-a-port"]));
+  }
+
+  #[test]
+  fn double_dash_ends_the_flags() {
+    let f = run(&["run", "--", "m.js", "--allow-net"]).unwrap();
+    assert_eq!(f.entry, "m.js");
+    assert_eq!(f.script_args, ["--allow-net"]);
+    assert!(f.permission_flags_after_script);
+    // A script whose name starts with `-` needs it.
+    let f = run(&["run", "-A", "--", "-m.js", "x"]).unwrap();
+    assert_eq!(f.entry, "-m.js");
+    assert_eq!(f.script_args, ["x"]);
+    assert_eq!(
+      run(&["run", "--"]).err().as_deref(),
+      Some("missing script to run")
+    );
+  }
+
+  #[test]
+  fn bare_flags_take_no_value() {
+    assert_eq!(
+      run(&["run", "-A=foo", "m.js"]).err().as_deref(),
+      Some("`-A` does not take a value")
+    );
+    assert_eq!(
+      run(&["run", "-RA=foo", "m.js"]).err().as_deref(),
+      Some("`-A` does not take a value")
+    );
+  }
+
+  #[test]
+  fn equals_only_flags_do_not_take_the_script() {
+    // As upstream: a bare `--v8-flags` or `--coverage` leaves the script
+    // where it is (only `<flag>=<value>` carries a value).
+    let f = run(&["run", "--v8-flags", "m.js"]).unwrap();
+    assert_eq!(f.entry, "m.js");
+    assert!(f.v8_flags.is_empty());
+    let f =
+      run(&["run", "--v8-flags=--stack-size=2048,--jitless", "m.js"]).unwrap();
+    assert_eq!(f.v8_flags, ["--stack-size=2048", "--jitless"]);
+    let f = run(&["run", "--coverage", "m.js"]).unwrap();
+    assert_eq!(f.entry, "m.js");
+    assert_eq!(f.coverage_dir.as_deref(), Some("coverage"));
+    let f = run(&["run", "--coverage=cov", "m.js"]).unwrap();
+    assert_eq!(f.coverage_dir.as_deref(), Some("cov"));
+    // `--coverage=` collects into the default directory, not into `""`.
+    let f = run(&["run", "--coverage=", "m.js"]).unwrap();
+    assert_eq!(f.coverage_dir.as_deref(), Some("coverage"));
+  }
+
+  #[test]
+  fn coverage_dir_from_env() {
+    let env = [("DENO_COVERAGE_DIR", "from-env")];
+    let f = parse_env(&["run", "m.js"], &env).unwrap();
+    assert_eq!(f.coverage_dir.as_deref(), Some("from-env"));
+    // `--coverage` wins over the environment variable.
+    let f = parse_env(&["run", "--coverage=cov", "m.js"], &env).unwrap();
+    assert_eq!(f.coverage_dir.as_deref(), Some("cov"));
+    let f = parse_env(&["run", "m.js"], &[("DENO_COVERAGE_DIR", "")]).unwrap();
+    assert_eq!(f.coverage_dir, None);
+    // `NODE_V8_COVERAGE` is not read: Node tools set it for their children.
+    let f =
+      parse_env(&["run", "m.js"], &[("NODE_V8_COVERAGE", "node")]).unwrap();
+    assert_eq!(f.coverage_dir, None);
   }
 }
