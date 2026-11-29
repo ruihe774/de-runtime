@@ -60,6 +60,8 @@ const UNIT_FLAGS = [
   "--unstable-vsock",
   "--location=http://127.0.0.1:4545/",
   "--no-prompt",
+  // The ops behind the `permissions` option of Deno.test (cli/test_ops.rs).
+  "--enable-testing-features-do-not-use",
 ];
 // Per-file additions, keyed by file name.
 const UNIT_FILE_FLAGS: Record<string, string[]> = {

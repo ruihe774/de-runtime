@@ -58,7 +58,11 @@ check "npm: is rejected"         1 "not supported" -- run "data:text/javascript,
 check "eval"                     0 "3"            -- eval -p "1 + 2"
 check "eval args"                0 "x y"          -- eval "console.log(Deno.args.join(' '))" x y
 check "websocket: abort closes cleanly" 0 "ok"       -- run -A websocket_abort.ts
-check "test harness selftest"    0 "10 passed, 0 expected failures, 0 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/selftest_test.ts
+check "test harness selftest"    0 "10 passed, 0 expected failures, 0 unexpected failures" \
+  -- run -A ../harness/main.ts --quiet --flags=--enable-testing-features-do-not-use ../harness/selftest_test.ts
+check "test ops: absent by default" 0 "absent absent" -- run test_ops.js
+check "test ops: with --enable-testing-features-do-not-use" 0 "present present" \
+  -- run --enable-testing-features-do-not-use test_ops.js
 check "test harness reports failures" 1 "1 passed, 0 expected failures, 4 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
 check "flags: none"              0 "undefined undefined a,b" -- run flags.js a b
 check "flags: location/unstable" 0 "http://x.test/ function a,b" \

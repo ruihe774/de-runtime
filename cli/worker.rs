@@ -344,7 +344,12 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       residual_lazy_js_sources: deno_snapshots::RESIDUAL_LAZY_JS,
       residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
       create_web_worker_cb: create_web_worker_callback(config.clone()),
-      extensions: vec![crate::test_ops::de_test_harness::init()],
+      // The conformance tests' per-test permissions (see `test_ops.rs`).
+      extensions: if config.enable_testing_features {
+        vec![crate::test_ops::de_test_harness::init()]
+      } else {
+        vec![]
+      },
       enable_raw_imports: config.enable_raw_imports,
       // Handed down to the Web Workers, which print their uncaught errors.
       format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
