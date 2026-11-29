@@ -1694,3 +1694,472 @@ pub fn stat_extra(file: &std::fs::File, fsstat: &mut FsStat) -> FsResult<()> {
     Ok(())
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use std::io::Write as _;
+  use std::path::PathBuf;
+  use std::rc::Rc;
+  use std::sync::atomic::AtomicU64;
+  use std::sync::atomic::Ordering;
+
+  use deno_core::BufMutView;
+  use deno_core::BufView;
+  use deno_core::Resource as _;
+
+  use super::*;
+  use crate::fs::File as FsFile;
+
+  static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+  struct TempDir(PathBuf);
+
+  impl TempDir {
+    fn new() -> Self {
+      let path = std::env::temp_dir().join(format!(
+        "deno_io_lib_test_{}_{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+      ));
+      std::fs::create_dir_all(&path).unwrap();
+      Self(path)
+    }
+
+    fn path(&self) -> PathBuf {
+      self
+        .0
+        .join(format!("file_{}", COUNTER.fetch_add(1, Ordering::Relaxed)))
+    }
+  }
+
+  impl Drop for TempDir {
+    fn drop(&mut self) {
+      let _ = std::fs::remove_dir_all(&self.0);
+    }
+  }
+
+  fn open_rw(path: &Path) -> std::fs::File {
+    std::fs::OpenOptions::new()
+      .read(true)
+      .write(true)
+      .create(true)
+      .open(path)
+      .unwrap()
+  }
+
+  fn file_resource(path: &Path) -> Rc<StdFileResourceInner> {
+    Rc::new(StdFileResourceInner::file(
+      open_rw(path),
+      Some(path.to_path_buf()),
+    ))
+  }
+
+  #[test]
+  fn sync_file_operations() {
+    let tmp = TempDir::new();
+    let path = tmp.path();
+    std::fs::write(&path, b"hello world").unwrap();
+    let res = file_resource(&path);
+
+    assert_eq!(res.maybe_path(), Some(path.as_path()));
+    assert!(res.clone().backing_fd().is_some());
+
+    let mut buf = [0u8; 5];
+    assert_eq!(res.clone().read_sync(&mut buf).unwrap(), 5);
+    assert_eq!(&buf, b"hello");
+    assert_eq!(res.clone().seek_sync(io::SeekFrom::Start(0)).unwrap(), 0);
+
+    assert_eq!(&*res.clone().read_all_sync().unwrap(), b"hello world");
+    assert_eq!(res.clone().seek_sync(io::SeekFrom::Start(0)).unwrap(), 0);
+
+    // Positional reads/writes do not move the cursor.
+    let mut at = [0u8; 5];
+    assert_eq!(res.clone().read_at_sync(&mut at, 6).unwrap(), 5);
+    assert_eq!(&at, b"world");
+    assert_eq!(res.clone().write_at_sync(b"WORLD", 6).unwrap(), 5);
+    let mut all = [0u8; 11];
+    assert_eq!(res.clone().read_at_sync(&mut all, 0).unwrap(), 11);
+    assert_eq!(&all, b"hello WORLD");
+
+    // Sequential writes.
+    res.clone().seek_sync(io::SeekFrom::Start(0)).unwrap();
+    assert_eq!(res.clone().write_sync(b"HELLO").unwrap(), 5);
+    res.clone().seek_sync(io::SeekFrom::Start(0)).unwrap();
+    res.clone().write_all_sync(b"HEY").unwrap();
+    res.clone().seek_sync(io::SeekFrom::Start(0)).unwrap();
+    assert_eq!(&*res.clone().read_all_sync().unwrap(), b"HEYLO WORLD");
+
+    // Metadata, truncate and times.
+    let stat = res.clone().stat_sync().unwrap();
+    assert_eq!(stat.size, 11);
+    res.clone().truncate_sync(3).unwrap();
+    assert_eq!(res.clone().stat_sync().unwrap().size, 3);
+    res
+      .clone()
+      .utime_sync(1_600_000_000, 0, 1_600_000_001, 0)
+      .unwrap();
+    assert_eq!(
+      res.clone().stat_sync().unwrap().mtime,
+      Some(1_600_000_001_000)
+    );
+    res.clone().datasync_sync().unwrap();
+    res.clone().sync_sync().unwrap();
+
+    // Locks (per open file description).
+    assert!(res.clone().try_lock_sync(true).unwrap());
+    res.clone().unlock_sync().unwrap();
+    assert!(res.clone().try_lock_sync(false).unwrap());
+    res.clone().unlock_sync().unwrap();
+    res.clone().lock_sync(true).unwrap();
+    res.clone().unlock_sync().unwrap();
+    res.clone().lock_sync(false).unwrap();
+    res.clone().unlock_sync().unwrap();
+
+    // A separate open file description sees the lock as held.
+    let other = file_resource(&path);
+    res.clone().lock_sync(true).unwrap();
+    assert!(!other.clone().try_lock_sync(true).unwrap());
+    res.clone().unlock_sync().unwrap();
+    assert!(other.clone().try_lock_sync(true).unwrap());
+    other.clone().unlock_sync().unwrap();
+
+    // chmod/chown/stdio conversion and cloning.
+    #[cfg(unix)]
+    res.clone().chmod_sync(0o600).unwrap();
+    res.clone().chown_sync(None, None).unwrap();
+    let _stdio = res.clone().as_stdio().unwrap();
+    let clone = res.clone().try_clone_inner().unwrap();
+    clone.clone().seek_sync(io::SeekFrom::Start(0)).unwrap();
+    let mut clone_buf = [0u8; 3];
+    assert_eq!(clone.read_sync(&mut clone_buf).unwrap(), 3);
+    assert_eq!(&clone_buf, b"HEY");
+  }
+
+  #[test]
+  fn file_busy_and_try_clone_errors() {
+    let tmp = TempDir::new();
+    let path = tmp.path();
+    std::fs::write(&path, b"abc").unwrap();
+    let res = file_resource(&path);
+
+    // While the cell is borrowed, sync operations report FileBusy.
+    let borrow = res.cell.borrow_mut();
+    let mut buf = [0u8; 3];
+    assert!(matches!(
+      res.clone().read_sync(&mut buf),
+      Err(FsError::FileBusy)
+    ));
+    assert!(matches!(
+      res.clone().write_sync(b"x"),
+      Err(FsError::FileBusy)
+    ));
+    drop(borrow);
+
+    // Once the file has been taken out, cloning fails with FileBusy.
+    *res.cell.borrow_mut() = None;
+    assert!(matches!(
+      res.clone().try_clone_inner(),
+      Err(FsError::FileBusy)
+    ));
+  }
+
+  #[test]
+  fn stdout_and_stderr_kinds_restrict_operations() {
+    // Empty writes exercise the bypass paths without printing anything.
+    let stdout = Rc::new(StdFileResourceInner::new(
+      StdFileResourceKind::Stdout,
+      stdio_fd(1),
+      None,
+    ));
+    assert_eq!(stdout.clone().write_sync(b"").unwrap(), 0);
+    stdout.clone().write_all_sync(b"").unwrap();
+    assert!(matches!(
+      stdout.clone().read_sync(&mut [0u8; 1]),
+      Err(FsError::NotSupported)
+    ));
+    assert!(matches!(
+      stdout.clone().read_all_sync(),
+      Err(FsError::NotSupported)
+    ));
+
+    let stderr = Rc::new(StdFileResourceInner::new(
+      StdFileResourceKind::Stderr,
+      stdio_fd(2),
+      None,
+    ));
+    assert_eq!(stderr.clone().write_sync(b"").unwrap(), 0);
+    stderr.clone().write_all_sync(b"").unwrap();
+    assert!(matches!(
+      stderr.clone().read_sync(&mut [0u8; 1]),
+      Err(FsError::NotSupported)
+    ));
+    assert!(matches!(
+      stderr.clone().read_all_sync(),
+      Err(FsError::NotSupported)
+    ));
+    // Non-file kinds inherit stdio when used for a child process.
+    let _ = stdout.clone().as_stdio().unwrap();
+  }
+
+  #[test]
+  fn stdin_kind_reads_and_rejects_writes() {
+    let (read, mut write) = crate::pipe::pipe().unwrap();
+    let stdin = Rc::new(StdFileResourceInner::new(
+      StdFileResourceKind::Stdin(()),
+      read.into(),
+      None,
+    ));
+
+    assert!(matches!(
+      stdin.clone().write_sync(b"x"),
+      Err(FsError::Io(ref e)) if e.kind() == ErrorKind::Unsupported
+    ));
+    assert!(matches!(
+      stdin.clone().write_all_sync(b"x"),
+      Err(FsError::Io(ref e)) if e.kind() == ErrorKind::Unsupported
+    ));
+
+    write.write_all(b"abc").unwrap();
+    let mut buf = [0u8; 3];
+    assert_eq!(stdin.clone().read_sync(&mut buf).unwrap(), 3);
+    assert_eq!(&buf, b"abc");
+
+    write.write_all(b"def").unwrap();
+    drop(write);
+    assert_eq!(&*stdin.clone().read_all_sync().unwrap(), b"def");
+  }
+
+  #[tokio::test]
+  async fn async_file_operations() {
+    let tmp = TempDir::new();
+    let path = tmp.path();
+    let res = file_resource(&path);
+
+    res
+      .clone()
+      .write_all(BufView::from(b"hello world".to_vec()))
+      .await
+      .unwrap();
+    assert_eq!(
+      res
+        .clone()
+        .seek_async(io::SeekFrom::Start(0))
+        .await
+        .unwrap(),
+      0
+    );
+
+    let (nread, buf) = res.clone().read_byob(BufMutView::new(5)).await.unwrap();
+    assert_eq!(nread, 5);
+    assert_eq!(&buf[..], b"hello");
+
+    assert_eq!(
+      res
+        .clone()
+        .seek_async(io::SeekFrom::Start(0))
+        .await
+        .unwrap(),
+      0
+    );
+    assert_eq!(
+      &*res.clone().read_all_async().await.unwrap(),
+      b"hello world"
+    );
+
+    res
+      .clone()
+      .seek_async(io::SeekFrom::Start(0))
+      .await
+      .unwrap();
+    let outcome = res
+      .clone()
+      .write(BufView::from(b"HELLO".to_vec()))
+      .await
+      .unwrap();
+    assert_eq!(outcome.nwritten(), 5);
+
+    let (nread, buf) = res
+      .clone()
+      .read_at_async(BufMutView::new(5), 6)
+      .await
+      .unwrap();
+    assert_eq!(nread, 5);
+    assert_eq!(&buf[..], b"world");
+
+    let stat = res.clone().stat_async().await.unwrap();
+    assert_eq!(stat.size, 11);
+    res.clone().truncate_async(3).await.unwrap();
+    res
+      .clone()
+      .utime_async(1_600_000_000, 0, 1_600_000_001, 0)
+      .await
+      .unwrap();
+    res.clone().datasync_async().await.unwrap();
+    res.clone().sync_async().await.unwrap();
+    #[cfg(unix)]
+    res.clone().chmod_async(0o600).await.unwrap();
+    res.clone().chown_async(None, None).await.unwrap();
+
+    assert!(res.clone().try_lock_async(true).await.unwrap());
+    res.clone().unlock_async().await.unwrap();
+    res.clone().lock_async(true).await.unwrap();
+    res.clone().unlock_async().await.unwrap();
+    res.clone().lock_async(false).await.unwrap();
+    res.clone().unlock_async().await.unwrap();
+
+    // Stdout/stderr/stderr async write paths (empty buffers).
+    let stdout = Rc::new(StdFileResourceInner::new(
+      StdFileResourceKind::Stdout,
+      stdio_fd(1),
+      None,
+    ));
+    assert_eq!(
+      stdout
+        .clone()
+        .write(BufView::from(Vec::new()))
+        .await
+        .unwrap()
+        .nwritten(),
+      0
+    );
+    stdout
+      .clone()
+      .write_all(BufView::from(Vec::new()))
+      .await
+      .unwrap();
+    assert!(matches!(
+      stdout.clone().read_all_async().await,
+      Err(FsError::NotSupported)
+    ));
+
+    let stderr = Rc::new(StdFileResourceInner::new(
+      StdFileResourceKind::Stderr,
+      stdio_fd(2),
+      None,
+    ));
+    assert_eq!(
+      stderr
+        .clone()
+        .write(BufView::from(Vec::new()))
+        .await
+        .unwrap()
+        .nwritten(),
+      0
+    );
+    stderr
+      .clone()
+      .write_all(BufView::from(Vec::new()))
+      .await
+      .unwrap();
+
+    // Stdin rejects async writes and reads from the pipe.
+    let (read, mut write) = crate::pipe::pipe().unwrap();
+    let stdin = Rc::new(StdFileResourceInner::new(
+      StdFileResourceKind::Stdin(()),
+      read.into(),
+      None,
+    ));
+    assert!(matches!(
+      stdin.clone().write_all(BufView::from(b"x".to_vec())).await,
+      Err(FsError::Io(ref e)) if e.kind() == ErrorKind::Unsupported
+    ));
+    assert!(matches!(
+      stdin.clone().write(BufView::from(b"x".to_vec())).await,
+      Err(FsError::Io(ref e)) if e.kind() == ErrorKind::Unsupported
+    ));
+
+    write.write_all(b"abc").unwrap();
+    let (nread, buf) =
+      stdin.clone().read_byob(BufMutView::new(3)).await.unwrap();
+    assert_eq!(nread, 3);
+    assert_eq!(&buf[..], b"abc");
+
+    write.write_all(b"def").unwrap();
+    drop(write);
+    assert_eq!(&*stdin.clone().read_all_async().await.unwrap(), b"def");
+  }
+
+  #[tokio::test]
+  async fn lock_contention_wait_is_honoured() {
+    let tmp = TempDir::new();
+    let path = tmp.path();
+    std::fs::write(&path, b"x").unwrap();
+    let a = file_resource(&path);
+    let b = file_resource(&path);
+
+    a.clone().lock_async(true).await.unwrap();
+
+    let blocked = b.clone();
+    let acquire = async move {
+      blocked.clone().lock_async(true).await.unwrap();
+      blocked.unlock_async().await.unwrap();
+    };
+    let holder = a.clone();
+    let release = async move {
+      tokio::task::yield_now().await;
+      holder.unlock_async().await.unwrap();
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+      tokio::join!(acquire, release);
+    })
+    .await
+    .expect("lock wait did not complete");
+  }
+
+  #[tokio::test]
+  async fn file_resource_ops() {
+    let tmp = TempDir::new();
+    let path = tmp.path();
+    std::fs::write(&path, b"hello").unwrap();
+    let file: Rc<dyn crate::fs::File> =
+      Rc::new(StdFileResourceInner::file(open_rw(&path), None));
+    let resource = Rc::new(FileResource::new(file, "test".to_string()));
+
+    assert_eq!(resource.name(), "test");
+    assert!(resource.clone().backing_handle().is_some());
+    assert!(resource.file().maybe_path().is_none());
+
+    let mut buf = [0u8; 5];
+    assert_eq!(resource.clone().read_byob_sync(&mut buf).unwrap(), 5);
+    assert_eq!(&buf, b"hello");
+    resource.file().seek_sync(io::SeekFrom::Start(0)).unwrap();
+    resource.clone().write_sync(b"J").unwrap();
+
+    resource.file().seek_sync(io::SeekFrom::Start(0)).unwrap();
+    let read = resource.clone().read(5).await.unwrap();
+    assert_eq!(&*read, b"Jello");
+    resource.file().seek_sync(io::SeekFrom::Start(0)).unwrap();
+    let (nread, buf) = resource
+      .clone()
+      .read_byob(BufMutView::new(2))
+      .await
+      .unwrap();
+    assert_eq!(nread, 2);
+    assert_eq!(&buf[..], b"Je");
+    resource
+      .clone()
+      .write_all(BufView::from(b"!".to_vec()))
+      .await
+      .unwrap();
+
+    // Close/cancel are safe to call even with no read in flight.
+    resource.clone().cancel_read_ops();
+    resource.close();
+
+    let mut state = OpState::new(None);
+    let file: Rc<dyn crate::fs::File> =
+      Rc::new(StdFileResourceInner::file(open_rw(&path), None));
+    let rid = state
+      .resource_table
+      .add(FileResource::new(file, "f".to_string()));
+    assert!(FileResource::get_file(&state, rid).is_ok());
+    FileResource::with_file(&state, rid, |file| {
+      assert_eq!(file.maybe_path(), None);
+      Ok(())
+    })
+    .unwrap();
+    // Unknown resource ids surface an error.
+    assert!(FileResource::get_file(&state, rid + 1).is_err());
+    assert!(FileResource::with_file(&state, rid + 1, |_| Ok(())).is_err());
+  }
+}

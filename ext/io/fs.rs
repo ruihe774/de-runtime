@@ -514,3 +514,158 @@ impl deno_core::Resource for FileResource {
     FileResource::cancel_read_ops(&self);
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::path::PathBuf;
+
+  #[test]
+  fn error_display_kind_and_conversion() {
+    let io_err = io::Error::new(io::ErrorKind::NotFound, "missing");
+    let err = FsError::from(io_err);
+    assert_eq!(err.to_string(), "missing");
+    assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    let converted = err.into_io_error();
+    assert_eq!(converted.kind(), io::ErrorKind::NotFound);
+
+    let busy = FsError::FileBusy;
+    assert_eq!(busy.to_string(), "file busy");
+    assert_eq!(busy.kind(), io::ErrorKind::Other);
+    assert_eq!(busy.into_io_error().to_string(), "file busy");
+
+    let unsupported = FsError::NotSupported;
+    assert_eq!(unsupported.to_string(), "not supported");
+    assert_eq!(unsupported.kind(), io::ErrorKind::Other);
+    assert_eq!(unsupported.into_io_error().to_string(), "not supported");
+
+    // From<io::ErrorKind>
+    let err = FsError::from(io::ErrorKind::PermissionDenied);
+    assert!(
+      matches!(err, FsError::Io(ref e) if e.kind() == io::ErrorKind::PermissionDenied)
+    );
+
+    // From<Canceled> maps to an io error (interrupted).
+    let err = FsError::from(deno_core::Canceled);
+    assert!(matches!(err, FsError::Io(_)));
+    assert_eq!(err.kind(), io::ErrorKind::Interrupted);
+
+    // From<PermissionCheckError>
+    let permission =
+      PermissionCheckError::Io(io::Error::new(io::ErrorKind::Other, "denied"));
+    let err = FsError::from(permission);
+    assert!(matches!(err, FsError::PermissionCheck(_)));
+    assert_eq!(err.to_string(), "denied");
+    assert_eq!(err.kind(), io::ErrorKind::Other);
+    let io_err = err.into_io_error();
+    assert_eq!(io_err.kind(), io::ErrorKind::Other);
+  }
+
+  #[test]
+  fn join_error_conversion() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+      .enable_all()
+      .build()
+      .unwrap();
+    let join_err = runtime
+      .block_on(async { tokio::spawn(async { panic!("boom") }).await })
+      .unwrap_err();
+    let err = FsError::from(join_err);
+    assert!(matches!(err, FsError::JoinError(_)));
+    assert_eq!(err.kind(), io::ErrorKind::Other);
+    let message = err.to_string();
+    assert!(message.contains("boom"), "{message}");
+
+    let join_err = runtime
+      .block_on(async { tokio::spawn(async { panic!("boom") }).await })
+      .unwrap_err();
+    let io_err = FsError::from(join_err).into_io_error();
+    assert!(io_err.to_string().starts_with("join error:"));
+  }
+
+  struct TempDir(PathBuf);
+
+  impl TempDir {
+    fn new() -> Self {
+      use std::sync::atomic::AtomicU64;
+      use std::sync::atomic::Ordering;
+      static COUNTER: AtomicU64 = AtomicU64::new(0);
+      let path = std::env::temp_dir().join(format!(
+        "deno_io_fs_test_{}_{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+      ));
+      std::fs::create_dir_all(&path).unwrap();
+      Self(path)
+    }
+  }
+
+  impl Drop for TempDir {
+    fn drop(&mut self) {
+      let _ = std::fs::remove_dir_all(&self.0);
+    }
+  }
+
+  #[test]
+  fn fs_stat_from_std_file_dir_and_symlink() {
+    let tmp = TempDir::new();
+    let file_path = tmp.0.join("file");
+    std::fs::write(&file_path, b"hello").unwrap();
+
+    let stat = FsStat::from_std(std::fs::metadata(&file_path).unwrap());
+    assert!(stat.is_file);
+    assert!(!stat.is_directory);
+    assert!(!stat.is_symlink);
+    assert_eq!(stat.size, 5);
+    assert!(stat.mtime.is_some());
+    assert!(stat.atime.is_some());
+    #[cfg(unix)]
+    {
+      assert!(stat.ino.is_some());
+      assert!(stat.nlink.is_some());
+      assert!(stat.blocks.is_some());
+      assert_ne!(stat.mode, 0);
+      assert!(!stat.is_fifo);
+      assert!(!stat.is_socket);
+    }
+
+    let stat = FsStat::from_std(std::fs::metadata(tmp.0.as_path()).unwrap());
+    assert!(stat.is_directory);
+    assert!(!stat.is_file);
+
+    let link_path = tmp.0.join("link");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&file_path, &link_path).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(&file_path, &link_path).unwrap();
+    let stat = FsStat::from_std(std::fs::symlink_metadata(&link_path).unwrap());
+    assert!(stat.is_symlink);
+
+    // A FIFO exercises the unix file-type branches.
+    #[cfg(unix)]
+    {
+      let fifo_path = tmp.0.join("fifo");
+      let c_path =
+        std::ffi::CString::new(fifo_path.as_os_str().as_encoded_bytes())
+          .unwrap();
+      // SAFETY: `c_path` is a valid NUL-terminated path.
+      assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+      let stat = FsStat::from_std(std::fs::metadata(&fifo_path).unwrap());
+      assert!(stat.is_fifo);
+      assert!(!stat.is_file);
+    }
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn fs_stat_pre_epoch_mtime_is_negative() {
+    let tmp = TempDir::new();
+    let file_path = tmp.0.join("old");
+    std::fs::write(&file_path, b"x").unwrap();
+    let past = filetime::FileTime::from_unix_time(-10, 0);
+    filetime::set_file_times(&file_path, past, past).unwrap();
+    let stat = FsStat::from_std(std::fs::metadata(&file_path).unwrap());
+    assert_eq!(stat.mtime, Some(-10_000));
+    assert_eq!(stat.atime, Some(-10_000));
+  }
+}
