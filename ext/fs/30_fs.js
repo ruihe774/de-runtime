@@ -234,6 +234,7 @@ function readDir(path) {
       let rid;
       let ridPromise;
       let finished = false;
+      let pending = false;
       async function getRid() {
         if (ridPromise === undefined) {
           ridPromise = op_fs_read_dir_async(pathString);
@@ -246,16 +247,30 @@ function readDir(path) {
           if (finished) {
             return { value: undefined, done: true };
           }
-          if (rid === undefined) {
-            await getRid();
+          // Decided here rather than by the op's lock: whether a concurrent
+          // call still finds the previous read in flight depends on thread
+          // scheduling.
+          if (pending) {
+            throw core.buildCustomError(
+              "Busy",
+              "Resource is unavailable because it is in use by a promise",
+            );
           }
-          const value = await op_fs_read_dir_async_next(rid);
-          if (value === null) {
-            finished = true;
-            core.close(rid);
-            return { value: undefined, done: true };
+          pending = true;
+          try {
+            if (rid === undefined) {
+              await getRid();
+            }
+            const value = await op_fs_read_dir_async_next(rid);
+            if (value === null) {
+              finished = true;
+              core.close(rid);
+              return { value: undefined, done: true };
+            }
+            return { value, done: false };
+          } finally {
+            pending = false;
           }
-          return { value, done: false };
         },
         async return(value) {
           if (finished) {

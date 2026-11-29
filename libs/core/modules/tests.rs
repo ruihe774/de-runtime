@@ -210,11 +210,11 @@ impl std::error::Error for MockError {
 
 impl JsErrorClass for MockError {
   fn get_class(&self) -> Cow<'static, str> {
-    unimplemented!()
+    Cow::Borrowed("MockError")
   }
 
   fn get_message(&self) -> Cow<'static, str> {
-    unimplemented!()
+    Cow::Owned(format!("{self:?}"))
   }
 
   fn get_additional_properties(&self) -> deno_error::AdditionalProperties {
@@ -1922,9 +1922,15 @@ async fn loader_disappears_after_error() {
   let CoreErrorKind::JsBox(err) = result.unwrap_err().into_kind() else {
     unreachable!();
   };
-  assert_eq!(
-    err.get_ref().downcast_ref::<MockError>().unwrap(),
-    &MockError::ResolveErr
+  // A resolve error is re-wrapped with the location of the import, so only
+  // its class and message are preserved, not the error type.
+  assert_eq!(err.get_class(), "MockError");
+  assert!(
+    err
+      .get_message()
+      .starts_with("ResolveErr\n    at file:///bad_import.js:"),
+    "unexpected message: {}",
+    err.get_message()
   );
 }
 

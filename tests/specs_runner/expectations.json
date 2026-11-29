@@ -43,5 +43,13 @@
     "serve/graceful_shutdown::exits_cleanly_on_signal": "not root-caused: the spawned server never became ready under the runner (SIGTERM spec)",
     "worker/worker_blob_url_revoke::js": "flaky: revoking a blob: URL races with the worker start (passes or fails from run to run)",
     "worker/worker_blob_url_revoke::ts": "flaky: revoking a blob: URL races with the worker start (passes or fails from run to run)"
+  },
+  "conditional": {
+    "vsock": {
+      "reason": "needs vsock loopback (the vsock_loopback kernel module); GitHub-hosted runners have none and connecting fails with ENETUNREACH",
+      "tests": [
+        "run/all_proxy"
+      ]
+    }
   }
 }

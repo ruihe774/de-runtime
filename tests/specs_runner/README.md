@@ -19,6 +19,7 @@ tests/util/vendor_specs.py [ref]                # re-vendor tests/specs
   `[# comment]`), `wildcard_test.js` ports its unit tests.
 - `expectations.json` — specs that run but fail, each with a reason. The run fails on a new failure and on a listed spec
   that passes. A reason starting with `flaky` lets the spec pass or fail. Reasons starting with `TODO` are not root-caused yet.
+  `conditional` lists specs that need a capability (only `vsock`, probed once) and are skipped when the environment lacks it.
 
 ## What is skipped (never listed, computed each run)
 

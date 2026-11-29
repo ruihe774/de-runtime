@@ -364,6 +364,37 @@ const expectations = (() => {
   }
 })();
 
+// Capabilities the environment may lack (see "conditional" in expectations.json).
+// Loopback vsock (cid 1) needs the vsock_loopback kernel module, which e.g.
+// GitHub-hosted runners do not have. Probed in a child process (--unstable-vsock).
+async function probeVsock() {
+  const script = `
+    const port = 49124;
+    const listener = Deno.listen({ transport: "vsock", cid: -1, port });
+    const conn = await Deno.connect({ transport: "vsock", cid: 1, port });
+    conn.close();
+    listener.close();
+    Deno.exit(0);`;
+  try {
+    const { success } = await new Deno.Command(opts.bin, {
+      args: ["eval", "--unstable-vsock", script],
+      stdout: "null",
+      stderr: "null",
+      signal: AbortSignal.timeout(10_000),
+    }).output();
+    return success;
+  } catch {
+    return false;
+  }
+}
+const probes = { vsock: probeVsock };
+const conditionalSkips = new Map(); // name -> reason
+for (const [cap, entry] of Object.entries(expectations.conditional ?? {})) {
+  if (!probes[cap]) throw new Error(`unknown capability in expectations: ${cap}`);
+  if (await probes[cap]()) continue;
+  for (const n of entry.tests) conditionalSkips.set(n, `${cap} unavailable: ${entry.reason}`);
+}
+
 const all = collect();
 const selected = all.filter((t) => opts.filters.every((f) => t.name.includes(f)) || !opts.filters.length);
 const skipped = new Map(); // name -> reason
@@ -371,6 +402,7 @@ const runnable = [];
 for (const t of selected) {
   const reason = skipReason(t);
   if (reason) skipped.set(t.name, `${SKIP}: ${reason}`);
+  else if (conditionalSkips.has(t.name)) skipped.set(t.name, conditionalSkips.get(t.name));
   else runnable.push(t);
 }
 
@@ -436,7 +468,7 @@ if (opts.update) {
   for (const n of [...failedNames, ...Object.keys(known).filter(isFlaky)].sort()) {
     failures[n] = known[n] ?? "TODO: not triaged";
   }
-  Deno.writeTextFileSync(expectationsPath, JSON.stringify({ failures }, null, 2) + "\n");
+  Deno.writeTextFileSync(expectationsPath, JSON.stringify({ failures, ...(expectations.conditional && { conditional: expectations.conditional }) }, null, 2) + "\n");
   console.log(`updated ${expectationsPath}`);
   Deno.exit(0);
 }
