@@ -3,8 +3,11 @@
 //! Ops used by the conformance test harness (`tests/harness`) to give each
 //! `Deno.test` case its own permission set (the `permissions` option).
 //!
-//! A child permission set can only narrow the parent's, so exposing these ops
-//! to ordinary scripts does not widen what a script is allowed to do.
+//! They are only registered with `--enable-testing-features-do-not-use`, as
+//! upstream only has them in `deno test`. A pledged set can only narrow the
+//! permissions in effect, but restoring brings back the set from before the
+//! pledge: a script that pledged before a `Deno.permissions.revoke()` could
+//! undo the revocation, and the tokens are sequential, so any code could.
 
 use deno_core::OpState;
 use deno_core::op2;

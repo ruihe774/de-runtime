@@ -22,10 +22,12 @@ use deno_runtime::deno_os::OpExitCallbacks;
 use deno_runtime::deno_permissions::Permissions;
 use deno_runtime::deno_permissions::PermissionsContainer;
 use deno_runtime::deno_permissions::RuntimePermissionDescriptorParser;
+use deno_runtime::deno_web::Blob;
 use deno_runtime::deno_web::BlobStore;
 use deno_runtime::deno_web::InMemoryBroadcastChannel;
 use deno_runtime::fmt_errors::format_js_error;
 use deno_runtime::ops::worker_host::CreateWebWorkerCb;
+use deno_runtime::tokio_util::create_and_run_current_thread_with_maybe_metrics;
 use deno_runtime::web_worker::WebWorker;
 use deno_runtime::web_worker::WebWorkerOptions;
 use deno_runtime::web_worker::WebWorkerServiceOptions;
@@ -44,65 +46,140 @@ use crate::remote;
 use crate::version::DENO_VERSION;
 use crate::version::USER_AGENT;
 
+use sys_traits::EnvHomeDir;
+use sys_traits::EnvVar;
+
 type Sys = sys_traits::impls::RealSys;
 
-fn cache_dir() -> PathBuf {
-  if let Some(dir) = std::env::var_os("DE_RUNTIME_DIR") {
-    return PathBuf::from(dir);
-  }
-  if let Some(dir) = std::env::var_os("XDG_CACHE_HOME") {
-    return PathBuf::from(dir).join("de-runtime");
-  }
-  match std::env::var_os("HOME") {
-    Some(home) => PathBuf::from(home).join(".cache").join("de-runtime"),
-    None => std::env::temp_dir().join("de-runtime"),
-  }
+/// The cache of remote modules: `DE_RUNTIME_DIR`, else
+/// `$XDG_CACHE_HOME/de-runtime`, else `~/.cache/de-runtime` (`$HOME`, or the
+/// home directory of the user account, as upstream). Empty values are ignored,
+/// so is a relative `XDG_CACHE_HOME` (XDG spec). Made absolute here, so that
+/// `Deno.chdir()` does not move it.
+fn cache_dir() -> Result<PathBuf, String> {
+  let sys = Sys::default();
+  let dir = if let Some(dir) = sys.env_var_path("DE_RUNTIME_DIR") {
+    dir
+  } else if let Some(dir) = sys
+    .env_var_path("XDG_CACHE_HOME")
+    .filter(|dir| dir.is_absolute())
+  {
+    dir.join("de-runtime")
+  } else if let Some(home) = sys.env_home_dir() {
+    home.join(".cache").join("de-runtime")
+  } else {
+    return Err(
+      "Could not resolve the module cache directory. Set the DE_RUNTIME_DIR environment variable (or XDG_CACHE_HOME or HOME)."
+        .to_string(),
+    );
+  };
+  std::path::absolute(&dir)
+    .map_err(|e| format!("cache directory `{}`: {e}", dir.display()))
+}
+
+/// A path (made absolute and normalized against the working directory, without
+/// resolving symlinks) or a URL, as upstream's `resolve_url_or_path`.
+fn resolve_url_or_path(specifier: &str) -> Result<ModuleSpecifier, String> {
+  let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+  deno_core::resolve_url_or_path(specifier, &cwd)
+    .map_err(|e| format!("{specifier}: {e}"))
 }
 
 fn load_import_map(path: &str) -> Result<import_map::ImportMap, String> {
-  // A `file:` path (made absolute without requiring that it exists) or a
-  // `data:` URL.
-  let url = match ModuleSpecifier::parse(path) {
-    Ok(url) if url.scheme() == "data" => url,
-    _ => {
-      let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-      let absolute =
-        std::fs::canonicalize(path).unwrap_or_else(|_| cwd.join(path));
-      ModuleSpecifier::from_file_path(&absolute)
-        .map_err(|_| format!("bad import map path `{path}`"))?
-    }
-  };
+  // A path or `file:` URL (the file need not exist yet: reading it reports
+  // that), or a `data:` URL.
+  let url = resolve_url_or_path(path)?;
   let unable = |e: &dyn std::fmt::Display| {
     format!("Unable to load '{url}' import map\n\nCaused by:\n    {e}")
   };
-  let text = if url.scheme() == "data" {
-    let data = deno_media_type::data_url::RawDataUrl::parse(&url)
-      .map_err(|e| unable(&e))?;
-    String::from_utf8_lossy(&data.bytes).into_owned()
-  } else {
-    let file = url.to_file_path().expect("a file URL");
-    std::fs::read_to_string(file).map_err(|e| unable(&e))?
+  let text = match url.scheme() {
+    "data" => {
+      let data = deno_media_type::data_url::RawDataUrl::parse(&url)
+        .map_err(|e| unable(&e))?;
+      String::from_utf8_lossy(&data.bytes).into_owned()
+    }
+    "file" => {
+      let file = url
+        .to_file_path()
+        .map_err(|_| unable(&"not a local file path"))?;
+      std::fs::read_to_string(file).map_err(|e| unable(&e))?
+    }
+    "http" | "https" => {
+      return Err(format!(
+        "--import-map `{url}`: remote import maps are not supported (download it and pass the file)"
+      ));
+    }
+    scheme => {
+      return Err(format!(
+        "--import-map `{url}`: unsupported scheme `{scheme}` (expected a file path, a file: or a data: URL)"
+      ));
+    }
   };
   import_map::parse_from_json(url.clone(), &text)
     .map(|result| result.import_map)
     .map_err(|e| format!("import map `{url}`: {e}"))
 }
 
-fn resolve_entry(entry: &str) -> Result<ModuleSpecifier, String> {
-  if let Ok(url) = ModuleSpecifier::parse(entry) {
-    return Ok(url);
+/// Whether `DENO_TRACE_PERMISSIONS=1`: permission prompts show the stack trace
+/// of the call that asks (upstream's `has_trace_permissions_enabled`).
+fn trace_permissions() -> bool {
+  std::env::var_os("DENO_TRACE_PERMISSIONS").is_some_and(|v| v == "1")
+}
+
+/// The memory V8 sizes its heap limits from, instead of its browser-tab
+/// default of about 1.4 GB (upstream's `create_isolate_create_params`): the
+/// system memory or, on Linux with `DENO_USE_CGROUPS` set, the memory limit of
+/// the process's cgroup.
+fn heap_memory_limit() -> Option<u64> {
+  let total = deno_runtime::deno_os::sys_info::mem_info().map(|m| m.total);
+  #[cfg(any(target_os = "android", target_os = "linux"))]
+  if std::env::var_os("DENO_USE_CGROUPS").is_some() {
+    return cgroup_memory_limit().or(total);
   }
-  let path = match std::fs::canonicalize(entry) {
-    Ok(path) => path,
-    // The loader reports a missing file as `Module not found "<url>"`.
-    Err(_) => {
-      let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-      return deno_core::resolve_path(entry, &cwd)
-        .map_err(|e| format!("{entry}: {e}"));
+  total
+}
+
+/// The memory limit of the cgroup (v1 or v2) the process is in.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn cgroup_memory_limit() -> Option<u64> {
+  let self_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+  let mut limit_file = None;
+  for line in self_cgroup.lines() {
+    match line.split(':').collect::<Vec<_>>()[..] {
+      // The v1 memory controller wins (hybrid hierarchies have both).
+      [_, "memory", path] => {
+        limit_file = Some(
+          std::path::Path::new("/sys/fs/cgroup/memory")
+            .join(path.trim_start_matches('/'))
+            .join("memory.limit_in_bytes"),
+        );
+        break;
+      }
+      ["0", "", path] => {
+        limit_file = Some(
+          std::path::Path::new("/sys/fs/cgroup")
+            .join(path.trim_start_matches('/'))
+            .join("memory.max"),
+        );
+      }
+      _ => {}
     }
-  };
-  ModuleSpecifier::from_file_path(&path)
-    .map_err(|_| format!("bad path `{}`", path.display()))
+  }
+  // `max` (no limit) does not parse.
+  std::fs::read_to_string(limit_file?)
+    .ok()?
+    .trim()
+    .parse()
+    .ok()
+}
+
+fn create_params(
+  heap_memory_limit: Option<u64>,
+) -> Option<deno_core::v8::CreateParams> {
+  heap_memory_limit.map(|memory| {
+    deno_core::v8::CreateParams::default()
+      .heap_limits_from_system_memory(memory, 0)
+  })
 }
 
 /// Settings every worker, main or Web Worker, is created with.
@@ -113,7 +190,12 @@ struct WorkerConfig {
   location: Option<ModuleSpecifier>,
   enable_testing_features: bool,
   unsafely_ignore_certificate_errors: Option<Vec<String>>,
+  /// The `--cert` files.
+  certs: Vec<String>,
   cert_store: Arc<CertStore>,
+  /// The main thread's module client. Each Web Worker builds its own: pooled
+  /// connections are driven by the runtime that opened them, so a shared
+  /// client stalls a worker's imports while the main thread is busy.
   http_client: reqwest::Client,
   /// The `--unstable-*` features that are on, and their bootstrap ids.
   feature_checker: Arc<FeatureChecker>,
@@ -121,6 +203,11 @@ struct WorkerConfig {
   no_legacy_abort: bool,
   enable_raw_imports: bool,
   coverage_dir: Option<PathBuf>,
+  /// `Deno.args`, in the main worker and in Web Workers.
+  args: Vec<String>,
+  seed: Option<u64>,
+  heap_memory_limit: Option<u64>,
+  trace_permissions: bool,
   // Shared by the main worker and every Web Worker, so that blob URLs,
   // `BroadcastChannel`, `SharedArrayBuffer` and `WebAssembly.Module` work
   // across them.
@@ -164,12 +251,13 @@ impl WorkerConfig {
     remote::warn_unsafe_certificates(&flags.unsafely_ignore_certificate_errors);
     Ok(Self {
       import_map,
-      cache_dir: cache_dir(),
+      cache_dir: cache_dir()?,
       location,
       enable_testing_features: flags.enable_testing_features,
       unsafely_ignore_certificate_errors: flags
         .unsafely_ignore_certificate_errors
         .clone(),
+      certs: flags.certs.clone(),
       cert_store: Arc::new(CertStore::load(&flags.certs)?),
       http_client: remote::build_client(
         &flags.certs,
@@ -185,6 +273,10 @@ impl WorkerConfig {
         .map(std::path::absolute)
         .transpose()
         .map_err(|e| format!("--coverage: {e}"))?,
+      args: flags.script_args.clone(),
+      seed: flags.seed,
+      heap_memory_limit: heap_memory_limit(),
+      trace_permissions: trace_permissions(),
       blob_store: Arc::new(BlobStore::default()),
       broadcast_channel: Default::default(),
       shared_array_buffer_store: Default::default(),
@@ -195,19 +287,33 @@ impl WorkerConfig {
   fn loader(
     &self,
     eval_source: Option<(ModuleSpecifier, Arc<String>)>,
+    main_module_blob: Option<(ModuleSpecifier, Arc<Blob>)>,
     imports: Rc<ImportPermissions>,
+    http_client: reqwest::Client,
   ) -> Loader {
     Loader {
       imports,
       import_map: self.import_map.clone(),
       cache_dir: self.cache_dir.clone(),
       eval_source,
+      main_module_blob,
       blob_store: self.blob_store.clone(),
       in_flight: Default::default(),
       sources: Default::default(),
-      http_client: self.http_client.clone(),
+      http_client,
       raw_imports: self.enable_raw_imports,
     }
+  }
+
+  /// A module client for a Web Worker's thread (see `http_client`). The
+  /// `--cert` files were read at startup; should that fail now, the main
+  /// thread's client still works.
+  fn worker_http_client(&self) -> reqwest::Client {
+    remote::build_client(
+      &self.certs,
+      self.unsafely_ignore_certificate_errors.clone(),
+    )
+    .unwrap_or_else(|_| self.http_client.clone())
   }
 }
 
@@ -222,13 +328,22 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
       main_inspector_session_tx: Default::default(),
-      module_loader: Rc::new(config.loader(
-        None,
-        ImportPermissions::new(
-          args.permissions.clone(),
-          Some(args.parent_permissions),
+      module_loader: Rc::new(
+        config.loader(
+          None,
+          // The root blob, captured when the worker was created: the
+          // program may revoke its URL right after `new Worker(url)`.
+          args
+            .maybe_main_module_blob
+            .clone()
+            .map(|blob| (args.main_module.clone(), blob)),
+          ImportPermissions::new(
+            args.permissions.clone(),
+            Some(args.parent_permissions),
+          ),
+          config.worker_http_client(),
         ),
-      )),
+      ),
       permissions: args.permissions,
       root_cert_store_provider: Some(config.cert_store.clone()),
       shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
@@ -238,6 +353,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       main_module: args.main_module.clone(),
       worker_id: args.worker_id,
       bootstrap: BootstrapOptions {
+        args: config.args.clone(),
         location: Some(args.main_module),
         mode: WorkerExecutionMode::Worker,
         deno_version: DENO_VERSION.to_string(),
@@ -254,8 +370,8 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       unsafely_ignore_certificate_errors: config
         .unsafely_ignore_certificate_errors
         .clone(),
-      create_params: None,
-      seed: None,
+      create_params: create_params(config.heap_memory_limit),
+      seed: config.seed,
       create_web_worker_cb: create_web_worker_callback(config.clone()),
       format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       worker_type: args.worker_type,
@@ -266,7 +382,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       maybe_coverage_dir: config.coverage_dir.clone(),
       maybe_cpu_prof_config: None,
       enable_raw_imports: config.enable_raw_imports,
-      enable_stack_trace_arg_in_ops: false,
+      enable_stack_trace_arg_in_ops: config.trace_permissions,
       wait_for_debugger_on_start: false,
       wait_for_page_wait_for_debugger: false,
     };
@@ -282,7 +398,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     ModuleSpecifier::from_file_path(cwd.join(&flags.entry))
       .map_err(|_| "bad working directory".to_string())?
   } else {
-    resolve_entry(&flags.entry)?
+    // A missing file is reported by the loader as `Module not found "<url>"`.
+    resolve_url_or_path(&flags.entry)?
   };
   let eval_source = flags
     .eval
@@ -302,11 +419,11 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     PermissionsContainer::new(parser, permissions)
   };
 
-  let runtime = tokio::runtime::Builder::new_current_thread()
-    .enable_all()
-    .build()
-    .map_err(|e| e.to_string())?;
-  let code = runtime.block_on(async move {
+  // Upstream's runtime: at most 32 blocking threads, a bigger stack for them
+  // in debug builds, the `DENO_TOKIO_*` settings. It is shut down without
+  // waiting for blocking tasks, such as a read on a FIFO that nothing will
+  // ever write to, which would hang the exit.
+  let code = create_and_run_current_thread_with_maybe_metrics(async move {
     let services = WorkerServiceOptions {
       blob_store: config.blob_store.clone(),
       broadcast_channel: config.broadcast_channel.clone(),
@@ -314,7 +431,9 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       fs: Arc::new(RealFs),
       module_loader: Rc::new(config.loader(
         eval_source,
+        None,
         ImportPermissions::new(permissions.clone(), None),
+        config.http_client.clone(),
       )),
       permissions,
       root_cert_store_provider: Some(config.cert_store.clone()),
@@ -327,7 +446,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     };
     let options = WorkerOptions {
       bootstrap: BootstrapOptions {
-        args: flags.script_args,
+        args: config.args.clone(),
         deno_version: DENO_VERSION.to_string(),
         user_agent: USER_AGENT.to_string(),
         location: config.location.clone(),
@@ -336,16 +455,23 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         no_legacy_abort: config.no_legacy_abort,
         ..Default::default()
       },
-      seed: flags.seed,
+      seed: config.seed,
       unsafely_ignore_certificate_errors: config
         .unsafely_ignore_certificate_errors
         .clone(),
       startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
       residual_lazy_js_sources: deno_snapshots::RESIDUAL_LAZY_JS,
       residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
+      create_params: create_params(config.heap_memory_limit),
       create_web_worker_cb: create_web_worker_callback(config.clone()),
-      extensions: vec![crate::test_ops::de_test_harness::init()],
+      // The conformance tests' per-test permissions (see `test_ops.rs`).
+      extensions: if config.enable_testing_features {
+        vec![crate::test_ops::de_test_harness::init()]
+      } else {
+        vec![]
+      },
       enable_raw_imports: config.enable_raw_imports,
+      enable_stack_trace_arg_in_ops: config.trace_permissions,
       // Handed down to the Web Workers, which print their uncaught errors.
       format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       ..Default::default()
@@ -380,9 +506,6 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     }
     code
   });
-  // Dropping the runtime would wait for blocking tasks, such as a read on a
-  // FIFO that nothing will ever write to, and hang the exit.
-  runtime.shutdown_background();
   Ok(code)
 }
 

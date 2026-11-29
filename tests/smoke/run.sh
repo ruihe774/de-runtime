@@ -58,7 +58,11 @@ check "npm: is rejected"         1 "not supported" -- run "data:text/javascript,
 check "eval"                     0 "3"            -- eval -p "1 + 2"
 check "eval args"                0 "x y"          -- eval "console.log(Deno.args.join(' '))" x y
 check "websocket: abort closes cleanly" 0 "ok"       -- run -A websocket_abort.ts
-check "test harness selftest"    0 "10 passed, 0 expected failures, 0 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/selftest_test.ts
+check "test harness selftest"    0 "10 passed, 0 expected failures, 0 unexpected failures" \
+  -- run -A ../harness/main.ts --quiet --flags=--enable-testing-features-do-not-use ../harness/selftest_test.ts
+check "test ops: absent by default" 0 "absent absent" -- run test_ops.js
+check "test ops: with --enable-testing-features-do-not-use" 0 "present present" \
+  -- run --enable-testing-features-do-not-use test_ops.js
 check "test harness reports failures" 1 "1 passed, 0 expected failures, 4 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
 check "flags: none"              0 "undefined undefined a,b" -- run flags.js a b
 check "flags: location/unstable" 0 "http://x.test/ function a,b" \
@@ -87,7 +91,16 @@ check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaugh
     at fail (file://$PWD/uncaught.ts:7:9)" -- run uncaught.ts
 check "uncaught error: cause chain" 1 "Caused by: TypeError: inner" -- run uncaught.ts
 check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" -- run -A workers.js
+check "workers: args, seed, revoked blob URL" 0 "a,b seeded revoked blob workers started: 30" \
+  -- run --seed=7 workers_inherit.js a b
 check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
+check "at most 32 blocking threads" 0 "ok"         -- run -A blocking_threads.js
+check "heap limit from system memory" 0 "ok"       -- run -A heap_limit.js
+check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
+check "import map as a file: URL" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
+  -- run --import-map="file://$PWD/modules/import_map.json" modules/main.ts
+check "remote import map is rejected" 1 "remote import maps are not supported" \
+  -- run --import-map=https://example.com/map.json hello.js
 check "short permission flags"   0 "undefined undefined" -- run -RW -N=localhost flags.js
 check "deny flag"                0 "denied"       -- run -A --deny-net=example.com perm_deny.js
 check "harness: expected failures" 0 "1 passed, 4 expected failures, 0 unexpected failures" \
@@ -136,6 +149,8 @@ check_pty "prompt: an API call asks, y grants (and remembers)" 0 "read true
 again true" y -- run prompt_access.js
 check_pty "prompt: n denies the API call (and remembers)" 1 "read NotCapable" n -- run prompt_access.js
 check_pty "prompt: --allow-read needs none" 0 "read true" "" -- run --allow-read prompt_access.js
+DENO_TRACE_PERMISSIONS=1 check_pty "prompt: DENO_TRACE_PERMISSIONS=1 shows the stack" 0 \
+  "└─ file://$PWD/prompt_access.js:3:" y -- run prompt_access.js
 check_absent_pty() {
   local name=$1 unwanted=$2; shift 3
   local out
@@ -168,6 +183,7 @@ source ./wording_checks.sh
 for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18431) 2>/dev/null && break; sleep 0.1; done
 check "remote import needs --allow-import" 1 "Requires import access to \"127.0.0.1:18431\"" -- run modules/remote_main.ts
 check "remote import (+cache)"   0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
+check "cache dir: DE_RUNTIME_DIR, XDG_CACHE_HOME, HOME" 0 "true true true false" -- run -A cache_dir.js
 kill "$server_pid" 2>/dev/null; server_pid=""; sleep 0.2
 check "remote import from cache" 0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 

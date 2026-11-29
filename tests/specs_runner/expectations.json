@@ -40,9 +40,7 @@
     "run/tunnel": "removed: tunnel",
     "run/wasm_source_phase_imports_with_type_bytes": "the loader does not know the import phase (needs a libs/core change)",
     "run/webstorage_serialization": "removed: Web Storage",
-    "serve/graceful_shutdown::exits_cleanly_on_signal": "not root-caused: the spawned server never became ready under the runner (SIGTERM spec)",
-    "worker/worker_blob_url_revoke::js": "flaky: revoking a blob: URL races with the worker start (passes or fails from run to run)",
-    "worker/worker_blob_url_revoke::ts": "flaky: revoking a blob: URL races with the worker start (passes or fails from run to run)"
+    "serve/graceful_shutdown::exits_cleanly_on_signal": "not root-caused: the spawned server never became ready under the runner (SIGTERM spec)"
   },
   "conditional": {
     "vsock": {

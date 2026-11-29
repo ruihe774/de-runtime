@@ -26,8 +26,8 @@
       "fetchConnectionClosedBeforeMessageComplete": "needs node:http (no node: modules)"
     },
     "tests/unit/ops_test.ts": {
-      "checkExposedOps": "checks upstream's exposed-op allowlist (44 ops, incl. the desktop ops the fork removed)",
-      "workerDoesNotExposeImportedOps": "checks upstream's exposed-op allowlist for workers (20 ops, incl. ops of removed features)"
+      "checkExposedOps": "expects the 44 ops `deno test` exposes (its test-runner ops and the desktop ops); de-runtime exposes 4: op_base64_encode_from_buffer, op_set_exit_code and, with --enable-testing-features-do-not-use, the harness's op_pledge_test_permissions/op_restore_test_permissions",
+      "workerDoesNotExposeImportedOps": "expects the 20 ops a `deno test` worker exposes (its test-runner ops); a de-runtime worker exposes 2: op_base64_encode_from_buffer and op_set_exit_code"
     },
     "tests/unit/process_test.ts": {
       "process.ppid matches parent process": "needs node:process in the child script (no node: modules)"

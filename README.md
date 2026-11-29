@@ -40,7 +40,8 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
   `de-runtime --help` lists every flag and environment variable.
 - **Modules:** `file:`, `http(s):` and `data:` specifiers; TS, TSX and JSX (types are stripped, not
   checked); JSON and Wasm modules; import maps via `--import-map=FILE`. Remote modules are cached in
-  `~/.cache/de-runtime` (override with `DE_RUNTIME_DIR`).
+  `$DE_RUNTIME_DIR`, else `$XDG_CACHE_HOME/de-runtime`, else `~/.cache/de-runtime`; without any of
+  them (no home directory either) the runtime refuses to start.
 
 ## Deliberately not included
 
