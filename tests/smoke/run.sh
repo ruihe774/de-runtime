@@ -63,8 +63,24 @@ check "test harness reports failures" 1 "1 passed, 0 expected failures, 4 unexpe
 check "flags: none"              0 "undefined undefined a,b" -- run flags.js a b
 check "flags: location/unstable" 0 "http://x.test/ function a,b" \
   -- run --location http://x.test/ --unstable-net --no-prompt -q --v8-flags=--expose-gc flags.js a b
-check "flags: unknown unstable"  2 "unknown flag"  -- run --unstable-nope flags.js
-check "flags: missing --cert"    1 "--cert"        -- run --cert does-not-exist.pem flags.js
+check "flags: unknown unstable"  1 "unknown flag"  -- run --unstable-nope flags.js
+check "flags: missing --cert"    1 "Failed opening CA file \`does-not-exist.pem\`" -- run --cert does-not-exist.pem flags.js
+check "flags: removed unstable feature" 1 "\`--unstable-kv\` is not available: de-runtime does not include Deno KV" \
+  -- run --unstable-kv flags.js
+check "flags: no-op unstable feature" 0 "undefined undefined" -- run --unstable-temporal flags.js
+check "flags: repeated allow lists add up" 0 "read:/etc=granted read:/tmp=granted read:/root=prompt" \
+  -- run --allow-read=/etc --allow-read=/tmp perm_state.js read:/etc read:/tmp read:/root
+check "flags: repeated deny lists add up" 0 "net:a.com=denied net:b.com=denied net:c.com=granted" \
+  -- run -A --deny-net=a.com --deny-net=b.com perm_state.js net:a.com net:b.com net:c.com
+check "flags: a bare flag adds nothing to a list" 0 "read:/etc=prompt read:/tmp=granted" \
+  -- run -R --allow-read=/tmp perm_state.js read:/etc read:/tmp
+check "flags: -A conflicts with --allow-*" 1 "error: --allow-all conflicts with --allow-read" -- run -A -R=/tmp flags.js
+check "flags: -A with --ignore-*" 0 "env:HOME=denied env:USER=granted" -- run -A --ignore-env=HOME perm_state.js env:HOME env:USER
+check "flags: non-UTF-8 argument" 0 $'undefined undefined \xef\xbf\xbd' -- run flags.js $'\xff'
+check "flags: DENO_CERT" 0 "ok" -- run -A deno_cert.ts
+check "hint: CommonJS" 1 "de-runtime runs ES modules only: CommonJS" -- run "data:text/javascript,module.exports = 1"
+check "hint: removed API" 1 "Deno.openKv() is not available: de-runtime does not include Deno KV" \
+  -- run "data:text/javascript,await Deno.openKv()"
 check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaught (in promise) Error: boom x 1
   throw new Error(\`boom \${shape.name} \${id}\`, { cause: new TypeError(\"inner\") });
         ^
@@ -90,12 +106,12 @@ check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for all
 check_absent "log: -q silences info" "Failed to resolve" -- run -q --allow-run=no-such-bin hello.js
 check_absent "log: --log-level=error silences info" "Failed to resolve" -- run --log-level=error --allow-run=no-such-bin hello.js
 check "log: -L debug"            0 "DEBUG RS - " -- run -L debug hello.js
-check "log: invalid level"       2 "invalid log level" -- run -L loud hello.js
+check "log: invalid level"       1 "invalid log level" -- run -L loud hello.js
 check "log: permission flag after the script" 0 "Permission flags have likely been incorrectly set" -- run hello.js --allow-net
 check "unstable API without its flag" 70 "Unstable API 'Worker.deno.permissions'. The \`--unstable-worker-options\` flag must be provided." \
   -- run -A --enable-testing-features-do-not-use workers_unstable.js
 check "worker: unsupported options warn" 0 "Warning: env, workerData option(s) are not supported for web Workers" -- run -A workers_options.js
-check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A --allow-import remote_tls.ts
+check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A remote_tls.ts
 # check_pty <name> <exit code> <output substring> <answers> -- <args...>: like check, on a terminal
 # whose permission prompts get <answers> (see pty_run.py).
 check_pty() {
@@ -133,7 +149,7 @@ check_absent_pty "prompt: --no-prompt does not ask" "Allow?" -- run --no-prompt 
 DENO_NO_PROMPT=1 check_absent_pty "prompt: DENO_NO_PROMPT=1 does not ask" "Allow?" -- run prompt.js
 check "prompt: denied without a terminal" 0 "read=denied env=denied env=denied
 read NotCapable" -- run prompt.js
-check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
+check "unknown flag"             1 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 # --coverage writes V8 JSON for the script, also when it ends in Deno.exit().
 for mode in "" exit; do
