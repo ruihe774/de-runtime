@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// Runs test files through tests/harness/runner.ts, one process per file.
+// Runs test files through tests/harness/runner.ts, one process per file, each
+// with a TMPDIR of its own that is removed afterwards.
 //
 //   de-runtime run -A tests/harness/main.ts [options] <file|dir>...
 //
@@ -229,6 +230,10 @@ async function runFile(file: string): Promise<FileResult> {
     file,
   ];
   if (opts.filter) args.push(`--filter=${opts.filter}`);
+  // The file's temporary files go to a directory of its own, removed when it
+  // is done: some tests never remove theirs (worker_test.ts leaves two copies
+  // of the binary, ~700 MB each in a debug build, per run).
+  const tmp = Deno.makeTempDirSync({ prefix: "de_harness_" });
   // On a timeout the runner's whole process group is killed, so that a
   // process a test started cannot keep the output pipes (and the wait) open.
   const { stdout: out, stderr: err, status, timedOut } = await runWithTimeout(
@@ -244,10 +249,17 @@ async function runFile(file: string): Promise<FileResult> {
       env: {
         NO_COLOR: "",
         DE_HARNESS_SKIP: JSON.stringify(skipByFile.get(rel(file)) ?? []),
+        TMPDIR: tmp,
       },
     },
     opts.timeout * 1000,
-  );
+  ).finally(() => {
+    try {
+      Deno.removeSync(tmp, { recursive: true });
+    } catch (e) {
+      console.error(`warning: could not remove ${tmp}: ${e}`);
+    }
+  });
 
   const result: FileResult = {
     file,
