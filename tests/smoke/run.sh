@@ -85,6 +85,7 @@ check "version: worker"          0 "Deno/2.9.8 2.9.8" -- eval "new Worker('data:
 check "version: --version"       0 "implements deno 2.9.8" -- --version
 check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
 check "import permissions"       0 "ok"            -- run -A import_permissions.ts
+check "loader security: importer, attributes, import map, defaults" 0 "ok" -- run -A loader_security.ts
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
 check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for allow-run" -- run --allow-run=no-such-bin hello.js
 check_absent "log: -q silences info" "Failed to resolve" -- run -q --allow-run=no-such-bin hello.js

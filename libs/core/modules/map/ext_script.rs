@@ -371,6 +371,7 @@ impl ModuleMap {
         is_dynamic_import: false,
         is_synchronous: false,
         requested_module_type: RequestedModuleType::None,
+        importer: None,
       },
     );
 

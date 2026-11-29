@@ -277,6 +277,7 @@ impl RecursiveModuleLoad {
           is_synchronous,
           is_dynamic_import: self.is_dynamic_import(),
           requested_module_type,
+          importer: None,
         },
       )
       .await
@@ -507,6 +508,7 @@ impl RecursiveModuleLoad {
         let is_synchronous = self.is_synchronous();
         let requested_module_type =
           request.reference.requested_module_type.clone();
+        let importer = referrer.clone();
         let module_map_rc = self.module_map_rc.clone();
         let fut = async move {
           // `visited_as_alias` unlike `visited` is checked as late as
@@ -580,6 +582,7 @@ impl RecursiveModuleLoad {
                 is_dynamic_import,
                 is_synchronous,
                 requested_module_type,
+                importer: Some(importer),
               },
             );
             match load_response {
@@ -719,6 +722,7 @@ impl RecursiveModuleLoad {
             is_dynamic_import,
             is_synchronous,
             requested_module_type,
+            importer: None,
           },
         );
         let result = match load_response {

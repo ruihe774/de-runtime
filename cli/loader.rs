@@ -258,8 +258,12 @@ impl ModuleLoader for Loader {
     maybe_referrer: Option<&ModuleLoadReferrer>,
     options: ModuleLoadOptions,
   ) -> ModuleLoadResponse {
+    // `maybe_referrer` is source-mapped and only says where the import is;
+    // decisions use the real importer (see `ModuleLoadOptions::importer`).
+    let importer = options.importer.clone();
     if let Err(e) = self.imports.check_load(
       specifier,
+      importer.as_ref(),
       maybe_referrer,
       options.is_dynamic_import,
     ) {
@@ -269,11 +273,12 @@ impl ModuleLoader for Loader {
     let import_map = self.import_map.clone();
     let check: HopCheck = {
       let imports = imports.clone();
+      let importer = importer.clone();
       let referrer = maybe_referrer.cloned();
       let is_dynamic = options.is_dynamic_import;
       Rc::new(move |hop| {
         imports
-          .check_redirect(hop, referrer.as_ref(), is_dynamic)
+          .check_redirect(hop, importer.as_ref(), referrer.as_ref(), is_dynamic)
           .map_err(|e| e.to_string())
       })
     };
@@ -284,10 +289,12 @@ impl ModuleLoader for Loader {
     let sources = self.sources.clone();
     let http_client = self.http_client.clone();
     let referrer = maybe_referrer.cloned();
+    let is_static = importer.is_some();
     if !self.raw_imports
       && let Some(message) = wording::unstable_raw_import(
         &specifier,
         &options.requested_module_type,
+        is_static,
         referrer.as_ref(),
       )
     {
@@ -413,6 +420,7 @@ impl ModuleLoader for Loader {
             if options.requested_module_type != RequestedModuleType::Json {
               return Err(err(wording::json_without_attribute(
                 &found,
+                is_static,
                 referrer.as_ref(),
               )));
             }

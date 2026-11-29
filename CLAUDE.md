@@ -65,5 +65,8 @@ cargo clippy -p de-runtime
   missing permission is denied. `--no-prompt`/`DENO_NO_PROMPT=1` turn it off. `--allow-import` is enforced by
   `cli/import_permissions.rs`. `tests/smoke/pty_run.py` drives prompts on a pty (answer after the prompt is displayed:
   the prompt flushes pending input).
+- Module loading checks (`cli/import_permissions.rs`, `cli/loader.rs`) decide on `ModuleLoadOptions::importer`, a
+  fork addition to `libs/core` (keep it across upstream merges): the real importing module. The `ModuleLoadReferrer`
+  passed to `load` is source-mapped (a module's source map can claim any file) and only gives the position for messages.
 - Keep changes minimal; add a smoke test in `tests/smoke/` for behaviour changes.
 - Commit messages: imperative, descriptive subject. No force pushes.
