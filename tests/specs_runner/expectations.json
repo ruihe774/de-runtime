@@ -50,7 +50,9 @@
     "run/unsupported_dynamic_import_scheme": "wording: cli/loader.rs reports ``unsupported scheme `xxx` ``; upstream says `Unsupported scheme \"xxx\" for module \"xxx:\"` and lists the supported schemes (including jsr and npm, which this runtime lacks)",
     "run/wasm_source_phase_imports_with_type_bytes": "the loader does not know the import phase (needs a libs/core change)",
     "run/webstorage_serialization": "removed: Web Storage",
-    "serve/graceful_shutdown::exits_cleanly_on_signal": "driver.ts spawns `Deno.execPath() serve ...`, and de-runtime has no `serve` subcommand (`error: unknown subcommand `serve``), so the server never starts; SIGTERM/SIGINT shutdown of Deno.serve is not covered here"
+    "serve/graceful_shutdown::exits_cleanly_on_signal": "driver.ts spawns `Deno.execPath() serve ...`, and de-runtime has no `serve` subcommand (`error: unknown subcommand `serve``), so the server never starts; SIGTERM/SIGINT shutdown of Deno.serve is not covered here",
+    "worker/worker_unsupported_options::env_option": "the warning omits upstream's `Use the node:worker_threads module instead.` hint (no Node compat, runtime/js/11_workers.js)",
+    "worker/worker_unsupported_options::workerData_option": "the warning omits upstream's `Use the node:worker_threads module instead.` hint (no Node compat, runtime/js/11_workers.js)"
   },
   "conditional": {
     "vsock": {
