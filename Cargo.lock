@@ -1204,6 +1204,7 @@ dependencies = [
  "deno_runtime",
  "deno_snapshots",
  "import_map",
+ "log",
  "reqwest",
  "rustls",
  "rustls-pemfile",

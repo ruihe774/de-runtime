@@ -25,6 +25,19 @@ check() {
   fi
 }
 
+# check_absent <name> <string that must not appear in stdout+stderr> -- <args...>
+check_absent() {
+  local name=$1 unwanted=$2; shift 3
+  local out
+  out=$("$BIN" "$@" 2>&1)
+  if [[ "$out" != *"$unwanted"* ]]; then
+    echo "ok   $name"; pass=$((pass + 1))
+  else
+    echo "FAIL $name (output contains: $unwanted)"
+    echo "$out" | head -20 | sed 's/^/     | /'; fail=$((fail + 1))
+  fi
+}
+
 check "hello"                    0 "hi"            -- run hello.js
 check "web apis"                 0 "ok"            -- run -A web_apis.ts
 check "deno apis (+exit code)"   3 "ok"            -- run -A deno_apis.ts one two
@@ -64,6 +77,15 @@ check "version: worker"          0 "Deno/2.9.8 2.9.8" -- eval "new Worker('data:
 check "version: --version"       0 "implements deno 2.9.8" -- --version
 check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
+check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for allow-run" -- run --allow-run=no-such-bin hello.js
+check_absent "log: -q silences info" "Failed to resolve" -- run -q --allow-run=no-such-bin hello.js
+check_absent "log: --log-level=error silences info" "Failed to resolve" -- run --log-level=error --allow-run=no-such-bin hello.js
+check "log: -L debug"            0 "DEBUG RS - " -- run -L debug hello.js
+check "log: invalid level"       2 "invalid log level" -- run -L loud hello.js
+check "log: permission flag after the script" 0 "Permission flags have likely been incorrectly set" -- run hello.js --allow-net
+check "unstable API without its flag" 70 "Unstable API 'Worker.deno.permissions'. The \`--unstable-worker-options\` flag must be provided." \
+  -- run -A --enable-testing-features-do-not-use workers_unstable.js
+check "worker: unsupported options warn" 0 "Warning: env, workerData option(s) are not supported for web Workers" -- run -A workers_options.js
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 

@@ -13,6 +13,7 @@ const {
 } = core.ops;
 const {
   ArrayPrototypeFilter,
+  ArrayPrototypeJoin,
   Error,
   JSONStringify,
   ObjectFreeze,
@@ -29,6 +30,20 @@ const {
 } = primordials;
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
+
+// `node:worker_threads` options that web workers ignore.
+const UNSUPPORTED_WORKER_OPTIONS = [
+  "argv",
+  "env",
+  "eval",
+  "execArgv",
+  "stdin",
+  "stdout",
+  "stderr",
+  "trackUnmanagedFds",
+  "resourceLimits",
+  "workerData",
+];
 
 const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
 const { createFilteredInspectProxy } = core.loadExtScript(
@@ -119,6 +134,19 @@ class Worker extends EventTarget {
     } = options;
 
     const workerType = webidl.converters["WorkerType"](type);
+
+    const unsupported = ArrayPrototypeFilter(
+      UNSUPPORTED_WORKER_OPTIONS,
+      (key) => options[key] !== undefined,
+    );
+    if (unsupported.length > 0) {
+      core.print(
+        `Warning: ${
+          ArrayPrototypeJoin(unsupported, ", ")
+        } option(s) are not supported for web Workers and will be ignored. Use the node:worker_threads module instead.\n`,
+        true,
+      );
+    }
 
     if (
       StringPrototypeStartsWith(specifier, "./") ||
