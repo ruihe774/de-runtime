@@ -5859,3 +5859,441 @@ async fn stream_owned_write_dispatch() {
   })
   .await;
 }
+
+// ========== TTY accessors, modes and stream errors ==========
+
+/// `uv_tty_get_winsize` surfaces ioctl errno, and the vterm-state helpers
+/// report the Unix no-op/ENOTSUP contract.
+#[cfg(unix)]
+#[test]
+fn tty_winsize_error_and_vterm_state() {
+  let mut tty = new_tty();
+  tty.internal_fd = -1;
+  let mut width: c_int = 0;
+  let mut height: c_int = 0;
+  assert_eq!(
+    unsafe { uv_tty_get_winsize(&mut tty, &mut width, &mut height) },
+    -libc::EBADF
+  );
+
+  // No-op setter and unsupported getter on Unix.
+  uv_tty_set_vterm_state(uv_tty_vtermstate_t::UV_TTY_SUPPORTED);
+  let mut state = uv_tty_vtermstate_t::UV_TTY_SUPPORTED;
+  assert_eq!(uv_tty_get_vterm_state(&mut state), UV_ENOTSUP);
+}
+
+/// `UV_TTY_MODE_RAW_VT` is treated as RAW on Unix, and switching modes
+/// without a saved original termios re-queries it.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn tty_set_mode_raw_vt_and_missing_orig() {
+  run_test(async |runtime, uv_loop| {
+    let (fdm, fds) = unsafe { open_pty_pair() };
+    let _fdm_guard = FdGuard(fdm);
+    let mut tty = std::mem::MaybeUninit::<uv_tty_t>::uninit();
+    let tty_ptr = tty.as_mut_ptr();
+    unsafe {
+      assert_ok(uv_tty_init(uv_loop, tty_ptr, fds, 0));
+      assert_eq!((*tty_ptr).mode, uv_tty_mode_t::UV_TTY_MODE_NORMAL);
+      assert_ok(uv_tty_set_mode(tty_ptr, uv_tty_mode_t::UV_TTY_MODE_RAW_VT));
+      assert_eq!((*tty_ptr).mode, uv_tty_mode_t::UV_TTY_MODE_RAW);
+      assert!((*tty_ptr).internal_orig_termios.is_some());
+
+      // Pretend the saved termios was lost while remaining in RAW; the
+      // next non-normal transition re-queries the terminal.
+      (*tty_ptr).internal_orig_termios = None;
+      assert_ok(uv_tty_set_mode(tty_ptr, uv_tty_mode_t::UV_TTY_MODE_IO));
+      assert_eq!((*tty_ptr).mode, uv_tty_mode_t::UV_TTY_MODE_IO);
+      assert!((*tty_ptr).internal_orig_termios.is_none());
+
+      // Restore the process terminal state recorded globally while the
+      // descriptor is still open.
+      assert_ok(uv_tty_reset_mode());
+      uv_close(tty_ptr as *mut uv_handle_t, None);
+    }
+    tick(runtime).await;
+  })
+  .await;
+}
+
+/// `read_start_tty` rejects missing callbacks, closing handles and duplicate
+/// starts; `read_stop_tty` clears the callbacks.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn tty_read_start_validation() {
+  run_test(async |runtime, uv_loop| {
+    unsafe extern "C" fn alloc_cb(
+      _handle: *mut uv_handle_t,
+      _suggested_size: usize,
+      buf: *mut uv_buf_t,
+    ) {
+      unsafe {
+        (*buf).base = std::ptr::null_mut();
+        (*buf).len = 0;
+      }
+    }
+    unsafe extern "C" fn read_cb(
+      _stream: *mut uv_stream_t,
+      _nread: isize,
+      _buf: *const uv_buf_t,
+    ) {
+    }
+
+    let (fdm, fds) = unsafe { open_pty_pair() };
+    let _fdm_guard = FdGuard(fdm);
+    let mut tty = std::mem::MaybeUninit::<uv_tty_t>::uninit();
+    let tty_ptr = tty.as_mut_ptr();
+    unsafe {
+      assert_ok(uv_tty_init(uv_loop, tty_ptr, fds, 0));
+      let stream = tty_ptr as *mut uv_stream_t;
+      assert_eq!(uv_read_start(stream, None, Some(read_cb)), UV_EINVAL);
+      assert_eq!(uv_read_start(stream, Some(alloc_cb), None), UV_EINVAL);
+      (*stream).flags |= UV_HANDLE_CLOSING;
+      assert_eq!(
+        uv_read_start(stream, Some(alloc_cb), Some(read_cb)),
+        UV_EINVAL
+      );
+      (*stream).flags &= !UV_HANDLE_CLOSING;
+
+      assert_ok(uv_read_start(stream, Some(alloc_cb), Some(read_cb)));
+      assert_eq!(
+        uv_read_start(stream, Some(alloc_cb), Some(read_cb)),
+        UV_EALREADY
+      );
+      assert_ok(uv_read_stop(stream));
+    }
+    assert!(!unsafe { (*tty_ptr).internal_reading });
+    assert!(unsafe { (*tty_ptr).internal_alloc_cb.is_none() });
+    assert!(unsafe { (*tty_ptr).internal_read_cb.is_none() });
+
+    unsafe {
+      uv_close(tty_ptr as *mut uv_handle_t, None);
+    }
+    tick(runtime).await;
+  })
+  .await;
+}
+
+/// `shutdown_tty` rejects closing/already-shutting-down handles and completes
+/// once the write queue is empty.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn tty_shutdown_errors_and_completion() {
+  run_test(async |runtime, uv_loop| {
+    let (fdm, fds) = unsafe { open_pty_pair() };
+    let _fdm_guard = FdGuard(fdm);
+    let mut tty = std::mem::MaybeUninit::<uv_tty_t>::uninit();
+    let tty_ptr = tty.as_mut_ptr();
+    unsafe {
+      assert_ok(uv_tty_init(uv_loop, tty_ptr, fds, 0));
+    }
+    let stream = tty_ptr as *mut uv_stream_t;
+
+    let status = Rc::new(Cell::new(-1i32));
+    let status_ptr = Rc::into_raw(status.clone());
+    unsafe extern "C" fn shutdown_cb(req: *mut uv_shutdown_t, status: i32) {
+      let cell = unsafe { Rc::from_raw((*req).data as *const Cell<i32>) };
+      cell.set(status);
+      let _ = Rc::into_raw(cell);
+    }
+
+    let mut req = new_shutdown();
+    req.data = status_ptr as *mut c_void;
+    unsafe {
+      (*stream).flags |= UV_HANDLE_CLOSING;
+      assert_eq!(
+        uv_shutdown(&mut req, stream, Some(shutdown_cb)),
+        UV_ENOTCONN
+      );
+      (*stream).flags &= !UV_HANDLE_CLOSING;
+      assert_ok(uv_shutdown(&mut req, stream, Some(shutdown_cb)));
+      assert_eq!(
+        uv_shutdown(&mut req, stream, Some(shutdown_cb)),
+        UV_EALREADY
+      );
+    }
+    for _ in 0..100 {
+      tick(runtime).await;
+      if unsafe { (*tty_ptr).internal_shutdown.is_none() } {
+        break;
+      }
+      tokio::task::yield_now().await;
+    }
+    assert!(unsafe { (*tty_ptr).internal_shutdown.is_none() });
+    assert_eq!(status.get(), 0);
+
+    unsafe {
+      uv_close(tty_ptr as *mut uv_handle_t, None);
+    }
+    tick(runtime).await;
+    drop(unsafe { Rc::from_raw(status_ptr) });
+  })
+  .await;
+}
+
+/// `uv_write` on a TTY appends behind a queued write, handles empty
+/// single/multi buffers, and writes multi-buffer payloads.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn tty_write_variants() {
+  run_test(async |runtime, uv_loop| {
+    let (fdm, fds) = unsafe { open_pty_pair() };
+    let _fdm_guard = FdGuard(fdm);
+    let mut tty = std::mem::MaybeUninit::<uv_tty_t>::uninit();
+    let tty_ptr = tty.as_mut_ptr();
+    unsafe {
+      assert_ok(uv_tty_init(uv_loop, tty_ptr, fds, 0));
+    }
+    let stream = tty_ptr as *mut uv_stream_t;
+    let a = b"ab";
+    let b = b"cd";
+    let mut req1 = new_write();
+    let buf_a = uv_buf_t {
+      base: a.as_ptr() as *mut c_char,
+      len: a.len(),
+    };
+    let buf_b = uv_buf_t {
+      base: b.as_ptr() as *mut c_char,
+      len: b.len(),
+    };
+    let null_buf = uv_buf_t {
+      base: std::ptr::null_mut(),
+      len: 0,
+    };
+
+    unsafe {
+      // Single buffer, empty queue: completes synchronously (status 0).
+      assert_ok(uv_write(&mut req1, stream, &buf_a, 1, None));
+    }
+    assert_eq!(unsafe { (*tty_ptr).internal_write_queue.len() }, 1);
+    assert_eq!(
+      unsafe { (&(*tty_ptr).internal_write_queue)[0].status },
+      Some(0)
+    );
+    // A queued write makes try_write report EAGAIN.
+    assert_eq!(unsafe { uv_try_write(stream, b"x") }, UV_EAGAIN);
+
+    // Queue is non-empty: the next write is appended in the fast path.
+    let mut req2 = new_write();
+    unsafe {
+      assert_ok(uv_write(&mut req2, stream, &null_buf, 1, None));
+    }
+    assert_eq!(unsafe { (*tty_ptr).internal_write_queue.len() }, 2);
+    tick(runtime).await;
+    assert!(unsafe { (*tty_ptr).internal_write_queue.is_empty() });
+
+    // Empty single buffer on an empty queue.
+    let mut req3 = new_write();
+    unsafe {
+      assert_ok(uv_write(&mut req3, stream, &null_buf, 1, None));
+    }
+    assert_eq!(
+      unsafe { (*tty_ptr).internal_write_queue.back().unwrap().status },
+      Some(0)
+    );
+    tick(runtime).await;
+
+    // Multi-buffer write.
+    let mut req4 = new_write();
+    let multi = [buf_a, buf_b];
+    unsafe {
+      assert_ok(uv_write(
+        &mut req4,
+        stream,
+        multi.as_ptr(),
+        multi.len() as u32,
+        None,
+      ));
+    }
+    assert_eq!(
+      unsafe { (*tty_ptr).internal_write_queue.back().unwrap().status },
+      Some(0)
+    );
+    tick(runtime).await;
+
+    // Multi-buffer write where every buffer is empty.
+    let mut req5 = new_write();
+    let empties = [
+      uv_buf_t {
+        base: std::ptr::null_mut(),
+        len: 0,
+      },
+      uv_buf_t {
+        base: std::ptr::null_mut(),
+        len: 0,
+      },
+    ];
+    unsafe {
+      assert_ok(uv_write(
+        &mut req5,
+        stream,
+        empties.as_ptr(),
+        empties.len() as u32,
+        None,
+      ));
+    }
+    assert_eq!(
+      unsafe { (*tty_ptr).internal_write_queue.back().unwrap().status },
+      Some(0)
+    );
+    tick(runtime).await;
+
+    unsafe {
+      uv_close(tty_ptr as *mut uv_handle_t, None);
+    }
+    tick(runtime).await;
+  })
+  .await;
+}
+
+/// The TTY read poll reports ENOBUFS for a null alloc, then reads data and
+/// reports WouldBlock; closing the master surfaces a read error.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn tty_poll_read_eobufs_would_block_and_error() {
+  run_test(async |runtime, uv_loop| {
+    let (fdm, fds) = unsafe { open_pty_pair() };
+    unsafe {
+      // Raw mode so master writes are delivered verbatim.
+      let mut term: libc::termios = std::mem::zeroed();
+      libc::tcgetattr(fds, &mut term);
+      libc::cfmakeraw(&mut term);
+      libc::tcsetattr(fds, libc::TCSANOW, &term);
+    }
+    let mut tty = std::mem::MaybeUninit::<uv_tty_t>::uninit();
+    let tty_ptr = tty.as_mut_ptr();
+    unsafe {
+      assert_ok(uv_tty_init(uv_loop, tty_ptr, fds, 0));
+    }
+    let stream = tty_ptr as *mut uv_stream_t;
+
+    unsafe extern "C" fn null_alloc(
+      _handle: *mut uv_handle_t,
+      _suggested_size: usize,
+      buf: *mut uv_buf_t,
+    ) {
+      unsafe {
+        (*buf).base = std::ptr::null_mut();
+        (*buf).len = 0;
+      }
+    }
+    let eobufs = Rc::new(Cell::new(0isize));
+    let eobufs_raw = Rc::into_raw(eobufs.clone());
+    unsafe extern "C" fn eobufs_cb(
+      stream: *mut uv_stream_t,
+      nread: isize,
+      buf: *const uv_buf_t,
+    ) {
+      unsafe {
+        assert!((*buf).base.is_null());
+        let cell = Rc::from_raw((*stream).data as *const Cell<isize>);
+        cell.set(nread);
+        let _ = Rc::into_raw(cell);
+      }
+    }
+
+    // Data available, but alloc returns null -> ENOBUFS.
+    unsafe {
+      (*stream).data = eobufs_raw as *mut c_void;
+      libc::write(fdm, b"A".as_ptr() as *const _, 1);
+      assert_ok(uv_read_start(stream, Some(null_alloc), Some(eobufs_cb)));
+    }
+    for _ in 0..100 {
+      tick(runtime).await;
+      if eobufs.get() != 0 {
+        break;
+      }
+      tokio::task::yield_now().await;
+    }
+    assert_eq!(eobufs.get(), UV_ENOBUFS as isize);
+    unsafe {
+      uv_read_stop(stream);
+    }
+
+    // Normal read: one data callback then WouldBlock (nread=0).
+    let reads = Rc::new(std::cell::RefCell::new(Vec::<isize>::new()));
+    let reads_raw = Rc::into_raw(reads.clone());
+    unsafe extern "C" fn alloc_cb(
+      _handle: *mut uv_handle_t,
+      size: usize,
+      buf: *mut uv_buf_t,
+    ) {
+      unsafe {
+        (*buf).base = libc::malloc(size) as *mut c_char;
+        (*buf).len = size;
+      }
+    }
+    unsafe extern "C" fn read_cb(
+      stream: *mut uv_stream_t,
+      nread: isize,
+      buf: *const uv_buf_t,
+    ) {
+      unsafe {
+        if !(*buf).base.is_null() {
+          libc::free((*buf).base as *mut c_void);
+        }
+        let list =
+          Rc::from_raw((*stream).data as *const std::cell::RefCell<Vec<isize>>);
+        list.borrow_mut().push(nread);
+        let _ = Rc::into_raw(list);
+      }
+    }
+    unsafe {
+      (*stream).data = reads_raw as *mut c_void;
+      libc::write(fdm, b"B".as_ptr() as *const _, 1);
+      assert_ok(uv_read_start(stream, Some(alloc_cb), Some(read_cb)));
+    }
+    for _ in 0..100 {
+      tick(runtime).await;
+      if reads.borrow().iter().any(|&n| n > 0) {
+        break;
+      }
+      tokio::task::yield_now().await;
+    }
+    assert!(
+      reads.borrow().iter().any(|&n| n > 0),
+      "expected a positive read: {:?}",
+      reads.borrow()
+    );
+    for _ in 0..100 {
+      tick(runtime).await;
+      if reads.borrow().contains(&0) {
+        break;
+      }
+      tokio::task::yield_now().await;
+    }
+    assert!(
+      reads.borrow().contains(&0),
+      "WouldBlock should free the buffer with nread=0: {:?}",
+      reads.borrow()
+    );
+
+    // Closing the master makes the next read fail rather than return EOF.
+    unsafe {
+      libc::close(fdm);
+    }
+    for _ in 0..100 {
+      tick(runtime).await;
+      if reads.borrow().iter().any(|&n| n < 0)
+        && !unsafe { (*tty_ptr).internal_reading }
+      {
+        break;
+      }
+      tokio::task::yield_now().await;
+    }
+    assert!(
+      reads.borrow().iter().any(|&n| n < 0),
+      "expected a read error after closing the master: {:?}",
+      reads.borrow()
+    );
+    assert!(!unsafe { (*tty_ptr).internal_reading });
+
+    unsafe {
+      uv_close(tty_ptr as *mut uv_handle_t, None);
+    }
+    tick(runtime).await;
+    drop(unsafe { Rc::from_raw(eobufs_raw) });
+    drop(unsafe { Rc::from_raw(reads_raw) });
+  })
+  .await;
+}
