@@ -369,6 +369,7 @@ impl JsRealmInner {
     std::mem::take(&mut *state.js_wasm_streaming_cb.borrow_mut());
 
     {
+      // SAFETY: as above; the context global stays owned by `self` and `ctx` must not outlive it (it is only used for embedder-data teardown below).
       let ctx = unsafe { self.context().open(scope) };
       // SAFETY: Clear all embedder data
       unsafe {

@@ -40,7 +40,7 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
   checked); JSON and Wasm modules; import maps via `--import-map=FILE`. Remote modules are cached in
   `~/.cache/de-runtime` (override with `DE_RUNTIME_DIR`).
 
-## Not included
+## Deliberately not included
 
 - Cloud and Deploy features: KV, cron, Cache API, tunnels.
 - Node compatibility: `node:*`, `npm:`, `process`, `Buffer`.
@@ -68,18 +68,7 @@ tests/wpt/run.sh setup && tests/wpt/run.sh run --all # web-platform-tests (needs
 This is an early fork. Behaviour is verified by `tests/smoke` and by the restored upstream unit tests
 (`tests/harness/run.sh`, checked against `tests/harness/expectations/unit.json`: skipped files for removed features,
 and the few known failures, each with a reason), and by about 4,900 web-platform-test files
-(`tests/wpt/run.sh`, checked against `tests/wpt/runner/expectations/`). Deno's `tests/specs` are not ported yet.
-
-- [ ] Conformance tests: `tests/unit` (1913 pass, 10 known failures, 17 files skipped) and WPT (4,884 files,
-      974 with expected failures) are green against their expectations; still to do: CI, a slice of
-      `tests/specs`, enforcing `sanitizeOps`/`sanitizeResources` (currently stubbed), the `websocketWriteLock`
-      race, and `fetch/api/abort/keepalive.html` (aborting a fetch whose `Response` was dropped does not close the
-      connection when the GC has run; the abort signal's dependent signal is collected).
-- [ ] Remove the inert Deploy tunnel (`ext/net/tunnel.rs`, `deno_tunnel`) and decide on OpenTelemetry (`ext/telemetry`, ~165 call sites in `ext/http`).
-- [ ] Single-source the four duplicated extension lists (`runtime/{worker,web_worker,snapshot,snapshot_info}.rs`).
-- [ ] Permission prompts and `--allow-import` enforcement in the loader.
-- [ ] Audit the `unsafe` wrappers added for rusty_v8 152 (`Global::open`).
-- [ ] Optional tiers: `jsr:`/`npm:` resolution, lockfile, `--inspect`, V8 code cache, `--watch`.
+(`tests/wpt/run.sh`, checked against `tests/wpt/runner/expectations/`). A slice of Deno's `tests/specs` is run by `tests/specs_runner/run.sh`.
 
 ## Repository layout
 

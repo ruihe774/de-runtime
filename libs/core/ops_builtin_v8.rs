@@ -1433,9 +1433,8 @@ pub fn wasm_streaming_callback<'a>(
 
   let undefined = v8::undefined(scope);
   let rid = serde_v8::to_v8(scope, streaming_rid).unwrap();
-  unsafe { cb_handle
-    .open(scope) }
-    .call(scope, undefined.into(), &[arg, rid]);
+  // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
+  unsafe { cb_handle.open(scope) }.call(scope, undefined.into(), &[arg, rid]);
 }
 
 // This op is re-entrant as it makes a v8 call. It also cannot be fast because

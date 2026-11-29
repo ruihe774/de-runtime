@@ -1754,6 +1754,7 @@ impl ModuleMap {
       .get_handle(module_id)
       .expect("ModuleInfo not found");
 
+    // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
     let module = unsafe { module_handle.open(scope) };
 
     if module.get_status() == v8::ModuleStatus::Errored {

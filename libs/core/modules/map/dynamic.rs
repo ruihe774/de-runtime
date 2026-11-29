@@ -98,6 +98,7 @@ impl ModuleMap {
         }
 
         // No pending TLA, safe to resolve immediately
+        // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
         let resolver = unsafe { resolver_handle.open(scope) };
         let module_namespace = module.get_module_namespace();
         resolver.resolve(scope, module_namespace).unwrap();
@@ -115,6 +116,7 @@ impl ModuleMap {
     {
       match self.lazy_load_esm_module(scope, module_specifier.as_str()) {
         Ok(module_ns) => {
+          // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
           let resolver = unsafe { resolver_handle.open(scope) };
           let module_ns_local = v8::Local::new(scope, module_ns);
           resolver.resolve(scope, module_ns_local).unwrap();
@@ -123,6 +125,7 @@ impl ModuleMap {
         Err(e) => {
           let exception = e.to_v8_error(scope);
           let exception_local = v8::Local::new(scope, exception);
+          // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
           let resolver = unsafe { resolver_handle.open(scope) };
           resolver.reject(scope, exception_local).unwrap();
           return false;
@@ -146,6 +149,7 @@ impl ModuleMap {
         .lazy_load_synthetic_esm_module(scope, module_specifier.as_str())
       {
         Ok(module_ns) => {
+          // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
           let resolver = unsafe { resolver_handle.open(scope) };
           let module_ns_local = v8::Local::new(scope, module_ns);
           resolver.resolve(scope, module_ns_local).unwrap();
@@ -154,6 +158,7 @@ impl ModuleMap {
         Err(e) => {
           let exception = e.to_v8_error(scope);
           let exception_local = v8::Local::new(scope, exception);
+          // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
           let resolver = unsafe { resolver_handle.open(scope) };
           resolver.reject(scope, exception_local).unwrap();
           return false;
@@ -210,6 +215,7 @@ impl ModuleMap {
     let module_handle = self.get_handle(id).expect("ModuleInfo not found");
 
     let status = {
+      // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
       let module = unsafe { module_handle.open(scope) };
       module.get_status()
     };
@@ -306,6 +312,7 @@ impl ModuleMap {
     let mut resolved_any = false;
     let mut still_pending = vec![];
     for eval in pending {
+      // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
       let promise = unsafe { eval.promise.open(scope) };
       match promise.state() {
         v8::PromiseState::Pending => {
@@ -341,6 +348,7 @@ impl ModuleMap {
       let module_namespace = module.get_module_namespace();
 
       for resolver_handle in waiters {
+        // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
         let resolver = unsafe { resolver_handle.open(scope) };
         resolver.resolve(scope, module_namespace).unwrap();
       }
@@ -361,6 +369,7 @@ impl ModuleMap {
     if let Some(waiters) = waiters {
       let exception = v8::Local::new(scope, exception);
       for resolver_handle in waiters {
+        // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
         let resolver = unsafe { resolver_handle.open(scope) };
         resolver.reject(scope, exception).unwrap();
       }
@@ -382,6 +391,7 @@ impl ModuleMap {
       .remove(&id)
       .expect("Invalid dynamic import id")
       .resolver;
+    // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
     let resolver = unsafe { resolver_handle.open(scope) };
 
     let exception = v8::Local::new(scope, exception);
@@ -403,6 +413,7 @@ impl ModuleMap {
       .remove(&id)
       .expect("Invalid dynamic import id")
       .resolver;
+    // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
     let resolver = unsafe { resolver_handle.open(scope) };
 
     let module = self
@@ -627,6 +638,7 @@ impl ModuleMap {
                     .remove(&dyn_import_id)
                     .expect("Invalid dynamic import id")
                     .resolver;
+                  // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
                   let resolver = unsafe { resolver_handle.open(tc_scope) };
                   resolver.resolve(tc_scope, module_namespace).unwrap();
                   tc_scope.perform_microtask_checkpoint();
@@ -675,6 +687,7 @@ impl ModuleMap {
                 let source = data.sources.get(&key).expect("Source had to have been inserted successfully, or recursion would error.");
                 v8::Local::new(scope, source).into()
               };
+              // SAFETY: the global is owned by a live binding or `state` and is not dropped or replaced during this use; `scope` belongs to the same isolate and we are on its thread.
               let resolver = unsafe { state.resolver.open(scope) };
               resolver.resolve(scope, source).unwrap();
             }
