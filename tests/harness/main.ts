@@ -1,13 +1,15 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// Runs test files through tests/harness/runner.ts, one process per file.
+// Runs test files through tests/harness/runner.ts, one process per file, each
+// with a TMPDIR of its own that is removed afterwards.
 //
 //   de-runtime run -A tests/harness/main.ts [options] <file|dir>...
 //
 //   --bin=<path>      de-runtime binary (default: $DE_RUNTIME or the debug build)
-//   --jobs=<n>        files run in parallel (default 4)
+//   --jobs=<n>        files run in parallel (default 4; an integer >= 1)
 //   --timeout=<sec>   per-file timeout (default 120)
-//   --filter=<text>   only run tests whose name contains <text>
+//   --filter=<text>   only run tests whose name contains <text> (the run fails
+//                     if no test matches)
 //   --profile=unit    runtime flags upstream's tests/unit runner used (see below)
 //   --flags=<a,b,..>  extra runtime flags for every file
 //   --server[=<path>] start the test server first (default: target/debug/test_server)
@@ -23,12 +25,24 @@
 //     "conditional": { "vsock": { "reason": "<why>",
 //       "tests": { "tests/unit/x_test.ts": ["test name"] } } } }
 // Conditional tests are skipped (reported as ignored) when the environment
-// lacks the named capability (probed once; only "vsock" is known) and run
-// normally, expected to pass, when it has it.
+// lacks the named capability (probed once, with tests/harness/probe_vsock.py,
+// not with the runtime under test; only "vsock" is known) and run normally,
+// expected to pass, when it has it.
 // Skipped files are not run. A listed test must fail: a listed test that
 // passes, or a failure that is not listed, makes the run fail, so the list can
-// only shrink as the runtime improves. The exit code is 0 only without any of
-// those and without files that failed to load, timed out or crashed.
+// only shrink as the runtime improves. A file also fails (and cannot be listed)
+// when it uses `Deno.test.only`, when a beforeAll/afterAll hook throws and on
+// an uncaught error outside a test. The exit code is 0 only without any of
+// those, without files that failed to load, timed out or crashed (no summary
+// from runner.ts, or an exit code that does not match it), and if at least one
+// test ran.
+
+import {
+  parseJobs,
+  probeVsock,
+  runWithTimeout,
+  startServer,
+} from "./common.js";
 
 const MARKER = "#$#$#";
 const root = new URL("../../", import.meta.url).pathname;
@@ -40,6 +54,13 @@ interface TestResult {
   ms: number;
   error?: string;
 }
+interface Summary {
+  passed: number;
+  failed: number;
+  ignored: number;
+  only: boolean;
+  errors: number;
+}
 interface FileResult {
   file: string;
   tests: TestResult[];
@@ -47,7 +68,14 @@ interface FileResult {
   timedOut?: boolean;
   /** The test that was running when the process ended (hung or crashed). */
   running?: string;
+  /** Errors outside a test: failing hooks, uncaught errors between tests. */
+  errors: { where: string; error: string }[];
+  /** The last event of a complete run. */
+  summary?: Summary;
+  /** Deno.exit(code) from a test with `sanitizeExit: false`. */
+  exitedWith?: number;
   exitCode: number | null;
+  exitSignal: string | null;
   warnings: string[];
   stderr: string;
   stdoutNoise: string;
@@ -73,10 +101,6 @@ const UNIT_FILE_FLAGS: Record<string, string[]> = {
   "tls_sni_test.ts": ["--unsafely-ignore-certificate-errors"],
 };
 
-// The number of `ready:` lines tests/util/server prints once it is fully up
-// (TEST_SERVERS_COUNT in tests/util/server/servers/mod.rs).
-const SERVER_READY_LINES = 25;
-
 const opts = {
   server: undefined as string | undefined,
   profile: undefined as string | undefined,
@@ -100,9 +124,14 @@ for (const arg of Deno.args) {
   }
   const [, key, value] = m;
   if (key === "bin") opts.bin = value;
-  else if (key === "jobs") opts.jobs = Number(value);
-  else if (key === "timeout") opts.timeout = Number(value);
-  else if (key === "filter") opts.filter = value;
+  else if (key === "jobs") {
+    const { jobs, error } = parseJobs(value);
+    if (error) usage(error);
+    opts.jobs = jobs;
+  } else if (key === "timeout") {
+    opts.timeout = Number(value);
+    if (!(opts.timeout > 0)) usage(`--timeout needs a number of seconds > 0`);
+  } else if (key === "filter") opts.filter = value;
   else if (key === "profile") opts.profile = value;
   else if (key === "server") {
     opts.server = value ?? `${root}target/debug/test_server`;
@@ -113,7 +142,12 @@ for (const arg of Deno.args) {
   else if (key === "expectations") opts.expectations = value;
   else if (key === "update-expectations") opts.update = true;
   else if (key === "no-skip") opts.noSkip = true;
-  else throw new Error(`unknown option --${key}`);
+  else usage(`unknown option --${key}`);
+}
+
+function usage(message: string): never {
+  console.error(`${message}\nusage: main.ts [options] <file|dir>...`);
+  Deno.exit(2);
 }
 
 if (opts.profile === "unit" && opts.expectations === undefined) {
@@ -152,37 +186,20 @@ const rel = (file: string) =>
   file.startsWith(root) ? file.slice(root.length) : file;
 
 // Capabilities the environment may lack (see "conditional" in the expectations).
-async function probeVsock(): Promise<boolean> {
-  // Loopback (cid 1) needs the vsock_loopback kernel module, which e.g.
-  // GitHub-hosted runners do not have. Probed in a child process, because
-  // vsock is behind --unstable-vsock.
-  const script = `
-    const port = 49123;
-    const listener = Deno.listen({ transport: "vsock", cid: -1, port });
-    const conn = await Deno.connect({ transport: "vsock", cid: 1, port });
-    conn.close();
-    listener.close();
-    Deno.exit(0);`;
-  try {
-    const { success } = await new Deno.Command(opts.bin, {
-      args: ["eval", "--unstable-vsock", script],
-      stdout: "null",
-      stderr: "null",
-      signal: AbortSignal.timeout(10_000),
-    }).output();
-    return success;
-  } catch {
-    return false;
-  }
-}
-const probes: Record<string, () => Promise<boolean>> = { vsock: probeVsock };
+const probes: Record<
+  string,
+  () => Promise<{ available: boolean; why?: string }>
+> = { vsock: probeVsock };
 // Test names to skip per file (keys relative to the repository root).
 const skipByFile = new Map<string, string[]>();
 for (const [cap, entry] of Object.entries(expectations.conditional)) {
   const probe = probes[cap];
   if (!probe) throw new Error(`unknown capability in expectations: ${cap}`);
-  if (await probe()) continue;
-  console.log(`skipping conditional tests, ${cap} unavailable: ${entry.reason}`);
+  const { available, why } = await probe();
+  if (available) continue;
+  console.log(
+    `skipping conditional tests, ${cap} unavailable (${why}): ${entry.reason}`,
+  );
   for (const [file, names] of Object.entries(entry.tests)) {
     skipByFile.set(file, [...(skipByFile.get(file) ?? []), ...names]);
   }
@@ -215,36 +232,43 @@ async function runFile(file: string): Promise<FileResult> {
     file,
   ];
   if (opts.filter) args.push(`--filter=${opts.filter}`);
-  const child = new Deno.Command(opts.bin, {
-    args,
-    cwd: root,
-    stdout: "piped",
-    stderr: "piped",
-    // An inherited NO_COLOR=1 changes `Deno.noColor` (tty_color_test expects it
-    // unset); an empty value counts as unset.
-    env: {
-      NO_COLOR: "",
-      DE_HARNESS_SKIP: JSON.stringify(skipByFile.get(rel(file)) ?? []),
+  // The file's temporary files go to a directory of its own, removed when it
+  // is done: some tests never remove theirs (worker_test.ts leaves two copies
+  // of the binary, ~700 MB each in a debug build, per run).
+  const tmp = Deno.makeTempDirSync({ prefix: "de_harness_" });
+  // On a timeout the runner's whole process group is killed, so that a
+  // process a test started cannot keep the output pipes (and the wait) open.
+  const { stdout: out, stderr: err, status, timedOut } = await runWithTimeout(
+    opts.bin,
+    {
+      args,
+      cwd: root,
+      stdin: "inherit",
+      stdout: "piped",
+      stderr: "piped",
+      // An inherited NO_COLOR=1 changes `Deno.noColor` (tty_color_test expects
+      // it unset); an empty value counts as unset.
+      env: {
+        NO_COLOR: "",
+        DE_HARNESS_SKIP: JSON.stringify(skipByFile.get(rel(file)) ?? []),
+        TMPDIR: tmp,
+      },
     },
-  }).spawn();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
+    opts.timeout * 1000,
+  ).finally(() => {
     try {
-      child.kill("SIGKILL");
-    } catch { /* already exited */ }
-  }, opts.timeout * 1000);
-  const [out, err, status] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.status,
-  ]);
-  clearTimeout(timer);
+      Deno.removeSync(tmp, { recursive: true });
+    } catch (e) {
+      console.error(`warning: could not remove ${tmp}: ${e}`);
+    }
+  });
 
   const result: FileResult = {
     file,
     tests: [],
+    errors: [],
     exitCode: status.code,
+    exitSignal: status.signal,
     warnings: [],
     stderr: err,
     stdoutNoise: "",
@@ -269,6 +293,10 @@ async function runFile(file: string): Promise<FileResult> {
       });
     } else if (ev.type === "file-error") result.fileError = ev.error;
     else if (ev.type === "warning") result.warnings.push(ev.message);
+    else if (ev.type === "error") {
+      result.errors.push({ where: ev.where, error: ev.error });
+    } else if (ev.type === "exit") result.exitedWith = ev.code;
+    else if (ev.type === "summary") result.summary = ev;
   }
   result.stdoutNoise = noise.join("\n");
   return result;
@@ -283,45 +311,12 @@ const skipped = opts.noSkip
   ? []
   : allFiles.filter((f) => rel(f) in expectations.files);
 const files = allFiles.filter((f) => !skipped.includes(f));
+if (allFiles.length === 0) usage("no test files given");
 if (files.length === 0) {
-  console.error("usage: main.ts [options] <file|dir>...");
-  Deno.exit(2);
-}
-
-async function startServer(path: string): Promise<Deno.ChildProcess> {
-  // Its stderr (connection errors the tests provoke on purpose) goes to a log.
-  const log = await Deno.open(`${root}target/test_server.log`, {
-    write: true,
-    create: true,
-    truncate: true,
-  });
-  const child = new Deno.Command(path, {
-    stdout: "piped",
-    stderr: "piped",
-  }).spawn();
-  child.stderr.pipeTo(log.writable).catch(() => {});
-  const reader = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
-  let ready = 0;
-  let pending = "";
-  while (ready < SERVER_READY_LINES) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error(
-        "the test server exited before it was ready " +
-          "(ports in use? a stale test_server may still be running); " +
-          "see target/test_server.log",
-      );
-    }
-    pending += value;
-    const lines = pending.split("\n");
-    pending = lines.pop()!;
-    ready += lines.filter((l) => l.startsWith("ready:")).length;
-  }
-  // Keep draining so the server never blocks on a full pipe.
-  (async () => {
-    while (!(await reader.read()).done);
-  })();
-  return child;
+  usage(
+    `nothing to run: the expectations skip all ${allFiles.length} files ` +
+      `(--no-skip runs them)`,
+  );
 }
 
 let server: Deno.ChildProcess | undefined;
@@ -359,6 +354,8 @@ interface Verdict {
   expectedFailures: TestResult[];
   unexpectedFailures: TestResult[];
   unexpectedPasses: TestResult[];
+  /** Failures of the file as a whole (not listable in the expectations). */
+  fileFailures: string[];
   /** The file did not run to the end (load error, timeout, crash). */
   incomplete?: string;
 }
@@ -371,6 +368,7 @@ function judge(r: FileResult): Verdict {
     expectedFailures: [],
     unexpectedFailures: [],
     unexpectedPasses: [],
+    fileFailures: [],
   };
   for (const t of r.tests) {
     if (t.status === "ignored") v.ignored++;
@@ -380,20 +378,51 @@ function judge(r: FileResult): Verdict {
     } else if (t.name in known) v.expectedFailures.push(t);
     else v.unexpectedFailures.push(t);
   }
+  for (const e of r.errors) v.fileFailures.push(`${e.where}: ${e.error}`);
+  const exit = r.exitSignal
+    ? `signal ${r.exitSignal}`
+    : `exit code ${r.exitCode}`;
+  const stderrTail = r.stderr.trim()
+    ? `\nstderr (end):\n${r.stderr.slice(-2000)}`
+    : "";
   if (r.fileError) v.incomplete = `load error: ${r.fileError}`;
   else if (r.timedOut) {
-    v.incomplete = `timed out after ${opts.timeout}s in: ${r.running}`;
+    v.incomplete = `timed out after ${opts.timeout}s in: ${
+      r.running ?? "(no test running)"
+    }`;
+  } else if (r.exitedWith !== undefined) {
+    v.incomplete = `Deno.exit(${r.exitedWith}) in a test with ` +
+      `sanitizeExit: false ended the run in: ${r.running}`;
   } else if (r.running) {
-    v.incomplete = `process ended (exit ${r.exitCode}) in: ${r.running}`;
-  } else if (r.tests.length === 0 && r.exitCode !== 0) {
-    v.incomplete = `exit code ${r.exitCode}\n${r.stderr.slice(-2000)}`;
+    v.incomplete = `process ended (${exit}) in: ${r.running}${stderrTail}`;
+  } else if (!r.summary) {
+    // A crash or an exit after the last test (in an afterAll hook, say).
+    v.incomplete = `process ended (${exit}) without the runner's summary` +
+      stderrTail;
+  } else {
+    const s = r.summary;
+    if (s.only) {
+      v.fileFailures.push(
+        "Deno.test.only was used: the run fails, as `deno test` does, so " +
+          "that a focused test is not committed",
+      );
+    }
+    const want = s.failed > 0 || s.only || s.errors > 0 ? 1 : 0;
+    const counted = s.passed + s.failed + s.ignored;
+    if (r.exitCode !== want) {
+      v.incomplete = `${exit} after the summary, expected exit code ${want}` +
+        stderrTail;
+    } else if (counted !== r.tests.length || s.errors !== r.errors.length) {
+      v.incomplete = `the summary counts ${counted} tests and ${s.errors} ` +
+        `errors, but ${r.tests.length} and ${r.errors.length} were reported`;
+    }
   }
   return v;
 }
 
 function bad(v: Verdict) {
   return v.unexpectedFailures.length > 0 || v.unexpectedPasses.length > 0 ||
-    v.incomplete !== undefined;
+    v.fileFailures.length > 0 || v.incomplete !== undefined;
 }
 
 function report(r: FileResult) {
@@ -411,6 +440,7 @@ function report(r: FileResult) {
   parts.push(`${v.ignored} ignored`);
   console.log(`${bad(v) ? "FAIL" : "ok  "} ${rel(r.file)} (${parts.join(", ")})`);
   if (v.incomplete) console.log(indent(v.incomplete));
+  for (const f of v.fileFailures) console.log(indent(`FAILED (file) ${f}`));
   for (const w of r.warnings) console.log(indent(`warning: ${w}`));
   for (const t of v.unexpectedFailures) {
     console.log(indent(`FAILED ${t.name}\n${indent(t.error ?? "")}`));
@@ -438,7 +468,8 @@ const sum = (f: (v: Verdict) => number) =>
 const stale: string[] = [];
 if (!opts.filter) {
   for (const { r, v } of verdicts) {
-    if (v.incomplete) continue;
+    // A file that did not run its tests says nothing about the entries.
+    if (v.incomplete || v.fileFailures.length) continue;
     const names = new Set(r.tests.map((t) => t.name));
     for (const name of Object.keys(expectations.tests[rel(r.file)] ?? {})) {
       if (!names.has(name)) stale.push(`${rel(r.file)}: ${name}`);
@@ -454,15 +485,27 @@ if (!opts.filter) {
 }
 
 const incomplete = verdicts.filter(({ v }) => v.incomplete).length;
+const fileFailed = verdicts.filter(({ v }) => v.fileFailures.length).length;
+const testsReported = results.reduce((n, r) => n + r.tests.length, 0);
 console.log(
-  `\n${files.length} files run, ${skipped.length} skipped; ` +
+  `\n${results.length} files run, ${skipped.length} skipped; ` +
     `${sum((v) => v.passed)} passed, ` +
     `${sum((v) => v.expectedFailures.length)} expected failures, ` +
     `${sum((v) => v.unexpectedFailures.length)} unexpected failures, ` +
     `${sum((v) => v.unexpectedPasses.length)} unexpected passes, ` +
-    `${sum((v) => v.ignored)} ignored, ${incomplete} files incomplete`,
+    `${sum((v) => v.ignored)} ignored, ${incomplete} files incomplete, ` +
+    `${fileFailed} files failed outside their tests`,
 );
 for (const entry of stale) console.log(`stale expectation: ${entry}`);
+// Nothing ran: a filter that matches no test name, or files without tests.
+const nothingRan = testsReported === 0;
+if (nothingRan) {
+  console.log(
+    opts.filter
+      ? `no test name contains --filter=${opts.filter}`
+      : "no tests were reported",
+  );
+}
 console.log("note: sanitizeOps / sanitizeResources are not enforced");
 
 if (opts.json) {
@@ -482,15 +525,21 @@ if (opts.update) {
   for (const [file, known] of Object.entries(expectations.tests)) {
     if (!files.some((f) => rel(f) === file)) tests[file] = known;
   }
-  for (const { r } of verdicts) {
+  for (const { r, v } of verdicts) {
     const old = expectations.tests[rel(r.file)] ?? {};
     const failing = r.tests.filter((t) => t.status === "failed").map((t) =>
       t.name
     );
-    if (failing.length === 0) continue;
-    tests[rel(r.file)] = Object.fromEntries(
-      failing.map((n) => [n, old[n] ?? "TODO: triage"]),
-    );
+    // A file that did not run all its tests keeps its old entries.
+    const keep = v.incomplete || v.fileFailures.length ? old : {};
+    if (v.incomplete || v.fileFailures.length) {
+      console.log(`not complete, old entries kept: ${rel(r.file)}`);
+    }
+    if (failing.length === 0 && !Object.keys(keep).length) continue;
+    tests[rel(r.file)] = {
+      ...keep,
+      ...Object.fromEntries(failing.map((n) => [n, old[n] ?? "TODO: triage"])),
+    };
   }
   const sorted = (o: Record<string, unknown>) =>
     Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
@@ -511,5 +560,5 @@ if (opts.update) {
 }
 
 Deno.exit(
-  verdicts.some(({ v }) => bad(v)) || stale.length > 0 ? 1 : 0,
+  verdicts.some(({ v }) => bad(v)) || stale.length > 0 || nothingRan ? 1 : 0,
 );

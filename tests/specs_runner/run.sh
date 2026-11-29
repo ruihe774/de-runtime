@@ -7,11 +7,13 @@
 # DE_RUNTIME selects another binary. Examples:
 #   tests/specs_runner/run.sh --filter=run/permission
 #   tests/specs_runner/run.sh --skips
-#   tests/specs_runner/run.sh --selftest        # the wildcard matcher's own tests
+#   tests/specs_runner/run.sh --selftest        # the wildcard matcher's and the runner's own
+#                                               # tests (selftest.js, fixtures/; no server)
 set -eu
 cd "$(dirname "$0")/../.."
 BIN="${DE_RUNTIME:-target/debug/de-runtime}"
 if [ "${1:-}" = "--selftest" ]; then
-  exec "$BIN" run -A tests/specs_runner/wildcard_test.js
+  "$BIN" run -A tests/specs_runner/wildcard_test.js
+  DE_RUNTIME="$BIN" exec "$BIN" run -A tests/specs_runner/selftest.js
 fi
 exec "$BIN" run -A tests/specs_runner/main.js --bin="$BIN" "$@"

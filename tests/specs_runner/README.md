@@ -9,22 +9,30 @@ tests/specs_runner/run.sh                       # all
 tests/specs_runner/run.sh --filter=run/error_   # by name substring
 tests/specs_runner/run.sh --skips               # also list every skipped spec
 tests/specs_runner/run.sh --show-known          # also print the diff of known failures
-tests/specs_runner/run.sh --selftest            # unit tests of wildcard.js
+tests/specs_runner/run.sh --selftest            # unit tests of wildcard.js, then selftest.js (no server)
 tests/util/vendor_specs.py [ref]                # re-vendor tests/specs
 ```
 
 - `main.js` — collects the specs, decides which apply, runs them (one process per step, stdout and stderr on one pipe,
   ANSI stripped, like upstream), compares with `wildcard.js` and the exit code. Starts `test_server` (ports 4545, ...).
+  A step runs in a process group of its own; its timeout kills the whole group, so a process the step started cannot
+  keep the output pipe (and the wait) open. Server start, timeout and vsock probe are shared with the harness
+  (`tests/harness/common.js`). The run also fails when a `--filter` matches no spec or when no spec ran at all;
+  `--jobs` must be an integer >= 1.
+- `selftest.js`, `fixtures/` — the runner's own tests (`--specs-dir`/`--expectations` point main.js at the fixtures):
+  a timeout with a grandchild holding the pipe, `eval`/`-L` specs, an empty filter, a run with nothing to run, `--jobs`.
 - `wildcard.js` — port of `tests/util/lib/wildcard.rs` (`[WILDCARD]`, `[WILDLINE]`, `[WILDCHAR(S)]`, `[UNORDERED_START]`,
   `[# comment]`), `wildcard_test.js` ports its unit tests.
 - `expectations.json` — specs that run but fail, each with a reason. The run fails on a new failure and on a listed spec
   that passes. A reason starting with `flaky` lets the spec pass or fail. Reasons starting with `TODO` are not root-caused yet.
-  `conditional` lists specs that need a capability (only `vsock`, probed once) and are skipped when the environment lacks it.
+  `conditional` lists specs that need a capability (only `vsock`, probed once by `tests/harness/probe_vsock.py`, not by the
+  runtime under test, so a vsock bug fails the specs instead of skipping them) and are skipped when the environment lacks it.
 
 ## What is skipped (never listed, computed each run)
 
-A spec is skipped, reason `unsupported flag or feature: ...`, unless every step is `run <flags> <script>` with flags
-`cli/flags.rs` accepts (including the `--unstable-*` names in `runtime/features/data.rs` minus the removed extensions),
+A spec is skipped, reason `unsupported flag or feature: ...`, unless every step is `run <flags> <script>` or
+`eval [-p] <flags> <code>` with flags `cli/flags.rs` accepts (`-L`/`--log-level`, `--coverage=<dir>`; the `--unstable-*`
+names in `runtime/features/data.rs` minus `REMOVED_UNSTABLE`, the features `cli/flags.rs` rejects),
 no `commandName`, `base`, `variants`, `repeat`; and its directory has no `npm:`/`jsr:`/`node:` specifier and no
 `deno.json(c)`, `package.json`, `deno.lock`, `node_modules`. `--reload` is dropped from the command line instead
 of skipping (every spec gets an empty module cache: `DE_RUNTIME_DIR` is a temp dir).

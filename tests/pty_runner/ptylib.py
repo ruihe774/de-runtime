@@ -10,14 +10,25 @@ import fcntl
 import os
 import re
 import select
+import shutil
 import signal
 import struct
 import subprocess
+import sys
 import termios
 import time
 
 PTY_ROWS_COLS = (500, 800)
 TIMEOUT = 30 if os.environ.get("CI") else 15
+
+# Runs in the child, a new session's leader (`start_new_session`): makes the pty
+# (its stdin) the controlling terminal, as upstream's pre_exec does, then execs the
+# program. A shim rather than `preexec_fn`, which is unsafe with the runner's threads.
+_CTTY_SHIM = (
+    "import fcntl, os, sys, termios; "
+    "fcntl.ioctl(0, termios.TIOCSCTTY, 0); "
+    "os.execv(sys.argv[1], sys.argv[1:])"
+)
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
 
@@ -40,8 +51,13 @@ class Pty:
         attrs = termios.tcgetattr(master)
         attrs[3] &= ~termios.ICANON
         termios.tcsetattr(master, termios.TCSANOW, attrs)
+        # In a session of its own, with the pty as controlling terminal (like upstream's
+        # setsid + TIOCSCTTY); close() kills the session's process group, so processes the
+        # program started do not outlive the test.
         self.proc = subprocess.Popen(
-            [program, *args], cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave, close_fds=True
+            [sys.executable, "-c", _CTTY_SHIM, shutil.which(program) or program, *args],
+            cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave, close_fds=True,
+            start_new_session=True,
         )
         os.close(slave)
         self.fd = master
@@ -155,8 +171,10 @@ class Pty:
         return self.proc.returncode
 
     def close(self):
-        if self.proc.poll() is None:
-            self.proc.send_signal(signal.SIGKILL)
+        try:
+            os.killpg(self.proc.pid, signal.SIGKILL)  # the program and what it started
+        except ProcessLookupError:
+            pass  # the whole group is gone already
         self.proc.wait()
         os.close(self.fd)
 

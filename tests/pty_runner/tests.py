@@ -4,7 +4,7 @@
 Each function is named like its upstream test and keeps its `expect`/`write` sequence; `Deno`'s
 `TestContext::default().new_command().args_vec([...])` becomes the `@pty_test(args, env=...)`
 decorator (cwd is tests/testdata, like `TestContext::default()`). Upstream tests that use the
-`repl`, `eval` or Node APIs (`process`, `node:readline`), npm/jsr, or the Windows-only ones are not
+`repl` or Node APIs (`process`, `node:readline`), npm/jsr, or the Windows-only ones are not
 ported: see README.md.
 """
 from ptylib import assert_wildcard_match
@@ -217,6 +217,24 @@ def prompt_esc_cancel_pty(console):
     console.write_raw("\x1b")  # Esc
     console.expect("answer=null")
     console.expect("after prompt")
+
+
+@pty_test([
+    "eval",
+    """try {
+          const answer = prompt();
+          console.log(answer === null ? "answer=null" : answer);
+          console.log("asdf");
+        } catch (error) {
+          console.error(error);
+          Deno.exit(1);
+        }""",
+])
+def prompt_esc_cancel_eval_pty(console):
+    console.expect("Prompt")
+    console.write_raw("\x1b")  # Esc
+    console.expect("answer=null")
+    console.expect("asdf")
 
 
 @pty_test(["run", "--quiet", "run/066_prompt.ts"])
