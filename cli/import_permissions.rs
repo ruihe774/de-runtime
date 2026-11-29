@@ -31,23 +31,29 @@ use deno_runtime::deno_permissions::PermissionsOptions;
 
 use crate::wording;
 
-/// Hosts a program may import from without `--allow-import` (upstream's list).
-const DEFAULT_ALLOW_IMPORT: [&str; 6] = [
-  "deno.land:443",
+/// Hosts a program may import from without `--allow-import` (upstream's list,
+/// `implicit_allow_import` in its `cli/args/mod.rs`).
+const DEFAULT_ALLOW_IMPORT: [&str; 7] = [
   "jsr.io:443",
+  "deno.land:443",
   "esm.sh:443",
+  "raw.esm.sh:443",
   "cdn.jsdelivr.net:443",
   "raw.githubusercontent.com:443",
   "gist.githubusercontent.com:443",
 ];
 
-/// Fills in the import permission a flag set implies: the default hosts when
-/// `--allow-import` is not given (an explicit list replaces them), plus the
-/// host of a remote main module. An empty list allows every host.
+/// Fills in the import permission a flag set implies when `--allow-import` is
+/// not given, as upstream does: the default hosts plus the host of a remote
+/// main module. An explicit `--allow-import` (a list, or none for every host)
+/// is used as it is.
 pub fn apply_import_defaults(
   options: &mut PermissionsOptions,
   main_module: &ModuleSpecifier,
 ) {
+  if options.allow_import.is_some() {
+    return;
+  }
   let main_host = match main_module.scheme() {
     "http" | "https" => main_module.host_str().map(|host| {
       format!(
@@ -57,16 +63,10 @@ pub fn apply_import_defaults(
     }),
     _ => None,
   };
-  match &mut options.allow_import {
-    Some(hosts) if hosts.is_empty() => {}
-    Some(hosts) => hosts.extend(main_host),
-    None => {
-      let mut hosts: Vec<String> =
-        DEFAULT_ALLOW_IMPORT.iter().map(|h| h.to_string()).collect();
-      hosts.extend(main_host);
-      options.allow_import = Some(hosts);
-    }
-  }
+  let mut hosts: Vec<String> =
+    DEFAULT_ALLOW_IMPORT.iter().map(|h| h.to_string()).collect();
+  hosts.extend(main_host);
+  options.allow_import = Some(hosts);
 }
 
 /// The permission checks of one module loader (the main worker's or a web

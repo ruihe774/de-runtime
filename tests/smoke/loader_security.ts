@@ -172,6 +172,27 @@ expect(
   { code: 0, output: `TypeError Blocked by null entry for ""${fileUrl("blocked.js")}""` },
 );
 
+// --allow-import: upstream's default hosts plus a remote main module's host,
+// and an explicit list as it is.
+const query = write(
+  "query.js",
+  `for (const host of ["raw.esm.sh:443", "esm.sh:443", "example.com:443"])
+     console.log(host, (await Deno.permissions.query({ name: "import", host })).state);`,
+);
+expect(await run(query), {
+  code: 0,
+  output: "raw.esm.sh:443 granted\nesm.sh:443 granted\nexample.com:443 prompt",
+});
+expect(await run("--allow-import=example.com", query), {
+  code: 0,
+  output: "raw.esm.sh:443 prompt\nesm.sh:443 prompt\nexample.com:443 granted",
+});
+expect(await run(`${base}/query.js`), { code: 0, output: "granted" });
+expect(await run("--allow-import=example.com", `${base}/query.js`), {
+  code: 1,
+  output: `Requires import access to "${host}"`,
+});
+
 await server.shutdown();
 Deno.removeSync(dir, { recursive: true });
 console.log("ok");
