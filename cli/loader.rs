@@ -6,8 +6,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::hash::Hash;
-use std::hash::Hasher;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -32,7 +30,9 @@ use deno_core::futures::future::LocalBoxFuture;
 use deno_core::futures::future::Shared;
 use deno_error::JsErrorBox;
 
-type Fetched = (Vec<u8>, Option<String>, Option<ModuleSpecifier>);
+use crate::remote::Fetched;
+use crate::remote::fetch_remote;
+
 type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, String>>>;
 /// Remote fetches in progress, so that concurrent imports of the same URL
 /// share one request.
@@ -46,65 +46,12 @@ pub struct Loader {
   /// Resolves `blob:` URLs (e.g. `new Worker(URL.createObjectURL(blob))`).
   pub blob_store: Arc<deno_runtime::deno_web::BlobStore>,
   pub in_flight: InFlight,
+  /// The client remote modules are fetched with.
+  pub http_client: reqwest::Client,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
   JsErrorBox::generic(message.to_string())
-}
-
-/// Cache file name for a remote module.
-fn cache_key(specifier: &ModuleSpecifier) -> String {
-  let mut hasher = std::collections::hash_map::DefaultHasher::new();
-  specifier.as_str().hash(&mut hasher);
-  format!("{:016x}", hasher.finish())
-}
-
-/// Fetches a remote module, through the on-disk cache.
-async fn fetch_remote(
-  specifier: ModuleSpecifier,
-  cache_dir: PathBuf,
-) -> Result<Fetched, String> {
-  let key = cache_key(&specifier);
-  let body_path = cache_dir.join(&key);
-  let type_path = cache_dir.join(format!("{key}.content-type"));
-  let found_path = cache_dir.join(format!("{key}.url"));
-  if body_path.exists() {
-    let body = std::fs::read(&body_path).map_err(|e| e.to_string())?;
-    let found = std::fs::read_to_string(&found_path)
-      .ok()
-      .and_then(|url| ModuleSpecifier::parse(&url).ok());
-    return Ok((body, std::fs::read_to_string(&type_path).ok(), found));
-  }
-  let response = reqwest::get(specifier.as_str())
-    .await
-    .map_err(|e| e.to_string())?
-    .error_for_status()
-    .map_err(|e| e.to_string())?;
-  // Relative imports of a module that was redirected resolve against the URL
-  // it ended up at (the response URL has no fragment; keep the requested one).
-  let found = ModuleSpecifier::parse(response.url().as_str())
-    .ok()
-    .map(|mut url| {
-      url.set_fragment(specifier.fragment());
-      url
-    })
-    .filter(|url| *url != specifier);
-  let content_type = response
-    .headers()
-    .get("content-type")
-    .and_then(|v| v.to_str().ok())
-    .map(String::from);
-  let body = response.bytes().await.map_err(|e| e.to_string())?.to_vec();
-  // The cache is best effort.
-  let _ = std::fs::create_dir_all(&cache_dir);
-  let _ = std::fs::write(&body_path, &body);
-  if let Some(ct) = &content_type {
-    let _ = std::fs::write(&type_path, ct);
-  }
-  if let Some(found) = &found {
-    let _ = std::fs::write(&found_path, found.as_str());
-  }
-  Ok((body, content_type, found))
 }
 
 async fn read_source(
@@ -112,6 +59,7 @@ async fn read_source(
   cache_dir: &std::path::Path,
   blob_store: &deno_runtime::deno_web::BlobStore,
   in_flight: &InFlight,
+  http_client: &reqwest::Client,
 ) -> Result<Fetched, ModuleLoaderError> {
   match specifier.scheme() {
     "blob" => {
@@ -130,9 +78,13 @@ async fn read_source(
         map
           .entry(specifier.clone())
           .or_insert_with(|| {
-            fetch_remote(specifier.clone(), cache_dir.to_path_buf())
-              .boxed_local()
-              .shared()
+            fetch_remote(
+              http_client.clone(),
+              specifier.clone(),
+              cache_dir.to_path_buf(),
+            )
+            .boxed_local()
+            .shared()
           })
           .clone()
       };
@@ -210,6 +162,12 @@ impl ModuleLoader for Loader {
     let cache_dir = self.cache_dir.clone();
     let blob_store = self.blob_store.clone();
     let in_flight = self.in_flight.clone();
+    let http_client = self.http_client.clone();
+    let at_referrer =
+      crate::remote::at_referrer(_maybe_referrer, options.is_dynamic_import);
+    if let Err(e) = crate::remote::check_import(&specifier, _maybe_referrer) {
+      return ModuleLoadResponse::Sync(Err(err(e)));
+    }
     let eval_source = self
       .eval_source
       .as_ref()
@@ -220,7 +178,18 @@ impl ModuleLoader for Loader {
         let (bytes, content_type, found) = match eval_source {
           Some(bytes) => (bytes, None, None),
           None => {
-            read_source(&specifier, &cache_dir, &blob_store, &in_flight).await?
+            read_source(
+              &specifier,
+              &cache_dir,
+              &blob_store,
+              &in_flight,
+              &http_client,
+            )
+            .await
+            .map_err(|e| match specifier.scheme() {
+              "http" | "https" => err(format!("{e}{at_referrer}")),
+              _ => e,
+            })?
           }
         };
         let found = found.unwrap_or_else(|| specifier.clone());

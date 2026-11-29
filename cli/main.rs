@@ -3,6 +3,7 @@
 mod certs;
 mod flags;
 mod loader;
+mod remote;
 mod test_ops;
 mod version;
 mod worker;

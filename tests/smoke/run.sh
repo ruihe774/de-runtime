@@ -64,6 +64,7 @@ check "version: worker"          0 "Deno/2.9.8 2.9.8" -- eval "new Worker('data:
 check "version: --version"       0 "implements deno 2.9.8" -- --version
 check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
+check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A --allow-import remote_tls.ts
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 
