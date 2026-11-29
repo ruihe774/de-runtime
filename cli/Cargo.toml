@@ -14,7 +14,7 @@ name = "de-runtime"
 path = "main.rs"
 
 [dependencies]
-deno_ast = { workspace = true, features = ["transpiling"] }
+deno_ast = { workspace = true, features = ["transpiling", "visit"] }
 deno_core.workspace = true
 deno_error.workspace = true
 deno_media_type = { workspace = true, features = ["data_url"] }

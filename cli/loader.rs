@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use deno_ast::MediaType;
 use deno_ast::ParseParams;
+use deno_ast::ParsedSource;
 use deno_ast::SourceMapOption;
 use deno_core::ModuleLoadOptions;
 use deno_core::ModuleLoadReferrer;
@@ -32,8 +33,14 @@ use deno_core::futures::future::LocalBoxFuture;
 use deno_core::futures::future::Shared;
 use deno_error::JsErrorBox;
 
+use crate::import_permissions::FetchError;
+use crate::import_permissions::HopCheck;
+use crate::import_permissions::ImportPermissions;
+use crate::import_permissions::failed;
+use crate::import_permissions::get_checked;
+
 type Fetched = (Vec<u8>, Option<String>, Option<ModuleSpecifier>);
-type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, String>>>;
+type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, FetchError>>>;
 /// Remote fetches in progress, so that concurrent imports of the same URL
 /// share one request.
 pub type InFlight = Rc<RefCell<HashMap<ModuleSpecifier, SharedFetch>>>;
@@ -46,6 +53,7 @@ pub struct Loader {
   /// Resolves `blob:` URLs (e.g. `new Worker(URL.createObjectURL(blob))`).
   pub blob_store: Arc<deno_runtime::deno_web::BlobStore>,
   pub in_flight: InFlight,
+  pub imports: Rc<ImportPermissions>,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
@@ -59,50 +67,61 @@ fn cache_key(specifier: &ModuleSpecifier) -> String {
   format!("{:016x}", hasher.finish())
 }
 
-/// Fetches a remote module, through the on-disk cache.
+/// Fetches a remote module, through the on-disk cache. Every redirect hop,
+/// cached or not, goes through `check`.
 async fn fetch_remote(
   specifier: ModuleSpecifier,
   cache_dir: PathBuf,
-) -> Result<Fetched, String> {
+  check: HopCheck,
+) -> Result<Fetched, FetchError> {
   let key = cache_key(&specifier);
   let body_path = cache_dir.join(&key);
   let type_path = cache_dir.join(format!("{key}.content-type"));
   let found_path = cache_dir.join(format!("{key}.url"));
   if body_path.exists() {
-    let body = std::fs::read(&body_path).map_err(|e| e.to_string())?;
-    let found = std::fs::read_to_string(&found_path)
-      .ok()
-      .and_then(|url| ModuleSpecifier::parse(&url).ok());
-    return Ok((body, std::fs::read_to_string(&type_path).ok(), found));
-  }
-  let response = reqwest::get(specifier.as_str())
-    .await
-    .map_err(|e| e.to_string())?
-    .error_for_status()
-    .map_err(|e| e.to_string())?;
-  // Relative imports of a module that was redirected resolve against the URL
-  // it ended up at (the response URL has no fragment; keep the requested one).
-  let found = ModuleSpecifier::parse(response.url().as_str())
-    .ok()
-    .map(|mut url| {
+    let body = std::fs::read(&body_path).map_err(failed)?;
+    // One redirect target per line, the last one is where the module is.
+    let hops: Vec<ModuleSpecifier> = std::fs::read_to_string(&found_path)
+      .unwrap_or_default()
+      .lines()
+      .filter_map(|url| ModuleSpecifier::parse(url).ok())
+      .collect();
+    for hop in &hops {
+      check(hop).map_err(FetchError::Denied)?;
+    }
+    let found = hops.last().cloned().map(|mut url| {
       url.set_fragment(specifier.fragment());
       url
-    })
-    .filter(|url| *url != specifier);
+    });
+    return Ok((body, std::fs::read_to_string(&type_path).ok(), found));
+  }
+  let client = reqwest::Client::builder()
+    .redirect(reqwest::redirect::Policy::none())
+    .build()
+    .map_err(failed)?;
+  let (response, hops) = get_checked(&client, &specifier, &check).await?;
+  let response = response.error_for_status().map_err(failed)?;
+  // Relative imports of a module that was redirected resolve against the URL
+  // it ended up at (keep the requested fragment).
+  let found = hops.last().cloned().map(|mut url| {
+    url.set_fragment(specifier.fragment());
+    url
+  });
   let content_type = response
     .headers()
     .get("content-type")
     .and_then(|v| v.to_str().ok())
     .map(String::from);
-  let body = response.bytes().await.map_err(|e| e.to_string())?.to_vec();
+  let body = response.bytes().await.map_err(failed)?.to_vec();
   // The cache is best effort.
   let _ = std::fs::create_dir_all(&cache_dir);
   let _ = std::fs::write(&body_path, &body);
   if let Some(ct) = &content_type {
     let _ = std::fs::write(&type_path, ct);
   }
-  if let Some(found) = &found {
-    let _ = std::fs::write(&found_path, found.as_str());
+  if !hops.is_empty() {
+    let lines: Vec<&str> = hops.iter().map(|hop| hop.as_str()).collect();
+    let _ = std::fs::write(&found_path, lines.join("\n"));
   }
   Ok((body, content_type, found))
 }
@@ -112,6 +131,7 @@ async fn read_source(
   cache_dir: &std::path::Path,
   blob_store: &deno_runtime::deno_web::BlobStore,
   in_flight: &InFlight,
+  check: HopCheck,
 ) -> Result<Fetched, ModuleLoaderError> {
   match specifier.scheme() {
     "blob" => {
@@ -130,7 +150,7 @@ async fn read_source(
         map
           .entry(specifier.clone())
           .or_insert_with(|| {
-            fetch_remote(specifier.clone(), cache_dir.to_path_buf())
+            fetch_remote(specifier.clone(), cache_dir.to_path_buf(), check)
               .boxed_local()
               .shared()
           })
@@ -138,7 +158,7 @@ async fn read_source(
       };
       let result = fetch.await;
       in_flight.borrow_mut().remove(specifier);
-      result.map_err(err)
+      Ok(result?)
     }
     "data" => {
       let data =
@@ -149,12 +169,12 @@ async fn read_source(
   }
 }
 
-fn transpile(
+fn parse(
   specifier: &ModuleSpecifier,
   text: String,
   media_type: MediaType,
-) -> Result<String, ModuleLoaderError> {
-  let parsed = deno_ast::parse_module(ParseParams {
+) -> Result<ParsedSource, ModuleLoaderError> {
+  deno_ast::parse_module(ParseParams {
     specifier: specifier.clone(),
     text: text.into(),
     media_type,
@@ -162,7 +182,10 @@ fn transpile(
     scope_analysis: false,
     maybe_syntax: None,
   })
-  .map_err(err)?;
+  .map_err(err)
+}
+
+fn transpile(parsed: ParsedSource) -> Result<String, ModuleLoaderError> {
   let emitted = parsed
     .transpile(
       &Default::default(),
@@ -177,6 +200,35 @@ fn transpile(
   Ok(emitted.text)
 }
 
+/// Whether `text` may contain a dynamic `import(...)`: the keyword followed
+/// by `(`. Saves parsing the modules that cannot.
+fn may_have_dynamic_import(text: &str) -> bool {
+  text
+    .match_indices("import")
+    .any(|(i, _)| text[i + "import".len()..].trim_start().starts_with('('))
+}
+
+fn resolve_specifier(
+  import_map: &Option<import_map::ImportMap>,
+  specifier: &str,
+  referrer: &str,
+) -> ModuleResolveResponse {
+  if let Some(import_map) = import_map.as_ref()
+    && let Ok(referrer) = ModuleSpecifier::parse(referrer)
+    && let Ok(resolved) = import_map.resolve(specifier, &referrer)
+  {
+    return Ok(resolved);
+  }
+  for prefix in ["npm:", "jsr:", "node:"] {
+    if specifier.starts_with(prefix) {
+      return Err(err(format!(
+        "`{specifier}` is not supported by de-runtime ({prefix} specifiers are not implemented)"
+      )));
+    }
+  }
+  deno_core::resolve_import(specifier, referrer).map_err(JsErrorBox::from_err)
+}
+
 impl ModuleLoader for Loader {
   fn resolve(
     &self,
@@ -184,28 +236,34 @@ impl ModuleLoader for Loader {
     referrer: &str,
     _kind: ResolutionKind,
   ) -> ModuleResolveResponse {
-    if let Some(import_map) = self.import_map.as_ref()
-      && let Ok(referrer) = ModuleSpecifier::parse(referrer)
-      && let Ok(resolved) = import_map.resolve(specifier, &referrer)
-    {
-      return Ok(resolved);
-    }
-    for prefix in ["npm:", "jsr:", "node:"] {
-      if specifier.starts_with(prefix) {
-        return Err(err(format!(
-          "`{specifier}` is not supported by de-runtime ({prefix} specifiers are not implemented)"
-        )));
-      }
-    }
-    deno_core::resolve_import(specifier, referrer).map_err(JsErrorBox::from_err)
+    resolve_specifier(&self.import_map, specifier, referrer)
   }
 
   fn load(
     &self,
     specifier: &ModuleSpecifier,
-    _maybe_referrer: Option<&ModuleLoadReferrer>,
+    maybe_referrer: Option<&ModuleLoadReferrer>,
     options: ModuleLoadOptions,
   ) -> ModuleLoadResponse {
+    if let Err(e) = self.imports.check_load(
+      specifier,
+      maybe_referrer,
+      options.is_dynamic_import,
+    ) {
+      return ModuleLoadResponse::Sync(Err(e));
+    }
+    let imports = self.imports.clone();
+    let import_map = self.import_map.clone();
+    let check: HopCheck = {
+      let imports = imports.clone();
+      let referrer = maybe_referrer.cloned();
+      let is_dynamic = options.is_dynamic_import;
+      Rc::new(move |hop| {
+        imports
+          .check_redirect(hop, referrer.as_ref(), is_dynamic)
+          .map_err(|e| e.to_string())
+      })
+    };
     let specifier = specifier.clone();
     let cache_dir = self.cache_dir.clone();
     let blob_store = self.blob_store.clone();
@@ -220,7 +278,8 @@ impl ModuleLoader for Loader {
         let (bytes, content_type, found) = match eval_source {
           Some(bytes) => (bytes, None, None),
           None => {
-            read_source(&specifier, &cache_dir, &blob_store, &in_flight).await?
+            read_source(&specifier, &cache_dir, &blob_store, &in_flight, check)
+              .await?
           }
         };
         let found = found.unwrap_or_else(|| specifier.clone());
@@ -308,13 +367,25 @@ impl ModuleLoader for Loader {
           | MediaType::Cts
           | MediaType::Tsx
           | MediaType::Jsx => {
-            let js = transpile(&found, text(bytes)?, media_type)?;
+            let parsed = parse(&found, text(bytes)?, media_type)?;
+            imports.record_dynamic_imports(&found, &parsed, |s| {
+              resolve_specifier(&import_map, s, found.as_str()).ok()
+            });
+            let js = transpile(parsed)?;
             (ModuleType::JavaScript, ModuleSourceCode::String(js.into()))
           }
-          _ => (
-            ModuleType::JavaScript,
-            ModuleSourceCode::String(text(bytes)?.into()),
-          ),
+          _ => {
+            let text = text(bytes)?;
+            if may_have_dynamic_import(&text)
+              && let Ok(parsed) =
+                parse(&found, text.clone(), MediaType::JavaScript)
+            {
+              imports.record_dynamic_imports(&found, &parsed, |s| {
+                resolve_specifier(&import_map, s, found.as_str()).ok()
+              });
+            }
+            (ModuleType::JavaScript, ModuleSourceCode::String(text.into()))
+          }
         };
         Ok(ModuleSource::new_with_redirect(
           module_type,
