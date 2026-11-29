@@ -338,3 +338,111 @@ async fn ctrl_c_inner(mut stream: SignalStream) -> std::io::Result<()> {
     None => Err(std::io::Error::other("failed to receive SIGINT signal")),
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn signal_dict_round_trips_and_rejects_unknown_values() {
+    assert_eq!(signal_str_to_int("SIGINT").unwrap(), SIGINT);
+    assert_eq!(signal_int_to_str(SIGINT).unwrap(), "SIGINT");
+    assert!(signal_str_to_int("SIG_NOT_REAL").is_err());
+    assert!(signal_int_to_str(12345).is_err());
+  }
+
+  #[test]
+  fn forbidden_signals_are_rejected() {
+    assert!(is_forbidden(libc::SIGKILL));
+    assert!(!is_forbidden(libc::SIGUSR1));
+    let err = register(libc::SIGKILL, false, Box::new(|| {})).unwrap_err();
+    assert!(err.to_string().contains("Refusing to register signal"));
+  }
+
+  #[test]
+  fn raise_without_handlers_returns_false() {
+    // SIGWINCH has no handlers registered in this test binary.
+    assert!(!raise(signal_hook::consts::SIGWINCH));
+  }
+
+  static EXIT_CALLED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+  fn mark_exit() {
+    EXIT_CALLED.store(true, Ordering::SeqCst);
+  }
+
+  #[test]
+  fn before_exit_callbacks_run() {
+    before_exit(mark_exit);
+    run_exit();
+    assert!(EXIT_CALLED.load(Ordering::SeqCst));
+  }
+
+  #[test]
+  fn multiple_handlers_per_signal_and_unregister() {
+    let id1 =
+      register(signal_hook::consts::SIGHUP, true, Box::new(|| {})).unwrap();
+    let id2 =
+      register(signal_hook::consts::SIGHUP, false, Box::new(|| {})).unwrap();
+    assert_ne!(id1, id2);
+    unregister(signal_hook::consts::SIGHUP, id1);
+    unregister(signal_hook::consts::SIGHUP, id2);
+    // Unknown ids and signals are ignored.
+    unregister(signal_hook::consts::SIGHUP, u32::MAX);
+    unregister(12345, 0);
+  }
+
+  #[tokio::test]
+  async fn signal_stream_receives_raised_signal() {
+    let mut stream = signal_stream(libc::SIGUSR1).unwrap();
+    assert!(raise(libc::SIGUSR1));
+    assert_eq!(stream.recv().await, Some(()));
+    drop(stream);
+    // Dropping the stream unregisters its handler.
+    assert!(!raise(libc::SIGUSR1));
+  }
+
+  #[tokio::test]
+  async fn allow_default_stream_observes_without_preventing_default() {
+    let mut stream = signal_stream_allow_default(libc::SIGUSR2).unwrap();
+    // The handler observes the signal but does not claim it.
+    assert!(!raise(libc::SIGUSR2));
+    assert_eq!(stream.recv().await, Some(()));
+  }
+
+  #[tokio::test]
+  async fn ctrl_c_resolves_when_sigint_is_raised() {
+    let waiter = ctrl_c();
+    let raiser = async {
+      tokio::task::yield_now().await;
+      assert!(raise(libc::SIGINT));
+    };
+    let (result, ()) = tokio::join!(waiter, raiser);
+    result.unwrap();
+  }
+
+  #[tokio::test]
+  async fn ctrl_c_inner_errors_when_sender_is_gone() {
+    let (tx, rx) = tokio::sync::watch::channel(());
+    drop(tx);
+    let stream = SignalStream {
+      signo: libc::SIGWINCH,
+      id: u32::MAX,
+      rx,
+    };
+    let err = ctrl_c_inner(stream).await.unwrap_err();
+    assert!(err.to_string().contains("failed to receive SIGINT signal"));
+  }
+
+  #[tokio::test]
+  async fn ctrl_c_allow_default_resolves_when_sigint_is_raised() {
+    let waiter = ctrl_c_allow_default();
+    let raiser = async {
+      tokio::task::yield_now().await;
+      raise(libc::SIGINT);
+    };
+    let (result, ()) = tokio::join!(waiter, raiser);
+    result.unwrap();
+  }
+}
