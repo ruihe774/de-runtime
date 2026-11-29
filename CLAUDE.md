@@ -66,5 +66,6 @@ cargo clippy -p de-runtime
 
 ## Pending work
 
-- Conformance: `fetch/api/abort/keepalive.html` (aborting a
-  fetch whose `Response` was dropped does not close the connection after GC; the abort signal's dependent signal is collected).
+- Conformance: `fetch/api/abort/keepalive.html` passes its first subtest (the suspected GC problem with dropped
+  responses did not reproduce); the second ("aborting a detached keepalive fetch...") needs an iframe/DOM, which the WPT
+  runner (plain runtime) lacks.

@@ -43,6 +43,7 @@ check "hello"                    0 "hi"            -- run hello.js
 check "web apis"                 0 "ok"            -- run -A web_apis.ts
 check "deno apis (+exit code)"   3 "ok"            -- run -A deno_apis.ts one two
 check "removed apis"             0 "ok"            -- run removed_apis.ts
+check "fetch abort after gc"      0 "ok"            -- run -A --v8-flags=--expose-gc fetch_abort_gc.js
 check "events"                   0 "main
 load
 timer

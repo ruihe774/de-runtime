@@ -1512,7 +1512,11 @@
       "cache.https.any.html": false,
       "cache.https.any.worker.html": false,
       "destroyed-context.html": false,
-      "keepalive.html": false
+      "keepalive.html": {
+        "expectedFailures": [
+          "aborting a detached keepalive fetch should not do anything"
+        ]
+      }
     },
     "cors": {
       "cors-basic.any.html": {
