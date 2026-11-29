@@ -3,20 +3,35 @@
 //! Fetching of remote modules over HTTP(S): the HTTP client (`--cert`,
 //! `--unsafely-ignore-certificate-errors`, `Content-Encoding`, redirects,
 //! proxy environment variables) and the on-disk cache in front of it.
+//!
+//! The cache holds two files per module, named after the hex SHA-256 of its
+//! URL (without the fragment): `<key>` is the body, `<key>.json` its
+//! [`Record`]. Both are written to a temporary file and renamed into place,
+//! the record last. An entry is used only when its record parses, names the
+//! requested URL, lists http(s) redirect hops only and matches the size and
+//! SHA-256 of the body; anything else (an interrupted or concurrent write, a
+//! deleted or edited file) is a cache miss and the module is fetched again.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::Hash;
-use std::hash::Hasher;
+use std::io::Write;
+use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
 use crate::import_permissions::FetchError;
 use crate::import_permissions::HopCheck;
 use crate::import_permissions::failed;
 use crate::import_permissions::get_checked;
 use deno_core::ModuleSpecifier;
+use deno_core::serde::Deserialize;
+use deno_core::serde::Serialize;
+use deno_core::serde_json;
 use deno_runtime::deno_tls::SocketUse;
 use deno_runtime::deno_tls::TlsClientConfigOptions;
 use deno_runtime::deno_tls::create_client_config;
+use sha2::Digest;
+use sha2::Sha256;
 
 /// A fetched module: its body, its `Content-Type` and the URL it was
 /// redirected to, if that differs from the requested one.
@@ -68,11 +83,142 @@ pub fn warn_unsafe_certificates(hosts: &Option<Vec<String>>) {
   }
 }
 
-/// Cache file name for a remote module.
-fn cache_key(specifier: &ModuleSpecifier) -> String {
-  let mut hasher = DefaultHasher::new();
-  specifier.as_str().hash(&mut hasher);
-  format!("{:016x}", hasher.finish())
+/// Version of the [`Record`] layout; a record of another version is a miss.
+const RECORD_VERSION: u32 = 1;
+
+/// What the cache knows about a module besides its body (`<key>.json`).
+#[derive(Serialize, Deserialize)]
+#[serde(crate = "deno_core::serde", rename_all = "camelCase")]
+struct Record {
+  version: u32,
+  /// The requested URL, without its fragment.
+  url: String,
+  /// The redirect targets, in order: the body came from the last one.
+  hops: Vec<String>,
+  content_type: Option<String>,
+  /// Length and hex SHA-256 of the body file.
+  size: u64,
+  sha256: String,
+}
+
+/// A usable cache entry.
+struct Entry {
+  body: Vec<u8>,
+  content_type: Option<String>,
+  hops: Vec<ModuleSpecifier>,
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+  format!("{:x}", Sha256::digest(bytes))
+}
+
+/// Cache file name for a remote module: the hex SHA-256 of its URL (the
+/// fragment is not part of what is fetched, so it is left out).
+fn cache_key(url: &ModuleSpecifier) -> String {
+  sha256_hex(url.as_str().as_bytes())
+}
+
+/// File name of the record of the entry `key`.
+fn record_name(key: &str) -> String {
+  format!("{key}.json")
+}
+
+/// Reads the entry for `url`. `Ok(None)` is a plain miss (no record); an
+/// error says why an existing entry cannot be used.
+fn read_entry(
+  dir: &Path,
+  key: &str,
+  url: &ModuleSpecifier,
+) -> Result<Option<Entry>, String> {
+  let record = match std::fs::read(dir.join(record_name(key))) {
+    Ok(record) => record,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+    Err(e) => return Err(format!("reading the record: {e}")),
+  };
+  let record: Record = serde_json::from_slice(&record)
+    .map_err(|e| format!("unreadable record: {e}"))?;
+  if record.version != RECORD_VERSION {
+    return Err(format!("record version {}", record.version));
+  }
+  if record.url != url.as_str() {
+    return Err(format!("the record is for `{}`", record.url));
+  }
+  let hops = record
+    .hops
+    .iter()
+    .map(|hop| match ModuleSpecifier::parse(hop) {
+      Ok(hop) if matches!(hop.scheme(), "http" | "https") => Ok(hop),
+      _ => Err(format!("bad redirect `{hop}` in the record")),
+    })
+    .collect::<Result<Vec<_>, _>>()?;
+  let body = std::fs::read(dir.join(key))
+    .map_err(|e| format!("reading the body: {e}"))?;
+  if body.len() as u64 != record.size || sha256_hex(&body) != record.sha256 {
+    return Err("the body does not match the record".to_string());
+  }
+  Ok(Some(Entry {
+    body,
+    content_type: record.content_type,
+    hops,
+  }))
+}
+
+/// Writes `bytes` to `dir/name` through a unique temporary file in `dir`, so
+/// that readers see either the previous file or the complete new one.
+fn write_atomically(
+  dir: &Path,
+  name: &str,
+  bytes: &[u8],
+) -> std::io::Result<()> {
+  static COUNTER: AtomicU64 = AtomicU64::new(0);
+  let pid = std::process::id();
+  let (temp, mut file) = loop {
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temp = dir.join(format!(".{name}.{pid}.{n}.tmp"));
+    match std::fs::OpenOptions::new()
+      .write(true)
+      .create_new(true)
+      .open(&temp)
+    {
+      Ok(file) => break (temp, file),
+      // Left behind by an earlier process with the same pid.
+      Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+      Err(e) => return Err(e),
+    }
+  };
+  let result = file
+    .write_all(bytes)
+    .and_then(|()| std::fs::rename(&temp, dir.join(name)));
+  if result.is_err() {
+    let _ = std::fs::remove_file(&temp);
+  }
+  result
+}
+
+/// Stores an entry: the body first, then the record that makes it usable.
+/// No fsync: a body torn by a crash fails the size/SHA-256 check on read.
+fn write_entry(
+  dir: &Path,
+  key: &str,
+  record: &Record,
+  body: &[u8],
+) -> std::io::Result<()> {
+  std::fs::create_dir_all(dir)?;
+  write_atomically(dir, key, body)?;
+  let record = serde_json::to_vec(record).map_err(std::io::Error::other)?;
+  write_atomically(dir, &record_name(key), &record)
+}
+
+/// Relative imports of a module that was redirected resolve against the URL
+/// it ended up at (with the requested fragment).
+fn found_url(
+  hops: &[ModuleSpecifier],
+  specifier: &ModuleSpecifier,
+) -> Option<ModuleSpecifier> {
+  hops.last().cloned().map(|mut url| {
+    url.set_fragment(specifier.fragment());
+    url
+  })
 }
 
 /// The error message of a failed request, with its causes numbered like
@@ -100,36 +246,50 @@ pub async fn fetch_remote(
   cache_dir: PathBuf,
   check: HopCheck,
 ) -> Result<Fetched, FetchError> {
-  let key = cache_key(&specifier);
-  let body_path = cache_dir.join(&key);
-  let type_path = cache_dir.join(format!("{key}.content-type"));
-  let found_path = cache_dir.join(format!("{key}.url"));
-  if body_path.exists() {
-    let body = std::fs::read(&body_path).map_err(failed)?;
-    // One redirect target per line, the last one is where the module is.
-    let hops: Vec<ModuleSpecifier> = std::fs::read_to_string(&found_path)
-      .unwrap_or_default()
-      .lines()
-      .filter_map(|url| ModuleSpecifier::parse(url).ok())
-      .collect();
-    for hop in &hops {
-      check(hop).map_err(FetchError::Denied)?;
+  let mut url = specifier.clone();
+  url.set_fragment(None);
+  let key = cache_key(&url);
+
+  // The file system is used off the event loop thread.
+  let cached = {
+    let (dir, key, url) = (cache_dir.clone(), key.clone(), url.clone());
+    tokio::task::spawn_blocking(move || read_entry(&dir, &key, &url)).await
+  };
+  match cached {
+    Ok(Ok(Some(entry))) => {
+      // The redirects are checked against this run's permissions.
+      for hop in &entry.hops {
+        check(hop).map_err(FetchError::Denied)?;
+      }
+      let found = found_url(&entry.hops, &specifier);
+      return Ok((entry.body, entry.content_type, found));
     }
-    let found = hops.last().cloned().map(|mut url| {
-      url.set_fragment(specifier.fragment());
-      url
-    });
-    return Ok((body, std::fs::read_to_string(&type_path).ok(), found));
+    Ok(Ok(None)) => {}
+    Ok(Err(reason)) => {
+      log::debug!("Ignoring the cache entry of {url}: {reason}");
+    }
+    Err(e) => log::debug!("Reading the cache entry of {url}: {e}"),
   }
+
   log::info!("Download {specifier}");
   let (response, hops) = get_checked(&client, &specifier, &check).await?;
+  let status = response.status();
+  // `get_checked` follows the redirects that have a `Location`.
+  if status.is_redirection() && status != reqwest::StatusCode::NOT_MODIFIED {
+    return Err(failed(format!(
+      "Import '{specifier}' failed: the {status} response of '{}' has no Location header",
+      response.url()
+    )));
+  }
   let response = response.error_for_status().map_err(failed)?;
-  // Relative imports of a module that was redirected resolve against the URL
-  // it ended up at (keep the requested fragment).
-  let found = hops.last().cloned().map(|mut url| {
-    url.set_fragment(specifier.fragment());
-    url
-  });
+  // Only a complete body is a module (no Range header is sent).
+  if !status.is_success() || status == reqwest::StatusCode::PARTIAL_CONTENT {
+    return Err(failed(format!(
+      "Import '{specifier}' failed: unexpected {status} response of '{}'",
+      response.url()
+    )));
+  }
+  let found = found_url(&hops, &specifier);
   let content_type = response
     .headers()
     .get("content-type")
@@ -140,15 +300,29 @@ pub async fn fetch_remote(
     .await
     .map_err(|e| failed(describe(&specifier, &e)))?
     .to_vec();
-  // The cache is best effort.
-  let _ = std::fs::create_dir_all(&cache_dir);
-  let _ = std::fs::write(&body_path, &body);
-  if let Some(ct) = &content_type {
-    let _ = std::fs::write(&type_path, ct);
+
+  // The cache is best effort: a failed write only costs a download next time.
+  let record = Record {
+    version: RECORD_VERSION,
+    url: url.to_string(),
+    hops: hops.iter().map(|hop| hop.to_string()).collect(),
+    content_type: content_type.clone(),
+    size: body.len() as u64,
+    sha256: sha256_hex(&body),
+  };
+  let body = Arc::new(body);
+  let written = {
+    let body = body.clone();
+    tokio::task::spawn_blocking(move || {
+      write_entry(&cache_dir, &key, &record, &body)
+    })
+    .await
+  };
+  match written {
+    Ok(Ok(())) => {}
+    Ok(Err(e)) => log::debug!("Caching {url}: {e}"),
+    Err(e) => log::debug!("Caching {url}: {e}"),
   }
-  if !hops.is_empty() {
-    let lines: Vec<&str> = hops.iter().map(|hop| hop.as_str()).collect();
-    let _ = std::fs::write(&found_path, lines.join("\n"));
-  }
+  let body = Arc::try_unwrap(body).unwrap_or_else(|body| body.to_vec());
   Ok((body, content_type, found))
 }
