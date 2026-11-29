@@ -18,6 +18,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Git Bash on the Windows runners (the smoke and harness runners are bash scripts); the same
+# `bash -eo pipefail` as on Linux, instead of PowerShell.
+defaults:
+  run:
+    shell: bash
+
 env:
   CARGO_TERM_COLOR: always
   # Pinned glibc baseline; matches what the prebuilt V8 archive needs.
@@ -88,6 +94,31 @@ jobs:
           path: target/${{ matrix.target }}/release/de-runtime
           if-no-files-found: error
 
+  build-release-win:
+    name: Build release (x86_64-pc-windows-msvc)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-win
+          cache-on-failure: true
+
+      - name: Build
+        run: cargo build --release --locked -p de-runtime
+
+      # The Unix-only smoke tests skip themselves on Windows.
+      - name: Smoke test
+        run: tests/smoke/run.sh "$PWD/target/release/de-runtime"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: de-runtime-release-x86_64-pc-windows-msvc
+          path: target/release/de-runtime.exe
+          if-no-files-found: error
+
   build-debug:
     name: Build debug (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
@@ -153,6 +184,35 @@ jobs:
           path: |
             target/${{ matrix.target }}/debug/de-runtime
             target/${{ matrix.target }}/debug/test_server
+          if-no-files-found: error
+
+  # Not instrumented for coverage (tests/coverage/rustc-wrapper.sh is a bash wrapper for the
+  # Linux jobs), so there is no coverage report or Codecov upload here.
+  build-debug-win:
+    name: Build debug (x86_64-pc-windows-msvc)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: debug-win
+          cache-on-failure: true
+
+      - name: Build
+        run: cargo build --locked -p de-runtime -p test_server
+
+      - name: Smoke test
+        run: tests/smoke/run.sh "$PWD/target/debug/de-runtime"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: de-runtime-debug-x86_64-pc-windows-msvc
+          # test_server is needed by the upstream harness (test pipeline).
+          path: |
+            target/debug/de-runtime.exe
+            target/debug/test_server.exe
           if-no-files-found: error
 
   lint:
@@ -225,6 +285,25 @@ jobs:
           name: rust-${{ matrix.target }}
           fail_ci_if_error: false
 
+  # Plain `cargo test`: no coverage on Windows (see build-debug-win).
+  rust-tests-win:
+    name: Rust tests (x86_64-pc-windows-msvc)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test-win
+          cache-on-failure: true
+
+      - name: Test
+        run: |
+          cargo test --workspace --locked --no-fail-fast --exclude deno_core
+          # Serial, as on Linux (concurrent V8 isolates and snapshots crash V8).
+          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
+
   harness:
     name: Harness (${{ matrix.target }})
     needs: build-debug
@@ -276,6 +355,37 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: harness-test-server-log-${{ matrix.target }}
+          path: target/test_server.log
+          if-no-files-found: ignore
+
+  harness-win:
+    name: Harness (x86_64-pc-windows-msvc)
+    needs: build-debug-win
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # tests/harness/run.sh expects target/debug/{de-runtime,test_server}.
+      - uses: actions/download-artifact@v8
+        with:
+          name: de-runtime-debug-x86_64-pc-windows-msvc
+          path: target/debug
+
+      # Git Bash: the runtime needs native (D:/...) paths, and MSYS must not rewrite arguments.
+      - name: Run upstream unit tests
+        run: |
+          export DE_RUNTIME="$(cygpath -m "$PWD")/target/debug/de-runtime.exe"
+          tests/harness/run.sh --selftest
+          tests/harness/run.sh --quiet
+        env:
+          MSYS2_ARG_CONV_EXCL: "*"
+
+      - name: Upload test server log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-test-server-log-x86_64-pc-windows-msvc
           path: target/test_server.log
           if-no-files-found: ignore
 
