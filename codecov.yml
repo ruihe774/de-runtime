@@ -1,0 +1,6 @@
+flag_management:
+  individual_flags:
+    # WPT is slow and only runs on pull requests and manual runs. On other commits
+    # Codecov reuses the flag's last report, so overall coverage does not lose it.
+    - name: wpt
+      carryforward: true

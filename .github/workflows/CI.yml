@@ -9,6 +9,9 @@ env:
   CARGO_TERM_COLOR: always
   # Pinned glibc baseline; matches what the prebuilt V8 archive needs.
   GLIBC_VERSION: "2.31"
+  # Where instrumented binaries write their profiles (absolute: tests change directory).
+  # Only set per step, by the jobs that run an instrumented binary.
+  PROFRAW: ${{ github.workspace }}/target/profraw
 
 jobs:
   build-release:
@@ -96,16 +99,39 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: debug-${{ matrix.target }}
+          key: debug-cov-${{ matrix.target }}
           cache-on-failure: true
 
+      - run: rustup component add llvm-tools
+
+      # The debug binary is instrumented for source-based coverage, so every job that
+      # runs it (smoke, harness, specs, wpt) also measures coverage. With --target the
+      # flags do not apply to build scripts, so the snapshot generation is unaffected.
+      # v0 mangling is what llvm-cov expects for readable names.
       - name: Build
+        env:
+          RUSTFLAGS: -C instrument-coverage -C symbol-mangling-version=v0
         run: >
           cargo zigbuild --locked -p de-runtime -p test_server
           --target ${{ matrix.target }}.${{ env.GLIBC_VERSION }}
 
       - name: Smoke test
+        env:
+          LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
         run: tests/smoke/run.sh "$PWD/target/${{ matrix.target }}/debug/de-runtime"
+
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: tests/coverage/report.sh smoke "target/${{ matrix.target }}/debug/de-runtime"
+
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/smoke.lcov
+          flags: smoke
+          name: smoke-${{ matrix.target }}
+          fail_ci_if_error: false
 
       - uses: actions/upload-artifact@v7
         with:
@@ -151,15 +177,40 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: test-${{ matrix.target }}
+          key: test-cov-${{ matrix.target }}
           cache-on-failure: true
+          # The instrumented build lives here, not in target/debug.
+          cache-directories: target/llvm-cov-target
 
+      - run: rustup component add llvm-tools
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      # The tests run on an instrumented build (it replaces `cargo test`).
       - name: Test
         run: |
-          cargo test --workspace --locked --no-fail-fast --exclude deno_core
+          cargo llvm-cov --no-report --workspace --locked --no-fail-fast --exclude deno_core
           # deno_core's tests create V8 isolates and snapshots concurrently,
           # which crashes V8 (and races on fd numbers) unless run serially.
-          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
+          cargo llvm-cov --no-report -p deno_core --locked --no-fail-fast -- --test-threads=1
+
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p target/coverage
+          cargo llvm-cov report --lcov --output-path target/coverage/rust.lcov \
+            --ignore-filename-regex '(^|/)(tests|\.cargo|rustc)/|/build\.rs$'
+
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/rust.lcov
+          flags: rust
+          name: rust-${{ matrix.target }}
+          fail_ci_if_error: false
 
   harness:
     name: Harness (${{ matrix.target }})
@@ -187,6 +238,24 @@ jobs:
         run: |
           chmod +x target/debug/de-runtime target/debug/test_server
           tests/harness/run.sh --quiet
+        env:
+          LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
+
+      - run: rustup component add llvm-tools
+        if: ${{ !cancelled() }}
+
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: tests/coverage/report.sh harness
+
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/harness.lcov
+          flags: harness
+          name: harness-${{ matrix.target }}
+          fail_ci_if_error: false
 
       - name: Upload test server log
         if: failure()
@@ -223,6 +292,24 @@ jobs:
           chmod +x target/debug/de-runtime target/debug/test_server
           tests/specs_runner/run.sh --selftest
           tests/specs_runner/run.sh
+        env:
+          LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
+
+      - run: rustup component add llvm-tools
+        if: ${{ !cancelled() }}
+
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: tests/coverage/report.sh specs
+
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/specs.lcov
+          flags: specs
+          name: specs-${{ matrix.target }}
+          fail_ci_if_error: false
 
       - name: Upload test server log
         if: failure()
@@ -265,65 +352,21 @@ jobs:
 
       - name: Run WPT
         run: tests/wpt/run.sh run --all --quiet
-
-  coverage:
-    name: Coverage (x86_64-unknown-linux-gnu)
-    runs-on: ubuntu-26.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
+        env:
+          LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
 
       - run: rustup component add llvm-tools
+        if: ${{ !cancelled() }}
 
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: tests/coverage/report.sh wpt
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: coverage
-          cache-on-failure: true
-          # The instrumented build lives here, not in target/debug.
-          cache-directories: target/llvm-cov-target
-
-      # Runs the test suites against an instrumented build. WPT is left out: it is
-      # slow and needs host-name setup (see the wpt job); run it locally when needed.
-      - name: Run suites with coverage
-        run: tests/coverage/run.sh --skip=wpt
-
-      # Upload even if a suite failed: the data of the others is still valid.
       - uses: codecov/codecov-action@v7
         if: ${{ !cancelled() }}
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: target/coverage/lcov.info
-          flags: all
-          fail_ci_if_error: false
-      - uses: codecov/codecov-action@v7
-        if: ${{ !cancelled() }}
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: target/coverage/rust.lcov
-          flags: rust
-          fail_ci_if_error: false
-      - uses: codecov/codecov-action@v7
-        if: ${{ !cancelled() }}
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: target/coverage/smoke.lcov
-          flags: smoke
-          fail_ci_if_error: false
-      - uses: codecov/codecov-action@v7
-        if: ${{ !cancelled() }}
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: target/coverage/harness.lcov
-          flags: harness
-          fail_ci_if_error: false
-      - uses: codecov/codecov-action@v7
-        if: ${{ !cancelled() }}
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: target/coverage/specs.lcov
-          flags: specs
+          files: target/coverage/wpt.lcov
+          flags: wpt
+          name: wpt-x86_64-unknown-linux-gnu
           fail_ci_if_error: false
