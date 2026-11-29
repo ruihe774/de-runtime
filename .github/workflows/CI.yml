@@ -238,3 +238,73 @@ jobs:
           name: harness-test-server-log-${{ matrix.target }}
           path: target/test_server.log
           if-no-files-found: ignore
+
+  specs:
+    name: Specs (${{ matrix.target }})
+    needs: smoke-debug
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-26.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      # tests/specs_runner/run.sh expects target/debug/{de-runtime,test_server}.
+      - uses: actions/download-artifact@v8
+        with:
+          name: de-runtime-debug-${{ matrix.target }}
+          path: target/debug
+
+      - name: Run spec tests
+        run: |
+          chmod +x target/debug/de-runtime target/debug/test_server
+          tests/specs_runner/run.sh --selftest
+          tests/specs_runner/run.sh
+
+      - name: Upload test server log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: specs-test-server-log-${{ matrix.target }}
+          path: target/test_server.log
+          if-no-files-found: ignore
+
+  wpt:
+    name: WPT (x86_64-unknown-linux-gnu)
+    # Slow (about 10 minutes): pull requests and manual runs only.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    needs: smoke-debug
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # tests/wpt/run.sh expects target/debug/de-runtime.
+      - uses: actions/download-artifact@v8
+        with:
+          name: de-runtime-debug-x86_64-unknown-linux-gnu
+          path: target/debug
+
+      - uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Set up WPT
+        run: |
+          chmod +x target/debug/de-runtime
+          tests/wpt/run.sh setup
+
+      # run.sh can bind the entries over /etc/hosts in a user namespace, but
+      # runners may forbid those; add them for real instead.
+      - name: Add web-platform.test host names
+        run: |
+          (cd tests/wpt/suite && ../../../target/wpt-venv/bin/python wpt \
+            --venv ../../../target/wpt-venv --skip-venv-setup make-hosts-file) \
+            | sudo tee -a /etc/hosts >/dev/null
+
+      - name: Run WPT
+        run: tests/wpt/run.sh run --all --quiet
