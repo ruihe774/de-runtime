@@ -1,0 +1,28 @@
+version: 2
+
+# Only the ecosystems our own code pulls are listed: Cargo (workspace root) and
+# GitHub Actions (CI.yml). Dependabot does not scan ecosystems that are not
+# listed, so the Python/npm manifests vendored under tests/wpt/suite
+# (web-platform-tests) and the fixtures under tests/specs and tests/testdata
+# are never updated. `exclude-paths` additionally keeps them out of the scans
+# of the listed ecosystems. Those trees are vendored unchanged from upstream.
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    exclude-paths:
+      - "tests/wpt/**"
+      - "tests/specs/**"
+      - "tests/testdata/**"
+      - "tests/util/std/**"
+      - "tests/util/deno_dom/**"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    exclude-paths:
+      - "tests/wpt/**"
+      - "tests/specs/**"
+      - "tests/testdata/**"
