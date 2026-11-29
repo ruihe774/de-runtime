@@ -92,10 +92,13 @@ async function readAll(stream) {
     }).output();
     const text = new TextDecoder().decode(out.stdout);
     assert(text.includes("value"), text);
+    // The child reports the cwd as it was given, which on Windows may be an
+    // 8.3 short name (C:\Users\RUNNER~1\...) that realPath expands; accept either.
     const real = await Deno.realPath(dir);
+    const out_ = text.toLowerCase();
     assert(
-      text.toLowerCase().includes(real.toLowerCase()),
-      `cwd ${real} missing from ${text}`,
+      out_.includes(real.toLowerCase()) || out_.includes(dir.toLowerCase()),
+      `cwd ${real} (or ${dir}) missing from ${text}`,
     );
   } finally {
     await Deno.remove(dir, { recursive: true });

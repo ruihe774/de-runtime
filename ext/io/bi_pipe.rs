@@ -636,6 +636,7 @@ pub fn bi_pipe_pair_raw()
 
 #[cfg(test)]
 mod tests {
+  #[cfg(unix)]
   use std::io::Write as _;
 
   use tokio::io::AsyncReadExt;
@@ -687,6 +688,7 @@ mod tests {
     write_half.shutdown().await.unwrap();
   }
 
+  #[cfg(unix)]
   #[test]
   fn from_raw_rejects_non_socket() {
     use std::os::fd::AsRawFd;
@@ -705,6 +707,7 @@ mod tests {
     assert!(BiPipe::from_raw(-1).is_err());
   }
 
+  #[cfg(unix)]
   #[tokio::test]
   async fn send_and_receive_fd() {
     use std::io::Read as _;
@@ -737,6 +740,7 @@ mod tests {
     assert_eq!(&data, b"hi");
   }
 
+  #[cfg(unix)]
   #[tokio::test]
   async fn send_with_fd_rejects_invalid_fd() {
     let (a, b) = bi_pipe_pair_raw().unwrap();

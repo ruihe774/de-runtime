@@ -11,7 +11,10 @@ const key = {
 };
 const states = [];
 for (const arg of Deno.args) {
-  const [name, value] = arg.split(":");
+  // Split at the first colon only: the value may be a Windows path (`read:C:/x`).
+  const sep = arg.indexOf(":");
+  const name = arg.slice(0, sep);
+  const value = arg.slice(sep + 1);
   const { state } = await Deno.permissions.query({ name, [key[name]]: value });
   states.push(`${arg}=${state}`);
 }

@@ -339,7 +339,8 @@ async fn ctrl_c_inner(mut stream: SignalStream) -> std::io::Result<()> {
   }
 }
 
-#[cfg(test)]
+// These tests raise and register unix signals (SIGUSR1, SIGHUP, ...).
+#[cfg(all(test, unix))]
 mod tests {
   use super::*;
 

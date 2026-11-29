@@ -1479,6 +1479,20 @@ mod tests {
     CheckedPath::unsafe_new(Cow::Borrowed(path))
   }
 
+  /// `Path::canonicalize` without the `\\?\` verbatim prefix it adds on
+  /// Windows, which is the form `realpath` returns.
+  fn plain_canonicalize(path: &Path) -> PathBuf {
+    let canonical = path.canonicalize().unwrap();
+    #[cfg(windows)]
+    {
+      let text = canonical.to_string_lossy();
+      if let Some(stripped) = text.strip_prefix(r"\\?\") {
+        return PathBuf::from(stripped);
+      }
+    }
+    canonical
+  }
+
   fn checked_buf(path: &Path) -> CheckedPathBuf {
     CheckedPathBuf::unsafe_new(path.to_path_buf())
   }
@@ -1556,6 +1570,7 @@ mod tests {
     std::os::windows::fs::symlink_file(&file, &link).unwrap();
 
     // lchown with no changes and lutime on the symlink itself.
+    #[cfg(unix)]
     fs_impl.lchown_sync(&checked(&link), None, None).unwrap();
     fs_impl
       .lutime_sync(&checked(&link), 1_500_000_000, 0, 1_500_000_001, 0)
@@ -1641,7 +1656,7 @@ mod tests {
     assert_eq!(fs_impl.read_link_sync(&checked(&link)).unwrap(), b);
 
     let real = fs_impl.realpath_sync(&checked(&link)).unwrap();
-    assert_eq!(real, b.canonicalize().unwrap());
+    assert_eq!(real, plain_canonicalize(&b));
     assert!(fs_impl.exists_sync(&checked(&b)));
     assert!(!fs_impl.exists_sync(&checked(&tmp.child("nope"))));
   }
@@ -1728,15 +1743,18 @@ mod tests {
     assert!(file.exists());
 
     // mode + custom_flags go through the unix builder branches.
-    let with_flags = OpenOptions {
-      read: true,
-      write: true,
-      create: true,
-      custom_flags: Some(libc::O_CLOEXEC),
-      mode: Some(0o600),
-      ..Default::default()
-    };
-    let _ = open_with_checked_path(with_flags, &checked(&file)).unwrap();
+    #[cfg(unix)]
+    {
+      let with_flags = OpenOptions {
+        read: true,
+        write: true,
+        create: true,
+        custom_flags: Some(libc::O_CLOEXEC),
+        mode: Some(0o600),
+        ..Default::default()
+      };
+      let _ = open_with_checked_path(with_flags, &checked(&file)).unwrap();
+    }
 
     // `open_options` covers truncate suppression when create_new is set.
     let rebuilt = open_options(OpenOptions {
@@ -1808,6 +1826,7 @@ mod tests {
       .lutime_async(checked_buf(&link), 1_700_000_000, 0, 1_700_000_001, 0)
       .await
       .unwrap();
+    #[cfg(unix)]
     fs_impl
       .lchown_async(checked_buf(&link), None, None)
       .await
@@ -1840,7 +1859,7 @@ mod tests {
     );
     assert_eq!(
       fs_impl.realpath_async(checked_buf(&link)).await.unwrap(),
-      file.canonicalize().unwrap()
+      plain_canonicalize(&file)
     );
 
     let copy = tmp.child("copy.txt");

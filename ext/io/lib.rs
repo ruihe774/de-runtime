@@ -1697,6 +1697,7 @@ pub fn stat_extra(file: &std::fs::File, fsstat: &mut FsStat) -> FsResult<()> {
 
 #[cfg(test)]
 mod tests {
+  #[cfg(unix)]
   use std::io::Write as _;
   use std::path::PathBuf;
   use std::rc::Rc;
@@ -1826,6 +1827,7 @@ mod tests {
     // chmod/chown/stdio conversion and cloning.
     #[cfg(unix)]
     res.clone().chmod_sync(0o600).unwrap();
+    #[cfg(unix)]
     res.clone().chown_sync(None, None).unwrap();
     let _stdio = res.clone().as_stdio().unwrap();
     let clone = res.clone().try_clone_inner().unwrap();
@@ -1901,6 +1903,7 @@ mod tests {
     let _ = stdout.clone().as_stdio().unwrap();
   }
 
+  #[cfg(unix)]
   #[test]
   fn stdin_kind_reads_and_rejects_writes() {
     let (read, mut write) = crate::pipe::pipe().unwrap();
@@ -1998,6 +2001,7 @@ mod tests {
     res.clone().sync_async().await.unwrap();
     #[cfg(unix)]
     res.clone().chmod_async(0o600).await.unwrap();
+    #[cfg(unix)]
     res.clone().chown_async(None, None).await.unwrap();
 
     assert!(res.clone().try_lock_async(true).await.unwrap());
@@ -2052,31 +2056,35 @@ mod tests {
       .await
       .unwrap();
 
-    // Stdin rejects async writes and reads from the pipe.
-    let (read, mut write) = crate::pipe::pipe().unwrap();
-    let stdin = Rc::new(StdFileResourceInner::new(
-      StdFileResourceKind::Stdin(()),
-      read.into(),
-      None,
-    ));
-    assert!(matches!(
-      stdin.clone().write_all(BufView::from(b"x".to_vec())).await,
-      Err(FsError::Io(ref e)) if e.kind() == ErrorKind::Unsupported
-    ));
-    assert!(matches!(
-      stdin.clone().write(BufView::from(b"x".to_vec())).await,
-      Err(FsError::Io(ref e)) if e.kind() == ErrorKind::Unsupported
-    ));
+    // Stdin rejects async writes and reads from the pipe. (On Windows the
+    // stdin kind carries console state, so this part is unix only.)
+    #[cfg(unix)]
+    {
+      let (read, mut write) = crate::pipe::pipe().unwrap();
+      let stdin = Rc::new(StdFileResourceInner::new(
+        StdFileResourceKind::Stdin(()),
+        read.into(),
+        None,
+      ));
+      assert!(matches!(
+        stdin.clone().write_all(BufView::from(b"x".to_vec())).await,
+        Err(FsError::Io(ref e)) if e.kind() == ErrorKind::Unsupported
+      ));
+      assert!(matches!(
+        stdin.clone().write(BufView::from(b"x".to_vec())).await,
+        Err(FsError::Io(ref e)) if e.kind() == ErrorKind::Unsupported
+      ));
 
-    write.write_all(b"abc").unwrap();
-    let (nread, buf) =
-      stdin.clone().read_byob(BufMutView::new(3)).await.unwrap();
-    assert_eq!(nread, 3);
-    assert_eq!(&buf[..], b"abc");
+      write.write_all(b"abc").unwrap();
+      let (nread, buf) =
+        stdin.clone().read_byob(BufMutView::new(3)).await.unwrap();
+      assert_eq!(nread, 3);
+      assert_eq!(&buf[..], b"abc");
 
-    write.write_all(b"def").unwrap();
-    drop(write);
-    assert_eq!(&*stdin.clone().read_all_async().await.unwrap(), b"def");
+      write.write_all(b"def").unwrap();
+      drop(write);
+      assert_eq!(&*stdin.clone().read_all_async().await.unwrap(), b"def");
+    }
   }
 
   #[tokio::test]
@@ -2310,6 +2318,7 @@ mod tests {
     child.wait().await.unwrap();
   }
 
+  #[cfg(unix)]
   #[test]
   fn stdio_pipe_clone_and_file_variants() {
     use std::os::fd::AsRawFd;

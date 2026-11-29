@@ -402,13 +402,14 @@ mod tests {
     write.write_all(&all[nwritten..]).unwrap();
     write.flush().unwrap();
 
-    let mut a = [0u8; 3];
-    let mut b = [0u8; 2];
-    let mut read_bufs =
-      [io::IoSliceMut::new(&mut a), io::IoSliceMut::new(&mut b)];
-    read.read_vectored(&mut read_bufs).unwrap();
-    assert_eq!(&a, b"hel");
-    assert_eq!(&b, b"lo");
+    let mut got = [0u8; 5];
+    let (a, b) = got.split_at_mut(3);
+    let mut read_bufs = [io::IoSliceMut::new(a), io::IoSliceMut::new(b)];
+    // A vectored read may fill only the first buffer (Windows pipes do), so
+    // read whatever is left afterwards.
+    let nread = read.read_vectored(&mut read_bufs).unwrap();
+    read.read_exact(&mut got[nread..]).unwrap();
+    assert_eq!(&got, b"hello");
   }
 
   #[cfg(unix)]
