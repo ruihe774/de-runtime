@@ -52,6 +52,5 @@ tokio-util = { workspace = true, features = ["io"] }
 tokio-vsock.workspace = true
 
 [dev-dependencies]
-bencher.workspace = true
 http-body-util.workspace = true
 rand.workspace = true

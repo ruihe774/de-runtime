@@ -8,16 +8,20 @@
 A small, fast JavaScript/TypeScript runtime: the core of [Deno](https://github.com/denoland/deno)
 (the `Deno.*` API, Web APIs and the permission system) without the cloud and tooling parts.
 
+Commands:
 ```
-de-runtime run [OPTIONS] <FILE|URL> [ARGS...]
+de-runtime run [OPTIONS] <FILE|URL|-> [ARGS...]
+de-runtime eval [-p] [OPTIONS] <CODE> [ARGS...]
 ```
 
+Your code:
 ```ts
 // hello.ts
 const res = await fetch("https://example.com");
 console.log(res.status, (await res.text()).length);
 ```
 
+Run!
 ```bash
 de-runtime run --allow-net=example.com hello.ts
 ```
@@ -50,10 +54,11 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 
 - Cloud and Deploy features: KV, cron, Cache API, the Deploy tunnel.
 - Telemetry: OpenTelemetry is an inert stub (`ext/telemetry` keeps the crate and extension names so
-  `ext/http` and `ext/fetch` stay mergeable with upstream).
+  `ext/http` and `ext/fetch` stay mergeable with upstream), and the `Deno.telemetry` API is gone.
+- Web Storage: `localStorage`, `sessionStorage` and `Storage` are not included.
 - Node compatibility: `node:*`, `npm:`, `process`, `Buffer`.
 - WebGPU, canvas, FFI and N-API.
-- Everything but `run`: no lsp, lint, fmt, test runner, bundler, REPL, type checker or `upgrade`.
+- Everything but `run` and `eval`: no lsp, lint, fmt, test runner, bundler, REPL, type checker or `upgrade`.
 - `jsr:` imports, lockfiles and `deno.json` / `package.json` configuration.
 - Test sanitizers: `sanitizeOps` / `sanitizeResources` (and `sanitizeExit`) are accepted by the unit-test
   harness but not enforced.

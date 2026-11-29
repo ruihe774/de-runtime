@@ -2,6 +2,9 @@
 *.pyc
 *.swp
 .env
+# Vendored upstream spec tests have fixtures named `.env` (see
+# tests/util/vendor_specs.py): they are part of the test data, not secrets.
+!tests/specs/**/.env
 
 /.idea/
 /.vs/

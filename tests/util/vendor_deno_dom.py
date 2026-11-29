@@ -5,8 +5,9 @@
     tests/util/vendor_deno_dom.py          # run from the repository root
 
 The WPT runner (tests/wpt/runner/runner.ts) parses test pages with it, and
-de-runtime has no `jsr:` imports. The script downloads the entry point and
-every file it reaches through relative imports; the import map maps
+de-runtime has no `jsr:` imports. The script downloads the entry point,
+every file it reaches through relative imports, and the package's LICENSE
+(MIT, © b-fuze), so the vendored copy keeps its license. The import map maps
 `jsr:@b-fuze/deno-dom@<version>/wasm` to the vendored entry point.
 """
 import json
@@ -20,7 +21,7 @@ VERSION = "0.1.56"
 BASE = f"https://jsr.io/@b-fuze/deno-dom/{VERSION}"
 ENTRY = "/deno-dom-wasm.ts"
 # Imported by the .wasm module itself, so not visible in the JS imports.
-EXTRA = ["/build/deno-wasm/env.js", "/build/deno-wasm/wbg.js"]
+EXTRA = ["/build/deno-wasm/env.js", "/build/deno-wasm/wbg.js", "/LICENSE"]
 DEST = "tests/util/deno_dom"
 IMPORT = re.compile(
   r"""(?:from|import)\s*\(?\s*["'](\.[^"']+)["']|new URL\(\s*["'](\.[^"']+)["']"""

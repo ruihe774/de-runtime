@@ -12,6 +12,12 @@
 //! that one is source-mapped, and a module's source map can claim any file
 //! (say `file:///x.ts` from a remote or `data:` module) as its origin. The
 //! referrer only supplies the position for messages.
+//!
+//! As upstream, `--allow-import`/`--deny-import` match the host and port of the
+//! URL, not the address it resolves to, so they are a guard against a program
+//! importing from the wrong place, not a defense against DNS rebinding: a host
+//! whose DNS is controlled elsewhere can point at an internal address. TLS
+//! still has to validate that host's certificate.
 
 use std::cell::RefCell;
 use std::collections::HashSet;

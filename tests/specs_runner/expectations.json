@@ -24,7 +24,7 @@
     "run/event_listener_error_immediate_exit": "uses process.nextTick: Node compat removed",
     "run/event_listener_error_immediate_exit_worker": "uses process.nextTick: Node compat removed",
     "run/expect_100_continue": "CommonJS removed (no `require`/`module`)",
-    "run/heapstats": "flaky: the spec prints heap numbers that sometimes match its wildcard and sometimes (Freed: -8MB) do not",
+    "run/heapstats": "flaky: `Deno.memoryUsage()` measures the 1e6-slot array's delta as 7MB or 8MB depending on the run, so the spec matches its literal expected output (8MB) only sometimes",
     "run/import_defer_tla_require::defer_tla_with_require_esm": "CommonJS removed (no `require`/`module`)",
     "run/inspector_ws_events::ws_events_enabled": "removed: inspector",
     "run/kv_requires_distributed_database::error_no_database": "removed: Deno KV",

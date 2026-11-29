@@ -71,7 +71,13 @@ jobs:
         run: |
           bin=target/${{ matrix.target }}/release/de-runtime
           file "$bin"
-          objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          required=$(objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -1)
+          echo "highest glibc symbol: ${required:-none} (the build targets $GLIBC_VERSION)"
+          # The binary must not need a newer glibc than it was built for.
+          if [ "$(printf '%s\n%s\n' "$required" "$GLIBC_VERSION" | sort -V | tail -1)" != "$GLIBC_VERSION" ]; then
+            echo "::error::the binary needs glibc $required, newer than the target $GLIBC_VERSION"
+            exit 1
+          fi
 
       - name: Smoke test
         run: tests/smoke/run.sh "$PWD/target/${{ matrix.target }}/release/de-runtime"
@@ -305,6 +311,8 @@ jobs:
 
       # PTY tests ported from upstream's tests/integration (they need a terminal; see tests/pty_runner/README.md).
       - name: Run PTY tests
+        # Also after a failed spec step: the PTY results are useful either way.
+        if: ${{ !cancelled() }}
         run: |
           tests/pty_runner/run.sh --selftest
           tests/pty_runner/run.sh

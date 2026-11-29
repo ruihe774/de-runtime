@@ -19,4 +19,3 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "time"] }
 
 [dev-dependencies]
-criterion.workspace = true

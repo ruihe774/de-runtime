@@ -2,8 +2,23 @@
 # Smoke tests for the de-runtime binary.
 #   tests/smoke/run.sh [path/to/de-runtime]     (default: target/debug/de-runtime)
 set -u
+start_dir=$PWD
 cd "$(dirname "$0")"
-BIN="$(realpath "${1:-${DE_RUNTIME:-../../target/debug/de-runtime}}")"
+# A binary given on the command line (or in DE_RUNTIME) is relative to where
+# the script was started, which is what the README does (`tests/smoke/run.sh
+# target/release/de-runtime` from the repository root); the default is the
+# workspace's debug build.
+bin=${1:-${DE_RUNTIME:-}}
+if [ -z "$bin" ]; then
+  bin=../../target/debug/de-runtime
+elif [ "${bin#/}" = "$bin" ]; then
+  bin="$start_dir/$bin"
+fi
+BIN="$(realpath -m "$bin")"
+if [ ! -x "$BIN" ]; then
+  echo "de-runtime binary not found: $bin (build it with 'cargo build -p de-runtime')" >&2
+  exit 1
+fi
 export DE_RUNTIME="$BIN"  # the test harness spawns this binary too
 export NO_COLOR=1  # assertions match plain text; CI would otherwise colorize
 export DE_RUNTIME_DIR="$(mktemp -d)"

@@ -143,6 +143,12 @@ pub async fn run_all_servers() {
     h2_grpc_server_fut.boxed_local(),
   ];
 
+  // `TEST_SERVERS_COUNT` is the number of `ready:` lines clients wait for
+  // (`SERVER_READY_LINES` in tests/harness/common.js). Every future binds one
+  // listener except `h2_grpc_server`, which binds the gRPC and gRPC-over-TLS
+  // ports; adding a server means updating the constant (and the JS number).
+  assert_eq!(futures.len() + 1, TEST_SERVERS_COUNT);
+
   futures::future::join_all(futures).await;
 }
 
