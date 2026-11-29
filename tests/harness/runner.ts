@@ -11,6 +11,14 @@
 //
 //   \n#$#$#{"type":"test","name":...,"status":"ok"|"failed"|"ignored",...}
 //
+// Other events: "start" (a test begins), "error" (a failing beforeAll/afterAll
+// hook or an uncaught error between tests: fails the file), "file-error" (the
+// file did not load), "warning", "exit" (a test with `sanitizeExit: false`
+// exited) and, last, "summary" (the counts, whether `only` was used). The exit
+// code is 1 if a test failed, `only` was used or an "error" was reported. The
+// harness (main.ts) treats a run without "summary", or whose exit code does not
+// match it, as incomplete.
+//
 // Supported: ignore/only, per-test `permissions` (needs the harness ops from
 // cli/test_ops.rs), steps, the exit sanitizer and the module-level hooks.
 //
@@ -241,19 +249,27 @@ class TestContext {
 
 // Failure currently attributed to the running test by uncaught errors.
 let currentErrors: unknown[] | null = null;
+// Errors that belong to no test (a failing hook, an uncaught error between
+// tests); each fails the file, as in `deno test`.
+let outsideErrors = 0;
 
 function describeError(e: unknown): string {
   if (e instanceof Error) return e.stack ?? `${e.name}: ${e.message}`;
   return typeof e === "string" ? e : Deno.inspect(e);
 }
 
+function reportOutside(where: string, error: unknown) {
+  outsideErrors++;
+  emit({ type: "error", where, error: describeError(error) });
+}
+
 // Uncaught errors while a test runs fail that test. One that arrives between
 // tests (a socket erroring after the test closed it, say) cannot be blamed on
-// a test; it is reported as a warning and does not kill the run.
+// a test: it fails the file instead, and the remaining tests still run.
 function onUncaught(ev: Event, error: unknown) {
   ev.preventDefault();
   if (currentErrors) currentErrors.push(error);
-  else emit({ type: "warning", message: `uncaught: ${describeError(error)}` });
+  else reportOutside("uncaught error outside a test", error);
 }
 globalThis.addEventListener(
   "unhandledrejection",
@@ -326,8 +342,18 @@ async function main() {
 
   const hasOnly = tests.some((t) => t.only);
   let failed = 0, passed = 0, ignored = 0;
-  for (const hook of hooks.beforeAll) await hook();
-  for (const def of tests) {
+  let beforeAllFailed = false;
+  for (const hook of hooks.beforeAll) {
+    try {
+      await hook();
+    } catch (e) {
+      // The tests would run without what the hook sets up: run none of them.
+      reportOutside("beforeAll hook", e);
+      beforeAllFailed = true;
+      break;
+    }
+  }
+  for (const def of beforeAllFailed ? [] : tests) {
     if (filter && !def.name.includes(filter)) continue;
     if (def.ignore || skip.has(def.name) || (hasOnly && !def.only)) {
       ignored++;
@@ -337,17 +363,26 @@ async function main() {
     if (await runOne(def, origin)) passed++;
     else failed++;
   }
-  for (const hook of hooks.afterAll) await hook();
+  for (const hook of beforeAllFailed ? [] : hooks.afterAll) {
+    try {
+      await hook();
+    } catch (e) {
+      reportOutside("afterAll hook", e);
+    }
+  }
   emit({
     type: "summary",
     passed,
     failed,
     ignored,
+    // A run with `only` fails, as `deno test` makes it fail, so that a
+    // focused test is not committed.
     only: hasOnly,
+    errors: outsideErrors,
     sanitizers: "ops/resources not enforced",
   });
   // Leaked handles would keep the event loop alive: exit explicitly.
-  realExit(failed > 0 || hasOnly ? 1 : 0);
+  realExit(failed > 0 || hasOnly || outsideErrors > 0 ? 1 : 0);
 }
 
 await main();
