@@ -548,6 +548,10 @@ pub unsafe fn uv_pipe_open_listener(pipe: *mut uv_pipe_t, fd: c_int) -> c_int {
 /// (path starts with `\0`, Linux-only) and filesystem sockets.
 ///
 /// Returns `(addr, addr_len)` on success, or `UV_EINVAL` on failure.
+#[allow(
+  clippy::unnecessary_cast,
+  reason = "c_char is i8 on some targets (x86-64) and u8 on others (aarch64); the cast is needed on the former"
+)]
 #[cfg(unix)]
 fn make_sockaddr_un(
   path: &str,

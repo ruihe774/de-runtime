@@ -74,6 +74,10 @@ pub struct RunFlags {
   pub eval: Option<String>,
 }
 
+#[allow(
+  clippy::large_enum_variant,
+  reason = "constructed once at startup; boxing RunFlags adds churn for no gain"
+)]
 pub enum Command {
   Run(RunFlags),
   Help,

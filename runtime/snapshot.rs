@@ -8,7 +8,6 @@ use deno_core::Extension;
 use deno_core::ExtensionFileSource;
 use deno_core::ExtensionFileSourceCode;
 use deno_core::snapshot::*;
-use deno_core::v8;
 
 use crate::ops;
 use crate::ops::bootstrap::SnapshotOptions;

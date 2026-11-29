@@ -37,7 +37,6 @@ use deno_io::Stdio;
 use deno_os::ExitCode;
 use deno_permissions::PermissionsContainer;
 use deno_tls::RootCertStoreProvider;
-use deno_tls::TlsKeys;
 use deno_web::BlobStoreTrait;
 use deno_web::InMemoryBroadcastChannel;
 use log::debug;
@@ -427,9 +426,7 @@ impl MainWorker {
     }
 
     let mut js_runtime = if let Some(u) = options.unconfigured_runtime {
-      let js_runtime = u.hydrate(services.module_loader);
-
-      js_runtime
+      u.hydrate(services.module_loader)
     } else {
       let mut extensions =
         common_extensions(options.startup_snapshot.is_some(), false);
