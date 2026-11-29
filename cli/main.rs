@@ -5,6 +5,7 @@ mod flags;
 mod loader;
 mod test_ops;
 mod version;
+mod wording;
 mod worker;
 
 fn main() {

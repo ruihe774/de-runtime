@@ -65,8 +65,15 @@ fn resolve_entry(entry: &str) -> Result<ModuleSpecifier, String> {
   if let Ok(url) = ModuleSpecifier::parse(entry) {
     return Ok(url);
   }
-  let path =
-    std::fs::canonicalize(entry).map_err(|e| format!("{entry}: {e}"))?;
+  let path = match std::fs::canonicalize(entry) {
+    Ok(path) => path,
+    // The loader reports a missing file as `Module not found "<url>"`.
+    Err(_) => {
+      let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+      return deno_core::resolve_path(entry, &cwd)
+        .map_err(|e| format!("{entry}: {e}"));
+    }
+  };
   ModuleSpecifier::from_file_path(&path)
     .map_err(|_| format!("bad path `{}`", path.display()))
 }

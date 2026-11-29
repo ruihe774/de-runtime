@@ -32,6 +32,8 @@ use deno_core::futures::future::LocalBoxFuture;
 use deno_core::futures::future::Shared;
 use deno_error::JsErrorBox;
 
+use crate::wording;
+
 type Fetched = (Vec<u8>, Option<String>, Option<ModuleSpecifier>);
 type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, String>>>;
 /// Remote fetches in progress, so that concurrent imports of the same URL
@@ -122,7 +124,11 @@ async fn read_source(
     }
     "file" => {
       let path = specifier.to_file_path().map_err(|_| err("bad file URL"))?;
-      Ok((std::fs::read(path).map_err(err)?, None, None))
+      Ok((
+        wording::read_local(&path, specifier).map_err(err)?,
+        None,
+        None,
+      ))
     }
     "http" | "https" => {
       let fetch = {
@@ -188,7 +194,7 @@ impl ModuleLoader for Loader {
       && let Ok(referrer) = ModuleSpecifier::parse(referrer)
       && let Ok(resolved) = import_map.resolve(specifier, &referrer)
     {
-      return Ok(resolved);
+      return Ok(wording::normalize_file_url(resolved));
     }
     for prefix in ["npm:", "jsr:", "node:"] {
       if specifier.starts_with(prefix) {
@@ -197,19 +203,22 @@ impl ModuleLoader for Loader {
         )));
       }
     }
-    deno_core::resolve_import(specifier, referrer).map_err(JsErrorBox::from_err)
+    deno_core::resolve_import(specifier, referrer)
+      .map(wording::normalize_file_url)
+      .map_err(wording::resolve_error)
   }
 
   fn load(
     &self,
     specifier: &ModuleSpecifier,
-    _maybe_referrer: Option<&ModuleLoadReferrer>,
+    maybe_referrer: Option<&ModuleLoadReferrer>,
     options: ModuleLoadOptions,
   ) -> ModuleLoadResponse {
     let specifier = specifier.clone();
     let cache_dir = self.cache_dir.clone();
     let blob_store = self.blob_store.clone();
     let in_flight = self.in_flight.clone();
+    let referrer = maybe_referrer.cloned();
     let eval_source = self
       .eval_source
       .as_ref()
@@ -220,7 +229,9 @@ impl ModuleLoader for Loader {
         let (bytes, content_type, found) = match eval_source {
           Some(bytes) => (bytes, None, None),
           None => {
-            read_source(&specifier, &cache_dir, &blob_store, &in_flight).await?
+            read_source(&specifier, &cache_dir, &blob_store, &in_flight)
+              .await
+              .map_err(|e| err(wording::with_at(e, referrer.as_ref())))?
           }
         };
         let found = found.unwrap_or_else(|| specifier.clone());
@@ -232,6 +243,13 @@ impl ModuleLoader for Loader {
           }
           _ => MediaType::from_specifier(&found),
         };
+        // Like upstream, a local file without a known extension is TypeScript.
+        let media_type =
+          if media_type == MediaType::Unknown && found.scheme() == "file" {
+            MediaType::TypeScript
+          } else {
+            media_type
+          };
         // Like browsers, decode leniently: invalid UTF-8 becomes U+FFFD and is
         // then a syntax error for JS and JSON, or part of the text.
         let text = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
@@ -290,9 +308,10 @@ impl ModuleLoader for Loader {
         let (module_type, code) = match media_type {
           MediaType::Json => {
             if options.requested_module_type != RequestedModuleType::Json {
-              return Err(err(
-                "JSON modules must be imported with `with { type: \"json\" }`",
-              ));
+              return Err(err(wording::json_without_attribute(
+                &found,
+                referrer.as_ref(),
+              )));
             }
             (
               ModuleType::Json,
