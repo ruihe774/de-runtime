@@ -530,3 +530,246 @@ impl RuntimeActivityDiff {
 pub struct RuntimeActivitySnapshot {
   pub active: Vec<RuntimeActivity>,
 }
+
+#[cfg(test)]
+mod tests {
+  use std::collections::BTreeMap;
+  use std::rc::Rc;
+
+  use super::*;
+
+  #[test]
+  fn activity_traces_track_and_capture() {
+    let traces = RuntimeActivityTraces::default();
+    assert!(!traces.is_enabled());
+    // Capture while disabled yields the shared empty tables.
+    let captured = traces.capture();
+    assert!(captured.iter().all(|m| m.is_empty()));
+
+    traces.submit(RuntimeActivityType::AsyncOp, 7, "op trace");
+    assert_eq!(
+      traces.get(RuntimeActivityType::AsyncOp, 7, |t| t
+        .map(|s| s.to_string())),
+      Some("op trace".to_string())
+    );
+    assert_eq!(
+      traces.get(RuntimeActivityType::AsyncOp, 8, |t| t.is_some()),
+      false
+    );
+
+    let mut seen = Vec::new();
+    traces.get_all(|ty, id, trace| seen.push((ty, id, trace.to_string())));
+    assert_eq!(
+      seen,
+      vec![(RuntimeActivityType::AsyncOp, 7, "op trace".to_string())]
+    );
+
+    // Enabled capture clones the live tables.
+    traces.set_enabled(true);
+    assert!(traces.is_enabled());
+    let captured = traces.capture();
+    assert_eq!(
+      captured[RuntimeActivityType::AsyncOp as usize]
+        .get(&7)
+        .map(|s| s.as_ref()),
+      Some("op trace")
+    );
+
+    traces.complete(RuntimeActivityType::AsyncOp, 7);
+    assert_eq!(
+      traces.get(RuntimeActivityType::AsyncOp, 7, |t| t.is_some()),
+      false
+    );
+
+    // Disabling clears all recorded traces.
+    traces.set_enabled(false);
+    let captured = traces.capture();
+    assert!(captured.iter().all(|m| m.is_empty()));
+  }
+
+  #[test]
+  fn stats_filter_builders() {
+    let empty = RuntimeActivityStatsFilter::default();
+    assert!(empty.is_empty());
+
+    let all = RuntimeActivityStatsFilter::all();
+    assert!(!all.is_empty());
+
+    let only_ops = RuntimeActivityStatsFilter::default().with_ops();
+    assert!(!only_ops.is_empty());
+    let only_resources = RuntimeActivityStatsFilter::default().with_resources();
+    assert!(!only_resources.is_empty());
+    let only_timers = RuntimeActivityStatsFilter::default().with_timers();
+    assert!(!only_timers.is_empty());
+
+    let filtered = RuntimeActivityStatsFilter::all().omit_op(42);
+    assert_eq!(
+      filtered.op_filter.contains(42usize),
+      true,
+      "omit_op must record the op id"
+    );
+    assert_eq!(all.op_filter.contains(42usize), false);
+  }
+
+  #[test]
+  fn trace_wrapper_traits() {
+    let inner: Rc<str> = Rc::from("hello trace");
+    let trace = RuntimeActivityTrace::from(&inner);
+    assert_eq!(&*trace, "hello trace");
+    assert_eq!(format!("{trace}"), "hello trace");
+    assert_eq!(trace, RuntimeActivityTrace::from(&inner));
+    let z: Rc<str> = Rc::from("z");
+    assert!(trace < RuntimeActivityTrace::from(&z));
+    // Hashable (usable in a set).
+    let mut set = std::collections::HashSet::new();
+    set.insert(trace.clone());
+    assert!(set.contains(&trace));
+  }
+
+  #[test]
+  fn activity_types_and_discriminants() {
+    assert_eq!(
+      RuntimeActivityType::from_u8(0),
+      RuntimeActivityType::AsyncOp
+    );
+    assert_eq!(
+      RuntimeActivityType::from_u8(1),
+      RuntimeActivityType::Resource
+    );
+    assert_eq!(RuntimeActivityType::from_u8(2), RuntimeActivityType::Timer);
+    assert_eq!(
+      RuntimeActivityType::from_u8(3),
+      RuntimeActivityType::Interval
+    );
+
+    let t: Rc<str> = Rc::from("t");
+    let trace = RuntimeActivityTrace::from(&t);
+    assert_eq!(
+      RuntimeActivity::AsyncOp(1, None, "op").activity(),
+      RuntimeActivityType::AsyncOp
+    );
+    assert_eq!(
+      RuntimeActivity::Resource(2, None, "res".to_string()).activity(),
+      RuntimeActivityType::Resource
+    );
+    assert_eq!(
+      RuntimeActivity::Timer(3, Some(trace.clone())).activity(),
+      RuntimeActivityType::Timer
+    );
+    assert_eq!(
+      RuntimeActivity::Interval(4, Some(trace)).activity(),
+      RuntimeActivityType::Interval
+    );
+  }
+
+  fn stats_with(
+    ctx: &Rc<ContextState>,
+    resources: Vec<(u32, String)>,
+    timers: Vec<usize>,
+    repeat_indices: &[usize],
+    traces: BTreeMap<usize, Rc<str>>,
+  ) -> RuntimeActivityStats {
+    let mut repeats = BitSet::new();
+    for &i in repeat_indices {
+      repeats.insert(i);
+    }
+    let mut activity_traces: [BTreeMap<ActivityId, Rc<str>>;
+      RuntimeActivityType::MAX_TYPE as usize] = Default::default();
+    let mut timer_traces: BTreeMap<ActivityId, Rc<str>> = traces;
+    activity_traces[RuntimeActivityType::Timer as usize] =
+      std::mem::take(&mut timer_traces);
+    RuntimeActivityStats {
+      context_state: ctx.clone(),
+      ops: Default::default(),
+      activity_traces,
+      resources: ResourceOpenStats { resources },
+      timers: TimerStats { timers, repeats },
+    }
+  }
+
+  #[tokio::test(flavor = "current_thread")]
+  async fn stats_dump_and_diff() {
+    let runtime = crate::JsRuntime::new(Default::default());
+    let factory = runtime.runtime_activity_stats_factory();
+    let ctx = factory.context_state.clone();
+
+    let mut traces = BTreeMap::new();
+    traces.insert(10usize, Rc::from("timer trace"));
+    let after = stats_with(
+      &ctx,
+      vec![(1, "res".to_string())],
+      vec![10, 11],
+      &[1],
+      traces,
+    );
+
+    let snapshot = after.dump();
+    assert_eq!(snapshot.active.len(), 3);
+    assert_eq!(snapshot.active[0].activity(), RuntimeActivityType::Resource);
+    match &snapshot.active[1] {
+      RuntimeActivity::Timer(id, trace) => {
+        assert_eq!(*id, 10);
+        assert_eq!(trace.as_ref().map(|t| &**t), Some("timer trace"));
+      }
+      other => panic!("expected Timer, got {other:?}"),
+    }
+    match &snapshot.active[2] {
+      RuntimeActivity::Interval(id, trace) => {
+        assert_eq!(*id, 11);
+        assert!(trace.is_none());
+      }
+      other => panic!("expected Interval, got {other:?}"),
+    }
+
+    // Resources and timers appearing/disappearing across captures.
+    let before = stats_with(
+      &ctx,
+      vec![(1, "res".to_string()), (2, "gone".to_string())],
+      vec![10],
+      &[],
+      BTreeMap::new(),
+    );
+    let after2 = stats_with(
+      &ctx,
+      vec![(2, "gone".to_string()), (3, "new".to_string())],
+      vec![10, 11],
+      &[1],
+      BTreeMap::new(),
+    );
+    let diff = RuntimeActivityStats::diff(&before, &after2);
+    assert!(!diff.is_empty());
+    assert_eq!(diff.disappeared.len(), 1);
+    assert_eq!(diff.appeared.len(), 2);
+    assert!(matches!(
+      &diff.disappeared[0],
+      RuntimeActivity::Resource(1, None, name) if name == "res"
+    ));
+    assert!(matches!(
+      &diff.appeared[0],
+      RuntimeActivity::Resource(3, None, name) if name == "new"
+    ));
+    assert!(matches!(
+      &diff.appeared[1],
+      RuntimeActivity::Interval(11, None)
+    ));
+
+    // An interval with a trace disappears.
+    let mut traces = BTreeMap::new();
+    traces.insert(12usize, Rc::from("interval trace"));
+    let before3 = stats_with(&ctx, vec![], vec![12], &[0], traces);
+    let after3 = stats_with(&ctx, vec![], vec![], &[], BTreeMap::new());
+    let diff = RuntimeActivityStats::diff(&before3, &after3);
+    assert_eq!(diff.appeared.len(), 0);
+    assert_eq!(diff.disappeared.len(), 1);
+    match &diff.disappeared[0] {
+      RuntimeActivity::Interval(12, trace) => {
+        assert_eq!(trace.as_ref().map(|t| &**t), Some("interval trace"));
+      }
+      other => panic!("expected Interval, got {other:?}"),
+    }
+
+    // Identical captures produce an empty diff.
+    let same = RuntimeActivityStats::diff(&after2, &after2);
+    assert!(same.is_empty());
+  }
+}
