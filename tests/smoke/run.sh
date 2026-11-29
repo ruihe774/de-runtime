@@ -86,11 +86,20 @@ load
 timer
 beforeunload
 unload" -- run events.js
+check "events: load handler throws" 1 "load boom" -- run events_throw.js load
+check "events: beforeunload handler throws" 1 "beforeunload boom" -- run events_throw.js beforeunload
+check "events: unload handler throws" 1 "unload boom" -- run events_throw.js unload
 check "modules/import map/json/data/tsx" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
   -- run --import-map=modules/import_map.json modules/main.ts
 check "perm: all denied"         0 "ok"            -- run permissions.ts denied
 check "perm: read-only"          0 "ok"            -- run --allow-read permissions.ts read-only
 check "perm: env scoped"         0 "ok"            -- run --allow-env=HOME permissions.ts env-scoped
+check "perm: ignore-read beats -A" 0 "ok"          -- run -A --ignore-read="$HERE/permissions.ts" permissions.ts ignored
+check "perm: deny-read beats -A" 0 "=denied"       -- run -A --deny-read="$HERE/permissions.ts" perm_state.js read:"$HERE/permissions.ts"
+check "perm: deny-env beats allow-env" 0 "env:HOME=denied" -- run --allow-env=HOME --deny-env=HOME perm_state.js env:HOME
+unix_only check "perm: read allow is scoped" 0 "read:$HERE/permissions.ts=granted read:/etc/hostname=prompt" \
+  -- run --allow-read="$HERE" perm_state.js read:"$HERE/permissions.ts" read:/etc/hostname
+check "perm: revoke clears a grant" 0 "ok"         -- run -A permissions.ts revoke
 check "npm: is rejected"         1 "not supported" -- run "data:text/javascript,import 'npm:left-pad'"
 check "eval"                     0 "3"            -- eval -p "1 + 2"
 check "eval args"                0 "x y"          -- eval "console.log(Deno.args.join(' '))" x y

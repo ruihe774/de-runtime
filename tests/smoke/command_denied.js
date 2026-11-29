@@ -24,4 +24,14 @@ const commandState = (await Deno.permissions.query({
 })).state;
 assert(commandState !== "granted", `unexpected state ${commandState}`);
 
+// With no TTY the prompt cannot be answered, so requesting a run permission
+// is denied rather than granted.
+assertEquals(
+  (await Deno.permissions.request({
+    name: "run",
+    command: Deno.execPath(),
+  })).state,
+  "denied",
+);
+
 console.log("ok");

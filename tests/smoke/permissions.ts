@@ -25,5 +25,25 @@ if (mode === "denied") {
 } else if (mode === "env-scoped") {
   assertEquals(typeof Deno.env.get("HOME"), "string");
   await assertRejects(async () => { Deno.env.get("PATH"); }, "NotCapable");
+} else if (mode === "ignored") {
+  // `--ignore-read` wins over `--allow-all`; ignored paths surface as
+  // NotFound so their existence is not revealed.
+  await assertRejects(async () => { await probe.read(); }, "NotFound");
+} else if (mode === "revoke") {
+  assertEquals(
+    (await Deno.permissions.query({ name: "read" })).state,
+    "granted",
+  );
+  assertEquals(
+    (await Deno.permissions.revoke({ name: "read" })).state,
+    "prompt",
+  );
+  assertEquals(
+    (await Deno.permissions.query({ name: "read" })).state,
+    "prompt",
+  );
+  await assertRejects(async () => { await probe.read(); }, "NotCapable");
+} else {
+  throw new Error(`unknown mode ${mode}`);
 }
 console.log("ok");
