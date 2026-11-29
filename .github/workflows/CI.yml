@@ -244,6 +244,7 @@ jobs:
       - name: Run upstream unit tests
         run: |
           chmod +x target/debug/de-runtime target/debug/test_server
+          tests/harness/run.sh --selftest
           tests/harness/run.sh --quiet
         env:
           LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
@@ -304,7 +305,9 @@ jobs:
 
       # PTY tests ported from upstream's tests/integration (they need a terminal; see tests/pty_runner/README.md).
       - name: Run PTY tests
-        run: tests/pty_runner/run.sh
+        run: |
+          tests/pty_runner/run.sh --selftest
+          tests/pty_runner/run.sh
         env:
           LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
 
