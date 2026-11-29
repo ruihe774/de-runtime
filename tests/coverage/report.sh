@@ -3,7 +3,8 @@
 #
 #   tests/coverage/report.sh <suite> [binary]
 #
-# CI builds the debug binary with `-C instrument-coverage` (see build-debug) and every
+# CI builds the debug binary with `-C instrument-coverage` on workspace crates, via
+# tests/coverage/rustc-wrapper.sh (see build-debug) and every
 # test job runs it with LLVM_PROFILE_FILE=$PWD/target/profraw/%p-%m.profraw. Afterwards
 # this merges those files and writes target/coverage/<suite>.lcov for Codecov.
 # Needs `rustup component add llvm-tools` (no cargo-llvm-cov).

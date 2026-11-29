@@ -25,10 +25,11 @@ The `upstream` remote, if configured, points to `denoland/deno`.
   `tests/wpt/suite` is a pruned vendored copy (`tests/wpt/vendor_suite.py`), the results are checked against
   `tests/wpt/runner/expectations/`. Always use `run.sh`: it provides the `web-platform.test` host names without root.
 - `tests/coverage/report.sh <suite> [binary]` — Rust source-based coverage. CI has no coverage job: `build-debug` builds with
-  `RUSTFLAGS="-C instrument-coverage -C symbol-mangling-version=v0"`, the smoke/harness/specs/wpt jobs run that binary with
+  `RUSTC_WORKSPACE_WRAPPER=$PWD/tests/coverage/rustc-wrapper.sh RUSTFLAGS="-C symbol-mangling-version=v0"` (the wrapper adds
+  `-C instrument-coverage` to workspace crates only; instrumenting registry crates made RSA keygen 10-25x slower), the smoke/harness/specs/wpt jobs run that binary with
   `LLVM_PROFILE_FILE=$PWD/target/profraw/%p-%m.profraw`, and `report.sh` (needs `rustup component add llvm-tools`) turns the
   profiles into `target/coverage/<suite>.lcov`, uploaded to Codecov with the suite as flag. `rust-tests` uses `cargo llvm-cov`
-  (target dir `target/llvm-cov-target`). `codecov.yml` carries `wpt` (PR-only) forward. Locally: build with those RUSTFLAGS, run a
+  (target dir `target/llvm-cov-target`). `codecov.yml` carries `wpt` (PR-only) forward. Locally: build with those env vars, run a
   suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
   `--coverage=<dir>`/`NODE_V8_COVERAGE` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
 
