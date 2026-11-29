@@ -39,9 +39,6 @@
     },
     "tests/unit/version_test.ts": {
       "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"
-    },
-    "tests/unit/websocket_test.ts": {
-      "websocketWriteLock": "race, not yet understood: after Deno.serve's signal aborts, the server sends a close frame with code 1005 (same bytes as Deno 2.9.8) and the client raises 'Invalid close code' before `await server.finished` returns; with Deno 2.9.8 the test calls ws.close() first. Fails on debug and optimized builds"
     }
   },
   "conditional": {
