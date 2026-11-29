@@ -1500,5 +1500,68 @@ pub(crate) mod webtransport {
     fn handshake_buffer_length_rejects_overflow() {
       assert_eq!(checked_handshake_buffer_len(usize::MAX, 1), None);
     }
+
+    #[test]
+    fn transport_config_maps_all_options() {
+      use std::net::Ipv4Addr;
+      use std::net::Ipv6Addr;
+
+      // The default configuration is accepted untouched.
+      let cfg: quinn::TransportConfig =
+        TransportConfig::default().try_into().unwrap();
+      let _ = cfg;
+
+      for congestion_control in ["low-latency", "throughput", "unknown"] {
+        let config = TransportConfig {
+          keep_alive_interval: Some(1000),
+          max_idle_timeout: Some(30_000),
+          max_concurrent_bidirectional_streams: Some(16),
+          max_concurrent_unidirectional_streams: Some(8),
+          preferred_address_v4: Some(SocketAddrV4::new(
+            Ipv4Addr::new(127, 0, 0, 1),
+            9,
+          )),
+          preferred_address_v6: Some(SocketAddrV6::new(
+            Ipv6Addr::LOCALHOST,
+            9,
+            0,
+            0,
+          )),
+          congestion_control: Some(congestion_control.to_string()),
+        };
+        let converted: quinn::TransportConfig = config.try_into().unwrap();
+        let _ = converted;
+      }
+
+      // Idle timeouts beyond quinn's representable range are rejected.
+      let too_large = TransportConfig {
+        max_idle_timeout: Some(u64::MAX),
+        ..Default::default()
+      };
+      assert!(matches!(
+        TryInto::<quinn::TransportConfig>::try_into(too_large),
+        Err(QuicError::InvalidDuration)
+      ));
+    }
+
+    #[test]
+    fn server_transport_config_applies_preferred_addresses() {
+      static KEY: &[u8] = include_bytes!("../tls/testdata/example1_prikey.der");
+      let key = rustls::pki_types::PrivateKeyDer::try_from(KEY).unwrap();
+      let mut server = quinn::ServerConfig::with_single_cert(
+        vec![rustls::pki_types::CertificateDer::from(CERTIFICATE)],
+        key,
+      )
+      .unwrap();
+      let config = TransportConfig {
+        preferred_address_v4: Some(SocketAddrV4::new(
+          std::net::Ipv4Addr::LOCALHOST,
+          443,
+        )),
+        max_idle_timeout: Some(10_000),
+        ..Default::default()
+      };
+      apply_server_transport_config(&mut server, config).unwrap();
+    }
   }
 }
