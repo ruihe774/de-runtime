@@ -3268,7 +3268,8 @@ mod tests {
     assert!(parts.io.written.is_empty());
     assert!(parts.read_buf.filled().is_empty());
 
-    let (io, buffered) = SharedConn::new(FragmentIo::new(&[])).into_upgrade_parts();
+    let (io, buffered) =
+      SharedConn::new(FragmentIo::new(&[])).into_upgrade_parts();
     assert!(io.written.is_empty());
     assert!(buffered.is_empty());
   }
@@ -3307,7 +3308,8 @@ mod tests {
 
   #[tokio::test]
   async fn read_body_reports_unexpected_eof() -> TestResult<()> {
-    let input = b"POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nhel";
+    let input =
+      b"POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nhel";
     let mut conn = Conn::new(FragmentIo::new(&[input]));
     let mut headers = [Header::EMPTY; crate::MAX_HEADERS];
     assert!(conn.next_request(&mut headers).await?.is_some());
@@ -3334,10 +3336,14 @@ mod tests {
       Err(Error::ResponseStreamInactive)
     ));
 
-    conn.start_fixed_response(head(200, Version::Http11), 4).await?;
+    conn
+      .start_fixed_response(head(200, Version::Http11), 4)
+      .await?;
     // A second response cannot start on the same connection.
     assert!(matches!(
-      conn.start_fixed_response(head(200, Version::Http11), 1).await,
+      conn
+        .start_fixed_response(head(200, Version::Http11), 1)
+        .await,
       Err(Error::ResponseStreamActive)
     ));
     // Overlong and then short bodies are rejected.
@@ -3362,7 +3368,9 @@ mod tests {
   #[tokio::test]
   async fn no_body_status_ignores_streamed_chunks() -> TestResult<()> {
     let mut conn = Conn::new(FragmentIo::new(&[]));
-    conn.start_fixed_response(head(204, Version::Http11), 10).await?;
+    conn
+      .start_fixed_response(head(204, Version::Http11), 10)
+      .await?;
     // 204 has no body; chunks are dropped rather than counted against the
     // declared content length.
     conn.write_response_chunk(b"ignored").await?;
@@ -3373,31 +3381,38 @@ mod tests {
   #[tokio::test]
   async fn http10_streaming_response_is_close_delimited() -> TestResult<()> {
     let mut conn = Conn::new(FragmentIo::new(&[]));
-    conn.start_chunked_response(head(200, Version::Http10)).await?;
+    conn
+      .start_chunked_response(head(200, Version::Http10))
+      .await?;
     conn.write_response_chunk(b"body").await?;
     conn.finish_response(&[]).await?;
     // The connection can be reused for the next response.
-    conn.start_chunked_response(head(200, Version::Http11)).await?;
+    conn
+      .start_chunked_response(head(200, Version::Http11))
+      .await?;
     Ok(())
   }
 
   #[tokio::test]
   async fn chunked_response_skips_empty_chunks() -> TestResult<()> {
     let mut conn = Conn::new(FragmentIo::new(&[]));
-    conn.start_chunked_response(head(200, Version::Http11)).await?;
+    conn
+      .start_chunked_response(head(200, Version::Http11))
+      .await?;
     conn.write_response_chunk(b"").await?;
     conn.write_response_chunk(b"abc").await?;
-    conn.finish_response(&[Header {
-      name: b"x-trailer",
-      value: b"1",
-    }])
-    .await?;
+    conn
+      .finish_response(&[Header {
+        name: b"x-trailer",
+        value: b"1",
+      }])
+      .await?;
     Ok(())
   }
 
   #[tokio::test]
-  async fn shared_conn_fast_response_respects_capacity_and_state() -> TestResult<()>
-  {
+  async fn shared_conn_fast_response_respects_capacity_and_state()
+  -> TestResult<()> {
     let mut conn = SharedConn::new(FragmentIo::new(&[]));
     let mut scratch = SharedScratch::new(1024, 512);
 
@@ -3559,11 +3574,13 @@ mod tests {
       )
     })
     .await?;
-    std::future::poll_fn(|cx| conn.poll_finish_response_with(
-      cx,
-      &mut scratch,
-      &mut SharedResponseEndWriter::new(&[]),
-    ))
+    std::future::poll_fn(|cx| {
+      conn.poll_finish_response_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseEndWriter::new(&[]),
+      )
+    })
     .await?;
     Ok(())
   }
@@ -3597,11 +3614,13 @@ mod tests {
       )
     })
     .await?;
-    std::future::poll_fn(|cx| conn.poll_finish_response_with(
-      cx,
-      &mut scratch,
-      &mut SharedResponseEndWriter::new(&[]),
-    ))
+    std::future::poll_fn(|cx| {
+      conn.poll_finish_response_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseEndWriter::new(&[]),
+      )
+    })
     .await?;
 
     // Chunked responses must use the chunk api, not the raw body api.
@@ -3620,11 +3639,13 @@ mod tests {
       Err(Error::ResponseStreamInactive)
     ));
     // A NoBody chunked response drops chunks and finishes cleanly.
-    std::future::poll_fn(|cx| conn.poll_finish_response_with(
-      cx,
-      &mut scratch,
-      &mut SharedResponseEndWriter::new(&[]),
-    ))
+    std::future::poll_fn(|cx| {
+      conn.poll_finish_response_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseEndWriter::new(&[]),
+      )
+    })
     .await?;
     Ok(())
   }
@@ -3646,17 +3667,21 @@ mod tests {
       )
     })
     .await?;
-    std::future::poll_fn(|cx| conn.poll_write_response_chunk_with(
-      cx,
-      &mut scratch,
-      &mut SharedResponseChunkWriter::new(b"more"),
-    ))
+    std::future::poll_fn(|cx| {
+      conn.poll_write_response_chunk_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseChunkWriter::new(b"more"),
+      )
+    })
     .await?;
-    std::future::poll_fn(|cx| conn.poll_finish_response_with(
-      cx,
-      &mut scratch,
-      &mut SharedResponseEndWriter::new(&[]),
-    ))
+    std::future::poll_fn(|cx| {
+      conn.poll_finish_response_with(
+        cx,
+        &mut scratch,
+        &mut SharedResponseEndWriter::new(&[]),
+      )
+    })
     .await?;
     Ok(())
   }
@@ -3821,7 +3846,8 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn shared_conn_next_request_handles_eof_and_large_head() -> TestResult<()> {
+  async fn shared_conn_next_request_handles_eof_and_large_head()
+  -> TestResult<()> {
     // EOF: no request, no error.
     let mut conn = SharedConn::new(FragmentIo::new(&[]));
     let mut scratch = SharedScratch::default();
@@ -3864,7 +3890,9 @@ mod tests {
     .unwrap();
     assert_eq!(body_kind, BodyKind::ContentLength(5));
     let mut body = Vec::new();
-    conn.read_body_to_end_with_scratch(&mut scratch, &mut body).await?;
+    conn
+      .read_body_to_end_with_scratch(&mut scratch, &mut body)
+      .await?;
     assert_eq!(body, b"hello");
     Ok(())
   }
