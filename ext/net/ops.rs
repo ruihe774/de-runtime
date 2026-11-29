@@ -1656,7 +1656,7 @@ mod tests {
       op_set_nodelay_inner(state, rid, true).unwrap();
     });
     let test_fn = Box::new(|socket: SockRef| {
-      assert!(socket.nodelay().unwrap());
+      assert!(socket.tcp_nodelay().unwrap());
       assert!(!socket.keepalive().unwrap());
     });
     check_sockopt(String::from("127.0.0.1:4145"), set_nodelay, test_fn).await;
@@ -1668,7 +1668,7 @@ mod tests {
       op_set_keepalive_inner(state, rid, true).unwrap();
     });
     let test_fn = Box::new(|socket: SockRef| {
-      assert!(!socket.nodelay().unwrap());
+      assert!(!socket.tcp_nodelay().unwrap());
       assert!(socket.keepalive().unwrap());
     });
     check_sockopt(String::from("127.0.0.1:4146"), set_keepalive, test_fn).await;
