@@ -2070,9 +2070,36 @@ mod tests {
         let attrs = item_fn.attrs;
         let error = parse_signature(attrs, item_fn.sig)
           .expect_err("Expected function to fail to parse");
-        assert_eq!(format!("{error:?}"), format!("{:?}", $error));
+        assert_eq!(
+          without_span_locations(&format!("{error:?}")),
+          without_span_locations(&format!("{:?}", $error))
+        );
       }
     };
+  }
+
+  /// Rewrites `bytes(a..b)` in a `Span`'s `Debug` output to `bytes(0..0)`: a
+  /// span has locations only if some crate in the build enables
+  /// `proc-macro2/span-locations` (cargo unifies it across the workspace).
+  fn without_span_locations(debug: &str) -> String {
+    let mut out = String::new();
+    let mut rest = debug;
+    while let Some(start) = rest.find("bytes(") {
+      let (head, tail) = rest.split_at(start + "bytes(".len());
+      out.push_str(head);
+      match tail.find(')') {
+        Some(end) => {
+          out.push_str("0..0");
+          rest = &tail[end..];
+        }
+        None => {
+          rest = tail;
+          break;
+        }
+      }
+    }
+    out.push_str(rest);
+    out
   }
 
   test!(

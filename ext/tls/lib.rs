@@ -62,8 +62,10 @@ pub fn pem_error_to_io(error: rustls::pki_types::pem::Error) -> std::io::Error {
   use rustls::pki_types::pem::Error;
   let message = match error {
     Error::Io(error) => return error,
+    // `end_marker` is the section label; rustls-pki-types < 1.16 gave the whole
+    // `-----END X-----` line, which is why `Cargo.toml` requires 1.16.
     Error::MissingSectionEnd { end_marker } => format!(
-      "section end {:?} missing",
+      "section end \"-----END {}-----\" missing",
       String::from_utf8_lossy(&end_marker)
     ),
     Error::IllegalSectionStart { line } => format!(

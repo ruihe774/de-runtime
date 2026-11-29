@@ -4,6 +4,8 @@
 #![deny(clippy::print_stdout)]
 #![deny(clippy::unused_async)]
 #![deny(clippy::unnecessary_wraps)]
+// TODO: migrate to `AsyncFd::register` and drop `SO_LINGER` (deprecated in newer tokio)
+#![allow(deprecated, reason = "tokio 1.54 deprecations in uv_compat")]
 // TODO(bartlomieju): add safety comments to unsafe blocks and remove this allow
 #![allow(
   clippy::undocumented_unsafe_blocks,

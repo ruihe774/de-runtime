@@ -1625,6 +1625,7 @@ dependencies = [
  "deno_native_certs",
  "log",
  "rustls",
+ "rustls-pki-types",
  "rustls-tokio-stream",
  "rustls-webpki",
  "serde",
