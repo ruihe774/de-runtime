@@ -124,6 +124,7 @@ const REMOVED_UNSTABLE = new Set([
 ]);
 const NOOP_FLAGS = new Set(["--no-prompt", "--no-lock", "--no-config", "--no-check", "-q", "--quiet"]);
 const VALUE_FLAGS = ["--import-map", "--location", "--cert", "--v8-flags"];
+VALUE_FLAGS.push("--seed");
 // cli/flags.rs accepts every `--unstable-<name>` of runtime/features/data.rs.
 const UNSTABLE = new Set(
   [...Deno.readTextFileSync(`${root}runtime/features/data.rs`).matchAll(/name: "([a-z0-9-]+)"/g)].map((m) => m[1]),
@@ -144,6 +145,7 @@ function unsupportedArgs(argv) {
       continue;
     }
     if (name === "--unsafely-ignore-certificate-errors" || arg === "--enable-testing-features-do-not-use") continue;
+    if (arg === "--unsafe-proto") continue;
     if (arg.startsWith("--unstable-")) {
       const feature = arg.slice("--unstable-".length);
       if (!UNSTABLE.has(feature) || REMOVED_UNSTABLE.has(feature)) return `flag ${arg}`;

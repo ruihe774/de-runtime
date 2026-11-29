@@ -74,25 +74,6 @@ pub fn warn_unsafe_certificates(hosts: &Option<Vec<String>>) {
   }
 }
 
-/// Upstream's rule for https modules: they may not import http ones.
-pub fn check_import(
-  specifier: &ModuleSpecifier,
-  referrer: Option<&deno_core::ModuleLoadReferrer>,
-) -> Result<(), String> {
-  match referrer {
-    Some(referrer)
-      if referrer.specifier.scheme() == "https"
-        && specifier.scheme() == "http" =>
-    {
-      Err(format!(
-        "Modules imported via https are not allowed to import http modules.\n  Importing: {specifier}\n    at {}:{}:{}",
-        referrer.specifier, referrer.line_number, referrer.column_number
-      ))
-    }
-    _ => Ok(()),
-  }
-}
-
 /// Cache file name for a remote module.
 fn cache_key(specifier: &ModuleSpecifier) -> String {
   let mut hasher = DefaultHasher::new();
@@ -115,22 +96,6 @@ fn describe(specifier: &ModuleSpecifier, error: &reqwest::Error) -> String {
     message.push_str(&format!("\n    {index}: {cause}"));
   }
   message
-}
-
-/// `\n    at <referrer>` for the error of a statically imported remote module.
-pub fn at_referrer(
-  referrer: Option<&deno_core::ModuleLoadReferrer>,
-  is_dynamic_import: bool,
-) -> String {
-  match referrer {
-    Some(r) if !is_dynamic_import => {
-      format!(
-        "\n    at {}:{}:{}",
-        r.specifier, r.line_number, r.column_number
-      )
-    }
-    _ => String::new(),
-  }
 }
 
 /// Fetches a remote module, through the on-disk cache.

@@ -94,6 +94,7 @@ check "worker: unsupported options warn" 0 "Warning: env, workerData option(s) a
 check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A --allow-import remote_tls.ts
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
+source ./wording_checks.sh
 
 # Remote import: serve a TS module over HTTP with the runtime itself.
 "$BIN" run -A modules/remote_server.ts >/dev/null 2>&1 & server_pid=$!

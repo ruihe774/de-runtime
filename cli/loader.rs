@@ -33,6 +33,7 @@ use deno_error::JsErrorBox;
 
 use crate::remote::Fetched;
 use crate::remote::fetch_remote;
+use crate::wording;
 
 type SharedFetch = Shared<LocalBoxFuture<'static, Result<Fetched, String>>>;
 /// Remote fetches in progress, so that concurrent imports of the same URL
@@ -55,6 +56,8 @@ pub struct Loader {
   pub sources: Sources,
   /// The client remote modules are fetched with.
   pub http_client: reqwest::Client,
+  /// `--unstable-raw-imports`: `with { type: "bytes" | "css" }` is allowed.
+  pub raw_imports: bool,
 }
 
 fn err(message: impl std::fmt::Display) -> ModuleLoaderError {
@@ -77,7 +80,11 @@ async fn read_source(
     }
     "file" => {
       let path = specifier.to_file_path().map_err(|_| err("bad file URL"))?;
-      Ok((std::fs::read(path).map_err(err)?, None, None))
+      Ok((
+        wording::read_local(&path, specifier).map_err(err)?,
+        None,
+        None,
+      ))
     }
     "http" | "https" => {
       let fetch = {
@@ -202,7 +209,7 @@ impl ModuleLoader for Loader {
       && let Ok(referrer) = ModuleSpecifier::parse(referrer)
       && let Ok(resolved) = import_map.resolve(specifier, &referrer)
     {
-      return Ok(resolved);
+      return Ok(wording::normalize_file_url(resolved));
     }
     for prefix in ["npm:", "jsr:", "node:"] {
       if specifier.starts_with(prefix) {
@@ -211,13 +218,15 @@ impl ModuleLoader for Loader {
         )));
       }
     }
-    deno_core::resolve_import(specifier, referrer).map_err(JsErrorBox::from_err)
+    deno_core::resolve_import(specifier, referrer)
+      .map(wording::normalize_file_url)
+      .map_err(wording::resolve_error)
   }
 
   fn load(
     &self,
     specifier: &ModuleSpecifier,
-    _maybe_referrer: Option<&ModuleLoadReferrer>,
+    maybe_referrer: Option<&ModuleLoadReferrer>,
     options: ModuleLoadOptions,
   ) -> ModuleLoadResponse {
     let specifier = specifier.clone();
@@ -226,10 +235,28 @@ impl ModuleLoader for Loader {
     let in_flight = self.in_flight.clone();
     let sources = self.sources.clone();
     let http_client = self.http_client.clone();
-    let at_referrer =
-      crate::remote::at_referrer(_maybe_referrer, options.is_dynamic_import);
-    if let Err(e) = crate::remote::check_import(&specifier, _maybe_referrer) {
-      return ModuleLoadResponse::Sync(Err(err(e)));
+    let referrer = maybe_referrer.cloned();
+    if !self.raw_imports
+      && let Some(message) = wording::unstable_raw_import(
+        &specifier,
+        &options.requested_module_type,
+        referrer.as_ref(),
+      )
+    {
+      return ModuleLoadResponse::Sync(Err(err(message)));
+    }
+    if options.is_dynamic_import
+      && let Some(message) = wording::failed_dynamic_import(&specifier)
+    {
+      return ModuleLoadResponse::Sync(Err(err(wording::with_at(
+        message,
+        referrer.as_ref(),
+      ))));
+    }
+    if let Some(message) =
+      wording::remote_imports_local(&specifier, referrer.as_ref())
+    {
+      return ModuleLoadResponse::Sync(Err(err(message)));
     }
     let eval_source = self
       .eval_source
@@ -249,9 +276,14 @@ impl ModuleLoader for Loader {
               &http_client,
             )
             .await
-            .map_err(|e| match specifier.scheme() {
-              "http" | "https" => err(format!("{e}{at_referrer}")),
-              _ => e,
+            .map_err(|e| {
+              if options.is_dynamic_import {
+                wording::remember_failed_dynamic_import(
+                  &specifier,
+                  e.to_string(),
+                );
+              }
+              err(wording::with_at(e, referrer.as_ref()))
             })?
           }
         };
@@ -264,6 +296,13 @@ impl ModuleLoader for Loader {
           }
           _ => MediaType::from_specifier(&found),
         };
+        // Like upstream, a local file without a known extension is TypeScript.
+        let media_type =
+          if media_type == MediaType::Unknown && found.scheme() == "file" {
+            MediaType::TypeScript
+          } else {
+            media_type
+          };
         // Like browsers, decode leniently: invalid UTF-8 becomes U+FFFD and is
         // then a syntax error for JS and JSON, or part of the text.
         let text = |bytes: Vec<u8>| -> Result<String, ModuleLoaderError> {
@@ -322,9 +361,10 @@ impl ModuleLoader for Loader {
         let (module_type, code) = match media_type {
           MediaType::Json => {
             if options.requested_module_type != RequestedModuleType::Json {
-              return Err(err(
-                "JSON modules must be imported with `with { type: \"json\" }`",
-              ));
+              return Err(err(wording::json_without_attribute(
+                &found,
+                referrer.as_ref(),
+              )));
             }
             (
               ModuleType::Json,

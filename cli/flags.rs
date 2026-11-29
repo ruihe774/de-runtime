@@ -63,6 +63,8 @@ pub struct RunFlags {
   /// Names of the enabled `--unstable-*` features.
   pub unstable: Vec<&'static str>,
   pub v8_flags: Vec<String>,
+  /// `--seed`: seeds `Math.random()` (V8's `--random-seed`) and `crypto`.
+  pub seed: Option<u64>,
   pub enable_testing_features: bool,
   /// `-L`/`-q`; `None` is `info`.
   pub log_level: Option<log::Level>,
@@ -103,7 +105,17 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     certs: Vec::new(),
     unsafely_ignore_certificate_errors: None,
     unstable: Vec::new(),
-    v8_flags: Vec::new(),
+    // `DENO_V8_FLAGS=--flag1,--flag2`; `--v8-flags` come after.
+    v8_flags: std::env::var("DENO_V8_FLAGS")
+      .map(|list| {
+        list
+          .split(',')
+          .filter(|f| !f.is_empty())
+          .map(String::from)
+          .collect()
+      })
+      .unwrap_or_default(),
+    seed: None,
     enable_testing_features: false,
     log_level: None,
     permission_flags_after_script: false,
@@ -131,6 +143,15 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
       flags
         .v8_flags
         .extend(list.split(',').filter(|f| !f.is_empty()).map(String::from));
+    } else if let Some(seed) = value(&arg, "--seed", &mut args)? {
+      let seed = seed
+        .parse::<u64>()
+        .map_err(|e| format!("invalid value `{seed}` for `--seed`: {e}"))?;
+      flags.seed = Some(seed);
+      flags.v8_flags.push(format!("--random-seed={seed}"));
+    } else if arg == "--unsafe-proto" {
+      // The stable name of `--unstable-unsafe-proto`.
+      flags.unstable.push("unsafe-proto");
     } else if arg == "--unsafely-ignore-certificate-errors" {
       flags.unsafely_ignore_certificate_errors = Some(Vec::new());
     } else if let Some(hosts) =
