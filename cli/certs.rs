@@ -1,7 +1,8 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 //! Root certificates for `fetch`, WebSocket and `Deno.connectTls`: the bundled
-//! Mozilla roots plus the CA files given with `--cert`.
+//! Mozilla roots plus the CA files given with `--cert` (or `DENO_CERT`, see
+//! `flags.rs`).
 
 use deno_error::JsErrorBox;
 use deno_runtime::deno_tls::RootCertStoreProvider;
@@ -15,18 +16,18 @@ impl CertStore {
     let mut store = create_default_root_cert_store();
     for path in cert_files {
       let file = std::fs::File::open(path)
-        .map_err(|e| format!("--cert `{path}`: {e}"))?;
+        .map_err(|e| format!("Failed opening CA file `{path}`: {e}"))?;
       let mut reader = std::io::BufReader::new(file);
       let mut added = 0;
       for cert in rustls_pemfile::certs(&mut reader) {
-        let cert = cert.map_err(|e| format!("--cert `{path}`: {e}"))?;
+        let cert = cert.map_err(|e| format!("CA file `{path}`: {e}"))?;
         store
           .add(cert)
-          .map_err(|e| format!("--cert `{path}`: {e}"))?;
+          .map_err(|e| format!("CA file `{path}`: {e}"))?;
         added += 1;
       }
       if added == 0 {
-        return Err(format!("--cert `{path}`: no certificates found"));
+        return Err(format!("CA file `{path}`: no certificates found"));
       }
     }
     Ok(Self(store))

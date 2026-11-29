@@ -19,19 +19,27 @@ OPTIONS:
     -E, --allow-env[=<VARS>]     Allow access to environment variables
         --allow-run[=<PROGS>]    Allow running subprocesses
     -S, --allow-sys[=<APIS>]     Allow access to system information
-        --allow-ffi[=<PATHS>]    Allow loading dynamic libraries
+        --allow-ffi[=<PATHS>]    Accepted for compatibility (there is no FFI)
     -I, --allow-import[=<HOSTS>] Allow importing remote modules
-                                 (short flags can be combined: -RW, -RNE=HOME)
+                                 (short flags can be combined: -RW, -RNE=HOME;
+                                 repeated flags add up: -R=a -R=b is -R=a,b)
         --deny-<kind>[=<LIST>]   Deny a kind of access (read, write, net, env, run, sys,
-                                 ffi, import); takes precedence over --allow-*
+                                 ffi, import); takes precedence over --allow-* and -A
         --ignore-read[=<PATHS>], --ignore-env[=<VARS>]
                                  Make denied reads/env vars look absent
         --import-map=<FILE>      Load an import map
         --location=<URL>         Value of `globalThis.location`
-        --cert=<FILE>            Trust the CA certificates in a PEM file (repeatable)
+        --cert=<FILE>            Trust the CA certificates in a PEM file (repeatable;
+                                 replaces DENO_CERT)
         --unsafely-ignore-certificate-errors[=<HOSTS>]
                                  Skip TLS certificate verification
-        --unstable-<FEATURE>     Enable an unstable API (e.g. net, worker-options)
+        --unstable-<FEATURE>     Enable an unstable feature: net, worker-options, vsock,
+                                 raw-imports, no-legacy-abort, unsafe-proto (the
+                                 flags of features de-runtime does not include are
+                                 rejected)
+        --unsafe-proto           Enable `Object.prototype.__proto__`
+                                 (same as --unstable-unsafe-proto)
+        --seed=<NUMBER>          Seed `Math.random()` and `crypto.getRandomValues()`
         --v8-flags=<FLAGS>       Comma-separated V8 flags
         --coverage=<DIR>         Collect V8 JavaScript coverage of the script and its local
                                  modules into DIR (also set by NODE_V8_COVERAGE)
@@ -50,10 +58,40 @@ OPTIONS:
     -V, -v, --version            Print version
 
 ENVIRONMENT:
-    DE_RUNTIME_DIR                 Cache directory (default: ~/.cache/de-runtime)
+    DE_RUNTIME_DIR                 Cache directory for remote modules. Default:
+                                   $XDG_CACHE_HOME/de-runtime if XDG_CACHE_HOME is an
+                                   absolute path, else ~/.cache/de-runtime (an error
+                                   when neither is available)
+    DENO_CERT                      PEM file of extra CA certificates, used when no
+                                   --cert is given
+    DENO_V8_FLAGS                  Comma-separated V8 flags (before --v8-flags)
     DENO_PERMISSION_BROKER_PATH    Unix socket of a permission broker
     DENO_NO_PROMPT                 `1`: same as --no-prompt
 ";
+
+/// `--unstable-*` features whose functionality de-runtime does not include,
+/// with what that is. They are rejected rather than silently accepted. Every
+/// other name in `deno_runtime::UNSTABLE_FEATURES` is accepted: it either
+/// gates an API (net, worker-options, vsock, raw-imports, no-legacy-abort,
+/// unsafe-proto) or is a no-op upstream as well (broadcast-channel, fs, http,
+/// process, temporal, subdomain-wildcards; lazy-dynamic-imports, which is how
+/// the loader always works).
+const REMOVED_UNSTABLE_FEATURES: &[(&str, &str)] = &[
+  ("bare-node-builtins", "Node.js built-in modules"),
+  ("bundle", "`Deno.bundle()`"),
+  ("byonm", "npm packages"),
+  ("cron", "`Deno.cron()`"),
+  ("detect-cjs", "CommonJS modules"),
+  ("ffi", "FFI"),
+  ("kv", "Deno KV"),
+  ("lockfile-v5", "lockfiles"),
+  ("node-globals", "Node.js globals"),
+  ("npm-lazy-caching", "npm packages"),
+  ("otel", "OpenTelemetry"),
+  ("sloppy-imports", "sloppy imports"),
+  ("tsgo", "a type checker"),
+  ("webgpu", "WebGPU"),
+];
 
 pub struct RunFlags {
   pub entry: String,
@@ -62,7 +100,7 @@ pub struct RunFlags {
   pub allow_all: bool,
   pub permissions: PermissionsOptions,
   pub location: Option<String>,
-  /// PEM files with extra root certificates.
+  /// PEM files with extra root certificates (`--cert`, else `DENO_CERT`).
   pub certs: Vec<String>,
   /// `Some(vec![])` skips verification for every host.
   pub unsafely_ignore_certificate_errors: Option<Vec<String>>,
@@ -92,7 +130,17 @@ pub enum Command {
   Version,
 }
 
-pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
+/// Parses the arguments (without the program name), reading the environment
+/// variables that stand in for flags from the process environment.
+pub fn parse(args: Vec<String>) -> Result<Command, String> {
+  parse_with_env(args, |name| std::env::var(name).ok())
+}
+
+/// [`parse`] with the environment variables looked up by `env`.
+fn parse_with_env(
+  mut args: Vec<String>,
+  env: impl Fn(&str) -> Option<String>,
+) -> Result<Command, String> {
   if args.is_empty() {
     return Ok(Command::Help);
   }
@@ -115,7 +163,7 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     permissions: PermissionsOptions {
       // Prompt for missing permissions on a terminal (`--no-prompt` and
       // `DENO_NO_PROMPT=1` turn that off); without one they are denied.
-      prompt: std::env::var("DENO_NO_PROMPT").as_deref() != Ok("1"),
+      prompt: env("DENO_NO_PROMPT").as_deref() != Some("1"),
       ..PermissionsOptions::default()
     },
     location: None,
@@ -123,7 +171,7 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     unsafely_ignore_certificate_errors: None,
     unstable: Vec::new(),
     // `DENO_V8_FLAGS=--flag1,--flag2`; `--v8-flags` come after.
-    v8_flags: std::env::var("DENO_V8_FLAGS")
+    v8_flags: env("DENO_V8_FLAGS")
       .map(|list| {
         list
           .split(',')
@@ -132,15 +180,15 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
           .collect()
       })
       .unwrap_or_default(),
-    coverage_dir: std::env::var("NODE_V8_COVERAGE")
-      .ok()
-      .filter(|d| !d.is_empty()),
+    coverage_dir: env("NODE_V8_COVERAGE").filter(|d| !d.is_empty()),
     seed: None,
     enable_testing_features: false,
     log_level: None,
     permission_flags_after_script: false,
     eval: None,
   };
+  // `-A`/`--allow-all` given explicitly (`eval` allows everything anyway).
+  let mut allow_all_flag = false;
   while args.first().is_some_and(|a| a.starts_with('-') && a != "-") {
     let arg = args.remove(0);
     if arg == "-h" || arg == "--help" {
@@ -152,7 +200,7 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     if is_eval && (arg == "-p" || arg == "--print") {
       print = true;
     } else if arg == "--allow-all" {
-      flags.allow_all = true;
+      allow_all_flag = true;
     } else if let Some(path) = value(&arg, "--import-map", &mut args)? {
       flags.import_map = Some(path);
     } else if let Some(url) = value(&arg, "--location", &mut args)? {
@@ -174,21 +222,16 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     } else if arg == "--unsafe-proto" {
       // The stable name of `--unstable-unsafe-proto`.
       flags.unstable.push("unsafe-proto");
-    } else if arg == "--unsafely-ignore-certificate-errors" {
-      flags.unsafely_ignore_certificate_errors = Some(Vec::new());
-    } else if let Some(hosts) =
-      arg.strip_prefix("--unsafely-ignore-certificate-errors=")
+    } else if let Some(rest) =
+      arg.strip_prefix("--unsafely-ignore-certificate-errors")
+      && (rest.is_empty() || rest.starts_with('='))
     {
-      flags.unsafely_ignore_certificate_errors =
-        Some(hosts.split(',').map(String::from).collect());
+      let (_, hosts) = split_list(rest);
+      append(&mut flags.unsafely_ignore_certificate_errors, hosts);
     } else if arg == "--enable-testing-features-do-not-use" {
       flags.enable_testing_features = true;
     } else if let Some(name) = arg.strip_prefix("--unstable-") {
-      let feature = deno_runtime::UNSTABLE_FEATURES
-        .iter()
-        .find(|f| f.name == name)
-        .ok_or_else(|| format!("unknown flag `{arg}`"))?;
-      flags.unstable.push(feature.name);
+      flags.unstable.push(unstable_feature(name)?);
     } else if arg == "--no-prompt" {
       flags.permissions.prompt = false;
     } else if matches!(arg.as_str(), "--no-lock" | "--no-config" | "--no-check")
@@ -213,8 +256,8 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
       // Reads/env vars that are not allowed look absent instead of failing.
       let (kind, list) = split_list(rest);
       match kind {
-        "read" => flags.permissions.ignore_read = Some(list),
-        "env" => flags.permissions.ignore_env = Some(list),
+        "read" => append(&mut flags.permissions.ignore_read, list),
+        "env" => append(&mut flags.permissions.ignore_env, list),
         _ => return Err(format!("unknown flag `{arg}`")),
       }
     } else if is_short_cluster(&arg) {
@@ -225,7 +268,7 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
         let list = if i == last { list.clone() } else { Vec::new() };
         match letter {
           'A' => {
-            flags.allow_all = true;
+            allow_all_flag = true;
             Ok(())
           }
           'R' => set_allow(&mut flags.permissions, "read", list),
@@ -241,6 +284,13 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
     } else {
       return Err(format!("unknown flag `{arg}`"));
     }
+  }
+  if allow_all_flag {
+    if !is_eval && let Some(flag) = first_allow_flag(&flags.permissions) {
+      // As upstream: `-A` and `--allow-<kind>` contradict each other.
+      return Err(format!("--allow-all conflicts with {flag}"));
+    }
+    flags.allow_all = true;
   }
   if args.is_empty() {
     return Err(
@@ -275,8 +325,21 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
       a == "-A" || a.starts_with("--allow-") || a.starts_with("--deny-")
     });
   flags.script_args = args;
+  if flags.certs.is_empty() {
+    // As upstream, `--cert` replaces `DENO_CERT` rather than adding to it.
+    flags
+      .certs
+      .extend(env("DENO_CERT").filter(|path| !path.is_empty()));
+  }
+  if flags.certs.iter().any(|c| c.starts_with("base64:")) {
+    return Err(
+      "`base64:` certificate data (--cert, DENO_CERT) is not supported: pass a PEM file"
+        .to_string(),
+    );
+  }
   if flags.allow_all && has_deny_or_ignore(&flags.permissions) {
-    // `-A` with `--deny-*`: allow everything, minus what is denied.
+    // `-A` (or `eval`) with `--deny-*`: allow everything, minus what is
+    // denied.
     let p = &mut flags.permissions;
     for allow in [
       &mut p.allow_read,
@@ -288,11 +351,27 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
       &mut p.allow_ffi,
       &mut p.allow_import,
     ] {
-      allow.get_or_insert_with(Vec::new);
+      *allow = Some(Vec::new());
     }
     flags.allow_all = false;
   }
   Ok(Command::Run(flags))
+}
+
+/// The feature of `--unstable-<name>`, or why it is not accepted.
+fn unstable_feature(name: &str) -> Result<&'static str, String> {
+  if let Some((_, what)) =
+    REMOVED_UNSTABLE_FEATURES.iter().find(|f| f.0 == name)
+  {
+    return Err(format!(
+      "`--unstable-{name}` is not available: de-runtime does not include {what}"
+    ));
+  }
+  deno_runtime::UNSTABLE_FEATURES
+    .iter()
+    .find(|f| f.name == name)
+    .map(|f| f.name)
+    .ok_or_else(|| format!("unknown flag `--unstable-{name}`"))
 }
 
 fn parse_log_level(level: &str) -> Result<log::Level, String> {
@@ -337,22 +416,30 @@ fn split_list(arg: &str) -> (&str, Vec<String>) {
   }
 }
 
+/// Adds the values of one occurrence of a list flag. As upstream, the values
+/// of repeated flags add up, and an occurrence without a value adds nothing:
+/// the flag means "everything" only if no occurrence has a value.
+fn append(field: &mut Option<Vec<String>>, list: Vec<String>) {
+  field.get_or_insert_with(Vec::new).extend(list);
+}
+
 fn set_allow(
   p: &mut PermissionsOptions,
   kind: &str,
   list: Vec<String>,
 ) -> Result<(), ()> {
-  match kind {
-    "read" => p.allow_read = Some(list),
-    "write" => p.allow_write = Some(list),
-    "net" => p.allow_net = Some(list),
-    "env" => p.allow_env = Some(list),
-    "run" => p.allow_run = Some(list),
-    "sys" => p.allow_sys = Some(list),
-    "ffi" => p.allow_ffi = Some(list),
-    "import" => p.allow_import = Some(list),
+  let field = match kind {
+    "read" => &mut p.allow_read,
+    "write" => &mut p.allow_write,
+    "net" => &mut p.allow_net,
+    "env" => &mut p.allow_env,
+    "run" => &mut p.allow_run,
+    "sys" => &mut p.allow_sys,
+    "ffi" => &mut p.allow_ffi,
+    "import" => &mut p.allow_import,
     _ => return Err(()),
-  }
+  };
+  append(field, list);
   Ok(())
 }
 
@@ -361,18 +448,36 @@ fn set_deny(
   kind: &str,
   list: Vec<String>,
 ) -> Result<(), ()> {
-  match kind {
-    "read" => p.deny_read = Some(list),
-    "write" => p.deny_write = Some(list),
-    "net" => p.deny_net = Some(list),
-    "env" => p.deny_env = Some(list),
-    "run" => p.deny_run = Some(list),
-    "sys" => p.deny_sys = Some(list),
-    "ffi" => p.deny_ffi = Some(list),
-    "import" => p.deny_import = Some(list),
+  let field = match kind {
+    "read" => &mut p.deny_read,
+    "write" => &mut p.deny_write,
+    "net" => &mut p.deny_net,
+    "env" => &mut p.deny_env,
+    "run" => &mut p.deny_run,
+    "sys" => &mut p.deny_sys,
+    "ffi" => &mut p.deny_ffi,
+    "import" => &mut p.deny_import,
     _ => return Err(()),
-  }
+  };
+  append(field, list);
   Ok(())
+}
+
+/// The first `--allow-<kind>` flag given, in upstream's order.
+fn first_allow_flag(p: &PermissionsOptions) -> Option<&'static str> {
+  [
+    ("--allow-read", &p.allow_read),
+    ("--allow-write", &p.allow_write),
+    ("--allow-net", &p.allow_net),
+    ("--allow-env", &p.allow_env),
+    ("--allow-run", &p.allow_run),
+    ("--allow-sys", &p.allow_sys),
+    ("--allow-ffi", &p.allow_ffi),
+    ("--allow-import", &p.allow_import),
+  ]
+  .into_iter()
+  .find(|(_, list)| list.is_some())
+  .map(|(flag, _)| flag)
 }
 
 /// `-A`, `-R`, `-RW`, `-RNE=a,b`: single-dash clusters of permission letters.
@@ -399,4 +504,192 @@ fn has_deny_or_ignore(p: &PermissionsOptions) -> bool {
   ]
   .iter()
   .any(|list| list.is_some())
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn parse_env(
+    args: &[&str],
+    env: &[(&str, &str)],
+  ) -> Result<RunFlags, String> {
+    let args = args.iter().map(|a| a.to_string()).collect();
+    let env: Vec<(String, String)> = env
+      .iter()
+      .map(|(k, v)| (k.to_string(), v.to_string()))
+      .collect();
+    match parse_with_env(args, |name| {
+      env.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+    })? {
+      Command::Run(flags) => Ok(flags),
+      _ => panic!("not a run command"),
+    }
+  }
+
+  fn run(args: &[&str]) -> Result<RunFlags, String> {
+    parse_env(args, &[])
+  }
+
+  fn list(values: &[&str]) -> Option<Vec<String>> {
+    Some(values.iter().map(|v| v.to_string()).collect())
+  }
+
+  #[test]
+  fn repeated_flags_add_up() {
+    let f = run(&[
+      "run",
+      "--allow-read=/a",
+      "--allow-read=/b,/c",
+      "-R=/d",
+      "--deny-net=a.com",
+      "--deny-net=b.com",
+      "--ignore-env=X",
+      "--ignore-env=Y",
+      "--unsafely-ignore-certificate-errors=h1",
+      "--unsafely-ignore-certificate-errors=h2",
+      "-RW=/w1",
+      "-W=/w2",
+      "main.js",
+    ])
+    .unwrap();
+    let p = &f.permissions;
+    assert_eq!(p.allow_read, list(&["/a", "/b", "/c", "/d"]));
+    assert_eq!(p.allow_write, list(&["/w1", "/w2"]));
+    assert_eq!(p.deny_net, list(&["a.com", "b.com"]));
+    assert_eq!(p.ignore_env, list(&["X", "Y"]));
+    assert_eq!(f.unsafely_ignore_certificate_errors, list(&["h1", "h2"]));
+  }
+
+  #[test]
+  fn bare_flag_adds_nothing_to_a_list() {
+    // As upstream: `--allow-read --allow-read=/tmp` allows only /tmp.
+    for args in [
+      ["run", "--allow-read", "--allow-read=/tmp", "m.js"],
+      ["run", "--allow-read=/tmp", "--allow-read", "m.js"],
+    ] {
+      assert_eq!(run(&args).unwrap().permissions.allow_read, list(&["/tmp"]));
+    }
+    let f = run(&["run", "-R", "--allow-read", "m.js"]).unwrap();
+    assert_eq!(f.permissions.allow_read, list(&[]));
+    let f = run(&[
+      "run",
+      "--unsafely-ignore-certificate-errors",
+      "--unsafely-ignore-certificate-errors=h",
+      "m.js",
+    ])
+    .unwrap();
+    assert_eq!(f.unsafely_ignore_certificate_errors, list(&["h"]));
+    let f = run(&["run", "--unsafely-ignore-certificate-errors", "m.js"]);
+    assert_eq!(f.unwrap().unsafely_ignore_certificate_errors, list(&[]));
+  }
+
+  #[test]
+  fn allow_all_conflicts_with_allow_flags() {
+    for (args, flag) in [
+      (
+        &["run", "-A", "--allow-read=/tmp", "m.js"][..],
+        "--allow-read",
+      ),
+      (&["run", "--allow-read", "-A", "m.js"][..], "--allow-read"),
+      (&["run", "-RA", "m.js"][..], "--allow-read"),
+      (&["run", "--allow-all", "-N", "m.js"][..], "--allow-net"),
+      (
+        &["run", "-A", "--allow-import", "m.js"][..],
+        "--allow-import",
+      ),
+      (
+        &["run", "-A", "--allow-ffi", "--allow-env", "m.js"][..],
+        "--allow-env",
+      ),
+    ] {
+      assert_eq!(
+        run(args).err().as_deref(),
+        Some(format!("--allow-all conflicts with {flag}").as_str()),
+        "{args:?}"
+      );
+    }
+  }
+
+  #[test]
+  fn allow_all_with_deny_or_ignore() {
+    let f = run(&["run", "-A", "--deny-net=a.com", "m.js"]).unwrap();
+    assert!(!f.allow_all);
+    assert_eq!(f.permissions.allow_read, list(&[]));
+    assert_eq!(f.permissions.allow_net, list(&[]));
+    assert_eq!(f.permissions.deny_net, list(&["a.com"]));
+    let f = run(&["run", "-A", "--ignore-env=HOME", "m.js"]).unwrap();
+    assert!(!f.allow_all);
+    assert_eq!(f.permissions.allow_env, list(&[]));
+    let f = run(&["run", "-A", "m.js"]).unwrap();
+    assert!(f.allow_all);
+    assert_eq!(f.permissions.allow_read, None);
+  }
+
+  #[test]
+  fn eval_allows_everything() {
+    // `eval` implies `-A`: an allow list does not narrow it (as upstream).
+    let f = run(&["eval", "-A", "--allow-read=/tmp", "1"]).unwrap();
+    assert!(f.allow_all);
+    let f = run(&["eval", "--allow-read=/tmp", "--deny-net=a.com", "1"]);
+    let f = f.unwrap();
+    assert!(!f.allow_all);
+    assert_eq!(f.permissions.allow_read, list(&[]));
+    assert_eq!(f.permissions.deny_net, list(&["a.com"]));
+  }
+
+  #[test]
+  fn unstable_features() {
+    let f = run(&["run", "--unstable-net", "--unstable-raw-imports", "m.js"]);
+    assert_eq!(f.unwrap().unstable, ["net", "raw-imports"]);
+    for name in ["temporal", "broadcast-channel", "lazy-dynamic-imports"] {
+      let flag = format!("--unstable-{name}");
+      assert!(run(&["run", &flag, "m.js"]).is_ok(), "{name}");
+    }
+    assert_eq!(
+      run(&["run", "--unstable-kv", "m.js"]).err().as_deref(),
+      Some(
+        "`--unstable-kv` is not available: de-runtime does not include Deno KV"
+      )
+    );
+    assert_eq!(
+      run(&["run", "--unstable-nope", "m.js"]).err().as_deref(),
+      Some("unknown flag `--unstable-nope`")
+    );
+  }
+
+  #[test]
+  fn removed_unstable_features_exist() {
+    // A typo or a feature that was renamed upstream would never match.
+    for (name, _) in REMOVED_UNSTABLE_FEATURES {
+      assert!(
+        deno_runtime::UNSTABLE_FEATURES
+          .iter()
+          .any(|f| f.name == *name),
+        "{name}"
+      );
+    }
+  }
+
+  #[test]
+  fn deno_cert() {
+    let env = [("DENO_CERT", "/env.pem")];
+    let f = parse_env(&["run", "m.js"], &env).unwrap();
+    assert_eq!(f.certs, ["/env.pem"]);
+    // `--cert` replaces it.
+    let f = parse_env(&["run", "--cert=/a.pem", "m.js"], &env).unwrap();
+    assert_eq!(f.certs, ["/a.pem"]);
+    let f = parse_env(&["run", "m.js"], &[("DENO_CERT", "")]).unwrap();
+    assert!(f.certs.is_empty());
+    let f = parse_env(&["run", "m.js"], &[("DENO_CERT", "base64:AAAA")]);
+    assert!(f.err().unwrap().contains("not supported"));
+  }
+
+  #[test]
+  fn script_args_are_not_flags() {
+    let f = run(&["run", "-R", "m.js", "--allow-net", "-A"]).unwrap();
+    assert_eq!(f.script_args, ["--allow-net", "-A"]);
+    assert!(f.permission_flags_after_script);
+    assert!(!f.allow_all);
+  }
 }

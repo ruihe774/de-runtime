@@ -12,7 +12,12 @@ mod wording;
 mod worker;
 
 fn main() {
-  let args: Vec<String> = std::env::args().skip(1).collect();
+  // As in `deno`, arguments that are not valid UTF-8 are converted lossily
+  // (U+FFFD) instead of making the program panic.
+  let args: Vec<String> = std::env::args_os()
+    .skip(1)
+    .map(|arg| arg.to_string_lossy().into_owned())
+    .collect();
   let flags = match flags::parse(args) {
     Ok(flags::Command::Run(flags)) => flags,
     Ok(flags::Command::Help) => {
@@ -28,8 +33,9 @@ fn main() {
       return;
     }
     Err(message) => {
-      eprintln!("error: {message}\n\n{}", flags::USAGE);
-      std::process::exit(2);
+      // Exit code 1, as `deno` does for invalid arguments.
+      eprintln!("error: {message}\n\nFor usage, run `de-runtime --help`.");
+      std::process::exit(1);
     }
   };
 

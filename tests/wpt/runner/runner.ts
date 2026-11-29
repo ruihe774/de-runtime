@@ -174,7 +174,6 @@ async function runSingleTestInner(
     const args = [
       "run",
       "-A",
-      "--unstable-webgpu",
       "--unstable-net",
       "--v8-flags=--expose-gc",
     ];

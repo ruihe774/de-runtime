@@ -36,6 +36,8 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
   timers, EventTarget, MessageChannel, compression, BroadcastChannel, console, and more.
 - **`Deno.*`:** file system, I/O, OS, subprocesses (`Deno.Command`), signals, TCP/TLS, `Deno.serve`.
 - **Permissions:** secure by default, with `-A` and `--allow-*[=list]` flags.
+- **TLS:** the Mozilla root certificates plus the CA files of `--cert` (or `DENO_CERT`).
+  `de-runtime --help` lists every flag and environment variable.
 - **Modules:** `file:`, `http(s):` and `data:` specifiers; TS, TSX and JSX (types are stripped, not
   checked); JSON and Wasm modules; import maps via `--import-map=FILE`. Remote modules are cached in
   `~/.cache/de-runtime` (override with `DE_RUNTIME_DIR`).
@@ -51,6 +53,9 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 - `jsr:` imports, lockfiles and `deno.json` / `package.json` configuration.
 - Test sanitizers: `sanitizeOps` / `sanitizeResources` (and `sanitizeExit`) are accepted by the unit-test
   harness but not enforced.
+
+The `--unstable-*` flags of the features above (`--unstable-kv`, `--unstable-cron`, `--unstable-webgpu`,
+`--unstable-detect-cjs`, ...) are rejected with an error rather than silently ignored.
 
 ## Building
 
