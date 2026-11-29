@@ -22,7 +22,7 @@ deno_runtime.workspace = true
 deno_snapshots.workspace = true
 import_map.workspace = true
 log.workspace = true
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "deflate"] }
 rustls.workspace = true
 rustls-pemfile.workspace = true
 sys_traits = { workspace = true, features = ["real"] }

@@ -35,6 +35,7 @@ use deno_runtime::UNSTABLE_FEATURES;
 use crate::certs::CertStore;
 use crate::flags::RunFlags;
 use crate::loader::Loader;
+use crate::remote;
 use crate::version::DENO_VERSION;
 use crate::version::USER_AGENT;
 
@@ -84,6 +85,7 @@ struct WorkerConfig {
   enable_testing_features: bool,
   unsafely_ignore_certificate_errors: Option<Vec<String>>,
   cert_store: Arc<CertStore>,
+  http_client: reqwest::Client,
   /// The `--unstable-*` features that are on, and their bootstrap ids.
   feature_checker: Arc<FeatureChecker>,
   unstable_features: Vec<i32>,
@@ -129,6 +131,7 @@ impl WorkerConfig {
         unstable_features.push(feature.id);
       }
     }
+    remote::warn_unsafe_certificates(&flags.unsafely_ignore_certificate_errors);
     Ok(Self {
       import_map,
       cache_dir: cache_dir(),
@@ -138,6 +141,10 @@ impl WorkerConfig {
         .unsafely_ignore_certificate_errors
         .clone(),
       cert_store: Arc::new(CertStore::load(&flags.certs)?),
+      http_client: remote::build_client(
+        &flags.certs,
+        flags.unsafely_ignore_certificate_errors.clone(),
+      )?,
       feature_checker: Arc::new(feature_checker),
       unstable_features,
       no_legacy_abort: flags.unstable.contains(&"no-legacy-abort"),
@@ -160,6 +167,7 @@ impl WorkerConfig {
       blob_store: self.blob_store.clone(),
       in_flight: Default::default(),
       sources: Default::default(),
+      http_client: self.http_client.clone(),
     }
   }
 }

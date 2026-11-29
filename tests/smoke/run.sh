@@ -91,6 +91,7 @@ check "log: permission flag after the script" 0 "Permission flags have likely be
 check "unstable API without its flag" 70 "Unstable API 'Worker.deno.permissions'. The \`--unstable-worker-options\` flag must be provided." \
   -- run -A --enable-testing-features-do-not-use workers_unstable.js
 check "worker: unsupported options warn" 0 "Warning: env, workerData option(s) are not supported for web Workers" -- run -A workers_options.js
+check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A --allow-import remote_tls.ts
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
 
