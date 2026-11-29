@@ -19,12 +19,13 @@ OPTIONS:
     -E, --allow-env[=<VARS>]     Allow access to environment variables
         --allow-run[=<PROGS>]    Allow running subprocesses
     -S, --allow-sys[=<APIS>]     Allow access to system information
-        --allow-ffi[=<PATHS>]    Accepted for compatibility (there is no FFI)
     -I, --allow-import[=<HOSTS>] Allow importing remote modules
                                  (short flags can be combined: -RW, -RNE=HOME;
                                  repeated flags add up: -R=a -R=b is -R=a,b)
         --deny-<kind>[=<LIST>]   Deny a kind of access (read, write, net, env, run, sys,
-                                 ffi, import); takes precedence over --allow-* and -A
+                                 import); takes precedence over --allow-* and -A
+                                 (`--allow-ffi` and `--deny-ffi` are rejected: de-runtime
+                                 does not include FFI)
         --ignore-read[=<PATHS>], --ignore-env[=<VARS>]
                                  Make denied reads/env vars look absent
         --import-map=<FILE>      Load an import map
@@ -272,10 +273,25 @@ fn parse_with_env(
     } else if let Some(rest) = arg.strip_prefix("--allow-") {
       // `--allow-<kind>[=a,b,c]`; no value allows everything of that kind.
       let (kind, list) = split_list(rest);
+      // A permission for an API de-runtime does not include is rejected, like
+      // the `--unstable-*` flag of its feature, instead of granting what no
+      // code can use.
+      if kind == "ffi" {
+        return Err(
+          "`--allow-ffi` is not available: de-runtime does not include FFI"
+            .to_string(),
+        );
+      }
       set_allow(&mut flags.permissions, kind, list)
         .map_err(|_| format!("unknown flag `{arg}`"))?;
     } else if let Some(rest) = arg.strip_prefix("--deny-") {
       let (kind, list) = split_list(rest);
+      if kind == "ffi" {
+        return Err(
+          "`--deny-ffi` is not available: de-runtime does not include FFI"
+            .to_string(),
+        );
+      }
       set_deny(&mut flags.permissions, kind, list)
         .map_err(|_| format!("unknown flag `{arg}`"))?;
     } else if let Some(rest) = arg.strip_prefix("--ignore-") {
@@ -500,7 +516,6 @@ fn set_allow(
     "env" => &mut p.allow_env,
     "run" => &mut p.allow_run,
     "sys" => &mut p.allow_sys,
-    "ffi" => &mut p.allow_ffi,
     "import" => &mut p.allow_import,
     _ => return Err(()),
   };
@@ -523,7 +538,6 @@ fn set_deny(
     "env" => &mut p.deny_env,
     "run" => &mut p.deny_run,
     "sys" => &mut p.deny_sys,
-    "ffi" => &mut p.deny_ffi,
     "import" => &mut p.deny_import,
     _ => return Err(()),
   };
@@ -540,7 +554,6 @@ fn first_allow_flag(p: &PermissionsOptions) -> Option<&'static str> {
     ("--allow-env", &p.allow_env),
     ("--allow-run", &p.allow_run),
     ("--allow-sys", &p.allow_sys),
-    ("--allow-ffi", &p.allow_ffi),
     ("--allow-import", &p.allow_import),
   ]
   .into_iter()
@@ -675,7 +688,7 @@ mod tests {
         "--allow-import",
       ),
       (
-        &["run", "-A", "--allow-ffi", "--allow-env", "m.js"][..],
+        &["run", "-A", "--allow-import", "--allow-env", "m.js"][..],
         "--allow-env",
       ),
     ] {
@@ -794,6 +807,25 @@ mod tests {
     ] {
       assert!(
         !run(args).unwrap().permission_flags_after_script,
+        "{args:?}"
+      );
+    }
+  }
+
+  #[test]
+  fn ffi_permission_flags_are_rejected() {
+    for (args, flag) in [
+      (&["run", "--allow-ffi", "m.js"][..], "--allow-ffi"),
+      (&["run", "--allow-ffi=/usr/lib", "m.js"][..], "--allow-ffi"),
+      (&["run", "--deny-ffi", "m.js"][..], "--deny-ffi"),
+      (&["run", "--deny-ffi=/usr/lib", "m.js"][..], "--deny-ffi"),
+    ] {
+      assert_eq!(
+        run(args).err().as_deref(),
+        Some(
+          format!("`{flag}` is not available: de-runtime does not include FFI")
+            .as_str()
+        ),
         "{args:?}"
       );
     }

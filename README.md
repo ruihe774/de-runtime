@@ -64,7 +64,8 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
   harness but not enforced.
 
 The `--unstable-*` flags of the features above (`--unstable-kv`, `--unstable-cron`, `--unstable-webgpu`,
-`--unstable-detect-cjs`, ...) are rejected with an error rather than silently ignored.
+`--unstable-detect-cjs`, ...) and the permission flags of a removed capability (`--allow-ffi`,
+`--deny-ffi`) are rejected with an error rather than silently ignored.
 
 ## Building
 

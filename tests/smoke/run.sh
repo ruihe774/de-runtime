@@ -84,6 +84,8 @@ check "flags: location/unstable" 0 "http://x.test/ function a,b" \
   -- run --location http://x.test/ --unstable-net --no-prompt -q --v8-flags=--expose-gc flags.js a b
 check "flags: unknown unstable"  1 "unknown flag"  -- run --unstable-nope flags.js
 check "flags: missing --cert"    1 "Failed opening CA file \`does-not-exist.pem\`" -- run --cert does-not-exist.pem flags.js
+check "flags: --allow-ffi is rejected" 1 '`--allow-ffi` is not available: de-runtime does not include FFI' -- run --allow-ffi hello.js
+check "flags: --deny-ffi is rejected" 1 '`--deny-ffi` is not available: de-runtime does not include FFI' -- run --deny-ffi hello.js
 check "flags: removed unstable feature" 1 "\`--unstable-kv\` is not available: de-runtime does not include Deno KV" \
   -- run --unstable-kv flags.js
 check "flags: no-op unstable feature" 0 "undefined undefined" -- run --unstable-temporal flags.js

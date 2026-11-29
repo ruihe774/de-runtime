@@ -130,7 +130,8 @@ function makeTest(name, dir, spec) {
 
 // ------------------------------------------------------- applicability
 
-const KINDS = ["read", "write", "net", "env", "run", "sys", "ffi", "import"];
+// The permission kinds cli/flags.rs accepts; `ffi` is rejected (no FFI API).
+const KINDS = ["read", "write", "net", "env", "run", "sys", "import"];
 // `--unstable-*` features whose implementation this runtime removed: cli/flags.rs rejects
 // them (runtime/features/data.rs still lists them), so their specs are skipped.
 const REMOVED_UNSTABLE = new Set([
