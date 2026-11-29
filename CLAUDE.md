@@ -14,17 +14,24 @@ The `upstream` remote, if configured, points to `denoland/deno`.
 - `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
   `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).
   Known failures and skipped files live in `tests/harness/expectations/unit.json` (each with a reason); the run
-  fails on any new failure *and* on a listed test that now passes. Tests that need a missing capability (vsock loopback) are listed under `conditional` and skipped only when it is absent. `--update-expectations` rewrites the list.
+  fails on any new failure *and* on a listed test that now passes. Tests that need a missing capability (vsock loopback) are listed under `conditional` and skipped only when it is absent (probed by `tests/harness/probe_vsock.py`, needs `python3`). `--update-expectations` rewrites the list.
+  A file also fails, unlistably, on `Deno.test.only`, a throwing `beforeAll`/`afterAll`, an uncaught error outside a test, and when
+  `runner.ts` ends without its summary or with an exit code that does not match it; a `--filter` matching no test fails the run.
+  `tests/harness/run.sh --selftest` checks all that against `tests/harness/fixtures/` (no server needed).
   `tests/util/vendor_std.py` regenerates the vendored `tests/util/std` and `import_map.json`.
 - `tests/specs/` — the plain-`run` slice of upstream's spec tests (`run`, `permission`, `worker`, `serve`, `cert`), vendored
   unchanged by `tests/util/vendor_specs.py`. `tests/specs_runner/run.sh [--filter=x] [--skips]` runs the specs whose command is
   `run <flags cli/flags.rs accepts> <script>` (the rest is skipped with the reason "unsupported flag or feature: ...");
   known failures are in `tests/specs_runner/expectations.json` (same rules as the harness; `--update-expectations`).
-  Needs `cargo build -p test_server`; `run.sh --selftest` checks the `[WILDCARD]` matcher port.
+  `eval` specs run too. Needs `cargo build -p test_server`; `run.sh --selftest` checks the `[WILDCARD]` matcher port and the
+  runner (`selftest.js` on `tests/specs_runner/fixtures/`).
 - `tests/pty_runner/` — PTY tests ported from upstream's `tests/integration/run_tests.rs` (`.with_pty(...)`: permission prompts,
   `prompt()`/`confirm()`, stdin), driven on a pseudo-terminal by `ptylib.py` (port of the unix side of `tests/util/lib/pty.rs`).
   `tests/pty_runner/run.sh [--filter=x]`; known failures in `tests/pty_runner/expectations.json` (same rules as the harness).
-  Upstream's tests that need `repl`, `eval` or Node APIs are not ported (see its README.md).
+  `run.sh --selftest` checks the runner. Upstream's tests that need `repl` or Node APIs are not ported (see its README.md).
+- All three runners fail when a filter matches nothing and take `--jobs=<n>` (an integer >= 1). A timeout kills the test
+  process's whole process group (harness and specs share `tests/harness/common.js`), so a leftover child holding the
+  output pipes cannot hang the run.
 - `tests/wpt/` — web-platform-tests: `tests/wpt/run.sh setup|run|update` (needs `uv`; see `tests/wpt/README.md`). The suite in
   `tests/wpt/suite` is a pruned vendored copy (`tests/wpt/vendor_suite.py`), the results are checked against
   `tests/wpt/runner/expectations/`. Always use `run.sh`: it provides the `web-platform.test` host names without root.
