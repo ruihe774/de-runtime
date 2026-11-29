@@ -2,6 +2,9 @@
 
 # De-runtime
 
+[![CI](https://github.com/ruihe774/de-runtime/actions/workflows/CI.yml/badge.svg)](https://github.com/ruihe774/de-runtime/actions/workflows/CI.yml)
+[![Codecov](https://codecov.io/github/ruihe774/de-runtime/graph/badge.svg)](https://codecov.io/github/ruihe774/de-runtime)
+
 A small, fast JavaScript/TypeScript runtime: the core of [Deno](https://github.com/denoland/deno)
 (the `Deno.*` API, Web APIs and the permission system) without the cloud and tooling parts.
 
