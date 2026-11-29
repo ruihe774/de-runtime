@@ -57,6 +57,9 @@ jobs:
           file "$bin"
           objdump -T "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
 
+      - name: Smoke test
+        run: tests/smoke/run.sh "$PWD/target/${{ matrix.target }}/release/de-runtime"
+
       - uses: actions/upload-artifact@v7
         with:
           name: de-runtime-release-${{ matrix.target }}
@@ -101,6 +104,9 @@ jobs:
           cargo zigbuild --locked -p de-runtime -p test_server
           --target ${{ matrix.target }}.${{ env.GLIBC_VERSION }}
 
+      - name: Smoke test
+        run: tests/smoke/run.sh "$PWD/target/${{ matrix.target }}/debug/de-runtime"
+
       - uses: actions/upload-artifact@v7
         with:
           name: de-runtime-debug-${{ matrix.target }}
@@ -109,56 +115,6 @@ jobs:
             target/${{ matrix.target }}/debug/de-runtime
             target/${{ matrix.target }}/debug/test_server
           if-no-files-found: error
-
-  smoke-release:
-    name: Smoke release (${{ matrix.target }})
-    needs: build-release
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-26.04
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-26.04-arm
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: de-runtime-release-${{ matrix.target }}
-          path: bin
-
-      - name: Smoke test
-        run: |
-          chmod +x bin/de-runtime
-          tests/smoke/run.sh "$PWD/bin/de-runtime"
-
-  smoke-debug:
-    name: Smoke debug (${{ matrix.target }})
-    needs: build-debug
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      matrix:
-        include:
-          - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-26.04
-          - target: aarch64-unknown-linux-gnu
-            runner: ubuntu-26.04-arm
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: de-runtime-debug-${{ matrix.target }}
-          path: bin
-
-      - name: Smoke test
-        run: |
-          chmod +x bin/de-runtime
-          tests/smoke/run.sh "$PWD/bin/de-runtime"
 
   lint:
     name: Lint
@@ -210,7 +166,7 @@ jobs:
 
   harness:
     name: Harness (${{ matrix.target }})
-    needs: smoke-debug
+    needs: build-debug
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -245,7 +201,7 @@ jobs:
 
   specs:
     name: Specs (${{ matrix.target }})
-    needs: smoke-debug
+    needs: build-debug
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -283,7 +239,7 @@ jobs:
     name: WPT (x86_64-unknown-linux-gnu)
     # Slow (about 10 minutes): pull requests and manual runs only.
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    needs: smoke-debug
+    needs: build-debug
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
