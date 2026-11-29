@@ -33,25 +33,24 @@ impl log::Log for Logger {
     if !self.enabled(record.metadata()) {
       return;
     }
-    let mut stderr = std::io::stderr().lock();
     // Errors, warnings and info are printed as they are; the more verbose
     // levels get a prefix naming their origin.
-    let _ = if record.level() <= Level::Info {
-      writeln!(stderr, "{}", record.args())
+    //
+    // The record is formatted first and written with one call: stderr is
+    // unbuffered, so `writeln!` with format arguments issues one write per
+    // piece, and a reader on the pipe (on Windows, in practice) can see
+    // "Debugger listening on " before the address.
+    let line = if record.level() <= Level::Info {
+      format!("{}\n", record.args())
     } else {
       let mut target = record.target().to_string();
       if let Some(line) = record.line() {
         target.push(':');
         target.push_str(&line.to_string());
       }
-      writeln!(
-        stderr,
-        "{} RS - {} - {}",
-        record.level(),
-        target,
-        record.args()
-      )
+      format!("{} RS - {} - {}\n", record.level(), target, record.args())
     };
+    let _ = std::io::stderr().lock().write_all(line.as_bytes());
   }
 
   fn flush(&self) {}

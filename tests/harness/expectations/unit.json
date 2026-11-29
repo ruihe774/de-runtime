@@ -69,6 +69,14 @@
       }
     }
   },
+  "windows": {
+    "skip": {
+      "tests/unit/inspector_test.ts": [
+        "inspector_break_on_first_line_in_test",
+        "inspector_test_waits_for_debugger_disconnect"
+      ]
+    }
+  },
   "conditional": {
     "vsock": {
       "reason": "needs vsock loopback (the vsock_loopback kernel module); GitHub-hosted runners have none and connecting fails with ENETUNREACH",

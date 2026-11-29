@@ -24,7 +24,8 @@
 //     "tests": { "tests/unit/x_test.ts": { "test name": "<why>" } },
 //     "conditional": { "vsock": { "reason": "<why>",
 //       "tests": { "tests/unit/x_test.ts": ["test name"] } } },
-//     "windows": { "files": {...}, "tests": {...} } }   (same shapes; merged only on Windows)
+//     "windows": { "files": {...}, "tests": {...},      (same shapes; merged only on Windows)
+//       "skip": { "tests/unit/x_test.ts": ["test name"] } } }  (skipped only on Windows)
 // Conditional tests are skipped (reported as ignored) when the environment
 // lacks the named capability (probed once, with tests/harness/probe_vsock.py,
 // not with the runtime under test; only "vsock" is known) and run normally,
@@ -175,6 +176,9 @@ interface Expectations {
   windows?: {
     files?: Record<string, string>;
     tests?: Record<string, Record<string, string>>;
+    // Tests that return early on Windows (`if (Deno.build.os === "windows") return;`),
+    // so they pass there even though they are listed in "tests": skipped, not run.
+    skip?: Record<string, string[]>;
   };
 }
 function loadExpectations(): Expectations {
@@ -243,6 +247,14 @@ for (const [cap, entry] of Object.entries(expectations.conditional)) {
     `skipping conditional tests, ${cap} unavailable (${why}): ${entry.reason}`,
   );
   for (const [file, names] of Object.entries(entry.tests)) {
+    skipByFile.set(file, [...(skipByFile.get(file) ?? []), ...names]);
+  }
+}
+
+if (Deno.build.os === "windows") {
+  for (
+    const [file, names] of Object.entries(expectations.windows?.skip ?? {})
+  ) {
     skipByFile.set(file, [...(skipByFile.get(file) ?? []), ...names]);
   }
 }
