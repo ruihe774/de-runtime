@@ -2,6 +2,11 @@
 
 //! Argument parsing for `de-runtime run`.
 
+use std::net::IpAddr;
+use std::net::SocketAddr;
+use std::net::ToSocketAddrs;
+
+use deno_runtime::deno_inspector_server::InspectPublishUid;
 use deno_runtime::deno_permissions::PermissionsOptions;
 
 pub const USAGE: &str = "\
@@ -45,6 +50,18 @@ OPTIONS:
         --coverage[=<DIR>]       Collect V8 JavaScript coverage of the script and its local
                                  modules into DIR (default: coverage/; also set by
                                  DENO_COVERAGE_DIR)
+        --inspect[=<HOST:PORT>]  Serve the Chrome DevTools Protocol on HOST:PORT (default:
+                                 127.0.0.1:9229; port 0 picks a free port). Whoever can
+                                 connect to it controls the process
+        --inspect-brk[=<HOST:PORT>]
+                                 --inspect, then wait for a debugger and break at the
+                                 start of the script
+        --inspect-wait[=<HOST:PORT>]
+                                 --inspect, then wait for a debugger before running the
+                                 script
+        --inspect-publish-uid=<stderr,http>
+                                 Where the debugger URL is published: on stderr and/or
+                                 at http://HOST:PORT/json (default: both)
         --enable-testing-features-do-not-use
                                  Expose APIs only meant for the conformance tests
         --no-prompt              Never ask on the terminal for a missing permission
@@ -74,13 +91,16 @@ ENVIRONMENT:
 
 /// The V8 flags `deno` sets for `run` and `eval` (its
 /// `get_default_v8_flags`), before `DENO_V8_FLAGS` and `--v8-flags`. Its
-/// `--inspector-live-edit` is left out: it only enables the
-/// `Debugger.setScriptSource` inspector command, and de-runtime has no
-/// inspector.
+/// `--inspector-live-edit` is [`INSPECT_V8_FLAGS`].
 pub const DEFAULT_V8_FLAGS: &[&str] = &[
   "--stack-size=1024",
   "--external-memory-max-reasonable-size=0",
 ];
+
+/// The V8 flags added with an `--inspect*` flag. `--inspector-live-edit`
+/// enables `Debugger.setScriptSource`; only a debugger can send that, and
+/// without `--inspect*` none can connect (upstream sets it always).
+pub const INSPECT_V8_FLAGS: &[&str] = &["--inspector-live-edit"];
 
 /// `--unstable-*` features whose functionality de-runtime does not include,
 /// with what that is. They are rejected rather than silently accepted. Every
@@ -124,6 +144,13 @@ pub struct RunFlags {
   pub coverage_dir: Option<String>,
   /// `--seed`: seeds `Math.random()` (V8's `--random-seed`) and `crypto`.
   pub seed: Option<u64>,
+  /// `--inspect`, `--inspect-brk`, `--inspect-wait`: the address of the
+  /// inspector server. As upstream, the server listens on the first of them
+  /// that is given, in that order.
+  pub inspect: Option<SocketAddr>,
+  pub inspect_brk: Option<SocketAddr>,
+  pub inspect_wait: Option<SocketAddr>,
+  pub inspect_publish_uid: InspectPublishUid,
   pub enable_testing_features: bool,
   /// `-L`/`-q`; `None` is `info`.
   pub log_level: Option<log::Level>,
@@ -140,6 +167,11 @@ impl RunFlags {
       .v8_flags
       .iter()
       .any(|flag| flag == "--help" || flag == "-help")
+  }
+
+  /// Where the inspector server listens, if an `--inspect*` flag is given.
+  pub fn inspector_address(&self) -> Option<SocketAddr> {
+    self.inspect.or(self.inspect_brk).or(self.inspect_wait)
   }
 }
 
@@ -205,6 +237,10 @@ fn parse_with_env(
       .unwrap_or_default(),
     coverage_dir: env("DENO_COVERAGE_DIR").filter(|d| !d.is_empty()),
     seed: None,
+    inspect: None,
+    inspect_brk: None,
+    inspect_wait: None,
+    inspect_publish_uid: InspectPublishUid::default(),
     enable_testing_features: false,
     log_level: None,
     permission_flags_after_script: false,
@@ -256,6 +292,20 @@ fn parse_with_env(
         .map_err(|e| format!("invalid value `{seed}` for `--seed`: {e}"))?;
       flags.seed = Some(seed);
       flags.v8_flags.push(format!("--random-seed={seed}"));
+    } else if let Some(addr) = value_eq(&arg, "--inspect") {
+      flags.inspect = Some(inspector_address(addr)?);
+    } else if let Some(addr) = value_eq(&arg, "--inspect-brk") {
+      flags.inspect_brk = Some(inspector_address(addr)?);
+    } else if let Some(addr) = value_eq(&arg, "--inspect-wait") {
+      flags.inspect_wait = Some(inspector_address(addr)?);
+    } else if let Some(list) = value(&arg, "--inspect-publish-uid", &mut args)?
+    {
+      // As upstream, unknown entries are ignored.
+      let list: Vec<&str> = list.split(',').map(str::trim).collect();
+      flags.inspect_publish_uid = InspectPublishUid {
+        console: list.iter().any(|p| matches!(*p, "stderr" | "console")),
+        http: list.contains(&"http"),
+      };
     } else if arg == "--unsafe-proto" {
       // The stable name of `--unstable-unsafe-proto`.
       flags.unstable.push("unsafe-proto");
@@ -436,6 +486,66 @@ fn unstable_feature(name: &str) -> Result<&'static str, String> {
     .find(|f| f.name == name)
     .map(|f| f.name)
     .ok_or_else(|| format!("unknown flag `--unstable-{name}`"))
+}
+
+/// The value of `--inspect[=<ADDR>]` (upstream's `parse_socket_addr`): a
+/// bare flag is 127.0.0.1:9229; a port (`9229`, `:9229`), an IP address or a
+/// host name each take the default for what they leave out. Host names are
+/// resolved, preferring IPv4 (as Node).
+fn inspector_address(value: Option<String>) -> Result<SocketAddr, String> {
+  const DEFAULT_HOST: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+  const DEFAULT_PORT: u16 = 9229;
+
+  fn parse_port(port: &str) -> Result<u16, String> {
+    if port.is_empty() {
+      return Ok(DEFAULT_PORT);
+    }
+    port
+      .parse()
+      .map_err(|_| format!("Invalid inspector port '{port}'"))
+  }
+
+  fn resolve_host(host: &str) -> Result<IpAddr, String> {
+    if let Ok(ip) = host.parse() {
+      return Ok(ip);
+    }
+    let addrs = (host, 0u16)
+      .to_socket_addrs()
+      .map_err(|e| format!("Invalid inspector host '{host}': {e}"))?
+      .collect::<Vec<_>>();
+    addrs
+      .iter()
+      .find(|a| a.is_ipv4())
+      .or_else(|| addrs.first())
+      .map(|a| a.ip())
+      .ok_or_else(|| format!("Could not resolve inspector host '{host}'"))
+  }
+
+  let Some(s) = value else {
+    return Ok(SocketAddr::new(DEFAULT_HOST, DEFAULT_PORT));
+  };
+  if s.is_empty() {
+    return Err("Inspector address cannot be empty".to_string());
+  }
+  // `ip:port`, `[v6]:port` or a bare IPv6 address. (Upstream checks for
+  // `:port` first, which takes `::1` for the port `:1`.)
+  if let Ok(addr) = s.parse() {
+    return Ok(addr);
+  }
+  if let Ok(ip @ IpAddr::V6(_)) = s.parse() {
+    return Ok(SocketAddr::new(ip, DEFAULT_PORT));
+  }
+  if let Some(port) = s.strip_prefix(':') {
+    return Ok(SocketAddr::new(DEFAULT_HOST, parse_port(port)?));
+  }
+  if s.contains(':') {
+    let (host, port) = s.rsplit_once(':').expect("contains ':'");
+    return Ok(SocketAddr::new(resolve_host(host)?, parse_port(port)?));
+  }
+  if s.chars().all(|c| c.is_ascii_digit()) {
+    return Ok(SocketAddr::new(DEFAULT_HOST, parse_port(&s)?));
+  }
+  Ok(SocketAddr::new(resolve_host(&s)?, DEFAULT_PORT))
 }
 
 fn parse_log_level(level: &str) -> Result<log::Level, String> {
@@ -930,6 +1040,62 @@ mod tests {
     // `--coverage=` collects into the default directory, not into `""`.
     let f = run(&["run", "--coverage=", "m.js"]).unwrap();
     assert_eq!(f.coverage_dir.as_deref(), Some("coverage"));
+  }
+
+  #[test]
+  fn inspect_flags() {
+    let addr = |s: &str| s.parse::<SocketAddr>().unwrap();
+    let f = run(&["run", "m.js"]).unwrap();
+    assert_eq!(f.inspector_address(), None);
+    // A bare flag does not take the script for its value.
+    let f = run(&["run", "--inspect", "m.js"]).unwrap();
+    assert_eq!(f.entry, "m.js");
+    assert_eq!(f.inspect, Some(addr("127.0.0.1:9229")));
+    for (value, expected) in [
+      ("0", "127.0.0.1:0"),
+      (":0", "127.0.0.1:0"),
+      (":", "127.0.0.1:9229"),
+      ("0.0.0.0:1234", "0.0.0.0:1234"),
+      ("0.0.0.0", "0.0.0.0:9229"),
+      ("[::1]:0", "[::1]:0"),
+      ("::1", "[::1]:9229"),
+      ("localhost:0", "127.0.0.1:0"),
+    ] {
+      let arg = format!("--inspect-brk={value}");
+      let f = run(&["run", &arg, "m.js"]).unwrap();
+      assert_eq!(f.inspect_brk, Some(addr(expected)), "{value}");
+      assert_eq!(f.inspector_address(), Some(addr(expected)), "{value}");
+    }
+    // `--inspect` names the address when it is given with the others.
+    let f = run(&[
+      "run",
+      "--inspect-wait=127.0.0.1:2",
+      "--inspect=127.0.0.1:1",
+      "m.js",
+    ])
+    .unwrap();
+    assert_eq!(f.inspector_address(), Some(addr("127.0.0.1:1")));
+    assert!(f.inspect_wait.is_some());
+    for (arg, error) in [
+      ("--inspect=", "Inspector address cannot be empty"),
+      (
+        "--inspect=127.0.0.1:99999",
+        "Invalid inspector port '99999'",
+      ),
+      ("--inspect=:x", "Invalid inspector port 'x'"),
+    ] {
+      assert_eq!(run(&["run", arg, "m.js"]).err().as_deref(), Some(error));
+    }
+    let f = run(&["run", "m.js"]).unwrap();
+    assert_eq!(f.inspect_publish_uid, InspectPublishUid::default());
+    let f = run(&["run", "--inspect-publish-uid=http", "m.js"]).unwrap();
+    let uid = InspectPublishUid {
+      console: false,
+      http: true,
+    };
+    assert_eq!(f.inspect_publish_uid, uid);
+    let f = run(&["run", "--inspect-publish-uid", "stderr, http", "m.js"]);
+    assert_eq!(f.unwrap().inspect_publish_uid, InspectPublishUid::default());
   }
 
   #[test]

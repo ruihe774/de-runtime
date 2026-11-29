@@ -46,6 +46,8 @@ The `upstream` remote, if configured, points to `denoland/deno`.
   (target dir `target/llvm-cov-target`). `codecov.yml` carries `wpt` (PR-only) forward. Locally: build with that env var, run a
   suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
   `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
+- `--inspect*` start `libs/inspector_server` (`create_inspector_server` in `cli/worker.rs`); `MainWorker` registers with it.
+  Web Workers reach the debugger through `WorkerConfig::main_inspector_session_tx`. Upstream's SIGUSR1 activation is left out.
 
 ## Commands
 

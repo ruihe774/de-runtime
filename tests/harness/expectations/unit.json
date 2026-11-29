@@ -6,7 +6,6 @@
     "tests/unit/cron_test.ts": "removed: Deno.cron",
     "tests/unit/ffi_test.ts": "removed: FFI (Deno.dlopen)",
     "tests/unit/image_bitmap_test.ts": "removed: ImageBitmap / createImageBitmap",
-    "tests/unit/inspector_test.ts": "removed: inspector / --inspect flags",
     "tests/unit/jupyter_test.ts": "removed: Jupyter kernel (Deno.jupyter)",
     "tests/unit/kv_queue_test.ts": "removed: Deno KV queues",
     "tests/unit/kv_queue_undelivered_test.ts": "removed: Deno KV queues",
@@ -24,6 +23,19 @@
     },
     "tests/unit/fetch_test.ts": {
       "fetchConnectionClosedBeforeMessageComplete": "needs node:http (no node: modules)"
+    },
+    "tests/unit/inspector_test.ts": {
+      "inspector_break_on_first_line_in_test": "needs `deno test` (de-runtime has `run` and `eval` only)",
+      "inspector_console_api_late_open": "needs --require and node:inspector (no node: modules)",
+      "inspector_node_open_requires_sys_permission": "needs node:inspector (no node: modules)",
+      "inspector_node_runtime_api_url": "needs node:inspector (no node: modules)",
+      "inspector_node_wait_for_debugger_no_pause": "needs --require and node:inspector (no node: modules)",
+      "inspector_repl_runtime_evaluate_replmode_under_gc": "needs `deno repl` (de-runtime has `run` and `eval` only)",
+      "inspector_runtime_evaluate_does_not_crash": "needs `deno repl` (de-runtime has `run` and `eval` only)",
+      "inspector_starts_on_sigusr1": "starting the inspector on SIGUSR1 is not included",
+      "inspector_test_coverage_does_not_block_shutdown": "needs `deno test` (de-runtime has `run` and `eval` only)",
+      "inspector_test_waits_for_debugger_disconnect": "needs `deno test` (de-runtime has `run` and `eval` only)",
+      "inspector_with_ts_files": "passes --check (de-runtime has no type checker); passes without it"
     },
     "tests/unit/ops_test.ts": {
       "checkExposedOps": "expects the 44 ops `deno test` exposes (its test-runner ops and the desktop ops); de-runtime exposes 4: op_base64_encode_from_buffer, op_set_exit_code and, with --enable-testing-features-do-not-use, the harness's op_pledge_test_permissions/op_restore_test_permissions",

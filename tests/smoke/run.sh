@@ -267,6 +267,16 @@ env_cov="$DE_RUNTIME_DIR/cov-env"
 DENO_COVERAGE_DIR="$env_cov" check "coverage: DENO_COVERAGE_DIR" 0 "" -- run coverage.js
 check "coverage: DENO_COVERAGE_DIR output" 0 "unused" -- eval -A \
   "for (const f of Deno.readDirSync('$env_cov')) console.log(Deno.readTextFileSync('$env_cov/' + f.name))"
+# --inspect*: the Chrome DevTools Protocol (tests/unit/inspector_test.ts covers it in depth).
+check "inspector: --inspect-brk, step, evaluate, resume" 0 "listed: true
+paused in script: true
+evaluated: 43
+child: resumed 42
+exit code: 0" -- run -A inspector.js
+check "inspector: --inspect announces the URL" 0 "Debugger listening on ws://127.0.0.1:" -- run --inspect=127.0.0.1:0 hello.js
+check_absent "inspector: --inspect-publish-uid=http keeps it off stderr" "Debugger listening" \
+  -- run --inspect=127.0.0.1:0 --inspect-publish-uid=http hello.js
+check "inspector: bad port" 1 "Invalid inspector port '99999'" -- run --inspect=127.0.0.1:99999 hello.js
 
 source ./wording_checks.sh
 

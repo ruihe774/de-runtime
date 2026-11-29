@@ -18,6 +18,8 @@ use deno_runtime::FeatureChecker;
 use deno_runtime::WorkerExecutionMode;
 use deno_runtime::coverage::CoverageCollector;
 use deno_runtime::deno_fs::RealFs;
+use deno_runtime::deno_inspector_server::MainInspectorSessionChannel;
+use deno_runtime::deno_inspector_server::create_inspector_server;
 use deno_runtime::deno_os::OpExitCallbacks;
 use deno_runtime::deno_permissions::Permissions;
 use deno_runtime::deno_permissions::PermissionsContainer;
@@ -206,6 +208,9 @@ struct WorkerConfig {
   seed: Option<u64>,
   heap_memory_limit: Option<u64>,
   trace_permissions: bool,
+  /// How Web Workers reach the main worker's inspector, which exposes them
+  /// to the debugger as targets. Filled once the main worker exists.
+  main_inspector_session_tx: MainInspectorSessionChannel,
   // Shared by the main worker and every Web Worker, so that blob URLs,
   // `BroadcastChannel`, `SharedArrayBuffer` and `WebAssembly.Module` work
   // across them.
@@ -275,6 +280,7 @@ impl WorkerConfig {
       seed: flags.seed,
       heap_memory_limit: heap_memory_limit(),
       trace_permissions: trace_permissions(),
+      main_inspector_session_tx: MainInspectorSessionChannel::new(),
       blob_store: Arc::new(BlobStore::default()),
       broadcast_channel: Default::default(),
       shared_array_buffer_store: Default::default(),
@@ -325,7 +331,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       ),
       feature_checker: config.feature_checker.clone(),
       fs: Arc::new(RealFs),
-      main_inspector_session_tx: Default::default(),
+      main_inspector_session_tx: config.main_inspector_session_tx.clone(),
       module_loader: Rc::new(
         config.loader(
           None,
@@ -380,8 +386,8 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       maybe_coverage_dir: config.coverage_dir.clone(),
       enable_raw_imports: config.enable_raw_imports,
       enable_stack_trace_arg_in_ops: config.trace_permissions,
-      wait_for_debugger_on_start: false,
-      wait_for_page_wait_for_debugger: false,
+      wait_for_debugger_on_start: args.wait_for_debugger_on_start,
+      wait_for_page_wait_for_debugger: args.wait_for_page_wait_for_debugger,
     };
     WebWorker::bootstrap_from_options(services, options)
   })
@@ -403,6 +409,16 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     .clone()
     .map(|code| (main_module.clone(), Arc::new(code)));
   let config = WorkerConfig::from_flags(&flags)?;
+  if let Some(addr) = flags.inspector_address() {
+    // The workers created from here on register with it.
+    create_inspector_server(addr, USER_AGENT, flags.inspect_publish_uid)
+      .map_err(|e| match std::error::Error::source(&e) {
+        Some(cause) => format!("{e}\n\nCaused by:\n    {cause}"),
+        None => e.to_string(),
+      })?;
+  }
+  let inspect_brk = flags.inspect_brk.is_some();
+  let inspect_wait = flags.inspect_wait.is_some();
 
   let mut flags = flags;
   apply_import_defaults(&mut flags.permissions, &main_module);
@@ -471,25 +487,51 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       enable_stack_trace_arg_in_ops: config.trace_permissions,
       // Handed down to the Web Workers, which print their uncaught errors.
       format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
+      should_break_on_first_statement: inspect_brk,
+      should_wait_for_inspector_session: inspect_wait,
       ..Default::default()
     };
     let mut worker =
       MainWorker::bootstrap_from_options(&main_module, services, options);
+    let inspector = worker.js_runtime.inspector();
+    config
+      .main_inspector_session_tx
+      .set(inspector.get_session_sender());
     // Shared with the `Deno.exit()` hook, which skips the code below.
     let collector = config.coverage_dir.clone().map(|dir| {
       let mut c = CoverageCollector::new(&mut worker.js_runtime, dir);
       c.start_collecting();
       Rc::new(RefCell::new(c))
     });
+    let mut callbacks = OpExitCallbacks::default();
     if let Some(c) = &collector {
       let c = c.clone();
-      let mut callbacks = OpExitCallbacks::default();
       callbacks.push(Box::new(move || {
         let _ = c.borrow_mut().stop_collecting();
       }));
-      worker.js_runtime.op_state().borrow_mut().put(callbacks);
     }
-    let code = match drive(&mut worker, &main_module).await {
+    // As upstream: on `Deno.exit()`, which skips the shutdown that tells the
+    // debugger the context is gone, a debugger that asked to be told
+    // (`NodeRuntime.notifyWhenWaitingForDisconnect`) is, and the exit waits
+    // for it to disconnect.
+    callbacks.push(Box::new(move || {
+      if inspector
+        .sessions_state()
+        .has_nonblocking_wait_for_disconnect
+      {
+        inspector.broadcast_context_destroyed();
+        inspector.broadcast_waiting_for_disconnect();
+        log::info!("Waiting for the debugger to disconnect...");
+        inspector.wait_for_sessions_disconnect();
+      }
+    }));
+    worker.js_runtime.op_state().borrow_mut().put(callbacks);
+    // As upstream, the end of the program waits for a debugger that is still
+    // attached, unless coverage is collected: its own session would keep it
+    // waiting.
+    let wait_for_inspector = collector.is_none();
+    let code = match drive(&mut worker, &main_module, wait_for_inspector).await
+    {
       Ok(code) => code,
       Err(e) => {
         eprintln!("error: {}", format_error(&*e));
@@ -508,14 +550,17 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
 
 /// Loads and evaluates the main module, drives the event loop until the
 /// program is done and fires the `load`, `beforeunload` and `unload` events.
+/// With `wait_for_inspector`, the program is not done while a debugger is
+/// attached.
 async fn drive(
   worker: &mut MainWorker,
   main_module: &ModuleSpecifier,
+  wait_for_inspector: bool,
 ) -> Result<i32, Box<dyn std::error::Error>> {
   worker.execute_main_module(main_module).await?;
   worker.dispatch_load_event()?;
   loop {
-    worker.run_event_loop(false).await?;
+    worker.run_event_loop(wait_for_inspector).await?;
     // A `beforeunload` handler may schedule more work by cancelling the event.
     if !worker.dispatch_beforeunload_event()? {
       break;

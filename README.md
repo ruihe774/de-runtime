@@ -49,6 +49,8 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
   checked); JSON and Wasm modules; import maps via `--import-map=FILE`. Remote modules are cached in
   `$DE_RUNTIME_DIR`, else `$XDG_CACHE_HOME/de-runtime`, else `~/.cache/de-runtime`; without any of
   them (no home directory either) the runtime refuses to start.
+- **Debugging:** `--inspect`, `--inspect-brk` and `--inspect-wait` serve the Chrome DevTools Protocol
+  (Chrome's `chrome://inspect`, VS Code), Web Workers included. There is no SIGUSR1 activation.
 
 ## Deliberately not included
 
