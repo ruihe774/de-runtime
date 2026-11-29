@@ -78,6 +78,11 @@ check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" --
 check "workers: args, seed, revoked blob URL" 0 "a,b seeded revoked blob workers started: 30" \
   -- run --seed=7 workers_inherit.js a b
 check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
+check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
+check "import map as a file: URL" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
+  -- run --import-map="file://$PWD/modules/import_map.json" modules/main.ts
+check "remote import map is rejected" 1 "remote import maps are not supported" \
+  -- run --import-map=https://example.com/map.json hello.js
 check "short permission flags"   0 "undefined undefined" -- run -RW -N=localhost flags.js
 check "deny flag"                0 "denied"       -- run -A --deny-net=example.com perm_deny.js
 check "harness: expected failures" 0 "1 passed, 4 expected failures, 0 unexpected failures" \
@@ -156,6 +161,7 @@ source ./wording_checks.sh
 for _ in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/18431) 2>/dev/null && break; sleep 0.1; done
 check "remote import needs --allow-import" 1 "Requires import access to \"127.0.0.1:18431\"" -- run modules/remote_main.ts
 check "remote import (+cache)"   0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
+check "cache dir: DE_RUNTIME_DIR, XDG_CACHE_HOME, HOME" 0 "true true true false" -- run -A cache_dir.js
 kill "$server_pid" 2>/dev/null; server_pid=""; sleep 0.2
 check "remote import from cache" 0 "remote 7"      -- run --allow-import=127.0.0.1:18431 modules/remote_main.ts
 

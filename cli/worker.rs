@@ -45,65 +45,78 @@ use crate::remote;
 use crate::version::DENO_VERSION;
 use crate::version::USER_AGENT;
 
+use sys_traits::EnvHomeDir;
+use sys_traits::EnvVar;
+
 type Sys = sys_traits::impls::RealSys;
 
-fn cache_dir() -> PathBuf {
-  if let Some(dir) = std::env::var_os("DE_RUNTIME_DIR") {
-    return PathBuf::from(dir);
-  }
-  if let Some(dir) = std::env::var_os("XDG_CACHE_HOME") {
-    return PathBuf::from(dir).join("de-runtime");
-  }
-  match std::env::var_os("HOME") {
-    Some(home) => PathBuf::from(home).join(".cache").join("de-runtime"),
-    None => std::env::temp_dir().join("de-runtime"),
-  }
+/// The cache of remote modules: `DE_RUNTIME_DIR`, else
+/// `$XDG_CACHE_HOME/de-runtime`, else `~/.cache/de-runtime` (`$HOME`, or the
+/// home directory of the user account, as upstream). Empty values are ignored,
+/// so is a relative `XDG_CACHE_HOME` (XDG spec). Made absolute here, so that
+/// `Deno.chdir()` does not move it.
+fn cache_dir() -> Result<PathBuf, String> {
+  let sys = Sys::default();
+  let dir = if let Some(dir) = sys.env_var_path("DE_RUNTIME_DIR") {
+    dir
+  } else if let Some(dir) = sys
+    .env_var_path("XDG_CACHE_HOME")
+    .filter(|dir| dir.is_absolute())
+  {
+    dir.join("de-runtime")
+  } else if let Some(home) = sys.env_home_dir() {
+    home.join(".cache").join("de-runtime")
+  } else {
+    return Err(
+      "Could not resolve the module cache directory. Set the DE_RUNTIME_DIR environment variable (or XDG_CACHE_HOME or HOME)."
+        .to_string(),
+    );
+  };
+  std::path::absolute(&dir)
+    .map_err(|e| format!("cache directory `{}`: {e}", dir.display()))
+}
+
+/// A path (made absolute and normalized against the working directory, without
+/// resolving symlinks) or a URL, as upstream's `resolve_url_or_path`.
+fn resolve_url_or_path(specifier: &str) -> Result<ModuleSpecifier, String> {
+  let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+  deno_core::resolve_url_or_path(specifier, &cwd)
+    .map_err(|e| format!("{specifier}: {e}"))
 }
 
 fn load_import_map(path: &str) -> Result<import_map::ImportMap, String> {
-  // A `file:` path (made absolute without requiring that it exists) or a
-  // `data:` URL.
-  let url = match ModuleSpecifier::parse(path) {
-    Ok(url) if url.scheme() == "data" => url,
-    _ => {
-      let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-      let absolute =
-        std::fs::canonicalize(path).unwrap_or_else(|_| cwd.join(path));
-      ModuleSpecifier::from_file_path(&absolute)
-        .map_err(|_| format!("bad import map path `{path}`"))?
-    }
-  };
+  // A path or `file:` URL (the file need not exist yet: reading it reports
+  // that), or a `data:` URL.
+  let url = resolve_url_or_path(path)?;
   let unable = |e: &dyn std::fmt::Display| {
     format!("Unable to load '{url}' import map\n\nCaused by:\n    {e}")
   };
-  let text = if url.scheme() == "data" {
-    let data = deno_media_type::data_url::RawDataUrl::parse(&url)
-      .map_err(|e| unable(&e))?;
-    String::from_utf8_lossy(&data.bytes).into_owned()
-  } else {
-    let file = url.to_file_path().expect("a file URL");
-    std::fs::read_to_string(file).map_err(|e| unable(&e))?
+  let text = match url.scheme() {
+    "data" => {
+      let data = deno_media_type::data_url::RawDataUrl::parse(&url)
+        .map_err(|e| unable(&e))?;
+      String::from_utf8_lossy(&data.bytes).into_owned()
+    }
+    "file" => {
+      let file = url
+        .to_file_path()
+        .map_err(|_| unable(&"not a local file path"))?;
+      std::fs::read_to_string(file).map_err(|e| unable(&e))?
+    }
+    "http" | "https" => {
+      return Err(format!(
+        "--import-map `{url}`: remote import maps are not supported (download it and pass the file)"
+      ));
+    }
+    scheme => {
+      return Err(format!(
+        "--import-map `{url}`: unsupported scheme `{scheme}` (expected a file path, a file: or a data: URL)"
+      ));
+    }
   };
   import_map::parse_from_json(url.clone(), &text)
     .map(|result| result.import_map)
     .map_err(|e| format!("import map `{url}`: {e}"))
-}
-
-fn resolve_entry(entry: &str) -> Result<ModuleSpecifier, String> {
-  if let Ok(url) = ModuleSpecifier::parse(entry) {
-    return Ok(url);
-  }
-  let path = match std::fs::canonicalize(entry) {
-    Ok(path) => path,
-    // The loader reports a missing file as `Module not found "<url>"`.
-    Err(_) => {
-      let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-      return deno_core::resolve_path(entry, &cwd)
-        .map_err(|e| format!("{entry}: {e}"));
-    }
-  };
-  ModuleSpecifier::from_file_path(&path)
-    .map_err(|_| format!("bad path `{}`", path.display()))
 }
 
 /// Settings every worker, main or Web Worker, is created with.
@@ -173,7 +186,7 @@ impl WorkerConfig {
     remote::warn_unsafe_certificates(&flags.unsafely_ignore_certificate_errors);
     Ok(Self {
       import_map,
-      cache_dir: cache_dir(),
+      cache_dir: cache_dir()?,
       location,
       enable_testing_features: flags.enable_testing_features,
       unsafely_ignore_certificate_errors: flags
@@ -318,7 +331,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     ModuleSpecifier::from_file_path(cwd.join(&flags.entry))
       .map_err(|_| "bad working directory".to_string())?
   } else {
-    resolve_entry(&flags.entry)?
+    // A missing file is reported by the loader as `Module not found "<url>"`.
+    resolve_url_or_path(&flags.entry)?
   };
   let eval_source = flags
     .eval
