@@ -3,6 +3,7 @@
 mod certs;
 mod flags;
 mod loader;
+mod logger;
 mod test_ops;
 mod version;
 mod worker;
@@ -38,6 +39,13 @@ fn main() {
       eprintln!("error: unknown V8 flags: {}", unknown[1..].join(" "));
       std::process::exit(2);
     }
+  }
+
+  logger::init(flags.log_level);
+  if flags.permission_flags_after_script {
+    log::warn!(
+      "Permission flags have likely been incorrectly set after the script argument.\nTo grant permissions, set them before the script argument. For example:\n    deno run --allow-read=. main.js"
+    );
   }
 
   // Needed by the TLS stack (fetch, WebSocket, Deno.connectTls, ...).

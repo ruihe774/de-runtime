@@ -21,6 +21,7 @@ deno_media_type = { workspace = true, features = ["data_url"] }
 deno_runtime.workspace = true
 deno_snapshots.workspace = true
 import_map.workspace = true
+log.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 rustls.workspace = true
 rustls-pemfile.workspace = true
