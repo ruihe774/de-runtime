@@ -24,6 +24,10 @@ The `upstream` remote, if configured, points to `denoland/deno`.
 - `tests/wpt/` — web-platform-tests: `tests/wpt/run.sh setup|run|update` (needs `uv`; see `tests/wpt/README.md`). The suite in
   `tests/wpt/suite` is a pruned vendored copy (`tests/wpt/vendor_suite.py`), the results are checked against
   `tests/wpt/runner/expectations/`. Always use `run.sh`: it provides the `web-platform.test` host names without root.
+- `tests/coverage/run.sh [--only=a,b|--skip=a,b] [--html]` — Rust code coverage (cargo-llvm-cov, needs `rustup component add llvm-tools`)
+  measured while the `rust`, `smoke`, `harness`, `specs` and `wpt` suites run on an instrumented build in `target/llvm-cov-target`.
+  Writes `target/coverage/{lcov.info,<suite>.lcov,summary.txt}`; CI uploads them to Codecov (`coverage` job). The runtime also has
+  `--coverage=<dir>`/`NODE_V8_COVERAGE` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
 
 ## Commands
 

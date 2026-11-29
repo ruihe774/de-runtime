@@ -265,3 +265,65 @@ jobs:
 
       - name: Run WPT
         run: tests/wpt/run.sh run --all --quiet
+
+  coverage:
+    name: Coverage (x86_64-unknown-linux-gnu)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: rustup component add llvm-tools
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: coverage
+          cache-on-failure: true
+          # The instrumented build lives here, not in target/debug.
+          cache-directories: target/llvm-cov-target
+
+      # Runs the test suites against an instrumented build. WPT is left out: it is
+      # slow and needs host-name setup (see the wpt job); run it locally when needed.
+      - name: Run suites with coverage
+        run: tests/coverage/run.sh --skip=wpt
+
+      # Upload even if a suite failed: the data of the others is still valid.
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/lcov.info
+          flags: all
+          fail_ci_if_error: false
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/rust.lcov
+          flags: rust
+          fail_ci_if_error: false
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/smoke.lcov
+          flags: smoke
+          fail_ci_if_error: false
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/harness.lcov
+          flags: harness
+          fail_ci_if_error: false
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/specs.lcov
+          flags: specs
+          fail_ci_if_error: false

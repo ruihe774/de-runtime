@@ -96,6 +96,14 @@ check "worker: unsupported options warn" 0 "Warning: env, workerData option(s) a
 check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A --allow-import remote_tls.ts
 check "unknown flag"             2 "unknown flag"  -- run --nope hello.js
 check "missing file"             1 "error"         -- run does-not-exist.ts
+# --coverage writes V8 JSON for the script, also when it ends in Deno.exit().
+for mode in "" exit; do
+  cov="$DE_RUNTIME_DIR/cov-${mode:-end}"
+  check "coverage: ${mode:-normal end}" 0 "" -- run --coverage="$cov" coverage.js $mode
+  check "coverage: ${mode:-normal end} output" 0 "unused" -- eval -A \
+    "for (const f of Deno.readDirSync('$cov')) console.log(Deno.readTextFileSync('$cov/' + f.name))"
+done
+
 source ./wording_checks.sh
 
 # Remote import: serve a TS module over HTTP with the runtime itself.

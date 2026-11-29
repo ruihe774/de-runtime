@@ -2,6 +2,7 @@
 
 //! Main worker and Web Worker construction.
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -15,7 +16,9 @@ use deno_core::error::JsError;
 use deno_runtime::BootstrapOptions;
 use deno_runtime::FeatureChecker;
 use deno_runtime::WorkerExecutionMode;
+use deno_runtime::coverage::CoverageCollector;
 use deno_runtime::deno_fs::RealFs;
+use deno_runtime::deno_os::OpExitCallbacks;
 use deno_runtime::deno_permissions::Permissions;
 use deno_runtime::deno_permissions::PermissionsContainer;
 use deno_runtime::deno_permissions::RuntimePermissionDescriptorParser;
@@ -117,6 +120,7 @@ struct WorkerConfig {
   unstable_features: Vec<i32>,
   no_legacy_abort: bool,
   enable_raw_imports: bool,
+  coverage_dir: Option<PathBuf>,
   // Shared by the main worker and every Web Worker, so that blob URLs,
   // `BroadcastChannel`, `SharedArrayBuffer` and `WebAssembly.Module` work
   // across them.
@@ -175,6 +179,12 @@ impl WorkerConfig {
       unstable_features,
       no_legacy_abort: flags.unstable.contains(&"no-legacy-abort"),
       enable_raw_imports: flags.unstable.contains(&"raw-imports"),
+      coverage_dir: flags
+        .coverage_dir
+        .as_ref()
+        .map(std::path::absolute)
+        .transpose()
+        .map_err(|e| format!("--coverage: {e}"))?,
       blob_store: Arc::new(BlobStore::default()),
       broadcast_channel: Default::default(),
       shared_array_buffer_store: Default::default(),
@@ -253,7 +263,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       trace_ops: None,
       close_on_idle: args.close_on_idle,
       maybe_main_module_blob: args.maybe_main_module_blob,
-      maybe_coverage_dir: None,
+      maybe_coverage_dir: config.coverage_dir.clone(),
       maybe_cpu_prof_config: None,
       enable_raw_imports: config.enable_raw_imports,
       enable_stack_trace_arg_in_ops: false,
@@ -342,13 +352,33 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     };
     let mut worker =
       MainWorker::bootstrap_from_options(&main_module, services, options);
-    match drive(&mut worker, &main_module).await {
+    // Shared with the `Deno.exit()` hook, which skips the code below.
+    let collector = config.coverage_dir.clone().map(|dir| {
+      let mut c = CoverageCollector::new(&mut worker.js_runtime, dir);
+      c.start_collecting();
+      Rc::new(RefCell::new(c))
+    });
+    if let Some(c) = &collector {
+      let c = c.clone();
+      let mut callbacks = OpExitCallbacks::default();
+      callbacks.push(Box::new(move || {
+        let _ = c.borrow_mut().stop_collecting();
+      }));
+      worker.js_runtime.op_state().borrow_mut().put(callbacks);
+    }
+    let code = match drive(&mut worker, &main_module).await {
       Ok(code) => code,
       Err(e) => {
         eprintln!("error: {}", format_error(&*e));
         1
       }
+    };
+    if let Some(c) = &collector
+      && let Err(e) = c.borrow_mut().stop_collecting()
+    {
+      eprintln!("error: writing coverage: {e}");
     }
+    code
   });
   // Dropping the runtime would wait for blocking tasks, such as a read on a
   // FIFO that nothing will ever write to, and hang the exit.

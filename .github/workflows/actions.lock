@@ -8,6 +8,7 @@ workflows:
         - 'actions/download-artifact@v8'
         - 'actions/upload-artifact@v7'
         - 'astral-sh/setup-uv@v10.4.0'
+        - 'codecov/codecov-action@v7'
         - 'swatinem/rust-cache@v2'
         - 'taiki-e/install-action@v2'
         - 'zed-industries/setup-zig@node24'
@@ -22,6 +23,11 @@ dependencies:
         commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
         owner_id: 44036562
         repo_id: 192626254
+    'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd':
+        ref: 'v8.0.0'
+        commit: 'sha1-ed597411d8f924073f98dfc5c65a23a2325f34cd'
+        owner_id: 44036562
+        repo_id: 205262760
     'actions/upload-artifact@v7':
         ref: 'v7'
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
@@ -32,6 +38,13 @@ dependencies:
         commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
         owner_id: 115962839
         repo_id: 846733598
+    'codecov/codecov-action@v7':
+        ref: 'v7'
+        commit: 'sha1-303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
+        owner_id: 8226205
+        repo_id: 200299178
+        uses:
+            - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
     'swatinem/rust-cache@v2':
         ref: 'v2'
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'

@@ -33,6 +33,8 @@ OPTIONS:
                                  Skip TLS certificate verification
         --unstable-<FEATURE>     Enable an unstable API (e.g. net, worker-options)
         --v8-flags=<FLAGS>       Comma-separated V8 flags
+        --coverage=<DIR>         Collect V8 JavaScript coverage of the script and its local
+                                 modules into DIR (also set by NODE_V8_COVERAGE)
         --enable-testing-features-do-not-use
                                  Expose APIs only meant for the conformance tests
         --no-prompt, --no-lock, --no-config, --no-check
@@ -63,6 +65,8 @@ pub struct RunFlags {
   /// Names of the enabled `--unstable-*` features.
   pub unstable: Vec<&'static str>,
   pub v8_flags: Vec<String>,
+  /// `--coverage`/`NODE_V8_COVERAGE`: where to write V8 coverage JSON.
+  pub coverage_dir: Option<String>,
   /// `--seed`: seeds `Math.random()` (V8's `--random-seed`) and `crypto`.
   pub seed: Option<u64>,
   pub enable_testing_features: bool,
@@ -119,6 +123,9 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
           .collect()
       })
       .unwrap_or_default(),
+    coverage_dir: std::env::var("NODE_V8_COVERAGE")
+      .ok()
+      .filter(|d| !d.is_empty()),
     seed: None,
     enable_testing_features: false,
     log_level: None,
@@ -147,6 +154,8 @@ pub fn parse(mut args: Vec<String>) -> Result<Command, String> {
       flags
         .v8_flags
         .extend(list.split(',').filter(|f| !f.is_empty()).map(String::from));
+    } else if let Some(dir) = value(&arg, "--coverage", &mut args)? {
+      flags.coverage_dir = Some(dir);
     } else if let Some(seed) = value(&arg, "--seed", &mut args)? {
       let seed = seed
         .parse::<u64>()
