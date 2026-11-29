@@ -159,3 +159,82 @@ jobs:
         run: |
           chmod +x bin/de-runtime
           tests/smoke/run.sh "$PWD/bin/de-runtime"
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-26.04
+    # Non-blocking until the existing fmt/clippy findings in the vendored
+    # libs/ code are cleaned up.
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lint
+          cache-on-failure: true
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy -p de-runtime --locked -- -D warnings
+
+  rust-tests:
+    name: Rust tests (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-26.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test-${{ matrix.target }}
+          cache-on-failure: true
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+  harness:
+    name: Harness (${{ matrix.target }})
+    needs: smoke-debug
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-26.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      # tests/harness/run.sh expects target/debug/{de-runtime,test_server}.
+      - uses: actions/download-artifact@v8
+        with:
+          name: de-runtime-debug-${{ matrix.target }}
+          path: target/debug
+
+      - name: Run upstream unit tests
+        run: |
+          chmod +x target/debug/de-runtime target/debug/test_server
+          tests/harness/run.sh --quiet
+
+      - name: Upload test server log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-test-server-log-${{ matrix.target }}
+          path: target/test_server.log
+          if-no-files-found: ignore
