@@ -40,6 +40,14 @@ assertEquals(chunks, [1, 2]);
 assertEquals(await new Blob(["a", "b"]).text(), "ab");
 const gz = new Blob(["compress me"]).stream().pipeThrough(new CompressionStream("gzip"));
 assertEquals(await new Response(gz.pipeThrough(new DecompressionStream("gzip"))).text(), "compress me");
+// invalid input is a TypeError (the message is flate2's and not specified)
+let gzErr: unknown;
+try {
+  await new DecompressionStream("gzip").writable.close();
+} catch (e) {
+  gzErr = e;
+}
+assert(gzErr instanceof TypeError);
 const { port1, port2 } = new MessageChannel();
 const got = new Promise((r) => (port2.onmessage = (e) => r(e.data)));
 port1.postMessage("mc");
