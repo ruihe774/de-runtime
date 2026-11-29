@@ -301,10 +301,12 @@ async function runStep(step, test, ctx) {
     args: ["-c", 'exec "$0" "$@" 2>&1', opts.bin, ...argv],
     cwd: dir,
     env,
-    stdin: input === undefined ? "null" : "piped",
+    // Without input stdin stays open and silent (as upstream's runner does), not /dev/null:
+    // its immediate EOF races with tests such as run/unref_stdin.
+    stdin: "piped",
     stdout: "piped",
     stderr: "null",
-  }, timeout * 1000, input);
+  }, timeout * 1000, input ?? null);
   if (timedOut) throw new Error(`timed out after ${timeout}s; output so far:\n${stripAnsi(stdout)}`);
   const output = stripAnsi(stdout);
 

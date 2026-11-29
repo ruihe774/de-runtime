@@ -35,7 +35,8 @@ export function parseJobs(value) {
  * after the kill.
  *
  * `options` are `Deno.Command` options; stdout/stderr are read only if "piped".
- * With `stdin: "piped"`, `input` (a string) is written to it and it is closed.
+ * With `stdin: "piped"`, `input` (a string) is written to it and it is closed;
+ * `input: null` leaves it open (no EOF, like a terminal nobody types into).
  */
 export async function runWithTimeout(command, options, timeoutMs, input = "") {
   // Windows has no sessions or process groups to kill: `taskkill /T` takes the process tree.
@@ -43,7 +44,7 @@ export async function runWithTimeout(command, options, timeoutMs, input = "") {
   const child = new Deno.Command(command, { ...options, detached: !windows })
     .spawn();
   const write = async () => {
-    if (options.stdin !== "piped") return;
+    if (options.stdin !== "piped" || input === null) return;
     const w = child.stdin.getWriter();
     await w.write(new TextEncoder().encode(input)).catch(() => {});
     await w.close().catch(() => {});
