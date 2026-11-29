@@ -489,25 +489,12 @@ fn get_message_suggestions_inner(
         return vec![];
       }
       return vec![
-        FixSuggestion::info_multiline(&[
-          cstr!(
-            "Deno supports CommonJS modules in <u>.cjs</> files, or when the closest"
-          ),
-          cstr!(
-            "<u>package.json</> has a <i>\"type\": \"commonjs\"</> option."
-          ),
-        ]),
-        FixSuggestion::hint_multiline(&[
-          "Rewrite this module to ESM,",
-          cstr!("or change the file extension to <u>.cjs</u>,"),
-          cstr!(
-            "or add <u>package.json</> next to the file with <i>\"type\": \"commonjs\"</> option,"
-          ),
-          cstr!(
-            "or pass <i>--unstable-detect-cjs</> flag to detect CommonJS when loading."
-          ),
-        ]),
-        FixSuggestion::docs("https://docs.deno.com/go/commonjs"),
+        FixSuggestion::info(cstr!(
+          "de-runtime runs ES modules only: CommonJS (<u>require</>, <u>module.exports</>) is not supported."
+        )),
+        FixSuggestion::hint(cstr!(
+          "Rewrite this module to ESM (<u>import</> / <u>export</>)."
+        )),
       ];
     } else if msg.contains("__filename is not defined") {
       return vec![
@@ -524,26 +511,17 @@ fn get_message_suggestions_inner(
         FixSuggestion::hint(cstr!("Use <u>import.meta.dirname</> instead.")),
       ];
     } else if msg.contains("openKv is not a function") {
-      return vec![
-        FixSuggestion::info("Deno.openKv() is an unstable API."),
-        FixSuggestion::hint(
-          "Run again with `--unstable-kv` flag to enable this API.",
-        ),
-      ];
+      return vec![FixSuggestion::info(
+        "Deno.openKv() is not available: de-runtime does not include Deno KV.",
+      )];
     } else if msg.contains("bundle is not a function") {
-      return vec![
-        FixSuggestion::info("Deno.bundle() is an unstable API."),
-        FixSuggestion::hint(
-          "Run again with `--unstable-bundle` flag to enable this API.",
-        ),
-      ];
+      return vec![FixSuggestion::info(
+        "Deno.bundle() is not available: de-runtime does not include a bundler.",
+      )];
     } else if msg.contains("cron is not a function") {
-      return vec![
-        FixSuggestion::info("Deno.cron() is an unstable API."),
-        FixSuggestion::hint(
-          "Run again with `--unstable-cron` flag to enable this API.",
-        ),
-      ];
+      return vec![FixSuggestion::info(
+        "Deno.cron() is not available: de-runtime does not include Deno.cron.",
+      )];
     } else if msg.contains("WebSocketStream is not defined") {
       return vec![
         FixSuggestion::info("new WebSocketStream() is an unstable API."),
@@ -557,12 +535,9 @@ fn get_message_suggestions_inner(
         FixSuggestion::hint("Replace `window` with `globalThis`."),
       ];
     } else if msg.contains("UnsafeWindowSurface is not a constructor") {
-      return vec![
-        FixSuggestion::info("Deno.UnsafeWindowSurface is an unstable API."),
-        FixSuggestion::hint(
-          "Run again with `--unstable-webgpu` flag to enable this API.",
-        ),
-      ];
+      return vec![FixSuggestion::info(
+        "Deno.UnsafeWindowSurface is not available: de-runtime does not include WebGPU.",
+      )];
     } else if msg.contains("QuicEndpoint is not a constructor") {
       return vec![
         FixSuggestion::info("listenQuic is an unstable API."),
@@ -578,18 +553,19 @@ fn get_message_suggestions_inner(
         ),
       ];
     } else if msg.contains("invalid peer certificate: UnknownIssuer") {
-      // The certificate chain isn't trusted by Deno's CA store (the default is
-      // Mozilla's bundle). This commonly happens with `mkcert` dev certs or a
-      // corporate TLS proxy, whose root is in the OS trust store but not
-      // Mozilla's. See denoland/deno#25366.
+      // The certificate chain isn't trusted by the CA store (Mozilla's bundle
+      // plus `--cert`/`DENO_CERT`). This commonly happens with `mkcert` dev
+      // certs or a corporate TLS proxy, whose root is in the OS trust store
+      // but not Mozilla's. See denoland/deno#25366. (Upstream recommends
+      // `DENO_TLS_CA_STORE=mozilla,system`, which de-runtime does not support.)
       return vec![
         FixSuggestion::info(
           "The TLS certificate could not be verified against Deno's trusted certificate authorities.",
         ),
         FixSuggestion::hint_multiline(&[
-          "If the certificate is trusted by your operating system (for example, issued",
+          "If you trust the certificate authority that issued it (for example, mkcert's",
           cstr!(
-            "by <u>mkcert</> or a corporate proxy), run again with <u>DENO_TLS_CA_STORE=mozilla,system</>."
+            "or a corporate proxy's), run again with <u>--cert <<CA_FILE>></> or <u>DENO_CERT=<<CA_FILE>></>."
           ),
         ]),
         FixSuggestion::hint(cstr!(
@@ -600,89 +576,6 @@ fn get_message_suggestions_inner(
       return vec![FixSuggestion::hint(
         "Run again with the `--unsafely-ignore-certificate-errors` flag to bypass certificate errors.",
       )];
-    // `isolated-vm` is a native addon built directly on V8's C++ internals,
-    // which Deno does not expose. It fails either with a `Cannot find module
-    // './out/isolated_vm'` error (when the addon was never built, the most
-    // commonly reported case) or, if built, with the legacy native addon ABI
-    // error from `ext/napi`. Either way it cannot run in Deno, so point users
-    // at the supported isolation primitives. See denoland/deno#25130.
-    } else if (msg.contains("isolated_vm") || msg.contains("isolated-vm"))
-      && (msg.contains("Cannot find module")
-        || msg.contains("legacy Node.js native addon API"))
-    {
-      return vec![
-        FixSuggestion::info_multiline(&[
-          "`isolated-vm` is a native addon built directly on V8's C++ internals,",
-          "which Deno does not expose, so it cannot be loaded in Deno.",
-        ]),
-        FixSuggestion::hint_multiline(&[
-          "To run code in a separate isolate, use a `Worker`: it executes in its",
-          "own isolate and thread and can be sandboxed via the `deno.permissions`",
-          "option. For in-process sandboxing, the `node:vm` module is also available.",
-        ]),
-      ];
-    // Try to capture errors like:
-    // ```
-    // Uncaught Error: Cannot find module '../build/Release/canvas.node'
-    // Require stack:
-    // - /.../deno/npm/registry.npmjs.org/canvas/2.11.2/lib/bindings.js
-    // - /.../.cache/deno/npm/registry.npmjs.org/canvas/2.11.2/lib/canvas.js
-    // ```
-    // as well as errors thrown by the `bindings` npm package (used by
-    // libxmljs and many other native addons), like:
-    // ```
-    // Uncaught Error: Could not locate the bindings file. Tried:
-    //  → /.../node_modules/libxmljs/build/xmljs.node
-    //  → /.../node_modules/libxmljs/build/Release/xmljs.node
-    // ```
-    } else if (msg.contains("Cannot find module")
-      && msg.contains("Require stack")
-      && msg.contains(".node'"))
-      || (msg.contains("Could not locate the bindings file")
-        && msg.contains(".node"))
-    {
-      return vec![
-        FixSuggestion::info_multiline(&[
-          "Trying to execute an npm package using Node-API addons,",
-          "these packages require local `node_modules` directory to be present.",
-        ]),
-        FixSuggestion::hint_multiline(&[
-          "Add `\"nodeModulesDir\": \"auto\" option to `deno.json`, and then run",
-          "`deno install --allow-scripts=npm:<package> --entrypoint <script>` to setup `node_modules` directory.",
-        ]),
-      ];
-    // Captures the error thrown by `ext/napi` when a native addon was built
-    // against the legacy Node.js native addon ABI (the `NODE_MODULE` macro /
-    // `nan`) instead of Node-API. Such addons link against V8's C++ internals,
-    // which Deno does not expose, so they cannot be loaded. See
-    // denoland/deno#26034 (better-sqlite3) and denoland/deno#26656.
-    } else if msg.contains("legacy Node.js native addon API") {
-      // `better-sqlite3` is by far the most commonly reported offender, so
-      // point users straight at drop-in Node-API alternatives.
-      if msg.contains("better-sqlite3") || msg.contains("better_sqlite3") {
-        return vec![
-          FixSuggestion::info_multiline(&[
-            "`better-sqlite3` is built on the legacy V8/nan native addon ABI,",
-            "which depends on V8 internals that Deno does not expose.",
-          ]),
-          FixSuggestion::hint_multiline(&[
-            "Use a Node-API based alternative instead, such as the built-in",
-            "`node:sqlite` module, or the `npm:libsql` / `npm:@libsql/client`",
-            "packages (the latter expose a `better-sqlite3`-compatible API).",
-          ]),
-        ];
-      }
-      return vec![
-        FixSuggestion::info_multiline(&[
-          "This native addon uses the legacy V8/nan addon ABI, which depends",
-          "on V8 internals that Deno does not expose. Only Node-API (N-API)",
-          "addons can be loaded by Deno.",
-        ]),
-        FixSuggestion::hint_multiline(&[
-          "Switch to a package that uses Node-API (N-API), or ask the addon's",
-          "authors to migrate it from the legacy `NODE_MODULE`/`nan` ABI.",
-        ]),
-      ];
     } else if msg.contains("document is not defined") {
       return vec![
         FixSuggestion::info(cstr!(
