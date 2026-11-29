@@ -67,8 +67,6 @@ use tokio::net::TcpStream;
 use super::fly_accept_encoding;
 use crate::LocalExecutor;
 use crate::Options;
-use crate::OtelInfo;
-use crate::OtelInfoAttributes;
 use crate::compressible::is_content_compressible;
 use crate::extract_network_stream;
 use crate::network_buffered_stream::NetworkBufferedStream;
@@ -185,7 +183,6 @@ impl HttpRecordExternal {
       Self::Hyper(record) => {
         if let Ok(code) = StatusCode::from_u16(status) {
           record.response_parts().status = code;
-          record.otel_info_set_status(status);
         }
       }
       Self::Raw(record) => record.set_status(status),
@@ -240,20 +237,6 @@ impl HttpRecordExternal {
       Self::Raw(_) => body.abort(),
     }
   }
-
-  fn otel_info_set_error(&self, error: &'static str) {
-    match self {
-      Self::Hyper(record) => record.otel_info_set_error(error),
-      Self::Raw(record) => record.otel_info_set_error(error),
-    }
-  }
-
-  fn copy_span_to_otel_info(&self, span: &deno_telemetry::OtelSpan) {
-    match self {
-      Self::Hyper(record) => record.copy_span_to_otel_info(span),
-      Self::Raw(record) => record.copy_span_to_otel_info(span),
-    }
-  }
 }
 
 // Register the [`HttpRecord`] as an external.
@@ -280,24 +263,6 @@ macro_rules! clone_external {
   ($external:expr, $args:tt) => {{
     let ptr = ExternalPointer::<RcHttpRecord>::from_raw($external);
     ptr.unsafely_deref().0.clone()
-  }};
-}
-
-/// Try to clone Rc<HttpRecord> from raw external pointer.
-/// Returns None if the pointer has already been consumed by take_external.
-macro_rules! try_clone_external {
-  ($external:expr) => {{
-    let ptr = $external;
-    if ptr.is_null()
-      || ptr.align_offset(std::mem::align_of::<usize>()) != 0
-      || std::ptr::read::<usize>(ptr as _)
-        != <RcHttpRecord as deno_core::Externalizable>::external_marker()
-    {
-      None
-    } else {
-      let ptr = ExternalPointer::<RcHttpRecord>::from_raw(ptr);
-      Some(ptr.unsafely_deref().0.clone())
-    }
   }};
 }
 
@@ -401,21 +366,6 @@ impl RawMethod {
 
   fn is_options(&self) -> bool {
     matches!(self, Self::Options)
-  }
-
-  fn as_cow(&self) -> Cow<'static, str> {
-    match self {
-      Self::Get => Cow::Borrowed("GET"),
-      Self::Post => Cow::Borrowed("POST"),
-      Self::Head => Cow::Borrowed("HEAD"),
-      Self::Put => Cow::Borrowed("PUT"),
-      Self::Delete => Cow::Borrowed("DELETE"),
-      Self::Connect => Cow::Borrowed("CONNECT"),
-      Self::Options => Cow::Borrowed("OPTIONS"),
-      Self::Trace => Cow::Borrowed("TRACE"),
-      Self::Patch => Cow::Borrowed("PATCH"),
-      Self::Other(method) => Cow::Owned(method.clone()),
-    }
   }
 }
 
@@ -622,68 +572,6 @@ impl RawRequestHeaders {
     }
     out
   }
-}
-
-struct RawOtelInfoAttributes {
-  method: Cow<'static, str>,
-  scheme: Cow<'static, str>,
-  server_address: Option<String>,
-  server_port: Option<i64>,
-}
-
-impl RawOtelInfoAttributes {
-  fn new(
-    request_info: &HttpConnectionProperties,
-    method: &RawMethod,
-    path: &str,
-    _headers: &RawRequestHeaders,
-  ) -> Self {
-    if !matches!(path.as_bytes().first(), Some(b'/' | b'*'))
-      && let Some((scheme, authority, _)) = split_absolute_form_target(path)
-    {
-      let (address, port) = split_authority(authority);
-      return Self {
-        method: method.as_cow(),
-        scheme: Cow::Owned(scheme.to_string()),
-        server_address: (!address.is_empty()).then(|| address.to_string()),
-        server_port: port.map(i64::from),
-      };
-    }
-
-    Self {
-      method: method.as_cow(),
-      scheme: Cow::Borrowed(raw_otel_scheme(request_info.scheme)),
-      server_address: None,
-      server_port: None,
-    }
-  }
-
-  fn into_attributes(self) -> OtelInfoAttributes {
-    OtelInfoAttributes {
-      http_request_method: self.method,
-      network_protocol_version: "1.1",
-      url_scheme: self.scheme,
-      server_address: self.server_address,
-      server_port: self.server_port,
-      error_type: Default::default(),
-      http_route: None,
-      http_response_status_code: Default::default(),
-    }
-  }
-}
-
-fn raw_otel_scheme(scheme_prefix: &'static str) -> &'static str {
-  scheme_prefix.strip_suffix("://").unwrap_or(scheme_prefix)
-}
-
-fn split_authority(authority: &str) -> (&str, Option<u16>) {
-  let Some((address, port)) = authority.rsplit_once(':') else {
-    return (authority, None);
-  };
-  let Ok(port) = port.parse() else {
-    return (authority, None);
-  };
-  (address, Some(port))
 }
 
 fn request_header_value_separator(name: &[u8]) -> &'static [u8] {
@@ -1145,7 +1033,6 @@ enum RawRequestBody {
 struct RawHttpRecordOptions {
   request_body: Option<RawRequestBody>,
   upgrade: Option<Rc<RawUpgrade>>,
-  request_size: u64,
   automatic_compression: bool,
   server_state: SignallingRc<HttpServerState>,
 }
@@ -1171,7 +1058,6 @@ struct RawHttpRecordInner {
   response_ready_waker: Option<std::task::Waker>,
   response_body_finished: bool,
   response_body_waker: Option<std::task::Waker>,
-  otel_info: Option<OtelInfo>,
   automatic_compression: bool,
   /// Held so the websocket upgrade op can clone the per-server lifetime
   /// guard (and reach the [`ActiveWebSockets`] registry) when promoting
@@ -1198,18 +1084,6 @@ impl RawHttpRecord {
     } else {
       None
     };
-    let otel_info = deno_telemetry::OTEL_GLOBALS
-      .get()
-      .filter(|o| o.has_metrics())
-      .map(|otel| {
-        OtelInfo::new(
-          otel,
-          std::time::Instant::now(),
-          options.request_size,
-          RawOtelInfoAttributes::new(&request_info, &method, &path, &headers)
-            .into_attributes(),
-        )
-      });
     Rc::new(Self(RefCell::new(RawHttpRecordInner {
       request_info,
       client_addr,
@@ -1231,7 +1105,6 @@ impl RawHttpRecord {
       response_ready_waker: None,
       response_body_finished: false,
       response_body_waker: None,
-      otel_info,
       automatic_compression: options.automatic_compression,
       server_state: options.server_state,
     })))
@@ -1341,10 +1214,6 @@ impl RawHttpRecord {
   fn set_status(&self, status: u16) {
     let mut inner = self.0.borrow_mut();
     inner.response_status = status;
-    if let Some(info) = inner.otel_info.as_mut() {
-      info.attributes.http_response_status_code = Some(status as _);
-      info.handle_duration_and_request_size();
-    }
   }
 
   fn append_response_header(&self, name: Vec<u8>, value: Vec<u8>) {
@@ -1467,38 +1336,6 @@ impl RawHttpRecord {
     }
     if let Some(waker) = inner.request_cancel_waker.take() {
       waker.wake();
-    }
-  }
-
-  fn add_otel_response_size(&self, size: usize) {
-    let mut inner = self.0.borrow_mut();
-    if let Some(info) = inner.otel_info.as_mut()
-      && let Some(total) = info.response_size.as_mut()
-    {
-      *total += size as u64;
-    }
-  }
-
-  fn otel_info_set_error(&self, error: &'static str) {
-    let mut inner = self.0.borrow_mut();
-    if let Some(info) = inner.otel_info.as_mut() {
-      info.attributes.error_type = Some(error);
-      info.handle_duration_and_request_size();
-    }
-  }
-
-  fn copy_span_to_otel_info(&self, span: &deno_telemetry::OtelSpan) {
-    let mut inner = self.0.borrow_mut();
-    let Some(info) = inner.otel_info.as_mut() else {
-      return;
-    };
-    let span_state = span.0.borrow();
-    if let deno_telemetry::OtelSpanState::Recording(data) = &**span_state {
-      for attr in &data.attributes {
-        if attr.key.as_str() == "http.route" {
-          info.attributes.http_route = Some(attr.value.to_string());
-        }
-      }
     }
   }
 
@@ -2804,7 +2641,6 @@ fn set_response(
 
     if let Ok(code) = StatusCode::from_u16(status) {
       http.response_parts().status = code;
-      http.otel_info_set_status(status);
     }
   } else if force_instantiate_body {
     response_fn(Compression::None).abort();
@@ -3333,7 +3169,6 @@ struct RawParsedRequest {
   keep_alive: bool,
   expect_continue: bool,
   has_body: bool,
-  request_size: u64,
   request_body_len: Option<u64>,
   upgrade: Option<h1::UpgradeKind>,
 }
@@ -3375,10 +3210,6 @@ fn raw_request_from_h1(
       request.body,
       h1::BodyKind::Empty | h1::BodyKind::Upgrade
     ),
-    request_size: match request.body {
-      h1::BodyKind::ContentLength(length) => length,
-      _ => 0,
-    },
     request_body_len: match request.body {
       h1::BodyKind::ContentLength(length) => Some(length),
       _ => None,
@@ -4314,7 +4145,6 @@ where
           finish.finish(false);
           return Err(error.into());
         }
-        finish.record.add_otel_response_size(chunk.len());
         if fixed_body_complete {
           abort_raw_response_body(&mut body);
           conn.finish_response_with_scratch(scratch, &[]).await?;
@@ -4501,7 +4331,6 @@ where
           finish.finish(false);
           return Err(error);
         }
-        finish.record.add_otel_response_size(chunk.len());
         if fixed_body_complete {
           abort_raw_response_body(&mut body);
           finish_h1_stream_response_shared(&conn, &[]).await?;
@@ -4597,7 +4426,6 @@ async fn serve_http11_raw(
         RawHttpRecordOptions {
           request_body: Some(RawRequestBody::Prebuffered(body)),
           upgrade: None,
-          request_size: parsed.request_size,
           automatic_compression,
           server_state: server_state.clone(),
         },
@@ -4728,7 +4556,6 @@ async fn serve_http11_raw(
         RawHttpRecordOptions {
           request_body: request_body_resource.map(RawRequestBody::Streaming),
           upgrade: upgrade.clone(),
-          request_size: parsed.request_size,
           automatic_compression,
           server_state: server_state.clone(),
         },
@@ -4972,7 +4799,6 @@ async fn serve_http11_raw(
       RawHttpRecordOptions {
         request_body: None,
         upgrade: None,
-        request_size: parsed.request_size,
         automatic_compression,
         server_state: server_state.clone(),
       },
@@ -5775,31 +5601,4 @@ pub async fn op_http_close(
   }
 
   Ok(())
-}
-
-#[op2(fast)]
-pub fn op_http_metric_handle_otel_error(external: *const c_void) {
-  // SAFETY: The external may have already been consumed by a take_external!
-  // call. Gracefully skip if the pointer is no longer valid.
-  let Some(http) = (unsafe { try_clone_external!(external) }) else {
-    return;
-  };
-
-  http.otel_info_set_error("user");
-}
-
-#[op2(fast)]
-pub fn op_http_copy_span_to_otel_info(
-  external: *const c_void,
-  #[cppgc] span: &deno_telemetry::OtelSpan,
-) {
-  // SAFETY: The external may have already been consumed by a take_external!
-  // call (e.g. op_http_set_promise_complete). On some platforms (Windows),
-  // the freed memory may be reused, causing the marker check to fail.
-  // We gracefully skip the copy in that case rather than panicking.
-  let Some(http) = (unsafe { try_clone_external!(external) }) else {
-    return;
-  };
-
-  http.copy_span_to_otel_info(span);
 }

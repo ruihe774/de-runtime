@@ -166,12 +166,6 @@ web-transport-proto = "0.2.7"
 webpki-roots = "1.0.10"
 which = { version = "8.0.0", default-features = false }
 
-opentelemetry = "0.32.0"
-opentelemetry-http = "0.32.0"
-opentelemetry-otlp = { version = "0.32.0", default-features = false, features = ["logs", "metrics", "trace", "http-proto", "http-json", "internal-logs"] }
-opentelemetry-proto = { version = "0.32.0", default-features = false, features = ["gen-tonic-messages", "trace", "logs", "metrics"] }
-opentelemetry-semantic-conventions = { version = "0.32.0", features = ["semconv_experimental"] }
-opentelemetry_sdk = { version = "0.32.0", features = ["rt-tokio", "trace", "experimental_trace_batch_span_processor_with_async_runtime", "experimental_logs_batch_log_processor_with_async_runtime", "experimental_metrics_custom_reader"] }
 
 
 dunce = "1.0.5"

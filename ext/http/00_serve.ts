@@ -12,14 +12,12 @@ const {
   op_http_cancel,
   op_http_close,
   op_http_close_after_finish,
-  op_http_copy_span_to_otel_info,
   op_http_get_request_header,
   op_http_get_request_headers,
   op_http_get_request_method,
   op_http_get_request_url,
   op_http_get_request_remote_addr,
   op_http_is_raw_request,
-  op_http_metric_handle_otel_error,
   op_http_notify_serving,
   op_http_read_request_body,
   op_http_request_on_cancel,
@@ -782,9 +780,6 @@ function mapToCallback(context, callback, onError) {
           );
         }
       } catch (error) {
-        if (otelState.METRICS_ENABLED) {
-          op_http_metric_handle_otel_error(req);
-        }
         internals.log(
           "error",
           "Exception in onError while handling exception",
@@ -799,10 +794,6 @@ function mapToCallback(context, callback, onError) {
       updateSpanFromServerResponse(span, response);
       // Copy span attributes (like http.route) to OtelInfo for HTTP metrics.
       // Must be done here, before the request external is invalidated.
-      const otelSpan = otelState.getOtelSpan?.(span);
-      if (otelSpan) {
-        op_http_copy_span_to_otel_info(req, otelSpan);
-      }
     }
 
     if (innerRequest?.[_upgraded]) {
@@ -959,10 +950,6 @@ function mapToNativeResponseCallback(context, callback, onError) {
 
     if (span) {
       updateSpanFromServerResponse(span, response);
-      const otelSpan = otelState.getOtelSpan?.(span);
-      if (otelSpan) {
-        op_http_copy_span_to_otel_info(req, otelSpan);
-      }
     }
 
     if (context.closed) {
@@ -1021,9 +1008,6 @@ function mapToNativeResponseCallback(context, callback, onError) {
   }
 
   function handleOnErrorError(req, span, innerRequest, error) {
-    if (otelState.METRICS_ENABLED) {
-      op_http_metric_handle_otel_error(req);
-    }
     internals.log(
       "error",
       "Exception in onError while handling exception",

@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::cell::Ref;
 use std::cell::RefCell;
@@ -38,8 +37,6 @@ use scopeguard::ScopeGuard;
 use scopeguard::guard;
 use tokio::sync::oneshot;
 
-use crate::OtelInfo;
-use crate::OtelInfoAttributes;
 use crate::request_body::BufferedIncoming;
 use crate::request_properties::HttpConnectionProperties;
 use crate::response_body::ResponseBytesInner;
@@ -696,37 +693,6 @@ where
     return Ok(response);
   }
 
-  let otel_info = if let Some(otel) = deno_telemetry::OTEL_GLOBALS
-    .get()
-    .filter(|o| o.has_metrics())
-  {
-    let instant = std::time::Instant::now();
-    let size_hint = request.size_hint();
-    Some(OtelInfo::new(
-      otel,
-      instant,
-      size_hint.upper().unwrap_or(size_hint.lower()),
-      OtelInfoAttributes {
-        http_request_method: OtelInfoAttributes::method(request.method()),
-        url_scheme: request
-          .uri()
-          .scheme_str()
-          .map(|s| Cow::Owned(s.to_string()))
-          .unwrap_or_else(|| Cow::Borrowed("http")),
-        network_protocol_version: OtelInfoAttributes::version(
-          request.version(),
-        ),
-        server_address: request.uri().host().map(|host| host.to_string()),
-        server_port: request.uri().port_u16().map(|port| port as i64),
-        error_type: Default::default(),
-        http_route: None,
-        http_response_status_code: Default::default(),
-      },
-    ))
-  } else {
-    None
-  };
-
   // If the underlying TCP connection is closed, this future will be dropped
   // and execution could stop at any await point.
   // The HttpRecord must live until JavaScript is done processing so is wrapped
@@ -736,7 +702,6 @@ where
       request,
       request_info,
       server_state,
-      otel_info,
       legacy_abort,
       automatic_compression,
     ),
@@ -785,7 +750,6 @@ struct HttpRecordInner {
   needs_close_after_finish: bool,
   legacy_abort: bool,
   automatic_compression: bool,
-  otel_info: Option<OtelInfo>,
   client_addr: Option<http::HeaderValue>,
 }
 
@@ -816,7 +780,6 @@ impl HttpRecord {
     request: Request,
     request_info: HttpConnectionProperties,
     server_state: SignallingRc<HttpServerState>,
-    otel_info: Option<OtelInfo>,
     legacy_abort: bool,
     automatic_compression: bool,
   ) -> Rc<Self> {
@@ -866,7 +829,6 @@ impl HttpRecord {
       legacy_abort,
       automatic_compression,
       needs_close_after_finish: false,
-      otel_info,
       client_addr,
     });
     record
@@ -1118,7 +1080,6 @@ impl HttpRecord {
       ) -> Poll<Self::Output> {
         let mut mut_self = self.0.self_mut();
         if mut_self.response_ready {
-          mut_self.otel_info.take();
           return Poll::Ready(());
         }
         mut_self.response_waker = Some(cx.waker().clone());
@@ -1156,38 +1117,6 @@ impl HttpRecord {
     HttpRecordFinished(self)
   }
 
-  pub fn otel_info_set_status(&self, status: u16) {
-    let mut inner = self.self_mut();
-    if let Some(info) = inner.otel_info.as_mut() {
-      info.attributes.http_response_status_code = Some(status as _);
-      info.handle_duration_and_request_size();
-    }
-  }
-
-  pub fn otel_info_set_error(&self, error: &'static str) {
-    let mut inner = self.self_mut();
-    if let Some(info) = inner.otel_info.as_mut() {
-      info.attributes.error_type = Some(error);
-      info.handle_duration_and_request_size();
-    }
-  }
-
-  /// Copy relevant attributes (like `http.route`) from a span to OtelInfo
-  /// for metrics.
-  pub fn copy_span_to_otel_info(&self, span: &deno_telemetry::OtelSpan) {
-    let mut inner = self.self_mut();
-    let span_state = span.0.borrow();
-    if let deno_telemetry::OtelSpanState::Recording(data) = &**span_state
-      && let Some(info) = inner.otel_info.as_mut()
-    {
-      for attr in &data.attributes {
-        if attr.key.as_str() == "http.route" {
-          info.attributes.http_route = Some(attr.value.to_string());
-        }
-      }
-    }
-  }
-
   pub fn client_addr(&self) -> Ref<'_, Option<http::HeaderValue>> {
     Ref::map(self.self_ref(), |inner| &inner.client_addr)
   }
@@ -1221,18 +1150,10 @@ impl Body for HttpRecordResponse {
     use crate::response_body::PollFrame;
     match self.get_mut() {
       Self::Empty => Poll::Ready(None),
-      Self::Flat { record, body } => {
+      Self::Flat { body, .. } => {
         match std::mem::replace(body, FlatResponseBody::Empty) {
           FlatResponseBody::Empty => Poll::Ready(None),
           FlatResponseBody::Bytes(buf) => {
-            if let Some(record) = record {
-              let mut http = record.0.borrow_mut();
-              if let Some(otel_info) = &mut http.as_mut().unwrap().otel_info
-                && let Some(response_size) = &mut otel_info.response_size
-              {
-                *response_size += buf.len() as u64;
-              }
-            }
             Poll::Ready(Some(Ok(Frame::data(buf))))
           }
         }
@@ -1281,15 +1202,6 @@ impl Body for HttpRecordResponse {
             return Poll::Ready(Some(Ok(Frame::trailers(trailers))));
           }
           record.take_response_body();
-        }
-
-        if let ResponseStreamResult::NonEmptyBuf(buf) = &res {
-          let mut http = record.0.borrow_mut();
-          if let Some(otel_info) = &mut http.as_mut().unwrap().otel_info
-            && let Some(response_size) = &mut otel_info.response_size
-          {
-            *response_size += buf.len() as u64;
-          }
         }
 
         Poll::Ready(res.into())

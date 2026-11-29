@@ -63,6 +63,6 @@ cargo clippy -p de-runtime
 - Conformance: enforce `sanitizeOps`/`sanitizeResources` in `tests/harness/runner.ts` (currently accepted and ignored;
   port `cli/tools/test/sanitizers.rs`), the `websocketWriteLock` race, and `fetch/api/abort/keepalive.html` (aborting a
   fetch whose `Response` was dropped does not close the connection after GC; the abort signal's dependent signal is collected).
-- Remove the inert Deploy tunnel (`ext/net/tunnel.rs`, `deno_tunnel`) and decide on OpenTelemetry (`ext/telemetry`, ~165 call sites in `ext/http`).
+- Remove the inert Deploy tunnel (`ext/net/tunnel.rs`, `deno_tunnel`) (OpenTelemetry is now an inert stub: `ext/telemetry` keeps the crate/extension names and no-op JS so `ext/http`/`ext/fetch` stay mergeable).
 - Single-source the four duplicated extension lists (`runtime/{worker,web_worker,snapshot,snapshot_info}.rs`).
 - Permission prompts and `--allow-import` enforcement in the loader.
