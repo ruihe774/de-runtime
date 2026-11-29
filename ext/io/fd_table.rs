@@ -147,3 +147,109 @@ impl Default for FdTable {
     Self::new()
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use std::rc::Rc;
+
+  use super::FdTable;
+  use crate::StdFileResourceInner;
+  use crate::fs::File;
+  use crate::pipe::pipe;
+
+  /// A `File` backed by the read end of a real pipe, so the table does not
+  /// need a temp directory.
+  fn test_file() -> Rc<dyn File> {
+    let (read, _write) = pipe().unwrap();
+    let file: std::fs::File = read.into();
+    Rc::new(StdFileResourceInner::file(file, None))
+  }
+
+  #[test]
+  fn register_and_get_table_owned() {
+    let mut table = FdTable::new();
+    assert!(!table.contains(7));
+    assert!(table.get(7).is_none());
+    assert!(table.register(7, test_file()));
+    assert!(table.contains(7));
+    assert!(table.get(7).is_some());
+    // Duplicate registration is rejected and keeps the original entry.
+    assert!(!table.register(7, test_file()));
+    assert!(table.get(7).is_some());
+    assert!(table.remove(7).is_some());
+    assert!(!table.contains(7));
+    assert!(table.remove(7).is_none());
+  }
+
+  #[test]
+  fn inherited_extra_stdio_is_visible_but_flagged() {
+    let mut table = FdTable::new();
+    assert!(table.register_inherited_extra_stdio(5, test_file()));
+    assert!(table.is_inherited_extra_stdio(5));
+    // `get` returns inherited files too.
+    assert!(table.get(5).is_some());
+    // Duplicate registration of any kind is rejected.
+    assert!(!table.register_inherited_extra_stdio(5, test_file()));
+    assert!(!table.register(5, test_file()));
+    assert!(!table.register_uv_owned(5));
+    // Removing an inherited entry hands back the dup.
+    assert!(table.remove(5).is_some());
+    assert!(!table.is_inherited_extra_stdio(5));
+  }
+
+  #[test]
+  fn uv_owned_entries_are_tracked_but_not_returned() {
+    let mut table = FdTable::new();
+    assert!(table.register_uv_owned(9));
+    assert!(table.contains(9));
+    assert!(table.get(9).is_none());
+    assert!(!table.is_inherited_extra_stdio(9));
+    assert!(!table.register_uv_owned(9));
+    assert!(!table.register(9, test_file()));
+    // No file is returned for UvOwned: the uv handle owns the fd.
+    assert!(table.remove(9).is_none());
+    assert!(!table.contains(9));
+  }
+
+  #[test]
+  fn begin_uv_adopt_allows_stdio_and_inherited() {
+    let mut table = FdTable::new();
+    // Untracked fds may be adopted by a uv wrap.
+    assert_eq!(table.begin_uv_adopt(11), Some(false));
+    // Stdio fds (0-2) are pre-registered but may be re-opened.
+    for fd in 0..=2 {
+      table.register(fd, test_file());
+      assert_eq!(table.begin_uv_adopt(fd), Some(false));
+    }
+    // An inherited extra stdio fd may be adopted and is reported as such.
+    table.register_inherited_extra_stdio(6, test_file());
+    assert_eq!(table.begin_uv_adopt(6), Some(true));
+    // Any other tracked fd is a duplicate -> rejected.
+    table.register(8, test_file());
+    assert_eq!(table.begin_uv_adopt(8), None);
+    table.register_uv_owned(12);
+    assert_eq!(table.begin_uv_adopt(12), None);
+  }
+
+  #[test]
+  fn finish_uv_adopt_consumes_inherited_entry() {
+    let mut table = FdTable::new();
+    table.register_inherited_extra_stdio(6, test_file());
+    table.finish_uv_adopt(6, true);
+    // The inherited entry is gone and the fd is now tracked as uv-owned.
+    assert!(table.contains(6));
+    assert!(!table.is_inherited_extra_stdio(6));
+    assert!(table.get(6).is_none());
+
+    // Adopting an untracked (or stdio) fd just registers it as uv-owned.
+    table.finish_uv_adopt(13, false);
+    assert!(table.contains(13));
+    assert!(table.get(13).is_none());
+  }
+
+  #[test]
+  fn default_matches_new() {
+    let table = FdTable::default();
+    assert!(!table.contains(0));
+  }
+}

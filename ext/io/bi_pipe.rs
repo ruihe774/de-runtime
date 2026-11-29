@@ -633,3 +633,158 @@ pub fn bi_pipe_pair_raw()
     }
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use std::io::Write as _;
+
+  use tokio::io::AsyncReadExt;
+  use tokio::io::AsyncWrite;
+  use tokio::io::AsyncWriteExt;
+
+  use super::*;
+
+  #[tokio::test]
+  async fn pair_round_trip() {
+    let (a, b) = bi_pipe_pair_raw().unwrap();
+    let mut a = BiPipe::from_raw(a).unwrap();
+    let mut b = BiPipe::from_raw(b).unwrap();
+
+    a.write_all(b"ping").await.unwrap();
+    let mut buf = [0u8; 4];
+    b.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"ping");
+
+    b.write_all(b"pong").await.unwrap();
+    let mut buf = [0u8; 4];
+    a.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"pong");
+
+    // Vectored writes go through the BiPipe implementation.
+    let bufs = [std::io::IoSlice::new(b"he"), std::io::IoSlice::new(b"y")];
+    a.write_vectored(&bufs).await.unwrap();
+    a.flush().await.unwrap();
+    let mut buf = [0u8; 3];
+    b.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"hey");
+
+    // Exercise unsplit: the halves still make a working pipe.
+    let (read_end, write_end) = b.split();
+    let mut b = BiPipe::unsplit(read_end, write_end);
+    a.write_all(b"bye").await.unwrap();
+    let mut buf = [0u8; 3];
+    b.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"bye");
+
+    // The vectored-write helpers on the split half, then shutdown.
+    let (_, mut write_half) = b.split();
+    let _ = write_half.is_write_vectored();
+    write_half
+      .write_vectored(&[std::io::IoSlice::new(b"x")])
+      .await
+      .unwrap();
+    write_half.flush().await.unwrap();
+    write_half.shutdown().await.unwrap();
+  }
+
+  #[test]
+  fn from_raw_rejects_non_socket() {
+    use std::os::fd::AsRawFd;
+    use std::os::fd::IntoRawFd;
+
+    let (read, _write) = os_pipe::pipe().unwrap();
+    // Validate the error path: a pipe is not a unix socket.
+    let borrowed = read.as_raw_fd();
+    assert!(BiPipe::from_raw(borrowed).is_err());
+    assert!(BiPipeResource::from_raw_handle(borrowed).is_err());
+    // `from_raw` did not take ownership, so release it here.
+    let raw = read.into_raw_fd();
+    unsafe { libc::close(raw) };
+
+    // A closed/invalid descriptor is rejected as well.
+    assert!(BiPipe::from_raw(-1).is_err());
+  }
+
+  #[tokio::test]
+  async fn send_and_receive_fd() {
+    use std::io::Read as _;
+    use std::os::fd::AsRawFd;
+    use std::os::fd::FromRawFd;
+
+    let (a, b) = bi_pipe_pair_raw().unwrap();
+    let (_, wr) = BiPipe::from_raw(a).unwrap().split();
+    let (rd, _) = BiPipe::from_raw(b).unwrap().split();
+
+    // An arbitrary fd to transfer: the read end of a plain pipe.
+    let (pipe_read, mut pipe_write) = os_pipe::pipe().unwrap();
+    let read_fd = pipe_read.as_raw_fd();
+
+    let nwritten = wr.send_with_fd(b"x", read_fd).await.unwrap();
+    assert_eq!(nwritten, 1);
+
+    let mut buf = [0u8; 4];
+    let (nread, received_fd) = rd.recv_with_fd(&mut buf).await.unwrap();
+    assert_eq!(nread, 1);
+    assert_eq!(&buf[..1], b"x");
+    let received_fd = received_fd.expect("an fd should have been received");
+
+    // The received descriptor refers to the same pipe read end.
+    pipe_write.write_all(b"hi").unwrap();
+    // SAFETY: `received_fd` was returned by recvmsg and is owned by us.
+    let mut received = unsafe { std::fs::File::from_raw_fd(received_fd) };
+    let mut data = [0u8; 2];
+    received.read_exact(&mut data).unwrap();
+    assert_eq!(&data, b"hi");
+  }
+
+  #[tokio::test]
+  async fn send_with_fd_rejects_invalid_fd() {
+    let (a, b) = bi_pipe_pair_raw().unwrap();
+    let (_, wr) = BiPipe::from_raw(a).unwrap().split();
+    let _keep_alive = BiPipe::from_raw(b).unwrap();
+
+    let err = wr.send_with_fd(b"x", -1).await.unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(libc::EBADF));
+  }
+
+  #[tokio::test]
+  async fn resource_read_write_and_backing_handle() {
+    use deno_core::Resource;
+
+    let (a, b) = bi_pipe_pair_raw().unwrap();
+    let resource = Rc::new(BiPipeResource::from_raw_handle(a).unwrap());
+    let (mut rd, mut wr) = BiPipe::from_raw(b).unwrap().split();
+
+    wr.write_all(b"ping").await.unwrap();
+    let mut buf = [0u8; 4];
+    let nread = resource.clone().read(&mut buf).await.unwrap();
+    assert_eq!(&buf[..nread], b"ping");
+
+    resource.clone().write(b"pong").await.unwrap();
+    let mut buf = [0u8; 4];
+    let nread = rd.read(&mut buf).await.unwrap();
+    assert_eq!(&buf[..nread], b"pong");
+
+    assert!(resource.clone().backing_handle().is_some());
+    assert!(resource.name().contains("BiPipeResource"));
+  }
+
+  #[tokio::test]
+  async fn close_cancels_pending_read() {
+    use deno_core::Resource;
+
+    let (a, b) = bi_pipe_pair_raw().unwrap();
+    let resource = Rc::new(BiPipeResource::from_raw_handle(a).unwrap());
+    // Keep the peer open so the read is genuinely pending rather than EOF.
+    let _keep_alive = BiPipe::from_raw(b).unwrap();
+
+    let mut buf = [0u8; 8];
+    let read = resource.clone().read(&mut buf);
+    let close = async {
+      tokio::task::yield_now().await;
+      resource.close();
+    };
+    let (read_result, ()) = tokio::join!(read, close);
+    assert!(read_result.is_err());
+  }
+}

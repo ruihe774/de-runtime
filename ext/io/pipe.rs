@@ -303,6 +303,7 @@ mod tests {
   use std::io::Write;
 
   use tokio::io::AsyncReadExt;
+  use tokio::io::AsyncWrite;
   use tokio::io::AsyncWriteExt;
 
   use super::*;
@@ -376,5 +377,83 @@ mod tests {
 
     a.await.unwrap();
     b.await.unwrap();
+  }
+
+  #[test]
+  fn test_pipe_try_clone() {
+    let (read, write) = pipe().unwrap();
+    let mut read_clone = read.try_clone().unwrap();
+    let mut write_clone = write.try_clone().unwrap();
+
+    // Both ends remain usable: write through one handle, read the original.
+    write_clone.write_all(b"hello").unwrap();
+    let mut buf: [u8; 5] = Default::default();
+    read_clone.read_exact(&mut buf).unwrap();
+    assert_eq!(&buf, b"hello");
+  }
+
+  #[test]
+  fn test_pipe_vectored_io_and_flush() {
+    let (mut read, mut write) = pipe().unwrap();
+
+    let all = b"hello";
+    let bufs = [io::IoSlice::new(b"hel"), io::IoSlice::new(b"lo")];
+    let nwritten = write.write_vectored(&bufs).unwrap();
+    write.write_all(&all[nwritten..]).unwrap();
+    write.flush().unwrap();
+
+    let mut a = [0u8; 3];
+    let mut b = [0u8; 2];
+    let mut read_bufs =
+      [io::IoSliceMut::new(&mut a), io::IoSliceMut::new(&mut b)];
+    read.read_vectored(&mut read_bufs).unwrap();
+    assert_eq!(&a, b"hel");
+    assert_eq!(&b, b"lo");
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn test_pipe_conversions() {
+    // Each conversion consumes an end, so use a fresh pair each time.
+    let (read, _write) = pipe().unwrap();
+    let _stdio: Stdio = read.into();
+    let (read, _write) = pipe().unwrap();
+    let _file: std::fs::File = read.into();
+    let (read, _write) = pipe().unwrap();
+    let _fd: std::os::unix::io::OwnedFd = read.into();
+
+    let (_read, write) = pipe().unwrap();
+    let _stdio: Stdio = write.into();
+    let (_read, write) = pipe().unwrap();
+    let _file: std::fs::File = write.into();
+    let (_read, write) = pipe().unwrap();
+    let _fd: std::os::unix::io::OwnedFd = write.into();
+  }
+
+  #[tokio::test]
+  async fn test_async_pipe_vectored_io_and_shutdown() {
+    let (read, write) = pipe().unwrap();
+    let mut read = read.into_async().unwrap();
+    let mut write = write.into_async().unwrap();
+
+    let _ = write.is_write_vectored();
+    let all = b"hello";
+    let bufs = [io::IoSlice::new(b"hel"), io::IoSlice::new(b"lo")];
+    let nwritten = write.write_vectored(&bufs).await.unwrap();
+    // Some transports implement vectored writes by writing only the first
+    // buffer; finish the message so the reader cannot block.
+    write.write_all(&all[nwritten..]).await.unwrap();
+    write.flush().await.unwrap();
+
+    let mut buf = [0u8; 5];
+    read.read_exact(&mut buf).await.unwrap();
+    assert_eq!(&buf, b"hello");
+
+    // Shutting down works (a no-op for unix pipe senders), and dropping the
+    // writer makes the reader observe EOF.
+    write.shutdown().await.unwrap();
+    drop(write);
+    let mut eof = [0u8; 1];
+    assert_eq!(read.read(&mut eof).await.unwrap(), 0);
   }
 }

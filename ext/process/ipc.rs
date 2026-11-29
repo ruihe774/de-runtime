@@ -580,6 +580,8 @@ mod tests {
   use std::rc::Rc;
 
   use deno_core::RcRef;
+  use deno_core::Resource as _;
+  use deno_core::serde_json;
   use deno_core::serde_json::json;
 
   use super::IpcJsonStreamResource;
@@ -760,5 +762,333 @@ mod tests {
 
     let empty = b"";
     assert_eq!(super::memchr(b'\n', empty), None);
+  }
+
+  #[test]
+  fn ref_tracker_toggles_once_per_state() {
+    let tracker = super::IpcRefTracker::new_test();
+    tracker.ref_();
+    tracker.ref_();
+    tracker.unref();
+    tracker.unref();
+  }
+
+  #[test]
+  fn ref_tracker_with_external_ops_tracker() {
+    let state = deno_core::OpState::new(None);
+    let tracker = super::IpcRefTracker::new(state.external_ops_tracker);
+    tracker.ref_();
+    tracker.ref_();
+    tracker.unref();
+    tracker.unref();
+    // Unrefing when not refed is a no-op.
+    tracker.unref();
+  }
+
+  #[test]
+  fn read_buffer_bookkeeping() {
+    let mut buffer = super::ReadBuffer::new();
+    assert!(buffer.needs_fill());
+    assert_eq!(buffer.get_mut().len(), super::INITIAL_CAPACITY);
+    assert!(buffer.available_mut().is_empty());
+
+    // Simulate a fill: pos starts at 0, cap is set to the read length.
+    buffer.cap = 4;
+    buffer.get_mut()[..4].copy_from_slice(b"abcd");
+    assert!(!buffer.needs_fill());
+    assert_eq!(&buffer.available_mut()[..], b"abcd");
+    buffer.consume(2);
+    assert_eq!(&buffer.available_mut()[..], b"cd");
+    // Consuming past the end clamps instead of overflowing.
+    buffer.consume(100);
+    assert!(buffer.needs_fill());
+    assert!(buffer.available_mut().is_empty());
+    #[cfg(unix)]
+    assert!(buffer.take_raw_fd().is_none());
+  }
+
+  #[test]
+  fn message_length_buffer_parses_big_endian_lengths() {
+    let mut buffer = super::MessageLengthBuffer::new();
+    // Incomplete lengths report `None` and expose the remaining slots.
+    assert!(buffer.message_len().is_none());
+    assert_eq!(buffer.available_mut().len(), 4);
+    buffer.available_mut()[..2].copy_from_slice(&0x0001u16.to_be_bytes());
+    buffer.update_pos_by(2);
+    assert!(buffer.message_len().is_none());
+    assert_eq!(buffer.available_mut().len(), 2);
+    buffer
+      .available_mut()
+      .copy_from_slice(&0x0203u16.to_be_bytes());
+    buffer.update_pos_by(2);
+    assert_eq!(buffer.message_len(), Some(0x0001_0203));
+    // Once parsed, the cached value is returned again.
+    assert_eq!(buffer.message_len(), Some(0x0001_0203));
+    // Position updates saturate at 4.
+    buffer.update_pos_by(10);
+    assert_eq!(buffer.pos, 4);
+  }
+
+  /// Creates an `IpcAdvancedStream` and the peer writer of a socket pair.
+  fn advanced_pair() -> (super::IpcAdvancedStream, tokio::net::UnixStream) {
+    let (a, b) = tokio::net::UnixStream::pair().unwrap();
+    let (read_half, _write_half) = a.into_split();
+    let stream = super::IpcAdvancedStream::new(read_half.into());
+    (stream, b)
+  }
+
+  fn frame(payload: &[u8]) -> Vec<u8> {
+    let mut out = (payload.len() as u32).to_be_bytes().to_vec();
+    out.extend_from_slice(payload);
+    out
+  }
+
+  #[tokio::test]
+  async fn advanced_stream_reads_length_prefixed_messages() {
+    use tokio::io::AsyncWriteExt;
+
+    let (mut stream, mut peer) = advanced_pair();
+
+    // A single message.
+    peer.write_all(&frame(b"hello")).await.unwrap();
+    let (msg, fd) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
+    assert_eq!(msg, b"hello");
+    assert!(fd.is_none());
+
+    // Two messages in one write are read one at a time.
+    let mut two = frame(b"one");
+    two.extend_from_slice(&frame(b"two"));
+    peer.write_all(&two).await.unwrap();
+    let (msg, _) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
+    assert_eq!(msg, b"one");
+    let (msg, _) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
+    assert_eq!(msg, b"two");
+
+    // A zero-length message yields an empty payload; a following message in
+    // the same read is left untouched.
+    let mut zero_and_next = frame(b"");
+    zero_and_next.extend_from_slice(&frame(b"z"));
+    peer.write_all(&zero_and_next).await.unwrap();
+    let (msg, _) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
+    assert!(msg.is_empty());
+    let (msg, _) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
+    assert_eq!(msg, b"z");
+
+    // The length may arrive separately from the payload.
+    peer.write_all(&(3u32).to_be_bytes()).await.unwrap();
+    peer.write_all(b"abc").await.unwrap();
+    let (msg, _) = stream.read_msg_bytes_and_raw_fd().await.unwrap().unwrap();
+    assert_eq!(msg, b"abc");
+
+    // Clean EOF between messages yields `None`.
+    drop(peer);
+    assert!(stream.read_msg_bytes_and_raw_fd().await.unwrap().is_none());
+  }
+
+  #[tokio::test]
+  async fn advanced_stream_reports_truncated_frames() {
+    use tokio::io::AsyncWriteExt;
+
+    // EOF before any length bytes.
+    {
+      let (mut stream, peer) = advanced_pair();
+      drop(peer);
+      assert!(stream.read_msg_bytes_and_raw_fd().await.unwrap().is_none());
+    }
+
+    // EOF after a partial length.
+    {
+      let (mut stream, mut peer) = advanced_pair();
+      peer.write_all(&[0, 0]).await.unwrap();
+      drop(peer);
+      let err = stream.read_msg_bytes_and_raw_fd().await.unwrap_err();
+      match err {
+        super::IpcAdvancedStreamError::Io(err) => {
+          assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+          assert!(err.to_string().contains("before message length"));
+        }
+      }
+    }
+
+    // EOF after a partial payload.
+    {
+      let (mut stream, mut peer) = advanced_pair();
+      peer.write_all(&5u32.to_be_bytes()).await.unwrap();
+      peer.write_all(b"ab").await.unwrap();
+      drop(peer);
+      let err = stream.read_msg_bytes_and_raw_fd().await.unwrap_err();
+      match err {
+        super::IpcAdvancedStreamError::Io(err) => {
+          assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+          assert!(err.to_string().contains("while reading message"));
+        }
+      }
+    }
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn advanced_resource_transfers_fds() {
+    use std::os::fd::AsRawFd;
+    use std::os::fd::FromRawFd;
+    use std::os::fd::OwnedFd;
+
+    use deno_io::bi_pipe_pair_raw;
+
+    let (a, b) = bi_pipe_pair_raw().unwrap();
+    let resource = Rc::new(
+      super::IpcAdvancedStreamResource::new(
+        a as i64,
+        super::IpcRefTracker::new_test(),
+      )
+      .unwrap(),
+    );
+    let (peer_read, peer_write) = deno_io::BiPipe::from_raw(b).unwrap().split();
+
+    // The fd to transfer: a dup of the read end of a plain pipe.
+    let (pipe_read, mut pipe_writer) = deno_io::pipe().unwrap();
+    let pipe_reader: std::fs::File = pipe_read.into();
+    let transferred_fd = unsafe { libc::dup(AsRawFd::as_raw_fd(&pipe_reader)) };
+
+    // Peer -> resource: send a framed message carrying the fd.
+    peer_write
+      .send_with_fd(&frame(b"payload"), transferred_fd)
+      .await
+      .unwrap();
+    let mut read_half = RcRef::map(resource.clone(), |r| &r.read_half)
+      .borrow_mut()
+      .await;
+    let (msg, fd) = read_half
+      .read_msg_bytes_and_raw_fd()
+      .await
+      .unwrap()
+      .unwrap();
+    assert_eq!(msg, b"payload");
+    let fd = fd.expect("fd should be transferred");
+    // SAFETY: `fd` is an owned descriptor received via SCM_RIGHTS.
+    // SAFETY: `fd` was received via SCM_RIGHTS and is owned by us.
+    let mut received = unsafe { std::fs::File::from_raw_fd(fd) };
+    std::io::Write::write_all(&mut pipe_writer, b"ok").unwrap();
+    let mut data = [0u8; 2];
+    std::io::Read::read_exact(&mut received, &mut data).unwrap();
+    assert_eq!(&data, b"ok");
+    drop(read_half);
+
+    // Resource -> peer: the write path also forwards an fd.
+    let dup = unsafe { libc::dup(AsRawFd::as_raw_fd(&pipe_reader)) };
+    resource
+      .clone()
+      .write_msg_bytes(&frame(b"x"), Some(dup))
+      .await
+      .unwrap();
+    let mut buf = [0u8; 16];
+    let (nread, out_fd) = peer_read.recv_with_fd(&mut buf).await.unwrap();
+    assert_eq!(&buf[..nread], &frame(b"x")[..]);
+    if let Some(fd) = out_fd {
+      // SAFETY: ownership of the received descriptor is ours.
+      drop(unsafe { OwnedFd::from_raw_fd(fd) });
+    }
+    resource.close();
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn json_resource_transfers_fds() {
+    use std::os::fd::AsRawFd;
+    use std::os::fd::FromRawFd;
+
+    use deno_io::bi_pipe_pair_raw;
+
+    let (a, b) = bi_pipe_pair_raw().unwrap();
+    let resource = Rc::new(
+      super::IpcJsonStreamResource::new(
+        a as i64,
+        super::IpcRefTracker::new_test(),
+      )
+      .unwrap(),
+    );
+    let (peer_read, peer_write) = deno_io::BiPipe::from_raw(b).unwrap().split();
+
+    // Peer -> resource: a newline-delimited message carrying an fd.
+    let (pipe_read, mut pipe_writer) = deno_io::pipe().unwrap();
+    let pipe_reader: std::fs::File = pipe_read.into();
+    let transferred_fd = unsafe { libc::dup(AsRawFd::as_raw_fd(&pipe_reader)) };
+    peer_write
+      .send_with_fd(b"\"hello\"\n", transferred_fd)
+      .await
+      .unwrap();
+
+    {
+      let mut read_half = RcRef::map(resource.clone(), |r| &r.read_half)
+        .borrow_mut()
+        .await;
+      let (value, fd) = read_half.read_msg_and_raw_fd().await.unwrap().unwrap();
+      assert_eq!(value, json!("hello"));
+      let fd = fd.expect("fd should be transferred");
+      // SAFETY: `fd` is an owned descriptor received via SCM_RIGHTS.
+      // SAFETY: `fd` was received via SCM_RIGHTS and is owned by us.
+      let mut received = unsafe { std::fs::File::from_raw_fd(fd) };
+      std::io::Write::write_all(&mut pipe_writer, b"ok").unwrap();
+      let mut data = [0u8; 2];
+      std::io::Read::read_exact(&mut received, &mut data).unwrap();
+      assert_eq!(&data, b"ok");
+    }
+
+    // Resource -> peer: the write path forwards the fd too.
+    let dup = unsafe { libc::dup(AsRawFd::as_raw_fd(&pipe_reader)) };
+    resource
+      .clone()
+      .write_msg_bytes(b"\"bye\"\n", Some(dup))
+      .await
+      .unwrap();
+    let mut buf = [0u8; 16];
+    let (nread, out_fd) = peer_read.recv_with_fd(&mut buf).await.unwrap();
+    assert_eq!(&buf[..nread], b"\"bye\"\n");
+    if let Some(fd) = out_fd {
+      // SAFETY: ownership of the received descriptor is ours.
+      drop(unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) });
+    }
+    resource.close();
+  }
+
+  #[tokio::test]
+  async fn json_stream_reads_multiple_chunks_and_errors() {
+    use tokio::io::AsyncWriteExt;
+
+    // A message larger than the read buffer exercises the accumulate path.
+    {
+      let (ipc, mut peer) = pair().await;
+      let long = "x".repeat(super::INITIAL_CAPACITY + 100);
+      let mut bytes = serde_json::to_vec(&long).unwrap();
+      bytes.push(b'\n');
+      peer.write_all(&bytes).await.unwrap();
+      let mut read_half = RcRef::map(ipc, |r| &r.read_half).borrow_mut().await;
+      let value = read_half.read_msg().await.unwrap().unwrap();
+      assert_eq!(value.as_str().unwrap(), long);
+    }
+
+    // EOF mid-message without a newline is an error.
+    {
+      let (ipc, mut peer) = pair().await;
+      peer.write_all(b"\"partial").await.unwrap();
+      peer.shutdown().await.unwrap();
+      let mut read_half = RcRef::map(ipc, |r| &r.read_half).borrow_mut().await;
+      let err = read_half.read_msg().await.unwrap_err();
+      match err {
+        super::IpcJsonStreamError::Io(err) => {
+          assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+          assert!(err.to_string().contains("while reading message"));
+        }
+        other => panic!("unexpected error: {other:?}"),
+      }
+    }
+
+    // A clean EOF returns `None`.
+    {
+      let (ipc, mut peer) = pair().await;
+      peer.shutdown().await.unwrap();
+      let mut read_half = RcRef::map(ipc, |r| &r.read_half).borrow_mut().await;
+      assert!(read_half.read_msg().await.unwrap().is_none());
+    }
   }
 }

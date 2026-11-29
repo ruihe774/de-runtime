@@ -2397,7 +2397,10 @@ mod deprecated {
 #[cfg(all(test, unix))]
 mod tests {
   use std::ffi::CString;
+  use std::path::Path;
+  use std::path::PathBuf;
 
+  use super::NpmProcessStateProvider;
   use super::UnixChildSetupStep;
   use super::apply_unix_child_setup;
   use super::check_identity_syscall_result;
@@ -2546,5 +2549,288 @@ mod tests {
       ]
     );
     assert_eq!(error.raw_os_error(), Some(libc::ENOENT));
+  }
+
+  #[test]
+  fn clear_nonblocking_clears_the_flag_and_reports_bad_fds() {
+    use std::os::fd::AsRawFd;
+
+    let (read, _write) = deno_io::pipe().unwrap();
+    let file: std::fs::File = read.into();
+    let fd = file.as_raw_fd();
+    // SAFETY: fcntl on a valid descriptor.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    assert_ne!(flags, -1);
+    // SAFETY: same descriptor, setting O_NONBLOCK.
+    assert_ne!(
+      unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) },
+      -1
+    );
+    super::clear_nonblocking(fd).unwrap();
+    // SAFETY: valid descriptor.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    assert_eq!(flags & libc::O_NONBLOCK, 0);
+    // A flag change is a no-op once the flag is already clear.
+    super::clear_nonblocking(fd).unwrap();
+
+    let err = super::clear_nonblocking(-1).unwrap_err();
+    assert_eq!(err.raw_os_error(), Some(libc::EBADF));
+  }
+
+  #[test]
+  fn stdio_or_fd_deserializes_and_converts() {
+    use deno_core::serde_json;
+
+    use super::StdioOrFd;
+
+    let value: StdioOrFd = serde_json::from_str(r#""inherit""#).unwrap();
+    assert!(matches!(value, StdioOrFd::Stdio(super::Stdio::Inherit)));
+    let value: StdioOrFd = serde_json::from_str(r#""piped""#).unwrap();
+    assert!(matches!(value, StdioOrFd::Stdio(super::Stdio::Piped)));
+    let value: StdioOrFd = serde_json::from_str(r#""null""#).unwrap();
+    assert!(matches!(value, StdioOrFd::Stdio(super::Stdio::Null)));
+    let value: StdioOrFd =
+      serde_json::from_str(r#""ipc_for_internal_use""#).unwrap();
+    assert!(value.is_ipc());
+
+    let value: StdioOrFd = serde_json::from_str("7").unwrap();
+    assert!(matches!(value, StdioOrFd::Fd(7)));
+    assert!(!value.is_ipc());
+
+    // Invalid values are rejected with descriptive errors.
+    assert!(serde_json::from_str::<StdioOrFd>("-1").is_err());
+    assert!(serde_json::from_str::<StdioOrFd>("1.5").is_err());
+    assert!(serde_json::from_str::<StdioOrFd>(r#""bogus""#).is_err());
+    assert!(serde_json::from_str::<StdioOrFd>("true").is_err());
+
+    // `Stdio::as_stdio` covers the internal IPC variant.
+    let _ = super::Stdio::IpcForInternalUse.as_stdio();
+    let _ = super::Stdio::Null.as_stdio();
+
+    // `StdioOrFd::as_stdio` dups valid fds and rejects invalid ones.
+    use std::os::fd::AsRawFd;
+    let (read, _write) = deno_io::pipe().unwrap();
+    let file: std::fs::File = read.into();
+    let fd = file.as_raw_fd();
+    assert!(StdioOrFd::Fd(fd).as_stdio().is_ok());
+    let err = StdioOrFd::Fd(-1).as_stdio().unwrap_err();
+    assert!(matches!(err, super::ProcessError::Io(_)));
+  }
+
+  #[test]
+  fn child_ipc_serialization_display() {
+    assert_eq!(super::ChildIpcSerialization::Json.to_string(), "json");
+    assert_eq!(
+      super::ChildIpcSerialization::Advanced.to_string(),
+      "advanced"
+    );
+  }
+
+  #[test]
+  fn npm_process_state_provider_default() {
+    let provider = super::EmptyNpmProcessStateProvider;
+    assert_eq!(provider.get_npm_process_state(), "");
+    assert!(format!("{provider:?}").contains("EmptyNpmProcessStateProvider"));
+  }
+
+  #[test]
+  fn env_var_key_hashing_and_comparison() {
+    use std::collections::HashSet;
+
+    let a = super::EnvVarKey::from_str("PATH");
+    let b = super::EnvVarKey::new(std::ffi::OsString::from("PATH"));
+    assert_eq!(a, b);
+    assert_eq!(a.comparison_value(), &std::ffi::OsString::from("PATH"));
+    assert_eq!(a.into_inner(), std::ffi::OsString::from("PATH"));
+
+    let mut set = HashSet::new();
+    set.insert(super::EnvVarKey::from_str("A"));
+    set.insert(super::EnvVarKey::from_str("A"));
+    set.insert(super::EnvVarKey::from_str("B"));
+    assert_eq!(set.len(), 2);
+  }
+
+  #[test]
+  fn compute_run_env_resolves_cwd_and_envs() {
+    // Absolute cwd is normalized.
+    let env =
+      super::compute_run_env(Some("/tmp/./deno"), &[], true, false).unwrap();
+    assert_eq!(env.cwd, PathBuf::from("/tmp/deno"));
+    assert!(env.set_cwd_on_command);
+
+    // Relative cwd is resolved against the process cwd.
+    let env = super::compute_run_env(Some("sub"), &[], true, false).unwrap();
+    assert_eq!(env.cwd, std::env::current_dir().unwrap().join("sub"));
+
+    // `clear_env` keeps only the provided variables.
+    let env = super::compute_run_env(
+      None,
+      &[("DENO_IO_ONLY".to_string(), "1".to_string())],
+      true,
+      false,
+    )
+    .unwrap();
+    assert_eq!(env.envs.len(), 1);
+    assert_eq!(
+      env
+        .envs
+        .get(&super::EnvVarKey::from_str("DENO_IO_ONLY"))
+        .unwrap(),
+      &std::ffi::OsString::from("1")
+    );
+    assert!(env.set_cwd_on_command);
+    assert_eq!(env.cwd, std::env::current_dir().unwrap());
+
+    // Inheriting the environment adds the provided variables.
+    let env = super::compute_run_env(
+      None,
+      &[("DENO_IO_ADDED".to_string(), "x".to_string())],
+      false,
+      true,
+    )
+    .unwrap();
+    assert_eq!(
+      env
+        .envs
+        .get(&super::EnvVarKey::from_str("DENO_IO_ADDED"))
+        .unwrap(),
+      &std::ffi::OsString::from("x")
+    );
+  }
+
+  #[test]
+  fn get_requires_allow_all_env_vars_filters_and_sorts() {
+    let mut envs = std::collections::HashMap::new();
+    envs.insert(
+      super::EnvVarKey::from_str("LD_PRELOAD"),
+      std::ffi::OsString::from("/evil.so"),
+    );
+    envs.insert(
+      super::EnvVarKey::from_str("dyld_insert_libraries"),
+      std::ffi::OsString::from("evil.dylib"),
+    );
+    envs.insert(
+      super::EnvVarKey::from_str("LD_EMPTY"),
+      std::ffi::OsString::from(""),
+    );
+    envs.insert(
+      super::EnvVarKey::from_str("HOME"),
+      std::ffi::OsString::from("/"),
+    );
+    // Too short to have the prefix.
+    envs.insert(
+      super::EnvVarKey::from_str("LD"),
+      std::ffi::OsString::from("1"),
+    );
+    let env = super::RunEnv {
+      envs,
+      cwd: PathBuf::from("."),
+      set_cwd_on_command: true,
+    };
+    assert_eq!(
+      super::get_requires_allow_all_env_vars(&env),
+      ["LD_PRELOAD", "dyld_insert_libraries"]
+    );
+  }
+
+  #[test]
+  fn resolve_path_joins_and_normalizes() {
+    assert_eq!(
+      super::resolve_path("a/../b", Path::new("/base")),
+      PathBuf::from("/base/b")
+    );
+    assert_eq!(
+      super::resolve_path("x", Path::new("/base")),
+      PathBuf::from("/base/x")
+    );
+  }
+
+  #[test]
+  fn resolve_cmd_handles_absolute_relative_and_path_lookup() {
+    let cwd = std::env::current_dir().unwrap();
+    let env = super::RunEnv {
+      envs: Default::default(),
+      cwd: cwd.clone(),
+      set_cwd_on_command: true,
+    };
+    assert_eq!(
+      super::resolve_cmd("/bin/../bin/sh", &env).unwrap(),
+      PathBuf::from("/bin/sh")
+    );
+    assert_eq!(
+      super::resolve_cmd("dir/tool", &env).unwrap(),
+      cwd.join("dir/tool")
+    );
+
+    // A relative path cannot be resolved when the cwd is unknown.
+    let unknown = super::RunEnv {
+      envs: Default::default(),
+      cwd: PathBuf::from("."),
+      set_cwd_on_command: false,
+    };
+    assert!(super::resolve_cmd("dir/tool", &unknown).is_err());
+
+    // PATH lookup uses the computed environment.
+    let tmp = TestBinDir::new();
+    let mut envs = std::collections::HashMap::new();
+    envs.insert(
+      super::EnvVarKey::from_str("PATH"),
+      std::ffi::OsString::from(tmp.0.as_os_str()),
+    );
+    let env = super::RunEnv {
+      envs,
+      cwd: tmp.0.clone(),
+      set_cwd_on_command: true,
+    };
+    assert_eq!(
+      super::resolve_cmd("deno_io_test_bin", &env).unwrap(),
+      tmp.0.join("deno_io_test_bin")
+    );
+    assert!(super::resolve_cmd("definitely-not-a-real-binary", &env).is_err());
+  }
+
+  #[test]
+  fn npm_process_state_tempfile_round_trips() {
+    use std::io::Read;
+    use std::io::Seek;
+    use std::os::fd::FromRawFd;
+
+    let fd = super::npm_process_state_tempfile(b"{\"state\":1}").unwrap();
+    assert!(fd >= 0);
+    // SAFETY: the helper returns an owned descriptor we may wrap and close.
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    // The write left the shared file offset at the end.
+    file.seek(std::io::SeekFrom::Start(0)).unwrap();
+    let mut contents = String::new();
+    file.read_to_string(&mut contents).unwrap();
+    assert_eq!(contents, "{\"state\":1}");
+  }
+
+  struct TestBinDir(PathBuf);
+
+  impl TestBinDir {
+    fn new() -> Self {
+      use std::sync::atomic::AtomicU64;
+      use std::sync::atomic::Ordering;
+      static COUNTER: AtomicU64 = AtomicU64::new(0);
+      let dir = std::env::temp_dir().join(format!(
+        "deno_process_test_{}_{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+      ));
+      std::fs::create_dir_all(&dir).unwrap();
+      let bin = dir.join("deno_io_test_bin");
+      std::fs::write(&bin, b"").unwrap();
+      use std::os::unix::fs::PermissionsExt;
+      std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755))
+        .unwrap();
+      Self(dir)
+    }
+  }
+
+  impl Drop for TestBinDir {
+    fn drop(&mut self) {
+      let _ = std::fs::remove_dir_all(&self.0);
+    }
   }
 }
