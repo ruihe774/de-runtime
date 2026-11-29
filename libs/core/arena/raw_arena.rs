@@ -402,6 +402,32 @@ mod tests {
   }
 
   #[test]
+  fn test_metadata_and_system_allocation() {
+    assert!(
+      RawArena::<usize>::allocation_size() >= std::mem::size_of::<usize>()
+    );
+    assert_eq!(
+      RawArena::<usize>::overhead(),
+      RawArena::<usize>::allocation_size() - std::mem::size_of::<usize>()
+    );
+
+    let arena = RawArena::<usize>::with_capacity(1);
+    unsafe {
+      let in_arena = allocate(&arena, 1);
+      // The block is full, so this entry comes from the system allocator.
+      let system = allocate(&arena, 2);
+      assert_eq!(*in_arena.as_ref(), 1);
+      assert_eq!(*system.as_ref(), 2);
+      assert_eq!(arena.remaining(), 0);
+      // Reclaiming a system-allocated entry deallocates it directly.
+      assert!(!arena.recycle(system));
+      // Reclaiming the last in-arena entry reports the block is empty.
+      assert!(arena.recycle(in_arena));
+      assert_eq!(arena.remaining(), 1);
+    }
+  }
+
+  #[test]
   fn test_add_remove_many() {
     let arena = RawArena::<usize>::with_capacity(1024);
     unsafe {
