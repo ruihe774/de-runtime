@@ -159,6 +159,9 @@ pub enum CryptoError {
   #[class("DOMExceptionOperationError")]
   #[error("decryption error - integrity check failed")]
   DecryptionError,
+  #[class("DOMExceptionOperationError")]
+  #[error("signing error")]
+  SigningError,
   #[class("DOMExceptionQuotaExceededError")]
   #[error(
     "The ArrayBufferView's byte length ({0}) exceeds the number of bytes of entropy available via this API (65536)"
@@ -289,7 +292,7 @@ pub(crate) fn sign_key_sync(
           .ok_or(CryptoError::InvalidKeyFormat)?;
         private_key
           .rsa_sign(hash, Some(salt_len), data)
-          .ok_or(CryptoError::InvalidKeyFormat)?
+          .ok_or(CryptoError::SigningError)?
       }
       Algorithm::Ecdsa => {
         let hash = args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)?;

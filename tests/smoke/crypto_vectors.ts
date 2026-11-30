@@ -528,11 +528,12 @@ const pssSignatures = [
     if (saltLength === 0) assertEquals(toHex(signed), expected);
   }
   // emLen - hLen - 2 = 128 - 32 - 2 = 94 is the maximum salt length.
-  // Oversized signing has a preexisting error-class issue; assert rejection
-  // without locking in TypeError instead of WebCrypto's OperationError.
-  for (const saltLength of [95, 0xffffffff]) {
-    await assertRejects(() =>
-      subtle.sign({ name: "RSA-PSS", saltLength }, privateKey, message)
+  // WebCrypto 21.4.1 step 3 requires OperationError on signing failure,
+  // including when the salt length exceeds the provider's integer range.
+  for (const saltLength of [95, 0x7fffffff, 0x80000000, 0xffffffff]) {
+    await assertRejects(
+      () => subtle.sign({ name: "RSA-PSS", saltLength }, privateKey, message),
+      "OperationError",
     );
     assertEquals(
       await subtle.verify(
@@ -542,6 +543,13 @@ const pssSignatures = [
         message,
       ),
       false,
+    );
+  }
+  // Values outside the WebIDL unsigned-long range remain TypeErrors.
+  for (const saltLength of [-1, 0x100000000]) {
+    await assertRejects(
+      () => subtle.sign({ name: "RSA-PSS", saltLength }, privateKey, message),
+      "TypeError",
     );
   }
 }
