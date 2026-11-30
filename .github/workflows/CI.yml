@@ -121,6 +121,7 @@ jobs:
           name: de-runtime-release-${{ matrix.target }}
           path: target/${{ matrix.target }}/release/de-runtime
           if-no-files-found: error
+          retention-days: 30
 
   build-release-win:
     name: Build release (x86_64-pc-windows-msvc)
@@ -149,6 +150,7 @@ jobs:
           name: de-runtime-release-x86_64-pc-windows-msvc
           path: target/release/de-runtime.exe
           if-no-files-found: error
+          retention-days: 30
 
   build-debug:
     name: Build debug (${{ matrix.target }})
@@ -221,6 +223,7 @@ jobs:
             target/${{ matrix.target }}/debug/de-runtime
             target/${{ matrix.target }}/debug/test_server
           if-no-files-found: error
+          retention-days: 7
 
   # Not instrumented for coverage (tests/coverage/rustc-wrapper.sh is a bash wrapper for the
   # Linux jobs), so there is no coverage report or Codecov upload here.
@@ -253,6 +256,7 @@ jobs:
             target/debug/de-runtime.exe
             target/debug/test_server.exe
           if-no-files-found: error
+          retention-days: 7
 
   lint:
     name: Lint
