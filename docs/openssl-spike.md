@@ -54,3 +54,46 @@ WebCrypto proper (`ext/crypto`, `libs/crypto` onto `openssl`/`openssl-sys`) is a
 ## Bottom line
 
 Feasible and recommended in the hybrid form: keep rustls, swap its provider to `rustls-openssl` (spike-proven with quinn), then migrate WebCrypto to `openssl`. Cryptographic implementations become the distro's problem, on a supported LTS until 2030; what remains in-tree is bindings plus one token-AES remnant inside quinn-proto.
+
+---
+
+# Update: provider-agnostic quinn (quinn #2701 / rustls 0.24) spike
+
+> Follow-up spike revisiting the "quinn-proto keeps a static provider" caveat above. Throwaway work: a clone of the PR branch in `/tmp/quinn-2701` (with a spike-only patch on a local `spike-no-provider` branch) and spike apps in `/tmp/qssl2701` / `/tmp/qssl2701-awslc`; nothing was implemented in any tree. Tested against quinn `main` (0.12.0), not this workspace's quinn 0.11.12 / rustls 0.23.46.
+
+## Upstream state (found by searching both repos)
+
+- **quinn [#2341](https://github.com/quinn-rs/quinn/issues/2341)** ("Support rustls feature without using ring or aws-lc-rs") is the open tracker for exactly this problem; the requester noted quinn-proto uses `ring` directly rather than through rustls. An earlier request, [#2253](https://github.com/quinn-rs/quinn/issues/2253), was closed, but contributor `ctz` there described half-finished work to make quinn's `crypto::rustls` use only `CryptoProvider` interfaces. His WIP branch (`jbp-retry-calculation-uses-rustls`, diverged, ~513 commits behind) implements the Retry-tag change plus a provider-HKDF-based HMAC key; it was never PR'd.
+- **The technical blocker was on the rustls side, and is fixed on rustls `main`:** the Retry tag needs a raw 16-byte AES-128-GCM key, but rustls 0.23's `AeadKey` can only be constructed publicly from `[u8; 32]`. `ctz`'s rustls PR [#2369](https://github.com/rustls/rustls/pull/2369) ("to support some changes I want to make in quinn") was closed unmerged, but issue [#2853](https://github.com/rustls/rustls/issues/2853) — filed explicitly to enable a `rustls-no-provider` feature in quinn — was fixed by [#2859](https://github.com/rustls/rustls/pull/2859), adding `impl From<[u8; 16]> for AeadKey`. Verified: the impl is on rustls `main` but **not** in the latest 0.23.x release (v0.23.46, what current quinn pins), so it only ships with rustls 0.24.
+- **Two alternative quinn PRs were rejected in favour of the provider-API route:** [#2632](https://github.com/quinn-rs/quinn/pull/2632) (direct OpenSSL backend in quinn; maintainer: "I'd definitely prefer to get [ctz's provider port] in first so we wouldn't have to deal with OpenSSL API directly in this crate") and [#2678](https://github.com/quinn-rs/quinn/pull/2678) (`rustls-no-provider` via RustCrypto `aes-gcm` for the Retry tag; maintainer unwilling to take even an optional RustCrypto dependency).
+- **[#2701](https://github.com/quinn-rs/quinn/pull/2701)** ("Update rustls dependencies to upstream 0.24") is the live vehicle: it ports quinn to rustls 0.24-dev and includes a commit reusing rustls `PacketKey` for Retry integrity. It is a prerequisite for #2671 (staged ClientHello acceptor), still open, with the author noting the retry cleanup depends on the 0.24 QUIC API shape.
+
+## What #2701 changes
+
+- Pins rustls git `main` at `35a8f439` (0.24.0-dev.2) in `Cargo.lock`, with the new split provider crates (`rustls` core, `rustls-ring`, `rustls-aws-lc-rs`) and a forked `rustls-platform-verifier`.
+- Retry tag: removes the direct `ring`/`aws-lc-rs` `aead` calls from `quinn-proto/src/crypto/rustls.rs`; `retry_key_for_version()` now builds the key via `initial_suite.quic.packet_key(AeadKey::from(key), Iv::from(nonce))` and seals/opens with packet number 0 (so the fixed nonce is used verbatim and the pseudo-packet is the AAD — a semantically exact match for RFC 9001 §5.8).
+- It does **not** add a provider-agnostic feature: `rustls-ring`/`rustls-aws-lc-rs` still each enable a direct `ring`/`aws-lc-rs` dependency, and `crypto/ring_like.rs` (HMAC reset key, HKDF token key, AES-256-GCM token AEAD) plus the `EndpointConfig::default()` / `ServerConfig::with_crypto()` defaults still use them.
+
+## Spike results
+
+| Test | Result |
+|---|---|
+| `cargo test -p quinn-proto --lib retry_integrity` (branch as-is, ring provider) | **Pass** |
+| Same, `--no-default-features --features rustls-aws-lc-rs,tracing-log,bloom` (aws-lc provider) | **Pass** |
+| `cargo test -p quinn-proto --lib`, `cargo test -p quinn --lib --tests` (branch as-is) | **Pass** (352 + 36 tests) |
+| Same branch after `cargo update` to rustls `main` HEAD (`c6eba8c5`, 0.24.0-dev.3) | **Fail**: 6× `E0061` — rustls added a `quic::Space` argument to `read_hs`/`process` after the branch's pinned snapshot |
+| Spike-only `rustls-no-provider = ["dep:rustls"]` feature added to quinn-proto (4 files, +9/−5, gates widened so `crypto::rustls` compiles without ring/aws-lc) | **Pass**: `cargo check -p quinn-proto --no-default-features --features rustls-no-provider`; `cargo tree -e normal` shows quinn-proto depends only on rustls core — no `ring`/`aws-lc-rs`/`openssl` |
+| End-to-end app on the no-provider build (provider supplied by the app; forced-Retry handshake; bi-directional stream echo), with `rustls-ring`'s provider | **Pass** |
+| Same app, only the provider swapped to `rustls-aws-lc-rs`'s | **Pass** (identical output) |
+
+End-to-end details worth recording:
+
+- The Retry tag produced through the provider's `PacketKey` matches the RFC 9001 Appendix A.4 test vector exactly (`04a265ba2eff4d829058fb3f0f2496ba`), and a forced `Incoming::retry()` handshake completes — so both `retry_tag` (server) and `is_valid_retry` (client) work provider-agnostically.
+- To run with no direct provider in quinn-proto, the app had to supply the two remaining non-TLS keys itself (~60 lines, using only the provider's public rustls API): an `HmacKey` built from the AES-128 suite's `hkdf_provider.hmac_sign` for the endpoint reset key, and a `HandshakeTokenKey` built from HKDF-expand plus the AES-256 suite's `quic::PacketKey` for validation/retry tokens. `configured_provider()` also has no meaning in this mode (rustls 0.24 removed the process-wide default provider; builders take an explicit `Arc<CryptoProvider>`), so convenience constructors (`with_single_cert`, `with_root_certificates`, `EndpointConfig::default`) are unavailable until quinn grows provider-taking variants — `ctz`'s WIP branch already prototyped an `EndpointConfig`-from-provider for this.
+- No released third-party provider targets rustls 0.24-dev yet (`rustls-openssl` 0.4.x is 0.23-only), so the cross-provider check used rustls's own two split provider crates as stand-ins.
+
+## Implications for this workspace
+
+- The original plan stands for the current tree: quinn 0.11.12 + rustls 0.23.46 + `rustls-openssl`, keeping `ring` as the small static remnant in quinn-proto. Nothing upstream changes that today.
+- The provider-agnostic end state is real and maintainer-endorsed, but gated on a chain that has not landed: rustls 0.24 release → quinn release consuming it (#2701 or a successor, rebased onto final 0.24) → a `rustls-openssl` (or equivalent) release against rustls 0.24 → then the quinn-proto feature-gate and token/reset-key port sketched above. Don't block the OpenSSL migration on it.
+- Even after #2701, watch the token/reset keys: in that branch they remain `ring`-backed, so the "one token-AES remnant" caveat above shrinks to HMAC/HKDF/token plumbing rather than disappearing, unless a follow-up ports them to the provider as in the spike (demonstrated feasible with existing 0.24 APIs).
