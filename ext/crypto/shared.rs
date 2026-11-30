@@ -103,14 +103,12 @@ pub fn ec_public_point_from(
 pub fn rsa_public_key_from_private(
   pkcs1_private: &[u8],
 ) -> Result<Vec<u8>, SharedError> {
-  let private_key = crate::formats::RsaPrivateKeyRef::from_der(pkcs1_private)
+  let private_key = pkcs1::RsaPrivateKey::from_der(pkcs1_private)
     .map_err(|_| SharedError::ExpectedValidPrivateKey)?;
-  crate::formats::RsaPublicKeyRef {
-    modulus: private_key.modulus,
-    public_exponent: private_key.public_exponent,
-  }
-  .to_der()
-  .map_err(|_| SharedError::ExpectedValidPublicKey)
+  private_key
+    .public_key()
+    .to_der()
+    .map_err(|_| SharedError::ExpectedValidPublicKey)
 }
 
 #[derive(Deserialize)]

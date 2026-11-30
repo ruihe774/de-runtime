@@ -27,6 +27,18 @@ function bytes(length: number, start = 0): Uint8Array {
   return out;
 }
 
+function fromHex(hex: string): Uint8Array {
+  return Uint8Array.from(
+    hex.match(/../g)!.map((pair) => parseInt(pair, 16)),
+  );
+}
+
+function toHex(bytes: ArrayBuffer | Uint8Array): string {
+  return Array.from(new Uint8Array(bytes as ArrayBuffer))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 // ---------------------------------------------------------------------------
 // Secret-key algorithms: raw / raw-secret imports.
 // ---------------------------------------------------------------------------
@@ -874,6 +886,126 @@ await rejects(
     ["encrypt"],
   );
   assertEquals((unwrapped.algorithm as AesKeyAlgorithm).length, 256);
+
+  // AES-KW known answers: RFC 3394 §4.1 (128-bit KEK), §4.2 (192-bit
+  // KEK, the case the safe aws_lc_rs key_wrap API cannot express) and
+  // §4.6 (256-bit KEK, 256-bit key).
+  for (
+    const [kekHex, keyHex, wrappedHex] of [
+      [
+        "000102030405060708090a0b0c0d0e0f",
+        "00112233445566778899aabbccddeeff",
+        "1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5",
+      ],
+      [
+        "000102030405060708090a0b0c0d0e0f1011121314151617",
+        "00112233445566778899aabbccddeeff",
+        "96778b25ae6ca435f92b5b97c050aed2468ab8a17ad84e5d",
+      ],
+      [
+        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "00112233445566778899aabbccddeeff000102030405060708090a0b0c0d0e0f",
+        "28c9f404c4b810f4cbccb35cfb87f8263f5786e2d80ed326cbc7f0e71a99f43bfb988b9b7a02dd21",
+      ],
+    ] as const
+  ) {
+    const katKek = await subtle.importKey(
+      "raw",
+      fromHex(kekHex),
+      "AES-KW",
+      false,
+      ["wrapKey", "unwrapKey"],
+    );
+    const katKey = await subtle.importKey(
+      "raw",
+      fromHex(keyHex),
+      { name: "AES-GCM" },
+      true,
+      ["encrypt"],
+    );
+    const wrapped = new Uint8Array(
+      await subtle.wrapKey("raw", katKey, katKek, "AES-KW"),
+    );
+    assertEquals(toHex(wrapped), wrappedHex);
+    const back = await subtle.unwrapKey(
+      "raw",
+      wrapped,
+      katKek,
+      "AES-KW",
+      { name: "AES-GCM" },
+      true,
+      ["encrypt"],
+    );
+    assertEquals(toHex(await subtle.exportKey("raw", back)), keyHex);
+    const tampered = new Uint8Array(wrapped);
+    tampered[0] ^= 1;
+    await rejects(
+      subtle.unwrapKey(
+        "raw",
+        tampered,
+        katKek,
+        "AES-KW",
+        { name: "AES-GCM" },
+        true,
+        ["encrypt"],
+      ),
+      "AES-KW tampered wrap",
+    );
+  }
+
+  // RFC 3394 requires at least two 64-bit blocks of plaintext; aws-lc
+  // enforces it (an 8-byte plaintext used to be wrapped).
+  const shortKek = await subtle.importKey(
+    "raw",
+    fromHex("000102030405060708090a0b0c0d0e0f"),
+    "AES-KW",
+    false,
+    ["wrapKey"],
+  );
+  const shortKey = await subtle.importKey(
+    "raw",
+    bytes(8),
+    { name: "HMAC", hash: "SHA-256" },
+    true,
+    ["sign"],
+  );
+  await rejects(
+    subtle.wrapKey("raw", shortKey, shortKek, "AES-KW"),
+    "AES-KW 8-byte plaintext",
+  );
+
+  // AES-CTR known answer: NIST SP 800-38A F.5.1 (CTR-AES128), which pins
+  // the hand-rolled counter in encrypt.rs.
+  const ctrKatKey = await subtle.importKey(
+    "raw",
+    fromHex("2b7e151628aed2a6abf7158809cf4f3c"),
+    "AES-CTR",
+    false,
+    ["encrypt", "decrypt"],
+  );
+  const ctrKatCounter = fromHex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff");
+  const ctrKatPlain = fromHex(
+    "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51",
+  );
+  const ctrKatCipher = new Uint8Array(
+    await subtle.encrypt(
+      { name: "AES-CTR", counter: ctrKatCounter, length: 128 },
+      ctrKatKey,
+      ctrKatPlain,
+    ),
+  );
+  assertEquals(
+    toHex(ctrKatCipher),
+    "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff",
+  );
+  const ctrKatBack = new Uint8Array(
+    await subtle.decrypt(
+      { name: "AES-CTR", counter: ctrKatCounter, length: 128 },
+      ctrKatKey,
+      ctrKatCipher,
+    ),
+  );
+  assertEquals(toHex(ctrKatBack), toHex(ctrKatPlain));
 
   for (const namedCurve of ["P-256", "P-384", "P-521"] as const) {
     const pair = await subtle.generateKey(

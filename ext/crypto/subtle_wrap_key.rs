@@ -11,10 +11,6 @@
 
 use std::borrow::Cow;
 
-use aws_lc_rs::cipher::DecryptingKey;
-use aws_lc_rs::cipher::DecryptionContext;
-use aws_lc_rs::cipher::EncryptingKey;
-use aws_lc_rs::cipher::UnboundCipherKey;
 use deno_core::v8;
 use deno_core::webidl::ContextFn;
 use deno_core::webidl::WebIdlConverter;
@@ -249,104 +245,23 @@ pub fn run_unwrap_key<'s>(
   Ok(key)
 }
 
-fn aes_algorithm(
-  key: &[u8],
-) -> Result<&'static aws_lc_rs::cipher::Algorithm, CryptoError> {
-  match key.len() {
-    16 => Ok(&aws_lc_rs::cipher::AES_128),
-    24 => Ok(&aws_lc_rs::cipher::AES_192),
-    32 => Ok(&aws_lc_rs::cipher::AES_256),
-    _ => Err(CryptoError::InvalidKeyLength),
-  }
-}
-
-/// RFC 3394 AES key wrap over the aws-lc AES block primitive (the safe
-/// `key_wrap` API has no AES-192 key, so the construction is done here
-/// for all three key sizes uniformly).
+/// RFC 3394 AES key wrap through aws-lc's FIPS module; the plaintext
+/// length rules (a multiple of 8 bytes, at least 16 bytes) are enforced
+/// there.
 fn aes_kw_wrap(
   wrapping_key: &SubtleKey,
   data: &[u8],
 ) -> Result<Vec<u8>, CryptoError> {
-  if !data.len().is_multiple_of(8) || data.len() < 8 {
-    return Err(CryptoError::DataInvalidSize);
-  }
-  let key = wrapping_key.raw.as_secret_key()?;
-  let cipher = EncryptingKey::ecb(
-    UnboundCipherKey::new(aes_algorithm(key)?, key)
-      .map_err(|_| CryptoError::EncryptionError)?,
-  )
-  .map_err(|_| CryptoError::EncryptionError)?;
-
-  let n = data.len() / 8;
-  let mut a = [0xa6u8; 8];
-  let mut r: Vec<[u8; 8]> = data
-    .chunks_exact(8)
-    .map(|c| c.try_into().unwrap())
-    .collect();
-  for j in 0..6u64 {
-    for i in 0..n as u64 {
-      let mut block = [0u8; 16];
-      block[..8].copy_from_slice(&a);
-      block[8..].copy_from_slice(&r[i as usize]);
-      cipher
-        .encrypt(&mut block)
-        .map_err(|_| CryptoError::EncryptionError)?;
-      let t = n as u64 * j + i + 1;
-      let msb = u64::from_be_bytes(block[..8].try_into().unwrap()) ^ t;
-      a = msb.to_be_bytes();
-      r[i as usize] = block[8..].try_into().unwrap();
-    }
-  }
-  let mut out = Vec::with_capacity(data.len() + 8);
-  out.extend_from_slice(&a);
-  for block in r {
-    out.extend_from_slice(&block);
-  }
-  Ok(out)
+  crate::key_wrap::wrap(wrapping_key.raw.as_secret_key()?, data)
 }
 
+/// RFC 3394 AES key unwrap through aws-lc's FIPS module, including its
+/// constant-time IV integrity check.
 fn aes_kw_unwrap(
   unwrapping_key: &SubtleKey,
   data: &[u8],
 ) -> Result<Vec<u8>, CryptoError> {
-  if !data.len().is_multiple_of(8) || data.len() < 16 {
-    return Err(CryptoError::DataInvalidSize);
-  }
-  let key = unwrapping_key.raw.as_secret_key()?;
-  let cipher = DecryptingKey::ecb(
-    UnboundCipherKey::new(aes_algorithm(key)?, key)
-      .map_err(|_| CryptoError::DecryptionError)?,
-  )
-  .map_err(|_| CryptoError::DecryptionError)?;
-
-  let n = data.len() / 8 - 1;
-  let mut a: [u8; 8] = data[..8].try_into().unwrap();
-  let mut r: Vec<[u8; 8]> = data[8..]
-    .chunks_exact(8)
-    .map(|c| c.try_into().unwrap())
-    .collect();
-  for j in (0..6u64).rev() {
-    for i in (0..n as u64).rev() {
-      let t = n as u64 * j + i + 1;
-      let msb = u64::from_be_bytes(a) ^ t;
-      let mut block = [0u8; 16];
-      block[..8].copy_from_slice(&msb.to_be_bytes());
-      block[8..].copy_from_slice(&r[i as usize]);
-      cipher
-        .decrypt(&mut block, DecryptionContext::None)
-        .map_err(|_| CryptoError::DecryptionError)?;
-      a = block[..8].try_into().unwrap();
-      r[i as usize] = block[8..].try_into().unwrap();
-    }
-  }
-  if a != [0xa6u8; 8] {
-    return Err(CryptoError::DecryptionError);
-  }
-  let mut out = Vec::with_capacity(n * 8);
-  for block in r {
-    out.extend_from_slice(&block);
-  }
-  Ok(out)
+  crate::key_wrap::unwrap(unwrapping_key.raw.as_secret_key()?, data)
 }
 
 /// Stringify a JWK to UTF-8 bytes, matching the legacy JS

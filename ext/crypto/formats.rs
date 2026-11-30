@@ -1,20 +1,18 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 //! ASN.1 wire formats (SPKI, PKCS#8, PKCS#1, ECDSA-Sig-Value) expressed
-//! with the `der` crate.
+//! with the RustCrypto format crates: `spki`, `pkcs8`, `pkcs1` and `der`.
 //!
-//! This module only encodes/decodes structures. It performs no
+//! These crates only encode/decode structures. This module performs no
 //! cryptographic operation and decides no cryptographic validity: every
 //! key or signature parsed here is subsequently parsed/used through
 //! aws-lc (see [`crate::evp`]) before it is trusted.
 
 use der::Decode;
 use der::Encode;
-use der::Sequence;
 use der::asn1::AnyRef;
 use der::asn1::BitStringRef;
 use der::asn1::ObjectIdentifier;
-use der::asn1::OctetStringRef;
 use der::asn1::UintRef;
 
 pub const RSA_ENCRYPTION_OID: ObjectIdentifier =
@@ -32,56 +30,19 @@ pub const ED25519_OID: ObjectIdentifier =
 pub const X25519_OID: ObjectIdentifier =
   ObjectIdentifier::new_unwrap("1.3.101.110");
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Sequence)]
-pub struct AlgorithmIdentifierRef<'a> {
-  pub oid: ObjectIdentifier,
-  pub parameters: Option<AnyRef<'a>>,
-}
-
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Sequence)]
-pub struct SubjectPublicKeyInfoRef<'a> {
-  pub algorithm: AlgorithmIdentifierRef<'a>,
-  pub subject_public_key: BitStringRef<'a>,
-}
-
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Sequence)]
-pub struct PrivateKeyInfoRef<'a> {
-  pub version: u8,
-  pub algorithm: AlgorithmIdentifierRef<'a>,
-  pub private_key: OctetStringRef<'a>,
-}
-
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Sequence)]
-pub struct RsaPublicKeyRef<'a> {
-  pub modulus: UintRef<'a>,
-  pub public_exponent: UintRef<'a>,
-}
-
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Sequence)]
-pub struct RsaPrivateKeyRef<'a> {
-  pub version: u8,
-  pub modulus: UintRef<'a>,
-  pub public_exponent: UintRef<'a>,
-  pub private_exponent: UintRef<'a>,
-  pub prime1: UintRef<'a>,
-  pub prime2: UintRef<'a>,
-  pub exponent1: UintRef<'a>,
-  pub exponent2: UintRef<'a>,
-  pub coefficient: UintRef<'a>,
-  /// OtherPrimeInfos (SEQUENCE OF) for multi-prime keys, captured as a
-  /// single ANY element; this fork rejects such keys elsewhere, the
-  /// field only keeps the DER shape faithful.
-  pub other_prime_infos: Option<AnyRef<'a>>,
-}
-
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Sequence)]
-pub struct EcdsaSignatureRef<'a> {
-  pub r: UintRef<'a>,
-  pub s: UintRef<'a>,
-}
-
-fn null_params() -> AnyRef<'static> {
-  AnyRef::new(der::Tag::Null, &[]).expect("empty NULL is valid")
+/// Algorithm parameters: a curve OID, the ASN.1 NULL RSA requires, or
+/// absent.
+fn parameters<'a>(
+  params_oid: Option<&'a ObjectIdentifier>,
+  params_null: bool,
+) -> Option<AnyRef<'a>> {
+  if let Some(p) = params_oid {
+    Some(AnyRef::from(p))
+  } else if params_null {
+    Some(AnyRef::NULL)
+  } else {
+    None
+  }
 }
 
 /// Encode a `SubjectPublicKeyInfo` for `oid` with optional OID parameters
@@ -93,15 +54,11 @@ pub fn encode_spki(
   params_null: bool,
   public_key: &[u8],
 ) -> Result<Vec<u8>, der::Error> {
-  let parameters = if let Some(p) = params_oid {
-    Some(AnyRef::from(p))
-  } else if params_null {
-    Some(null_params())
-  } else {
-    None
-  };
-  SubjectPublicKeyInfoRef {
-    algorithm: AlgorithmIdentifierRef { oid, parameters },
+  spki::SubjectPublicKeyInfo {
+    algorithm: spki::AlgorithmIdentifierRef {
+      oid,
+      parameters: parameters(params_oid, params_null),
+    },
     subject_public_key: BitStringRef::from_bytes(public_key)?,
   }
   .to_der()
@@ -109,37 +66,32 @@ pub fn encode_spki(
 
 pub fn parse_spki(
   der_bytes: &[u8],
-) -> Result<SubjectPublicKeyInfoRef<'_>, der::Error> {
-  SubjectPublicKeyInfoRef::from_der(der_bytes)
+) -> Result<spki::SubjectPublicKeyInfoRef<'_>, der::Error> {
+  spki::SubjectPublicKeyInfoRef::from_der(der_bytes)
 }
 
-/// Encode a PKCS#8 v1 `PrivateKeyInfo`. `private_key` is the content of
-/// the privateKey OCTET STRING (algorithm-specific bytes).
+/// Encode a PKCS#8 `PrivateKeyInfo`. `private_key` is the content of the
+/// privateKey OCTET STRING (algorithm-specific bytes).
 pub fn encode_pkcs8(
   oid: ObjectIdentifier,
   params_oid: Option<&ObjectIdentifier>,
   params_null: bool,
   private_key: &[u8],
 ) -> Result<Vec<u8>, der::Error> {
-  let parameters = if let Some(p) = params_oid {
-    Some(AnyRef::from(p))
-  } else if params_null {
-    Some(null_params())
-  } else {
-    None
-  };
-  PrivateKeyInfoRef {
-    version: 0,
-    algorithm: AlgorithmIdentifierRef { oid, parameters },
-    private_key: OctetStringRef::new(private_key)?,
-  }
+  pkcs8::PrivateKeyInfo::new(
+    spki::AlgorithmIdentifierRef {
+      oid,
+      parameters: parameters(params_oid, params_null),
+    },
+    private_key,
+  )
   .to_der()
 }
 
 pub fn parse_pkcs8(
   der_bytes: &[u8],
-) -> Result<PrivateKeyInfoRef<'_>, der::Error> {
-  PrivateKeyInfoRef::from_der(der_bytes)
+) -> Result<pkcs8::PrivateKeyInfo<'_>, der::Error> {
+  pkcs8::PrivateKeyInfo::from_der(der_bytes)
 }
 
 /// Wrap a PKCS#1 `RSAPrivateKey` as a PKCS#8 document (for EVP parsing).
@@ -158,6 +110,12 @@ pub fn ec_point_to_spki(
   point: &[u8],
 ) -> Result<Vec<u8>, der::Error> {
   encode_spki(EC_PUBLIC_KEY_OID, Some(&curve_oid), false, point)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, der::Sequence)]
+struct EcdsaSignatureRef<'a> {
+  r: UintRef<'a>,
+  s: UintRef<'a>,
 }
 
 /// Transcode a raw `r || s` ECDSA signature to DER (ECDSA-Sig-Value).

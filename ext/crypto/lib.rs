@@ -29,6 +29,7 @@ mod generate_key;
 mod import_key;
 mod key;
 mod key_store;
+mod key_wrap;
 mod make_key;
 mod node_interop;
 mod shared;
@@ -149,9 +150,6 @@ pub enum CryptoError {
   #[class(generic)]
   #[error(transparent)]
   Base64Decode(#[from] base64::DecodeError),
-  #[class(type)]
-  #[error("Data must be multiple of 8 bytes")]
-  DataInvalidSize,
   #[class(type)]
   #[error("Invalid key length")]
   InvalidKeyLength,

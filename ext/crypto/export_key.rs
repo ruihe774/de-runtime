@@ -169,7 +169,7 @@ pub(crate) fn export_key_rsa(
     }
     ExportKeyFormat::JwkPublic => {
       let public_key = key_data.as_rsa_public_key()?;
-      let public_key = formats::RsaPublicKeyRef::from_der(&public_key)
+      let public_key = pkcs1::RsaPublicKey::from_der(&public_key)
         .map_err(|_| SharedError::FailedDecodePublicKey)?;
 
       Ok(ExportKeyResult::JwkPublicRsa {
@@ -181,7 +181,7 @@ pub(crate) fn export_key_rsa(
       let private_key = key_data.as_rsa_private_key()?;
       // The eight PKCS#1 integers are read through a `der` structure
       // over the key's DER bytes (no sys extraction).
-      let private_key = formats::RsaPrivateKeyRef::from_der(private_key)
+      let private_key = pkcs1::RsaPrivateKey::from_der(private_key)
         .map_err(|_| SharedError::FailedDecodePrivateKey)?;
 
       Ok(ExportKeyResult::JwkPrivateRsa {
