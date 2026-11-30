@@ -142,12 +142,6 @@ fn export_asym_spki(
     }
     "Ed25519" => export_okp_spki(raw, &crate::ed25519::ED25519_OID),
     "X25519" => export_okp_spki(raw, &crate::x25519::X25519_OID),
-    "X448" => export_okp_spki(raw, &crate::x448::X448_OID),
-    "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" => {
-      let variant = mldsa_variant(name);
-      crate::mldsa::mldsa_export_spki(variant, raw.bytes())
-        .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))
-    }
     other => Err(type_error(format!("Unsupported algorithm: {other}"))),
   }
 }
@@ -178,40 +172,17 @@ fn export_asym_pkcs8(
       let opts = ExportKeyOptions::new(ExportKeyFormat::Pkcs8, alg);
       result_bytes(export_key_with_raw(opts, raw))
     }
-    "Ed25519" => export_okp_pkcs8(raw, &crate::ed25519::ED25519_OID, 0x20),
-    "X25519" => export_okp_pkcs8(raw, &crate::x25519::X25519_OID, 0x20),
-    "X448" => export_okp_pkcs8(raw, &crate::x448::X448_OID, 0x38),
-    "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" => {
-      let variant = mldsa_variant(name);
-      let seed = raw.seed().ok_or_else(|| {
-        type_error(format!("Cannot export {name} private key without a seed"))
-      })?;
-      crate::mldsa::mldsa_export_pkcs8(variant, seed)
-        .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))
-    }
+    "Ed25519" => export_okp_pkcs8(raw, &crate::ed25519::ED25519_OID),
+    "X25519" => export_okp_pkcs8(raw, &crate::x25519::X25519_OID),
     other => Err(type_error(format!("Unsupported algorithm: {other}"))),
   }
 }
 
 fn export_okp_spki(
   raw: &RawKeyData,
-  oid: &const_oid::ObjectIdentifier,
+  oid: &der::asn1::ObjectIdentifier,
 ) -> Result<Vec<u8>, CryptoError> {
-  use spki::der::Encode;
-  let bit_string = spki::der::asn1::BitString::from_bytes(raw.bytes())
-    .map_err(|e| {
-      CryptoError::Other(JsErrorBox::type_error(format!(
-        "OKP SPKI encode failed: {e:?}"
-      )))
-    })?;
-  let info = spki::SubjectPublicKeyInfo {
-    algorithm: spki::AlgorithmIdentifierOwned {
-      oid: *oid,
-      parameters: None,
-    },
-    subject_public_key: bit_string,
-  };
-  info.to_der().map_err(|e| {
+  crate::formats::encode_spki(*oid, None, false, raw.bytes()).map_err(|e| {
     CryptoError::Other(JsErrorBox::type_error(format!(
       "OKP SPKI encode failed: {e:?}"
     )))
@@ -220,38 +191,23 @@ fn export_okp_spki(
 
 fn export_okp_pkcs8(
   raw: &RawKeyData,
-  oid: &const_oid::ObjectIdentifier,
-  inner_len_byte: u8,
+  oid: &der::asn1::ObjectIdentifier,
 ) -> Result<Vec<u8>, CryptoError> {
-  use rsa::pkcs8 as pk8;
-  use rsa::pkcs8::der::Encode;
-  // CurvePrivateKey ::= OCTET STRING. The PKCS#8 wrapper provides:
-  //   [0x04, inner_len, ...raw bytes].
-  let inner_len = raw.bytes().len() as u8;
-  let mut wrapped = Vec::with_capacity(2 + raw.bytes().len());
-  wrapped.push(0x04);
-  wrapped.push(inner_len);
-  wrapped.extend_from_slice(raw.bytes());
-  let pk = pk8::PrivateKeyInfo {
-    algorithm: pk8::AlgorithmIdentifierRef {
-      oid: *oid,
-      parameters: None,
-    },
-    private_key: &wrapped,
-    public_key: None,
-  };
-  let mut out = pk.to_der().map_err(|e| {
+  use der::Encode as _;
+  use der::asn1::OctetStringRef;
+  // CurvePrivateKey ::= OCTET STRING wrapping the raw bytes.
+  let inner = OctetStringRef::new(raw.bytes())
+    .and_then(|o| o.to_der())
+    .map_err(|e| {
+      CryptoError::Other(JsErrorBox::type_error(format!(
+        "OKP PKCS8 encode failed: {e:?}"
+      )))
+    })?;
+  crate::formats::encode_pkcs8(*oid, None, false, &inner).map_err(|e| {
     CryptoError::Other(JsErrorBox::type_error(format!(
       "OKP PKCS8 encode failed: {e:?}"
     )))
-  })?;
-  // The legacy JS wrote `data[15] = inner_len_byte` to set the inner
-  // OCTET STRING length byte. Match the legacy behavior for byte-perfect
-  // parity with consumers that grew tolerant of the original encoder.
-  if out.len() > 15 {
-    out[15] = inner_len_byte;
-  }
-  Ok(out)
+  })
 }
 
 fn ec_curve(named: Option<&str>) -> Result<EcNamedCurve, CryptoError> {
@@ -260,15 +216,6 @@ fn ec_curve(named: Option<&str>) -> Result<EcNamedCurve, CryptoError> {
     Some("P-384") => Ok(EcNamedCurve::P384),
     Some("P-521") => Ok(EcNamedCurve::P521),
     _ => Err(type_error("Unsupported namedCurve".to_string())),
-  }
-}
-
-fn mldsa_variant(name: &str) -> u8 {
-  match name {
-    "ML-DSA-44" => 0,
-    "ML-DSA-65" => 1,
-    "ML-DSA-87" => 2,
-    _ => unreachable!(),
   }
 }
 
@@ -499,14 +446,7 @@ fn read_key_data_from_v8<'s>(
       _ => RawKeyData::Raw(boxed),
     });
   }
-  // SeededPrivate form.
-  let pk = read_uint8array_member(scope, data_obj, b"privateKey")
-    .ok_or_else(|| type_error("Missing keyData.privateKey".to_string()))?;
-  let seed = read_uint8array_member(scope, data_obj, b"seed");
-  Ok(RawKeyData::SeededPrivate {
-    seed: seed.map(|s| s.into_boxed_slice()),
-    private_key: pk.into_boxed_slice(),
-  })
+  Err(type_error("Missing keyData.type".to_string()))
 }
 
 fn read_uint8array_member<'s>(
@@ -541,14 +481,6 @@ pub fn import_sync<'s>(
   extractable: bool,
   usages: Vec<String>,
 ) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-  // ChaCha20-Poly1305 only knows `raw-secret`; legacy node interop
-  // passes `raw` so map it on the way in.
-  let format =
-    if format == KeyFormat::Raw && algorithm.name == "ChaCha20-Poly1305" {
-      KeyFormat::RawSecret
-    } else {
-      format
-    };
   let data = ImportKeyData::from_v8(scope, key_data, format)?;
   run_import_key(scope, format, &algorithm, data, extractable, &usages)
 }

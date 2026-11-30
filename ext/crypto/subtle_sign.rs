@@ -3,11 +3,10 @@
 //! `SubtleCrypto.sign()` body in Rust.
 //!
 //! `WebIdlConverter` for the per-operation `AlgorithmIdentifier`
-//! (`RSASSA-PKCS1-v1_5`, `RSA-PSS`, `ECDSA`, `HMAC`, `Ed25519`,
-//! `ML-DSA-44` / `ML-DSA-65` / `ML-DSA-87`), the per-algorithm spec
-//! validation (key type, named curve, etc.), and dispatch into the
-//! existing per-algorithm sign helpers exported from [`crate::lib`],
-//! [`crate::ed25519`], and [`crate::mldsa`].
+//! (`RSASSA-PKCS1-v1_5`, `RSA-PSS`, `ECDSA`, `HMAC`, `Ed25519`),
+//! the per-algorithm spec validation (key type, named curve, etc.),
+//! and dispatch into the existing per-algorithm sign helpers exported
+//! from [`crate::lib`] and [`crate::ed25519`].
 
 use std::borrow::Cow;
 
@@ -25,7 +24,6 @@ use crate::ed25519::ed25519_sign_into;
 use crate::key::Algorithm;
 use crate::key::CryptoHash;
 use crate::key::CryptoNamedCurve;
-use crate::mldsa::mldsa_sign;
 use crate::shared::ShaHash;
 use crate::sign_key_sync;
 use crate::subtle_encrypt::extract_name_and_obj;
@@ -50,20 +48,7 @@ pub enum SubtleSignParams {
     hash: String,
   },
   Hmac,
-  Kmac {
-    name: &'static str,
-    output_length: u32,
-    customization: Option<Vec<u8>>,
-  },
   Ed25519,
-  MlDsa {
-    variant: u8,
-    context: Option<Vec<u8>>,
-  },
-  SlhDsa {
-    variant: crate::slhdsa::SlhDsaVariantId,
-    context: Option<Vec<u8>>,
-  },
   Unknown(String),
 }
 
@@ -74,14 +59,7 @@ impl SubtleSignParams {
       Self::RsaPss { .. } => "RSA-PSS",
       Self::Ecdsa { .. } => "ECDSA",
       Self::Hmac => "HMAC",
-      Self::Kmac { name, .. } => name,
       Self::Ed25519 => "Ed25519",
-      Self::MlDsa { variant, .. } => match variant {
-        0 => "ML-DSA-44",
-        1 => "ML-DSA-65",
-        _ => "ML-DSA-87",
-      },
-      Self::SlhDsa { variant, .. } => crate::slhdsa::params(*variant).name,
       Self::Unknown(n) => n,
     }
   }
@@ -124,97 +102,15 @@ impl<'a> WebIdlConverter<'a> for SubtleSignParams {
         Ok(Self::Ecdsa { hash })
       }
       "HMAC" => Ok(Self::Hmac),
-      "KMAC128" | "KMAC256" => {
-        let obj =
-          maybe_obj.ok_or_else(|| missing_dict(prefix.clone(), &context))?;
-        let output_length = read_required_u32(
-          scope,
-          obj,
-          "outputLength",
-          prefix.clone(),
-          &context,
-        )?;
-        let customization = read_optional_buffer_source(
-          scope,
-          obj,
-          "customization",
-          prefix.clone(),
-          &context,
-        )?;
-        Ok(Self::Kmac {
-          name: canonical,
-          output_length,
-          customization,
-        })
-      }
       "Ed25519" => Ok(Self::Ed25519),
-      "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" => {
-        let variant = match canonical {
-          "ML-DSA-44" => 0,
-          "ML-DSA-65" => 1,
-          _ => 2,
-        };
-        let context_bytes = match maybe_obj {
-          Some(o) => read_optional_buffer_source(
-            scope,
-            o,
-            "context",
-            prefix.clone(),
-            &context,
-          )?,
-          None => None,
-        };
-        Ok(Self::MlDsa {
-          variant,
-          context: context_bytes,
-        })
-      }
-      _ if let Some(variant) = crate::slhdsa::variant_from_name(canonical) => {
-        let context_bytes = match maybe_obj {
-          Some(o) => read_optional_buffer_source(
-            scope,
-            o,
-            "context",
-            prefix.clone(),
-            &context,
-          )?,
-          None => None,
-        };
-        Ok(Self::SlhDsa {
-          variant,
-          context: context_bytes,
-        })
-      }
       _ => unreachable!(),
     }
   }
 }
 
 fn canonical_sign_name(name: &str) -> Option<&'static str> {
-  const NAMES: &[&str] = &[
-    "RSASSA-PKCS1-v1_5",
-    "RSA-PSS",
-    "ECDSA",
-    "HMAC",
-    "KMAC128",
-    "KMAC256",
-    "Ed25519",
-    "ML-DSA-44",
-    "ML-DSA-65",
-    "ML-DSA-87",
-    "SLH-DSA-SHA2-128s",
-    "SLH-DSA-SHA2-128f",
-    "SLH-DSA-SHA2-192s",
-    "SLH-DSA-SHA2-192f",
-    "SLH-DSA-SHA2-256s",
-    "SLH-DSA-SHA2-256f",
-    "SLH-DSA-SHAKE-128s",
-    "SLH-DSA-SHAKE-128f",
-    "SLH-DSA-SHAKE-192s",
-    "SLH-DSA-SHAKE-192f",
-    "SLH-DSA-SHAKE-256s",
-    "SLH-DSA-SHAKE-256f",
-  ];
+  const NAMES: &[&str] =
+    &["RSASSA-PKCS1-v1_5", "RSA-PSS", "ECDSA", "HMAC", "Ed25519"];
   NAMES.iter().copied().find(|n| n.eq_ignore_ascii_case(name))
 }
 
@@ -337,8 +233,7 @@ pub(crate) fn read_optional_buffer_source<'a, 'b>(
   }
   if let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(val) {
     // Reject views backed by a `SharedArrayBuffer` to match the JS
-    // `webidl.converters.BufferSource` contract (cSHAKE
-    // `functionName`/`customization`, ML-DSA `context`, ECDH-derive
+    // `webidl.converters.BufferSource` contract (ECDH-derive
     // `info`, etc.).
     if let Some(ab) = view.buffer(scope) {
       let ab_val: v8::Local<v8::Value> = ab.into();
@@ -498,11 +393,6 @@ pub fn run(
       );
       sign_key_sync(key_data, args, &data)
     }
-    SubtleSignParams::Kmac {
-      output_length,
-      customization,
-      ..
-    } => run_kmac(&key, &data, output_length, customization),
     SubtleSignParams::Ed25519 => {
       if key.key_type != CryptoKeyType::Private {
         return Err(invalid_access("Key type not supported".to_string()));
@@ -514,62 +404,10 @@ pub fn run(
       }
       Ok(signature)
     }
-    SubtleSignParams::MlDsa { variant, context } => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access("Key type not supported".to_string()));
-      }
-      mldsa_sign(
-        variant,
-        key.raw.expanded_private_key(),
-        &data,
-        context.as_deref(),
-      )
-      .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))
-    }
-    SubtleSignParams::SlhDsa { variant, context } => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access("Key type not supported".to_string()));
-      }
-      crate::slhdsa::sign(
-        variant,
-        key.raw.expanded_private_key(),
-        &data,
-        context.as_deref(),
-      )
-      .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))
-    }
     SubtleSignParams::Unknown(name) => Err(not_supported(format!(
       "Algorithm '{name}' is not supported"
     ))),
   }
-}
-
-pub(crate) fn run_kmac(
-  key: &SubtleKey,
-  data: &[u8],
-  output_length_bits: u32,
-  customization: Option<Vec<u8>>,
-) -> Result<Vec<u8>, CryptoError> {
-  if key.key_type != CryptoKeyType::Secret {
-    return Err(invalid_access("Key type not supported".to_string()));
-  }
-  if output_length_bits == 0 || !output_length_bits.is_multiple_of(8) {
-    return Err(op_error("Invalid KMAC outputLength".to_string()));
-  }
-  let customization = customization.unwrap_or_default();
-  let mut mac = match key.algorithm_name.as_str() {
-    "KMAC128" => tiny_keccak::Kmac::v128(key.raw.bytes(), &customization),
-    "KMAC256" => tiny_keccak::Kmac::v256(key.raw.bytes(), &customization),
-    _ => {
-      return Err(invalid_access(
-        "KMAC operation does not match key algorithm".to_string(),
-      ));
-    }
-  };
-  tiny_keccak::Hasher::update(&mut mac, data);
-  let mut out = vec![0u8; (output_length_bits / 8) as usize];
-  tiny_keccak::Hasher::finalize(mac, &mut out);
-  Ok(out)
 }
 
 fn sha_to_crypto_hash(h: ShaHash) -> CryptoHash {
@@ -578,9 +416,6 @@ fn sha_to_crypto_hash(h: ShaHash) -> CryptoHash {
     ShaHash::Sha256 => CryptoHash::Sha256,
     ShaHash::Sha384 => CryptoHash::Sha384,
     ShaHash::Sha512 => CryptoHash::Sha512,
-    ShaHash::Sha3_256 => CryptoHash::Sha3_256,
-    ShaHash::Sha3_384 => CryptoHash::Sha3_384,
-    ShaHash::Sha3_512 => CryptoHash::Sha3_512,
   }
 }
 

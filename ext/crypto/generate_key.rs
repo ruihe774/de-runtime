@@ -2,13 +2,7 @@
 
 use aws_lc_rs::rand::SecureRandom;
 use aws_lc_rs::signature::EcdsaKeyPair;
-use elliptic_curve::pkcs8::EncodePrivateKey;
-use elliptic_curve::rand_core::OsRng;
-use num_traits::FromPrimitive;
-use once_cell::sync::Lazy;
-use rsa::BigUint;
-use rsa::RsaPrivateKey;
-use rsa::pkcs1::EncodeRsaPrivateKey;
+use der::Decode as _;
 
 use crate::shared::*;
 
@@ -39,12 +33,6 @@ pub enum GenerateKeyError {
   #[error("Unsupported algorithm")]
   UnsupportedAlgorithm,
 }
-
-// Allowlist for RSA public exponents.
-static PUB_EXPONENT_1: Lazy<BigUint> =
-  Lazy::new(|| BigUint::from_u64(3).unwrap());
-static PUB_EXPONENT_2: Lazy<BigUint> =
-  Lazy::new(|| BigUint::from_u64(65537).unwrap());
 
 /// Rust-callable view of the RSA keygen path. Returns raw PKCS#1 DER
 /// bytes ready to feed [`crate::shared::RawKeyData::Private`].
@@ -79,50 +67,38 @@ fn generate_key_rsa(
   modulus_length: u32,
   public_exponent: &[u8],
 ) -> Result<Vec<u8>, GenerateKeyError> {
-  let exponent = BigUint::from_bytes_be(public_exponent);
-  if exponent != *PUB_EXPONENT_1 && exponent != *PUB_EXPONENT_2 {
+  // Allowlist for RSA public exponents (3 and 65537), ignoring any
+  // leading zero bytes in the big-endian encoding.
+  let exponent = public_exponent
+    .iter()
+    .skip_while(|&&b| b == 0)
+    .copied()
+    .collect::<Vec<u8>>();
+  if exponent != [3] && exponent != [1, 0, 1] {
     return Err(GenerateKeyError::BadPublicExponent);
   }
 
-  let mut rng = OsRng;
-
-  let private_key =
-    RsaPrivateKey::new_with_exp(&mut rng, modulus_length as usize, &exponent)
-      .map_err(|_| GenerateKeyError::FailedRSAKeyGeneration)?;
-
-  let private_key = private_key
-    .to_pkcs1_der()
-    .map_err(|_| GenerateKeyError::FailedRSAKeySerialization)?;
-
-  Ok(private_key.as_bytes().to_vec())
-}
-
-fn generate_key_ec_p521() -> Result<Vec<u8>, GenerateKeyError> {
-  let mut rng = OsRng;
-  let key = p521::SecretKey::random(&mut rng);
+  // Supported modulus lengths/exponents go through the EVP keygen
+  // helper; the generated PKCS#8 is unwrapped to the PKCS#1 form the
+  // rest of the crate stores.
+  let key = crate::evp::rsa_generate_key(modulus_length, &exponent)
+    .ok_or(GenerateKeyError::FailedRSAKeyGeneration)?;
   let pkcs8 = key
-    .to_pkcs8_der()
-    .map_err(|_| GenerateKeyError::FailedECKeyGeneration)?;
-  Ok(pkcs8.as_bytes().to_vec())
+    .marshal_private_pkcs8()
+    .ok_or(GenerateKeyError::FailedRSAKeySerialization)?;
+  let pk_info = pkcs8::PrivateKeyInfoRef::from_der(&pkcs8)
+    .map_err(|_| GenerateKeyError::FailedRSAKeySerialization)?;
+  Ok(pk_info.private_key.as_bytes().to_vec())
 }
 
 fn generate_key_ec(
   named_curve: EcNamedCurve,
 ) -> Result<Vec<u8>, GenerateKeyError> {
-  let curve = match named_curve {
-    EcNamedCurve::P256 => {
-      &aws_lc_rs::signature::ECDSA_P256_SHA256_FIXED_SIGNING
-    }
-    EcNamedCurve::P384 => {
-      &aws_lc_rs::signature::ECDSA_P384_SHA384_FIXED_SIGNING
-    }
-    EcNamedCurve::P521 => return generate_key_ec_p521(),
-  };
-
   let rng = aws_lc_rs::rand::SystemRandom::new();
 
-  let pkcs8 = EcdsaKeyPair::generate_pkcs8(curve, &rng)
-    .map_err(|_| GenerateKeyError::FailedECKeyGeneration)?;
+  let pkcs8 =
+    EcdsaKeyPair::generate_pkcs8(named_curve.signing_algorithm(), &rng)
+      .map_err(|_| GenerateKeyError::FailedECKeyGeneration)?;
 
   Ok(pkcs8.as_ref().to_vec())
 }
@@ -146,8 +122,6 @@ fn generate_key_hmac(
   length: Option<usize>,
 ) -> Result<Vec<u8>, GenerateKeyError> {
   // Default key length (in bytes) is the hash's block size.
-  // SHA-3 is not supported by aws-lc-rs for HMAC, so the block sizes are
-  // hard-coded here per FIPS 202.
   let default_block_len = match hash {
     ShaHash::Sha1 => aws_lc_rs::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY
       .digest_algorithm()
@@ -161,10 +135,6 @@ fn generate_key_hmac(
     ShaHash::Sha512 => {
       aws_lc_rs::hmac::HMAC_SHA512.digest_algorithm().block_len()
     }
-    // FIPS 202: rate (r) in bytes for SHA3-N is (1600 - 2N) / 8.
-    ShaHash::Sha3_256 => 136,
-    ShaHash::Sha3_384 => 104,
-    ShaHash::Sha3_512 => 72,
   };
 
   let length = if let Some(length) = length {

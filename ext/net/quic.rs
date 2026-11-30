@@ -1094,14 +1094,13 @@ pub(crate) mod webtransport {
   //
   // https://github.com/kixelated/web-transport-rs
 
+  use aws_lc_rs::digest;
   use deno_core::futures::try_join;
   use deno_tls::rustls;
   use rustls::client::danger::ServerCertVerifier;
   use rustls::crypto::CryptoProvider;
   use rustls::crypto::verify_tls12_signature;
   use rustls::crypto::verify_tls13_signature;
-  use sha2::Digest;
-  use sha2::Sha256;
   use x509_parser::prelude::FromDer;
   use x509_parser::prelude::X509Certificate;
 
@@ -1385,12 +1384,12 @@ pub(crate) mod webtransport {
       _ocsp_response: &[u8],
       now: rustls::pki_types::UnixTime,
     ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-      let cert_hash = Sha256::digest(end_entity);
+      let cert_hash = digest::digest(&digest::SHA256, end_entity.as_ref());
 
       if self
         .fingerprints
         .iter()
-        .any(|fingerprint| fingerprint == cert_hash.as_slice())
+        .any(|fingerprint| fingerprint.as_slice() == cert_hash.as_ref())
       {
         verify_certificate_validity(end_entity, now)?;
         return Ok(rustls::client::danger::ServerCertVerified::assertion());
@@ -1451,7 +1450,9 @@ pub(crate) mod webtransport {
       timestamp: i64,
     ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
       let certificate = rustls::pki_types::CertificateDer::from(CERTIFICATE);
-      let fingerprint = Sha256::digest(CERTIFICATE).to_vec();
+      let fingerprint = digest::digest(&digest::SHA256, CERTIFICATE)
+        .as_ref()
+        .to_vec();
       let verifier = ServerFingerprints::new(vec![fingerprint]);
       let server_name =
         rustls::pki_types::ServerName::try_from("example1.com").unwrap();

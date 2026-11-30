@@ -3,7 +3,7 @@
 //! `SubtleCrypto.exportKey()` body in Rust.
 //!
 //! `WebIdlConverter` for the `KeyFormat` enum (`raw`, `raw-secret`,
-//! `raw-public`, `raw-seed`, `spki`, `pkcs8`, `jwk`), the per-algorithm
+//! `raw-public`, `spki`, `pkcs8`, `jwk`), the per-algorithm
 //! spec validation (`extractable`, key type vs format), and dispatch into
 //! the existing per-algorithm export helpers, with JWK assembly done here
 //! (`kty`, `alg`, `crv`, `key_ops`, `ext` slots stamped in Rust so there
@@ -26,30 +26,19 @@ use crate::crypto_key::CryptoKeyType;
 use crate::ed25519::export_pkcs8_ed25519;
 use crate::ed25519::export_spki_ed25519;
 use crate::ed25519::jwk_x_ed25519;
-use crate::mldsa::mldsa_export_pkcs8;
-use crate::mldsa::mldsa_export_spki;
-use crate::mldsa::mldsa_from_seed;
-use crate::mlkem::MlKemVariant;
-use crate::mlkem::ml_kem_export_pkcs8;
-use crate::mlkem::ml_kem_export_spki;
 use crate::shared::ShaHash;
 use crate::subtle_key::SubtleKey;
-use crate::x448::export_pkcs8_x448;
-use crate::x448::export_spki_x448;
-use crate::x448::x448_public_key;
 use crate::x25519::export_pkcs8_x25519;
 use crate::x25519::export_spki_x25519;
 use crate::x25519::x25519_public_key;
 
-/// `KeyFormat` enum as used by the spec, with the modern-algos `raw-secret`
-/// / `raw-public` / `raw-seed` extensions.
+/// `KeyFormat` enum as used by the spec, with the `raw-secret`
+/// / `raw-public` extensions.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum KeyFormat {
   Raw,
   RawSecret,
   RawPublic,
-  RawPrivate,
-  RawSeed,
   Spki,
   Pkcs8,
   Jwk,
@@ -77,8 +66,6 @@ impl<'a> WebIdlConverter<'a> for KeyFormat {
       "raw" => Self::Raw,
       "raw-secret" => Self::RawSecret,
       "raw-public" => Self::RawPublic,
-      "raw-private" => Self::RawPrivate,
-      "raw-seed" => Self::RawSeed,
       "spki" => Self::Spki,
       "pkcs8" => Self::Pkcs8,
       "jwk" => Self::Jwk,
@@ -121,8 +108,6 @@ pub struct JsonWebKey {
   pub qi: Option<String>,
   pub x: Option<String>,
   pub y: Option<String>,
-  pub pub_field: Option<String>,
-  pub priv_field: Option<String>,
   pub key_ops: Vec<String>,
   pub ext: bool,
 }
@@ -199,12 +184,6 @@ fn jwk_to_object<'s>(
   if let Some(v) = jwk.y.as_deref() {
     set_str(scope, obj, b"y", v);
   }
-  if let Some(v) = jwk.pub_field.as_deref() {
-    set_str(scope, obj, b"pub", v);
-  }
-  if let Some(v) = jwk.priv_field.as_deref() {
-    set_str(scope, obj, b"priv", v);
-  }
   let arr = v8::Array::new(scope, jwk.key_ops.len() as i32);
   for (i, op) in jwk.key_ops.iter().enumerate() {
     let s = v8::String::new(scope, op).unwrap();
@@ -270,23 +249,13 @@ pub fn run(
   }
   match key.algorithm_name.as_str() {
     "HMAC" => export_symmetric(format, &key, SymKind::Hmac),
-    "KMAC128" | "KMAC256" => export_symmetric(format, &key, SymKind::Kmac),
-    "AES-CTR" | "AES-CBC" | "AES-GCM" | "AES-OCB" | "AES-KW" => {
+    "AES-CTR" | "AES-CBC" | "AES-GCM" | "AES-KW" => {
       export_symmetric(format, &key, SymKind::Aes)
     }
-    "ChaCha20-Poly1305" => export_symmetric(format, &key, SymKind::ChaCha),
     "RSASSA-PKCS1-v1_5" | "RSA-PSS" | "RSA-OAEP" => export_rsa(format, &key),
     "ECDSA" | "ECDH" => export_ec(format, &key),
     "Ed25519" => export_okp(format, &key, OkpKind::Ed25519),
     "X25519" => export_okp(format, &key, OkpKind::X25519),
-    "X448" => export_okp(format, &key, OkpKind::X448),
-    "ML-KEM-512" | "ML-KEM-768" | "ML-KEM-1024" => {
-      export_akp_mlkem(format, &key)
-    }
-    "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" => export_akp_mldsa(format, &key),
-    _ if crate::slhdsa::variant_from_name(&key.algorithm_name).is_some() => {
-      export_akp_slh_dsa(format, &key)
-    }
     other => Err(not_supported(format!(
       "Unrecognized algorithm name: {other}"
     ))),
@@ -297,8 +266,6 @@ pub fn run(
 enum SymKind {
   Aes,
   Hmac,
-  Kmac,
-  ChaCha,
 }
 
 fn export_symmetric(
@@ -306,12 +273,8 @@ fn export_symmetric(
   key: &SubtleKey,
   kind: SymKind,
 ) -> Result<ExportKeyOutput, CryptoError> {
-  let raw_alias_allowed = !matches!(kind, SymKind::ChaCha);
   match format {
-    KeyFormat::RawSecret => {
-      Ok(ExportKeyOutput::Bytes(key.raw.bytes().to_vec()))
-    }
-    KeyFormat::Raw if raw_alias_allowed => {
+    KeyFormat::RawSecret | KeyFormat::Raw => {
       Ok(ExportKeyOutput::Bytes(key.raw.bytes().to_vec()))
     }
     KeyFormat::Jwk => {
@@ -344,7 +307,6 @@ fn jwk_alg_for_symmetric(
         "AES-CBC" => "CBC",
         "AES-GCM" => "GCM",
         "AES-KW" => "KW",
-        "AES-OCB" => "OCB",
         other => {
           return Err(not_supported(format!(
             "Unsupported AES variant: {other}"
@@ -353,7 +315,6 @@ fn jwk_alg_for_symmetric(
       };
       Ok(format!("A{len}{suffix}"))
     }
-    SymKind::ChaCha => Ok("C20P".to_string()),
     SymKind::Hmac => {
       let hash = key.algorithm_hash.ok_or_else(|| {
         not_supported("Hash algorithm not supported".to_string())
@@ -364,18 +325,10 @@ fn jwk_alg_for_symmetric(
           ShaHash::Sha256 => "HS256",
           ShaHash::Sha384 => "HS384",
           ShaHash::Sha512 => "HS512",
-          ShaHash::Sha3_256 => "HS3-256",
-          ShaHash::Sha3_384 => "HS3-384",
-          ShaHash::Sha3_512 => "HS3-512",
         }
         .to_string(),
       )
     }
-    SymKind::Kmac => match key.algorithm_name.as_str() {
-      "KMAC128" => Ok("K128".to_string()),
-      "KMAC256" => Ok("K256".to_string()),
-      other => Err(not_supported(format!("Unsupported KMAC variant: {other}"))),
-    },
   }
 }
 
@@ -468,27 +421,18 @@ fn rsa_jwk_alg(key: &SubtleKey) -> Result<String, CryptoError> {
         ShaHash::Sha256 => "RS256",
         ShaHash::Sha384 => "RS384",
         ShaHash::Sha512 => "RS512",
-        ShaHash::Sha3_256 => "RS3-256",
-        ShaHash::Sha3_384 => "RS3-384",
-        ShaHash::Sha3_512 => "RS3-512",
       },
       "RSA-PSS" => match hash {
         ShaHash::Sha1 => "PS1",
         ShaHash::Sha256 => "PS256",
         ShaHash::Sha384 => "PS384",
         ShaHash::Sha512 => "PS512",
-        ShaHash::Sha3_256 => "PS3-256",
-        ShaHash::Sha3_384 => "PS3-384",
-        ShaHash::Sha3_512 => "PS3-512",
       },
       "RSA-OAEP" => match hash {
         ShaHash::Sha1 => "RSA-OAEP",
         ShaHash::Sha256 => "RSA-OAEP-256",
         ShaHash::Sha384 => "RSA-OAEP-384",
         ShaHash::Sha512 => "RSA-OAEP-512",
-        ShaHash::Sha3_256 => "RSA-OAEP3-256",
-        ShaHash::Sha3_384 => "RSA-OAEP3-384",
-        ShaHash::Sha3_512 => "RSA-OAEP3-512",
       },
       other => {
         return Err(not_supported(format!("Unsupported RSA variant: {other}")));
@@ -599,14 +543,12 @@ fn export_ec(
 enum OkpKind {
   Ed25519,
   X25519,
-  X448,
 }
 
 fn okp_crv(kind: OkpKind) -> &'static str {
   match kind {
     OkpKind::Ed25519 => "Ed25519",
     OkpKind::X25519 => "X25519",
-    OkpKind::X448 => "X448",
   }
 }
 
@@ -634,9 +576,6 @@ fn export_okp(
         OkpKind::X25519 => {
           export_spki_x25519(raw).map_err(|e| op_error(e.to_string()))?
         }
-        OkpKind::X448 => {
-          export_spki_x448(raw).map_err(|e| op_error(e.to_string()))?
-        }
       };
       Ok(ExportKeyOutput::Bytes(bytes))
     }
@@ -644,27 +583,14 @@ fn export_okp(
       if key.key_type != CryptoKeyType::Private {
         return Err(invalid_access("Key is not a private key"));
       }
-      let (prefix, len_byte): (&[u8], u8) = match kind {
-        OkpKind::Ed25519 => (&[0x04, 0x22], 0x20),
-        OkpKind::X25519 => (&[0x04, 0x22], 0x20),
-        OkpKind::X448 => (&[0x04, 0x3a], 0x38),
-      };
-      let mut combined = Vec::with_capacity(prefix.len() + raw.len());
-      combined.extend_from_slice(prefix);
-      combined.extend_from_slice(raw);
-      let mut pkcs8: Vec<u8> = match kind {
-        OkpKind::Ed25519 => export_pkcs8_ed25519(&combined)
-          .map_err(|e| op_error(e.to_string()))?,
+      let pkcs8: Vec<u8> = match kind {
+        OkpKind::Ed25519 => {
+          export_pkcs8_ed25519(raw).map_err(|e| op_error(e.to_string()))?
+        }
         OkpKind::X25519 => {
-          export_pkcs8_x25519(&combined).map_err(|e| op_error(e.to_string()))?
-        }
-        OkpKind::X448 => {
-          export_pkcs8_x448(&combined).map_err(|e| op_error(e.to_string()))?
+          export_pkcs8_x25519(raw).map_err(|e| op_error(e.to_string()))?
         }
       };
-      if pkcs8.len() > 15 {
-        pkcs8[15] = len_byte;
-      }
       Ok(ExportKeyOutput::Bytes(pkcs8))
     }
     KeyFormat::Jwk => {
@@ -681,9 +607,6 @@ fn export_okp(
             jwk_x_ed25519(raw).map_err(|e| op_error(e.to_string()))?
           }
           OkpKind::X25519 => x25519_public_key(raw),
-          OkpKind::X448 => {
-            x448_public_key(raw).map_err(|e| op_error(e.to_string()))?
-          }
         };
         jwk.x = Some(x);
         jwk.d = Some(b64_url(raw));
@@ -693,252 +616,5 @@ fn export_okp(
       Ok(ExportKeyOutput::Jwk(Box::new(jwk)))
     }
     _ => Err(not_supported("Not implemented".to_string())),
-  }
-}
-
-fn mlkem_variant(name: &str) -> Option<MlKemVariant> {
-  match name {
-    "ML-KEM-512" => Some(MlKemVariant::MlKem512),
-    "ML-KEM-768" => Some(MlKemVariant::MlKem768),
-    "ML-KEM-1024" => Some(MlKemVariant::MlKem1024),
-    _ => None,
-  }
-}
-
-fn mldsa_variant_id(name: &str) -> Option<u8> {
-  match name {
-    "ML-DSA-44" => Some(0),
-    "ML-DSA-65" => Some(1),
-    "ML-DSA-87" => Some(2),
-    _ => None,
-  }
-}
-
-fn export_akp_mlkem(
-  format: KeyFormat,
-  key: &SubtleKey,
-) -> Result<ExportKeyOutput, CryptoError> {
-  let variant = mlkem_variant(&key.algorithm_name)
-    .ok_or_else(|| op_error("Unknown ML-KEM variant".into()))?;
-  match format {
-    KeyFormat::RawPublic => {
-      if key.key_type != CryptoKeyType::Public {
-        return Err(invalid_access(
-          "'raw-public' is only valid for public keys",
-        ));
-      }
-      Ok(ExportKeyOutput::Bytes(key.raw.bytes().to_vec()))
-    }
-    KeyFormat::RawSeed => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access(
-          "'raw-seed' is only valid for private keys",
-        ));
-      }
-      let seed = key
-        .raw
-        .seed()
-        .ok_or_else(|| op_error("Seed is not available for this key".into()))?;
-      Ok(ExportKeyOutput::Bytes(seed.to_vec()))
-    }
-    KeyFormat::Spki => {
-      if key.key_type != CryptoKeyType::Public {
-        return Err(invalid_access("'spki' is only valid for public keys"));
-      }
-      let bytes: Vec<u8> = ml_kem_export_spki(variant, key.raw.bytes())
-        .map_err(|e| op_error(e.to_string()))?;
-      Ok(ExportKeyOutput::Bytes(bytes))
-    }
-    KeyFormat::Pkcs8 => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access("'pkcs8' is only valid for private keys"));
-      }
-      let seed = key.raw.seed().ok_or_else(|| {
-        op_error(
-          "PKCS#8 export requires the original seed; this key was imported without one"
-            .into(),
-        )
-      })?;
-      let bytes: Vec<u8> = ml_kem_export_pkcs8(variant, seed)
-        .map_err(|e| op_error(e.to_string()))?;
-      Ok(ExportKeyOutput::Bytes(bytes))
-    }
-    KeyFormat::Jwk => {
-      let mut jwk = JsonWebKey {
-        kty: "AKP",
-        alg: Some(key.algorithm_name.clone()),
-        ext: key.extractable,
-        key_ops: key.usages.clone(),
-        ..Default::default()
-      };
-      if key.key_type == CryptoKeyType::Private {
-        let seed = key.raw.seed().ok_or_else(|| {
-          op_error(
-            "JWK export requires the original seed; this key was imported without one"
-              .into(),
-          )
-        })?;
-        let pub_bytes = variant
-          .public_from_expanded_for_subtle(key.raw.expanded_private_key())
-          .map_err(|e| op_error(e.to_string()))?;
-        jwk.pub_field = Some(b64_url(&pub_bytes));
-        jwk.priv_field = Some(b64_url(seed));
-      } else {
-        jwk.pub_field = Some(b64_url(key.raw.bytes()));
-      }
-      Ok(ExportKeyOutput::Jwk(Box::new(jwk)))
-    }
-    _ => Err(not_supported(format!(
-      "Unsupported key format for ML-KEM: {format:?}"
-    ))),
-  }
-}
-
-fn export_akp_mldsa(
-  format: KeyFormat,
-  key: &SubtleKey,
-) -> Result<ExportKeyOutput, CryptoError> {
-  let variant = mldsa_variant_id(&key.algorithm_name)
-    .ok_or_else(|| op_error("Unknown ML-DSA variant".into()))?;
-  match format {
-    KeyFormat::RawPublic => {
-      if key.key_type != CryptoKeyType::Public {
-        return Err(invalid_access(
-          "'raw-public' is only valid for public keys",
-        ));
-      }
-      Ok(ExportKeyOutput::Bytes(key.raw.bytes().to_vec()))
-    }
-    KeyFormat::RawSeed => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access(
-          "'raw-seed' is only valid for private keys",
-        ));
-      }
-      let seed = key
-        .raw
-        .seed()
-        .ok_or_else(|| op_error("Seed is not available for this key".into()))?;
-      Ok(ExportKeyOutput::Bytes(seed.to_vec()))
-    }
-    KeyFormat::Spki => {
-      if key.key_type != CryptoKeyType::Public {
-        return Err(invalid_access("'spki' is only valid for public keys"));
-      }
-      let bytes: Vec<u8> = mldsa_export_spki(variant, key.raw.bytes())
-        .map_err(|e| op_error(e.to_string()))?;
-      Ok(ExportKeyOutput::Bytes(bytes))
-    }
-    KeyFormat::Pkcs8 => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access("'pkcs8' is only valid for private keys"));
-      }
-      let seed = key.raw.seed().ok_or_else(|| {
-        op_error(
-          "PKCS#8 export requires the original seed; this key was imported without one"
-            .into(),
-        )
-      })?;
-      let bytes: Vec<u8> = mldsa_export_pkcs8(variant, seed)
-        .map_err(|e| op_error(e.to_string()))?;
-      Ok(ExportKeyOutput::Bytes(bytes))
-    }
-    KeyFormat::Jwk => {
-      let mut jwk = JsonWebKey {
-        kty: "AKP",
-        alg: Some(key.algorithm_name.clone()),
-        ext: key.extractable,
-        key_ops: key.usages.clone(),
-        ..Default::default()
-      };
-      if key.key_type == CryptoKeyType::Private {
-        let seed = key.raw.seed().ok_or_else(|| {
-          op_error(
-            "JWK export requires the original seed; this key was imported without one"
-              .into(),
-          )
-        })?;
-        // Re-derive the public key from the seed via the existing op
-        // (returns both private and public expanded).
-        let (_, pub_bytes) = mldsa_from_seed(variant, seed)
-          .map_err(|e| op_error(e.to_string()))?;
-        jwk.pub_field = Some(b64_url(&pub_bytes));
-        jwk.priv_field = Some(b64_url(seed));
-      } else {
-        jwk.pub_field = Some(b64_url(key.raw.bytes()));
-      }
-      Ok(ExportKeyOutput::Jwk(Box::new(jwk)))
-    }
-    _ => Err(not_supported(format!(
-      "Unsupported key format for ML-DSA: {format:?}"
-    ))),
-  }
-}
-
-fn export_akp_slh_dsa(
-  format: KeyFormat,
-  key: &SubtleKey,
-) -> Result<ExportKeyOutput, CryptoError> {
-  let variant = crate::slhdsa::variant_from_name(&key.algorithm_name)
-    .ok_or_else(|| op_error("Unknown SLH-DSA variant".into()))?;
-  match format {
-    KeyFormat::RawPublic => {
-      if key.key_type != CryptoKeyType::Public {
-        return Err(invalid_access(
-          "'raw-public' is only valid for public keys",
-        ));
-      }
-      Ok(ExportKeyOutput::Bytes(key.raw.bytes().to_vec()))
-    }
-    KeyFormat::RawPrivate => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access(
-          "'raw-private' is only valid for private keys",
-        ));
-      }
-      Ok(ExportKeyOutput::Bytes(
-        key.raw.expanded_private_key().to_vec(),
-      ))
-    }
-    KeyFormat::Spki => {
-      if key.key_type != CryptoKeyType::Public {
-        return Err(invalid_access("'spki' is only valid for public keys"));
-      }
-      let bytes = crate::slhdsa::export_spki(variant, key.raw.bytes())
-        .map_err(|e| op_error(e.to_string()))?;
-      Ok(ExportKeyOutput::Bytes(bytes))
-    }
-    KeyFormat::Pkcs8 => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access("'pkcs8' is only valid for private keys"));
-      }
-      let bytes =
-        crate::slhdsa::export_pkcs8(variant, key.raw.expanded_private_key())
-          .map_err(|e| op_error(e.to_string()))?;
-      Ok(ExportKeyOutput::Bytes(bytes))
-    }
-    KeyFormat::Jwk => {
-      let mut jwk = JsonWebKey {
-        kty: "AKP",
-        alg: Some(key.algorithm_name.clone()),
-        ext: key.extractable,
-        key_ops: key.usages.clone(),
-        ..Default::default()
-      };
-      if key.key_type == CryptoKeyType::Private {
-        let private_key = key.raw.expanded_private_key();
-        let public_key =
-          crate::slhdsa::public_from_private(variant, private_key)
-            .map_err(|e| op_error(e.to_string()))?;
-        jwk.pub_field = Some(b64_url(&public_key));
-        jwk.priv_field = Some(b64_url(private_key));
-      } else {
-        jwk.pub_field = Some(b64_url(key.raw.bytes()));
-      }
-      Ok(ExportKeyOutput::Jwk(Box::new(jwk)))
-    }
-    _ => Err(not_supported(format!(
-      "Unsupported key format for SLH-DSA: {format:?}"
-    ))),
   }
 }

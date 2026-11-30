@@ -7,8 +7,7 @@
 //! `usages` array, and stamps the `webidl.brand` / `kKeyObject` /
 //! `hostObjectBrand` symbols the same way the legacy JS `constructKey()`
 //! helper did. Used by every `SubtleCrypto` method (import/generate/derive
-//! /wrap/unwrap/encapsulate/decapsulate/getPublicKey) now that those bodies
-//! live in Rust.
+//! /wrap/unwrap) now that those bodies live in Rust.
 
 use std::cell::RefCell;
 
@@ -344,8 +343,7 @@ fn key_type_str(t: CryptoKeyType) -> &'static str {
 
 /// Reconstruct the `getKeyData(handle)` JS shape from raw key data.
 /// `RawKeyData::Raw` returns a bare `Uint8Array`; `Secret`/`Private`/
-/// `Public` return `{ type, data }`; `SeededPrivate` returns
-/// `{ seed, privateKey }`.
+/// `Public` return `{ type, data }`.
 fn key_data_to_jsval<'s>(
   scope: &mut v8::PinScope<'s, '_>,
   data: &RawKeyData,
@@ -370,18 +368,6 @@ fn key_data_to_jsval<'s>(
     RawKeyData::Secret(b) => tagged(scope, "secret", b),
     RawKeyData::Private(b) => tagged(scope, "private", b),
     RawKeyData::Public(b) => tagged(scope, "public", b),
-    RawKeyData::SeededPrivate { seed, private_key } => {
-      let obj = v8::Object::new(scope);
-      let pk_key = one_byte_internalized(scope, b"privateKey");
-      let pk_arr = u8a(scope, private_key);
-      obj.set(scope, pk_key.into(), pk_arr.into());
-      if let Some(seed) = seed {
-        let seed_key = one_byte_internalized(scope, b"seed");
-        let seed_arr = u8a(scope, seed);
-        obj.set(scope, seed_key.into(), seed_arr.into());
-      }
-      obj.into()
-    }
   }
 }
 

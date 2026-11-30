@@ -3,9 +3,9 @@
 //! `SubtleCrypto.importKey()` body in Rust.
 //!
 //! Replaces the legacy JS `importKeyInner` dispatcher and every per-algorithm
-//! helper (`importKeyAES`, `importKeyHMAC`, `importKeyChaCha20Poly1305`,
-//! `importKeyKdf`, `importKeyOkp`, `importKeyEC`, `importKeyRSA`,
-//! `importKeyMlKem`, `importKeyMlDsa`). All JWK validation, format-specific
+//! helper (`importKeyAES`, `importKeyHMAC`,
+//! `importKeyKdf`, `importKeyOkp`, `importKeyEC`, `importKeyRSA`).
+//! All JWK validation, format-specific
 //! parsing, and key construction happens inside Rust; the result is the
 //! v8 `CryptoKey` minted via [`crate::make_key::make_crypto_key`].
 //!
@@ -56,10 +56,6 @@ const ALL_USAGES: &[&str] = &[
   "deriveBits",
   "wrapKey",
   "unwrapKey",
-  "encapsulateKey",
-  "encapsulateBits",
-  "decapsulateKey",
-  "decapsulateBits",
 ];
 
 /// Argument-coerced view of the algorithm dictionary the user passed.
@@ -236,7 +232,7 @@ pub fn run<'s>(
 ) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
   let name = algorithm.name.as_str();
   match name {
-    "AES-CTR" | "AES-CBC" | "AES-GCM" | "AES-OCB" => import_key_aes(
+    "AES-CTR" | "AES-CBC" | "AES-GCM" => import_key_aes(
       scope,
       name,
       format,
@@ -254,9 +250,6 @@ pub fn run<'s>(
       usages,
       &["wrapKey", "unwrapKey"],
     ),
-    "ChaCha20-Poly1305" => {
-      import_key_chacha20(scope, format, key_data, extractable, usages)
-    }
     "HMAC" => import_key_hmac(
       scope,
       algorithm.hash_name.as_deref(),
@@ -266,16 +259,7 @@ pub fn run<'s>(
       extractable,
       usages,
     ),
-    "KMAC128" | "KMAC256" => import_key_kmac(
-      scope,
-      name,
-      algorithm.length,
-      format,
-      key_data,
-      extractable,
-      usages,
-    ),
-    "HKDF" | "PBKDF2" | "Argon2i" | "Argon2d" | "Argon2id" => {
+    "HKDF" | "PBKDF2" => {
       import_key_kdf(scope, name, format, key_data, extractable, usages)
     }
     "Ed25519" => import_key_okp(
@@ -289,14 +273,6 @@ pub fn run<'s>(
     "X25519" => import_key_okp(
       scope,
       OkpKind::X25519,
-      format,
-      key_data,
-      extractable,
-      usages,
-    ),
-    "X448" => import_key_okp(
-      scope,
-      OkpKind::X448,
       format,
       key_data,
       extractable,
@@ -320,15 +296,6 @@ pub fn run<'s>(
       extractable,
       usages,
     ),
-    "ML-KEM-512" | "ML-KEM-768" | "ML-KEM-1024" => {
-      import_key_ml_kem(scope, name, format, key_data, extractable, usages)
-    }
-    "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87" => {
-      import_key_ml_dsa(scope, name, format, key_data, extractable, usages)
-    }
-    _ if crate::slhdsa::variant_from_name(name).is_some() => {
-      import_key_slh_dsa(scope, name, format, key_data, extractable, usages)
-    }
     // Spec: any algorithm not recognized for `importKey` triggers
     // `normalizeAlgorithm` to throw `NotSupportedError: Unrecognized
     // algorithm name`. node_compat test-crypto-key-objects-to-crypto-key.js
@@ -368,6 +335,11 @@ fn import_key_rsa<'s>(
   let hash = hash_name
     .ok_or_else(|| data_error("RSA import requires 'hash'".into()))?
     .to_string();
+  if crate::subtle_generate_key::sha_from_name(&hash).is_none() {
+    return Err(not_supported(format!(
+      "Unrecognized hash algorithm: {hash}"
+    )));
+  }
   let opts = match name {
     "RSASSA-PKCS1-v1_5" => ImportKeyOptions::RsassaPkcs1v15 {},
     "RSA-PSS" => ImportKeyOptions::RsaPss {},
@@ -617,459 +589,20 @@ fn rsa_jwk_alg_to_hash(
     ("RSASSA-PKCS1-v1_5", "RS256") => "SHA-256",
     ("RSASSA-PKCS1-v1_5", "RS384") => "SHA-384",
     ("RSASSA-PKCS1-v1_5", "RS512") => "SHA-512",
-    ("RSASSA-PKCS1-v1_5", "RS3-256") => "SHA3-256",
-    ("RSASSA-PKCS1-v1_5", "RS3-384") => "SHA3-384",
-    ("RSASSA-PKCS1-v1_5", "RS3-512") => "SHA3-512",
     ("RSA-PSS", "PS1") => "SHA-1",
     ("RSA-PSS", "PS256") => "SHA-256",
     ("RSA-PSS", "PS384") => "SHA-384",
     ("RSA-PSS", "PS512") => "SHA-512",
-    ("RSA-PSS", "PS3-256") => "SHA3-256",
-    ("RSA-PSS", "PS3-384") => "SHA3-384",
-    ("RSA-PSS", "PS3-512") => "SHA3-512",
     ("RSA-OAEP", "RSA-OAEP") => "SHA-1",
     ("RSA-OAEP", "RSA-OAEP-256") => "SHA-256",
     ("RSA-OAEP", "RSA-OAEP-384") => "SHA-384",
     ("RSA-OAEP", "RSA-OAEP-512") => "SHA-512",
-    ("RSA-OAEP", "RSA-OAEP3-256") => "SHA3-256",
-    ("RSA-OAEP", "RSA-OAEP3-384") => "SHA3-384",
-    ("RSA-OAEP", "RSA-OAEP3-512") => "SHA3-512",
     _ => {
       return Err(data_error(format!(
         "'alg' property of JsonWebKey unrecognized for {name}: {alg}"
       )));
     }
   })
-}
-
-fn import_key_ml_kem<'s>(
-  scope: &mut v8::PinScope<'s, '_>,
-  name: &str,
-  format: KeyFormat,
-  key_data: ImportKeyData,
-  extractable: bool,
-  usages: &[String],
-) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-  let variant = match name {
-    "ML-KEM-512" => crate::mlkem::MlKemVariant::MlKem512,
-    "ML-KEM-768" => crate::mlkem::MlKemVariant::MlKem768,
-    "ML-KEM-1024" => crate::mlkem::MlKemVariant::MlKem1024,
-    _ => unreachable!(),
-  };
-  let pub_usages: &[&str] = &["encapsulateKey", "encapsulateBits"];
-  let priv_usages: &[&str] = &["decapsulateKey", "decapsulateBits"];
-  let pub_size = variant.public_key_size();
-  let alg = AlgorithmDict::new(name);
-  let allowed_usages: Vec<&str> = filter_usages(usages, ALL_USAGES);
-
-  let make_public = |scope: &mut v8::PinScope<'s, '_>,
-                     bytes: Vec<u8>|
-   -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-    Ok(make_crypto_key(
-      scope,
-      CryptoKeyType::Public,
-      extractable,
-      &allowed_usages,
-      AlgorithmDict::new(name),
-      RawKeyData::Raw(bytes.into_boxed_slice()),
-    ))
-  };
-  let make_private = |scope: &mut v8::PinScope<'s, '_>,
-                      seed: Option<Vec<u8>>,
-                      private_key: Vec<u8>|
-   -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-    Ok(make_crypto_key(
-      scope,
-      CryptoKeyType::Private,
-      extractable,
-      &allowed_usages,
-      AlgorithmDict::new(name),
-      RawKeyData::SeededPrivate {
-        seed: seed.map(|s| s.into_boxed_slice()),
-        private_key: private_key.into_boxed_slice(),
-      },
-    ))
-  };
-  let _ = alg;
-  match (format, key_data) {
-    (KeyFormat::RawPublic, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, pub_usages)?;
-      if b.len() != pub_size {
-        return Err(data_error("Invalid key data".into()));
-      }
-      if !crate::mlkem::validate_public_key(variant, &b) {
-        return Err(data_error("Invalid key data".into()));
-      }
-      make_public(scope, b)
-    }
-    (KeyFormat::RawSeed, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, priv_usages)?;
-      if b.len() != 64 {
-        return Err(data_error("Invalid key data".into()));
-      }
-      let res = crate::mlkem::from_seed(variant, &b)
-        .map_err(|_| data_error("Invalid key data".into()))?;
-      make_private(scope, Some(b.clone()), res.private_key)
-    }
-    (KeyFormat::Spki, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, pub_usages)?;
-      let res = crate::mlkem::import_spki(&b)
-        .map_err(|_| data_error("Invalid key data".into()))?;
-      if res.variant != variant {
-        return Err(data_error("Imported key algorithm does not match".into()));
-      }
-      make_public(scope, res.public_key)
-    }
-    (KeyFormat::Pkcs8, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, priv_usages)?;
-      let res =
-        crate::mlkem::import_pkcs8_native(&b).map_err(|e| match e {
-          crate::mlkem::MlKemError::UnsupportedPkcs8Format => not_supported(
-            "ML-KEM 'expandedKey' PKCS#8 format is not supported; only the seed form is supported"
-              .into(),
-          ),
-          _ => data_error("Invalid key data".into()),
-        })?;
-      if res.variant != variant {
-        return Err(data_error("Imported key algorithm does not match".into()));
-      }
-      make_private(scope, Some(res.seed), res.private_key)
-    }
-    (KeyFormat::Jwk, ImportKeyData::Jwk(jwk_g)) => {
-      let jwk = v8::Local::new(scope, &jwk_g);
-      let wants_private = read_string_member(scope, jwk, b"priv").is_some();
-      let expected = if wants_private {
-        priv_usages
-      } else {
-        pub_usages
-      };
-      check_usages_subset(usages, expected)?;
-      validate_jwk_akp(scope, jwk, name, "enc", usages, extractable)?;
-      if wants_private {
-        let priv_s = read_string_member(scope, jwk, b"priv").unwrap();
-        let seed = BASE64_URL_SAFE_NO_PAD
-          .decode(priv_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid private key data".into()))?;
-        if seed.len() != 64 {
-          return Err(data_error("Invalid private key data".into()));
-        }
-        let res = crate::mlkem::from_seed(variant, &seed)
-          .map_err(|_| data_error("Invalid private key data".into()))?;
-        let pub_s = read_string_member(scope, jwk, b"pub")
-          .ok_or_else(|| data_error("Invalid public key data".into()))?;
-        let pub_bytes = BASE64_URL_SAFE_NO_PAD
-          .decode(pub_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid public key data".into()))?;
-        if pub_bytes != res.public_key {
-          return Err(data_error("Invalid public key data".into()));
-        }
-        make_private(scope, Some(seed), res.private_key)
-      } else {
-        let pub_s = read_string_member(scope, jwk, b"pub")
-          .ok_or_else(|| data_error("Invalid public key data".into()))?;
-        let pub_bytes = BASE64_URL_SAFE_NO_PAD
-          .decode(pub_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid public key data".into()))?;
-        if pub_bytes.len() != pub_size {
-          return Err(data_error("Invalid public key data".into()));
-        }
-        if !crate::mlkem::validate_public_key(variant, &pub_bytes) {
-          return Err(data_error("Invalid public key data".into()));
-        }
-        make_public(scope, pub_bytes)
-      }
-    }
-    _ => Err(not_supported("Unsupported key format for ML-KEM".into())),
-  }
-}
-
-fn import_key_ml_dsa<'s>(
-  scope: &mut v8::PinScope<'s, '_>,
-  name: &str,
-  format: KeyFormat,
-  key_data: ImportKeyData,
-  extractable: bool,
-  usages: &[String],
-) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-  let variant = match name {
-    "ML-DSA-44" => 0u8,
-    "ML-DSA-65" => 1,
-    "ML-DSA-87" => 2,
-    _ => unreachable!(),
-  };
-  let pub_len = mldsa_public_key_len(variant);
-  let allowed_usages: Vec<&str> = filter_usages(usages, ALL_USAGES);
-  let make_public = |scope: &mut v8::PinScope<'s, '_>,
-                     bytes: Vec<u8>|
-   -> v8::Local<'s, v8::Object> {
-    make_crypto_key(
-      scope,
-      CryptoKeyType::Public,
-      extractable,
-      &allowed_usages,
-      AlgorithmDict::new(name),
-      RawKeyData::Raw(bytes.into_boxed_slice()),
-    )
-  };
-  let make_private = |scope: &mut v8::PinScope<'s, '_>,
-                      seed: Option<Vec<u8>>,
-                      private_key: Vec<u8>|
-   -> v8::Local<'s, v8::Object> {
-    make_crypto_key(
-      scope,
-      CryptoKeyType::Private,
-      extractable,
-      &allowed_usages,
-      AlgorithmDict::new(name),
-      RawKeyData::SeededPrivate {
-        seed: seed.map(|s| s.into_boxed_slice()),
-        private_key: private_key.into_boxed_slice(),
-      },
-    )
-  };
-  match (format, key_data) {
-    (KeyFormat::RawSeed, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, &["sign"])?;
-      if b.len() != 32 {
-        return Err(data_error("Invalid key data".into()));
-      }
-      let res = crate::mldsa::from_seed(variant, &b)
-        .map_err(|_| data_error("Invalid key data".into()))?;
-      Ok(make_private(scope, Some(b.clone()), res.private_key))
-    }
-    (KeyFormat::RawPublic, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, &["verify"])?;
-      if b.len() != pub_len {
-        return Err(data_error("Invalid key data".into()));
-      }
-      Ok(make_public(scope, b))
-    }
-    (KeyFormat::Pkcs8, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, &["sign"])?;
-      let res = crate::mldsa::from_pkcs8_native(variant, &b).map_err(|e| match e {
-        crate::mldsa::MlDsaError::UnsupportedPkcs8Format => not_supported(
-          "ML-DSA 'expandedKey' PKCS#8 format is not supported; only the seed form is supported"
-            .into(),
-        ),
-        _ => data_error("Invalid key data".into()),
-      })?;
-      Ok(make_private(scope, res.seed, res.private_key))
-    }
-    (KeyFormat::Spki, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, &["verify"])?;
-      let pub_bytes = crate::mldsa::from_spki(variant, &b)
-        .map_err(|_| data_error("Invalid key data".into()))?;
-      Ok(make_public(scope, pub_bytes))
-    }
-    (KeyFormat::Jwk, ImportKeyData::Jwk(jwk_g)) => {
-      let jwk = v8::Local::new(scope, &jwk_g);
-      let wants_private = read_string_member(scope, jwk, b"priv").is_some();
-      let expected: &[&str] = if wants_private {
-        &["sign"]
-      } else {
-        &["verify"]
-      };
-      check_usages_subset(usages, expected)?;
-      validate_jwk_akp(scope, jwk, name, "sig", usages, extractable)?;
-      if wants_private {
-        let priv_s = read_string_member(scope, jwk, b"priv").unwrap();
-        let seed = BASE64_URL_SAFE_NO_PAD
-          .decode(priv_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid private key data".into()))?;
-        if seed.len() != 32 {
-          return Err(data_error("Invalid private key data".into()));
-        }
-        let res = crate::mldsa::from_seed(variant, &seed)
-          .map_err(|_| data_error("Invalid private key data".into()))?;
-        let pub_s = read_string_member(scope, jwk, b"pub")
-          .ok_or_else(|| data_error("Invalid public key data".into()))?;
-        let pub_bytes = BASE64_URL_SAFE_NO_PAD
-          .decode(pub_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid public key data".into()))?;
-        if pub_bytes != res.public_key {
-          return Err(data_error("Invalid public key data".into()));
-        }
-        Ok(make_private(scope, Some(seed), res.private_key))
-      } else {
-        let pub_s = read_string_member(scope, jwk, b"pub")
-          .ok_or_else(|| data_error("Invalid public key data".into()))?;
-        let pub_bytes = BASE64_URL_SAFE_NO_PAD
-          .decode(pub_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid public key data".into()))?;
-        if pub_bytes.len() != pub_len {
-          return Err(data_error("Invalid public key data".into()));
-        }
-        Ok(make_public(scope, pub_bytes))
-      }
-    }
-    _ => Err(not_supported("Unsupported key format for ML-DSA".into())),
-  }
-}
-
-fn import_key_slh_dsa<'s>(
-  scope: &mut v8::PinScope<'s, '_>,
-  name: &str,
-  format: KeyFormat,
-  key_data: ImportKeyData,
-  extractable: bool,
-  usages: &[String],
-) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-  let variant = crate::slhdsa::variant_from_name(name).unwrap();
-  let params = crate::slhdsa::params(variant);
-  let allowed_usages: Vec<&str> = filter_usages(usages, ALL_USAGES);
-  let make_public = |scope: &mut v8::PinScope<'s, '_>,
-                     bytes: Vec<u8>|
-   -> v8::Local<'s, v8::Object> {
-    make_crypto_key(
-      scope,
-      CryptoKeyType::Public,
-      extractable,
-      &allowed_usages,
-      AlgorithmDict::new(name),
-      RawKeyData::Raw(bytes.into_boxed_slice()),
-    )
-  };
-  let make_private = |scope: &mut v8::PinScope<'s, '_>,
-                      private_key: Vec<u8>|
-   -> v8::Local<'s, v8::Object> {
-    make_crypto_key(
-      scope,
-      CryptoKeyType::Private,
-      extractable,
-      &allowed_usages,
-      AlgorithmDict::new(name),
-      RawKeyData::SeededPrivate {
-        seed: None,
-        private_key: private_key.into_boxed_slice(),
-      },
-    )
-  };
-  match (format, key_data) {
-    (KeyFormat::RawPublic, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, &["verify"])?;
-      if b.len() != params.public_key_len {
-        return Err(data_error("Invalid key data".into()));
-      }
-      Ok(make_public(scope, b))
-    }
-    (KeyFormat::RawPrivate, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, &["sign"])?;
-      if b.len() != params.private_key_len {
-        return Err(data_error("Invalid key data".into()));
-      }
-      crate::slhdsa::public_from_private(variant, &b)
-        .map_err(|_| data_error("Invalid key data".into()))?;
-      Ok(make_private(scope, b))
-    }
-    (KeyFormat::Spki, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, &["verify"])?;
-      let public_key = crate::slhdsa::import_spki(variant, &b)
-        .map_err(|_| data_error("Invalid key data".into()))?;
-      Ok(make_public(scope, public_key))
-    }
-    (KeyFormat::Pkcs8, ImportKeyData::Buffer(b)) => {
-      check_usages_subset(usages, &["sign"])?;
-      let private_key = crate::slhdsa::import_pkcs8(variant, &b)
-        .map_err(|_| data_error("Invalid key data".into()))?;
-      Ok(make_private(scope, private_key))
-    }
-    (KeyFormat::Jwk, ImportKeyData::Jwk(jwk_g)) => {
-      let jwk = v8::Local::new(scope, &jwk_g);
-      let wants_private = read_string_member(scope, jwk, b"priv").is_some();
-      let expected: &[&str] = if wants_private {
-        &["sign"]
-      } else {
-        &["verify"]
-      };
-      check_usages_subset(usages, expected)?;
-      validate_jwk_akp(scope, jwk, name, "sig", usages, extractable)?;
-      if wants_private {
-        let priv_s = read_string_member(scope, jwk, b"priv").unwrap();
-        let private_key = BASE64_URL_SAFE_NO_PAD
-          .decode(priv_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid private key data".into()))?;
-        if private_key.len() != params.private_key_len {
-          return Err(data_error("Invalid private key data".into()));
-        }
-        let expected_public =
-          crate::slhdsa::public_from_private(variant, &private_key)
-            .map_err(|_| data_error("Invalid private key data".into()))?;
-        let pub_s = read_string_member(scope, jwk, b"pub")
-          .ok_or_else(|| data_error("Invalid public key data".into()))?;
-        let public_key = BASE64_URL_SAFE_NO_PAD
-          .decode(pub_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid public key data".into()))?;
-        if public_key != expected_public {
-          return Err(data_error("Invalid public key data".into()));
-        }
-        Ok(make_private(scope, private_key))
-      } else {
-        let pub_s = read_string_member(scope, jwk, b"pub")
-          .ok_or_else(|| data_error("Invalid public key data".into()))?;
-        let public_key = BASE64_URL_SAFE_NO_PAD
-          .decode(pub_s.trim_end_matches('='))
-          .map_err(|_| data_error("Invalid public key data".into()))?;
-        if public_key.len() != params.public_key_len {
-          return Err(data_error("Invalid public key data".into()));
-        }
-        Ok(make_public(scope, public_key))
-      }
-    }
-    _ => Err(not_supported("Unsupported key format for SLH-DSA".into())),
-  }
-}
-
-fn mldsa_public_key_len(variant: u8) -> usize {
-  match variant {
-    0 => 1312,
-    1 => 1952,
-    2 => 2592,
-    _ => 0,
-  }
-}
-
-fn validate_jwk_akp<'s>(
-  scope: &mut v8::PinScope<'s, '_>,
-  jwk: v8::Local<'s, v8::Object>,
-  algorithm_name: &str,
-  expected_use: &str,
-  usages: &[String],
-  extractable: bool,
-) -> Result<(), CryptoError> {
-  let kty = read_string_member(scope, jwk, b"kty");
-  if kty.as_deref() != Some("AKP") {
-    return Err(data_error("Invalid key type".into()));
-  }
-  let alg = read_string_member(scope, jwk, b"alg");
-  if alg.as_deref() != Some(algorithm_name) {
-    return Err(data_error("Invalid algorithm".into()));
-  }
-  if !usages.is_empty()
-    && let Some(use_) = read_string_member(scope, jwk, b"use")
-    && use_ != expected_use
-  {
-    return Err(data_error("Invalid key usage".into()));
-  }
-  if let Some(key_ops) = read_string_array_member(scope, jwk, b"key_ops") {
-    for u in &key_ops {
-      if !ALL_USAGES.contains(&u.as_str()) {
-        return Err(data_error(
-          "'key_ops' property of JsonWebKey is invalid".into(),
-        ));
-      }
-    }
-    for u in usages {
-      if !key_ops.iter().any(|k| k == u) {
-        return Err(data_error(
-          "'key_ops' property of JsonWebKey is invalid".into(),
-        ));
-      }
-    }
-  }
-  if read_bool_member(scope, jwk, b"ext") == Some(false) && extractable {
-    return Err(data_error("Invalid key extractability".into()));
-  }
-  Ok(())
 }
 
 fn import_key_ec<'s>(
@@ -1290,7 +823,6 @@ fn raw_key_data_to_raw(rkd: crate::shared::RustRawKeyData) -> RawKeyData {
 enum OkpKind {
   Ed25519,
   X25519,
-  X448,
 }
 
 impl OkpKind {
@@ -1298,41 +830,38 @@ impl OkpKind {
     match self {
       Self::Ed25519 => "Ed25519",
       Self::X25519 => "X25519",
-      Self::X448 => "X448",
     }
   }
   fn key_len(self) -> usize {
     match self {
       Self::Ed25519 => 32,
       Self::X25519 => 32,
-      Self::X448 => 56,
     }
   }
   fn pub_usages(self) -> &'static [&'static str] {
     match self {
       Self::Ed25519 => &["verify"],
-      Self::X25519 | Self::X448 => &[],
+      Self::X25519 => &[],
     }
   }
   fn priv_usages(self) -> &'static [&'static str] {
     match self {
       Self::Ed25519 => &["sign"],
-      Self::X25519 | Self::X448 => &["deriveKey", "deriveBits"],
+      Self::X25519 => &["deriveKey", "deriveBits"],
     }
   }
   fn jwk_use(self) -> &'static str {
     match self {
       Self::Ed25519 => "sig",
-      Self::X25519 | Self::X448 => "enc",
+      Self::X25519 => "enc",
     }
   }
   fn import_spki(self, key_data: &[u8], out: &mut [u8]) -> bool {
     let oid = match self {
       Self::Ed25519 => crate::ed25519::ED25519_OID,
       Self::X25519 => crate::x25519::X25519_OID,
-      Self::X448 => crate::x448::X448_OID,
     };
-    let Ok(info) = spki::SubjectPublicKeyInfoRef::try_from(key_data) else {
+    let Ok(info) = crate::formats::parse_spki(key_data) else {
       return false;
     };
     if info.algorithm.oid != oid || info.algorithm.parameters.is_some() {
@@ -1346,27 +875,27 @@ impl OkpKind {
     true
   }
   fn import_pkcs8(self, key_data: &[u8], out: &mut [u8]) -> bool {
-    use elliptic_curve::pkcs8::PrivateKeyInfo;
-    use elliptic_curve::pkcs8::der::Decode;
+    use der::Decode as _;
+    use der::asn1::OctetStringRef;
     let oid = match self {
       Self::Ed25519 => crate::ed25519::ED25519_OID,
       Self::X25519 => crate::x25519::X25519_OID,
-      Self::X448 => crate::x448::X448_OID,
     };
-    let Ok(pk_info) = PrivateKeyInfo::from_der(key_data) else {
+    let Ok(pk_info) = crate::formats::parse_pkcs8(key_data) else {
       return false;
     };
     if pk_info.algorithm.oid != oid || pk_info.algorithm.parameters.is_some() {
       return false;
     }
-    // CurvePrivateKey ::= OCTET STRING; the wrapper is the 2-byte DER
-    // octet-string header followed by the raw private key bytes.
-    let want_inner = out.len();
-    let want_total = want_inner + 2;
-    if pk_info.private_key.len() != want_total {
+    // CurvePrivateKey ::= OCTET STRING wrapping the raw private key.
+    let inner_der = pk_info.private_key.as_bytes();
+    let Ok(inner) = <&OctetStringRef>::from_der(inner_der) else {
+      return false;
+    };
+    if inner.as_bytes().len() != out.len() {
       return false;
     }
-    out.copy_from_slice(&pk_info.private_key[2..]);
+    out.copy_from_slice(inner.as_bytes());
     true
   }
 }
@@ -1554,55 +1083,6 @@ fn import_key_aes<'s>(
   ))
 }
 
-fn import_key_chacha20<'s>(
-  scope: &mut v8::PinScope<'s, '_>,
-  format: KeyFormat,
-  key_data: ImportKeyData,
-  extractable: bool,
-  usages: &[String],
-) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-  let supported = &["encrypt", "decrypt", "wrapKey", "unwrapKey"];
-  check_usages_subset(usages, supported)?;
-  let data = match (format, key_data) {
-    (KeyFormat::RawSecret, ImportKeyData::Buffer(b)) => {
-      if b.len() != 32 {
-        return Err(data_error(
-          "Invalid key length: ChaCha20-Poly1305 requires 256-bit key".into(),
-        ));
-      }
-      b
-    }
-    (KeyFormat::Jwk, ImportKeyData::Jwk(jwk_g)) => {
-      let jwk_l = v8::Local::new(scope, &jwk_g);
-      validate_jwk_oct(scope, jwk_l, "enc", usages, extractable)?;
-      let bytes = read_jwk_b64_field(scope, jwk_l, b"k").ok_or_else(|| {
-        data_error("'k' property of JsonWebKey is required".into())
-      })?;
-      if bytes.len() != 32 {
-        return Err(data_error(
-          "Invalid key length: ChaCha20-Poly1305 requires 256-bit key".into(),
-        ));
-      }
-      if let Some(alg) = read_string_member(scope, jwk_l, b"alg")
-        && alg != "C20P"
-      {
-        return Err(data_error(format!("Invalid algorithm: {alg}")));
-      }
-      bytes
-    }
-    _ => return Err(not_supported("Not implemented".into())),
-  };
-  let allowed_usages: Vec<&str> = filter_usages(usages, ALL_USAGES);
-  Ok(make_crypto_key(
-    scope,
-    CryptoKeyType::Secret,
-    extractable,
-    &allowed_usages,
-    AlgorithmDict::new("ChaCha20-Poly1305"),
-    RawKeyData::Secret(data.into_boxed_slice()),
-  ))
-}
-
 fn import_key_hmac<'s>(
   scope: &mut v8::PinScope<'s, '_>,
   hash_name: Option<&str>,
@@ -1616,6 +1096,11 @@ fn import_key_hmac<'s>(
   let hash_name = hash_name
     .map(str::to_string)
     .ok_or_else(|| data_error("HMAC import requires 'hash'".into()))?;
+  if crate::subtle_generate_key::sha_from_name(&hash_name).is_none() {
+    return Err(not_supported(format!(
+      "Unrecognized hash algorithm: {hash_name}"
+    )));
+  }
 
   let data = match (format, key_data) {
     (KeyFormat::Raw, ImportKeyData::Buffer(b))
@@ -1659,82 +1144,6 @@ fn import_key_hmac<'s>(
       .with_length(length)
       .with_hash(hash_name),
     RawKeyData::Secret(data.into_boxed_slice()),
-  ))
-}
-
-fn import_key_kmac<'s>(
-  scope: &mut v8::PinScope<'s, '_>,
-  name: &str,
-  length: Option<u32>,
-  format: KeyFormat,
-  key_data: ImportKeyData,
-  extractable: bool,
-  usages: &[String],
-) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-  check_usages_subset(usages, &["sign", "verify"])?;
-  let data = match (format, key_data) {
-    (KeyFormat::RawSecret | KeyFormat::Raw, ImportKeyData::Buffer(b)) => b,
-    (KeyFormat::Jwk, ImportKeyData::Jwk(jwk_g)) => {
-      let jwk = v8::Local::new(scope, &jwk_g);
-      if read_string_member(scope, jwk, b"kty").as_deref() != Some("oct") {
-        return Err(data_error("Invalid key type".into()));
-      }
-      let expected_alg = if name == "KMAC128" { "K128" } else { "K256" };
-      if let Some(alg) = read_string_member(scope, jwk, b"alg")
-        && alg != expected_alg
-      {
-        return Err(data_error("Invalid JWK alg".into()));
-      }
-      if !usages.is_empty()
-        && let Some(use_) = read_string_member(scope, jwk, b"use")
-        && use_ != "sig"
-      {
-        return Err(data_error("Invalid JWK use".into()));
-      }
-      if let Some(key_ops) = read_string_array_member(scope, jwk, b"key_ops") {
-        for u in &key_ops {
-          if !ALL_USAGES.contains(&u.as_str()) {
-            return Err(data_error("Invalid JWK key_ops".into()));
-          }
-        }
-        for u in usages {
-          if !key_ops.iter().any(|k| k == u) {
-            return Err(data_error("Invalid JWK key_ops".into()));
-          }
-        }
-      }
-      if read_bool_member(scope, jwk, b"ext") == Some(false) && extractable {
-        return Err(data_error("Invalid JWK ext".into()));
-      }
-      let k = read_string_member(scope, jwk, b"k")
-        .ok_or_else(|| data_error("Missing JWK key data".into()))?;
-      BASE64_JWK_FORGIVING
-        .decode(k)
-        .map_err(|_| data_error("Invalid JWK key data".into()))?
-    }
-    _ => return Err(not_supported("Unsupported key format for KMAC".into())),
-  };
-  let data_len_bits = (data.len() * 8) as u32;
-  let length = if let Some(length) = length {
-    if length > data_len_bits || length <= data_len_bits.saturating_sub(8) {
-      return Err(data_error("Invalid KMAC key length".into()));
-    }
-    length
-  } else {
-    data_len_bits
-  };
-  if length == 0 || !length.is_multiple_of(8) {
-    return Err(data_error("Invalid KMAC key length".into()));
-  }
-  let bytes = data[..(length / 8) as usize].to_vec();
-  let allowed_usages: Vec<&str> = filter_usages(usages, ALL_USAGES);
-  Ok(make_crypto_key(
-    scope,
-    CryptoKeyType::Secret,
-    extractable,
-    &allowed_usages,
-    AlgorithmDict::new(name).with_length(length),
-    RawKeyData::Secret(bytes.into_boxed_slice()),
   ))
 }
 
@@ -1782,7 +1191,6 @@ fn aes_jwk_alg(algorithm_name: &str, bits: usize) -> Option<&'static str> {
     "AES-CBC" => "CBC",
     "AES-GCM" => "GCM",
     "AES-KW" => "KW",
-    "AES-OCB" => "OCB",
     _ => return None,
   };
   Some(match (suffix, kind) {
@@ -1798,9 +1206,6 @@ fn aes_jwk_alg(algorithm_name: &str, bits: usize) -> Option<&'static str> {
     ("128", "KW") => "A128KW",
     ("192", "KW") => "A192KW",
     ("256", "KW") => "A256KW",
-    ("128", "OCB") => "A128OCB",
-    ("192", "OCB") => "A192OCB",
-    ("256", "OCB") => "A256OCB",
     _ => return None,
   })
 }
@@ -1811,9 +1216,6 @@ fn hmac_jwk_alg(hash_name: &str) -> Option<&'static str> {
     "SHA-256" => "HS256",
     "SHA-384" => "HS384",
     "SHA-512" => "HS512",
-    "SHA3-256" => "HS3-256",
-    "SHA3-384" => "HS3-384",
-    "SHA3-512" => "HS3-512",
     _ => return None,
   })
 }

@@ -1,22 +1,17 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+use aws_lc_rs::encoding::AsBigEndian as _;
+use aws_lc_rs::signature::EcdsaKeyPair;
+use aws_lc_rs::signature::KeyPair as _;
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
-use const_oid::AssociatedOid;
-use const_oid::ObjectIdentifier;
 use deno_core::ToV8;
 use deno_core::convert::Uint8Array;
-use elliptic_curve::sec1::ToEncodedPoint;
-use p256::pkcs8::DecodePrivateKey;
-use rsa::pkcs1::der::Decode;
-use rsa::pkcs8::der::Encode;
-use rsa::pkcs8::der::asn1::UintRef;
+use der::Decode as _;
+use der::asn1::UintRef;
 use serde::Deserialize;
-use spki::AlgorithmIdentifier;
-use spki::AlgorithmIdentifierOwned;
-use spki::der::asn1;
-use spki::der::asn1::BitString;
 
+use crate::formats;
 use crate::shared::*;
 
 #[derive(Debug, thiserror::Error, deno_error::JsError)]
@@ -30,7 +25,7 @@ pub enum ExportKeyError {
   ),
   #[class(generic)]
   #[error(transparent)]
-  Der(#[from] spki::der::Error),
+  Der(#[from] der::Error),
   #[class("DOMExceptionNotSupportedError")]
   #[error("Unsupported named curve")]
   UnsupportedNamedCurve,
@@ -109,7 +104,7 @@ pub enum ExportKeyResult {
 }
 
 /// Rust-side entry that accepts an already-`RawKeyData` and dispatches
-/// per algorithm. Used by `getPublicKey` where the key material is owned
+/// per algorithm. Used where the key material is owned
 /// by Rust (the `CryptoKeyHandle` lives in the cppgc heap).
 pub fn export_key_with_raw(
   opts: ExportKeyOptions,
@@ -130,7 +125,7 @@ pub fn export_key_with_raw(
 }
 
 impl ExportKeyOptions {
-  /// Builder used by the Rust-native `getPublicKey` dispatcher.
+  /// Builder used by Rust-native dispatchers.
   pub fn new(format: ExportKeyFormat, algorithm: ExportKeyAlgorithm) -> Self {
     Self { format, algorithm }
   }
@@ -154,58 +149,27 @@ pub(crate) fn export_key_rsa(
   match format {
     ExportKeyFormat::Spki => {
       let subject_public_key = &key_data.as_rsa_public_key()?;
-
-      // the SPKI structure
-      let key_info = spki::SubjectPublicKeyInfo {
-        algorithm: spki::AlgorithmIdentifier {
-          // rsaEncryption(1)
-          oid: const_oid::ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1"),
-          // parameters field should not be omitted (None).
-          // It MUST have ASN.1 type NULL.
-          parameters: Some(asn1::AnyRef::from(asn1::Null)),
-        },
-        subject_public_key: BitString::from_bytes(subject_public_key).unwrap(),
-      };
-
-      // Infallible because we know the public key is valid.
-      let spki_der = key_info.to_der().unwrap();
+      let spki_der = formats::encode_spki(
+        formats::RSA_ENCRYPTION_OID,
+        None,
+        true,
+        subject_public_key,
+      )?;
       Ok(ExportKeyResult::Spki(spki_der.into()))
     }
     ExportKeyFormat::Pkcs8 => {
       let private_key = key_data.as_rsa_private_key()?;
-
-      // the PKCS#8 v1 structure
-      // PrivateKeyInfo ::= SEQUENCE {
-      //   version                   Version,
-      //   privateKeyAlgorithm       PrivateKeyAlgorithmIdentifier,
-      //   privateKey                PrivateKey,
-      //   attributes           [0]  IMPLICIT Attributes OPTIONAL }
-
-      // version is 0 when publickey is None
-
-      let pk_info = rsa::pkcs8::PrivateKeyInfo {
-        public_key: None,
-        algorithm: rsa::pkcs8::AlgorithmIdentifierRef {
-          // rsaEncryption(1)
-          oid: rsa::pkcs8::ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1"),
-          // parameters field should not be omitted (None).
-          // It MUST have ASN.1 type NULL as per defined in RFC 3279 Section 2.3.1
-          parameters: Some(rsa::pkcs8::der::asn1::AnyRef::from(
-            rsa::pkcs8::der::asn1::Null,
-          )),
-        },
+      let pkcs8_der = formats::encode_pkcs8(
+        formats::RSA_ENCRYPTION_OID,
+        None,
+        true,
         private_key,
-      };
-
-      // Infallible because we know the private key is valid.
-      let mut pkcs8_der = Vec::new();
-      pk_info.encode_to_vec(&mut pkcs8_der)?;
-
+      )?;
       Ok(ExportKeyResult::Pkcs8(pkcs8_der.into()))
     }
     ExportKeyFormat::JwkPublic => {
       let public_key = key_data.as_rsa_public_key()?;
-      let public_key = rsa::pkcs1::RsaPublicKey::from_der(&public_key)
+      let public_key = pkcs1::RsaPublicKey::from_der(&public_key)
         .map_err(|_| SharedError::FailedDecodePublicKey)?;
 
       Ok(ExportKeyResult::JwkPublicRsa {
@@ -215,7 +179,9 @@ pub(crate) fn export_key_rsa(
     }
     ExportKeyFormat::JwkPrivate => {
       let private_key = key_data.as_rsa_private_key()?;
-      let private_key = rsa::pkcs1::RsaPrivateKey::from_der(private_key)
+      // The eight PKCS#1 integers are read through a `der` structure
+      // over the key's DER bytes (no sys extraction).
+      let private_key = pkcs1::RsaPrivateKey::from_der(private_key)
         .map_err(|_| SharedError::FailedDecodePrivateKey)?;
 
       Ok(ExportKeyResult::JwkPrivateRsa {
@@ -249,83 +215,36 @@ pub(crate) fn export_key_symmetric(
   }
 }
 
+fn point_coordinates(
+  point: &[u8],
+  named_curve: EcNamedCurve,
+) -> Result<(&[u8], &[u8]), ExportKeyError> {
+  let len = named_curve.coordinate_len();
+  if point.len() != 1 + 2 * len || point[0] != 0x04 {
+    return Err(SharedError::FailedDecodePublicKey.into());
+  }
+  Ok((&point[1..1 + len], &point[1 + len..]))
+}
+
 pub(crate) fn export_key_ec(
   format: ExportKeyFormat,
   key_data: &RawKeyData,
-  algorithm: ExportKeyAlgorithm,
+  _algorithm: ExportKeyAlgorithm,
   named_curve: EcNamedCurve,
 ) -> Result<ExportKeyResult, ExportKeyError> {
   match format {
     ExportKeyFormat::Raw => {
-      let subject_public_key = match named_curve {
-        EcNamedCurve::P256 => {
-          let point = key_data.as_ec_public_key_p256()?;
-
-          point.as_ref().to_vec()
-        }
-        EcNamedCurve::P384 => {
-          let point = key_data.as_ec_public_key_p384()?;
-
-          point.as_ref().to_vec()
-        }
-        EcNamedCurve::P521 => {
-          let point = key_data.as_ec_public_key_p521()?;
-
-          point.as_ref().to_vec()
-        }
-      };
-      Ok(ExportKeyResult::Raw(subject_public_key.into()))
+      let point = key_data.as_ec_public_key(named_curve)?;
+      Ok(ExportKeyResult::Raw(point.into()))
     }
     ExportKeyFormat::Spki => {
-      let subject_public_key = match named_curve {
-        EcNamedCurve::P256 => {
-          let point = key_data.as_ec_public_key_p256()?;
-
-          point.as_ref().to_vec()
-        }
-        EcNamedCurve::P384 => {
-          let point = key_data.as_ec_public_key_p384()?;
-
-          point.as_ref().to_vec()
-        }
-        EcNamedCurve::P521 => {
-          let point = key_data.as_ec_public_key_p521()?;
-
-          point.as_ref().to_vec()
-        }
-      };
-
-      let alg_id = match named_curve {
-        EcNamedCurve::P256 => AlgorithmIdentifierOwned {
-          oid: elliptic_curve::ALGORITHM_OID,
-          parameters: Some((&p256::NistP256::OID).into()),
-        },
-        EcNamedCurve::P384 => AlgorithmIdentifierOwned {
-          oid: elliptic_curve::ALGORITHM_OID,
-          parameters: Some((&p384::NistP384::OID).into()),
-        },
-        EcNamedCurve::P521 => AlgorithmIdentifierOwned {
-          oid: elliptic_curve::ALGORITHM_OID,
-          parameters: Some((&p521::NistP521::OID).into()),
-        },
-      };
-
-      let alg_id = match algorithm {
-        ExportKeyAlgorithm::Ecdh { .. } => AlgorithmIdentifier {
-          oid: ObjectIdentifier::new_unwrap("1.2.840.10045.2.1"),
-          parameters: alg_id.parameters,
-        },
-        _ => alg_id,
-      };
-
-      // the SPKI structure
-      let key_info = spki::SubjectPublicKeyInfo {
-        algorithm: alg_id,
-        subject_public_key: BitString::from_bytes(&subject_public_key).unwrap(),
-      };
-
-      let spki_der = key_info.to_der().unwrap();
-
+      let point = key_data.as_ec_public_key(named_curve)?;
+      let spki_der = formats::encode_spki(
+        formats::EC_PUBLIC_KEY_OID,
+        Some(&named_curve.oid()),
+        false,
+        &point,
+      )?;
       Ok(ExportKeyResult::Spki(spki_der.into()))
     }
     ExportKeyFormat::Pkcs8 => {
@@ -334,110 +253,30 @@ pub(crate) fn export_key_ec(
 
       Ok(ExportKeyResult::Pkcs8(private_key.to_vec().into()))
     }
-    ExportKeyFormat::JwkPublic => match named_curve {
-      EcNamedCurve::P256 => {
-        let point = key_data.as_ec_public_key_p256()?;
-        let coords = point.coordinates();
-
-        if let p256::elliptic_curve::sec1::Coordinates::Uncompressed { x, y } =
-          coords
-        {
-          Ok(ExportKeyResult::JwkPublicEc {
-            x: bytes_to_b64(x),
-            y: bytes_to_b64(y),
-          })
-        } else {
-          Err(SharedError::FailedDecodePublicKey.into())
-        }
-      }
-      EcNamedCurve::P384 => {
-        let point = key_data.as_ec_public_key_p384()?;
-        let coords = point.coordinates();
-
-        if let p384::elliptic_curve::sec1::Coordinates::Uncompressed { x, y } =
-          coords
-        {
-          Ok(ExportKeyResult::JwkPublicEc {
-            x: bytes_to_b64(x),
-            y: bytes_to_b64(y),
-          })
-        } else {
-          Err(SharedError::FailedDecodePublicKey.into())
-        }
-      }
-      EcNamedCurve::P521 => {
-        let point = key_data.as_ec_public_key_p521()?;
-        let coords = point.coordinates();
-
-        if let p521::elliptic_curve::sec1::Coordinates::Uncompressed { x, y } =
-          coords
-        {
-          Ok(ExportKeyResult::JwkPublicEc {
-            x: bytes_to_b64(x),
-            y: bytes_to_b64(y),
-          })
-        } else {
-          Err(SharedError::FailedDecodePublicKey.into())
-        }
-      }
-    },
+    ExportKeyFormat::JwkPublic => {
+      let point = key_data.as_ec_public_key(named_curve)?;
+      let (x, y) = point_coordinates(&point, named_curve)?;
+      Ok(ExportKeyResult::JwkPublicEc {
+        x: bytes_to_b64(x),
+        y: bytes_to_b64(y),
+      })
+    }
     ExportKeyFormat::JwkPrivate => {
       let private_key = key_data.as_ec_private_key()?;
-
-      match named_curve {
-        EcNamedCurve::P256 => {
-          let ec_key = p256::SecretKey::from_pkcs8_der(private_key)
-            .map_err(|_| SharedError::FailedDecodePrivateKey)?;
-
-          let point = ec_key.public_key().to_encoded_point(false);
-          if let elliptic_curve::sec1::Coordinates::Uncompressed { x, y } =
-            point.coordinates()
-          {
-            Ok(ExportKeyResult::JwkPrivateEc {
-              x: bytes_to_b64(x),
-              y: bytes_to_b64(y),
-              d: bytes_to_b64(&ec_key.to_bytes()),
-            })
-          } else {
-            Err(SharedError::ExpectedValidPublicECKey.into())
-          }
-        }
-
-        EcNamedCurve::P384 => {
-          let ec_key = p384::SecretKey::from_pkcs8_der(private_key)
-            .map_err(|_| SharedError::FailedDecodePrivateKey)?;
-
-          let point = ec_key.public_key().to_encoded_point(false);
-          if let elliptic_curve::sec1::Coordinates::Uncompressed { x, y } =
-            point.coordinates()
-          {
-            Ok(ExportKeyResult::JwkPrivateEc {
-              x: bytes_to_b64(x),
-              y: bytes_to_b64(y),
-              d: bytes_to_b64(&ec_key.to_bytes()),
-            })
-          } else {
-            Err(SharedError::ExpectedValidPublicECKey.into())
-          }
-        }
-        EcNamedCurve::P521 => {
-          let ec_key = p521::SecretKey::from_pkcs8_der(private_key)
-            .map_err(|_| SharedError::FailedDecodePrivateKey)?;
-
-          let point = ec_key.public_key().to_encoded_point(false);
-          if let elliptic_curve::sec1::Coordinates::Uncompressed { x, y } =
-            point.coordinates()
-          {
-            Ok(ExportKeyResult::JwkPrivateEc {
-              x: bytes_to_b64(x),
-              y: bytes_to_b64(y),
-              d: bytes_to_b64(&ec_key.to_bytes()),
-            })
-          } else {
-            Err(SharedError::ExpectedValidPublicECKey.into())
-          }
-        }
-      }
+      let ec_key =
+        EcdsaKeyPair::from_pkcs8(named_curve.signing_algorithm(), private_key)
+          .map_err(|_| SharedError::FailedDecodePrivateKey)?;
+      let point = ec_key.public_key().as_ref().to_vec();
+      let (x, y) = point_coordinates(&point, named_curve)?;
+      let d = ec_key
+        .private_key()
+        .as_be_bytes()
+        .map_err(|_| SharedError::FailedDecodePrivateKey)?;
+      Ok(ExportKeyResult::JwkPrivateEc {
+        x: bytes_to_b64(x),
+        y: bytes_to_b64(y),
+        d: bytes_to_b64(d.as_ref()),
+      })
     }
     ExportKeyFormat::JwkSecret => Err(SharedError::UnsupportedFormat.into()),
   }

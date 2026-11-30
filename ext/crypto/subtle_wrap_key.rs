@@ -11,9 +11,6 @@
 
 use std::borrow::Cow;
 
-use aes_kw::KekAes128;
-use aes_kw::KekAes192;
-use aes_kw::KekAes256;
 use deno_core::v8;
 use deno_core::webidl::ContextFn;
 use deno_core::webidl::WebIdlConverter;
@@ -248,40 +245,23 @@ pub fn run_unwrap_key<'s>(
   Ok(key)
 }
 
+/// RFC 3394 AES key wrap through aws-lc's FIPS module; the plaintext
+/// length rules (a multiple of 8 bytes, at least 16 bytes) are enforced
+/// there.
 fn aes_kw_wrap(
   wrapping_key: &SubtleKey,
   data: &[u8],
 ) -> Result<Vec<u8>, CryptoError> {
-  if !data.len().is_multiple_of(8) {
-    return Err(CryptoError::DataInvalidSize);
-  }
-  let key = wrapping_key.raw.as_secret_key()?;
-  let wrapped = match key.len() {
-    16 => KekAes128::new(key.into()).wrap_vec(data),
-    24 => KekAes192::new(key.into()).wrap_vec(data),
-    32 => KekAes256::new(key.into()).wrap_vec(data),
-    _ => return Err(CryptoError::InvalidKeyLength),
-  }
-  .map_err(|_| CryptoError::EncryptionError)?;
-  Ok(wrapped)
+  crate::key_wrap::wrap(wrapping_key.raw.as_secret_key()?, data)
 }
 
+/// RFC 3394 AES key unwrap through aws-lc's FIPS module, including its
+/// constant-time IV integrity check.
 fn aes_kw_unwrap(
   unwrapping_key: &SubtleKey,
   data: &[u8],
 ) -> Result<Vec<u8>, CryptoError> {
-  if !data.len().is_multiple_of(8) {
-    return Err(CryptoError::DataInvalidSize);
-  }
-  let key = unwrapping_key.raw.as_secret_key()?;
-  let unwrapped = match key.len() {
-    16 => KekAes128::new(key.into()).unwrap_vec(data),
-    24 => KekAes192::new(key.into()).unwrap_vec(data),
-    32 => KekAes256::new(key.into()).unwrap_vec(data),
-    _ => return Err(CryptoError::InvalidKeyLength),
-  }
-  .map_err(|_| CryptoError::DecryptionError)?;
-  Ok(unwrapped)
+  crate::key_wrap::unwrap(unwrapping_key.raw.as_secret_key()?, data)
 }
 
 /// Stringify a JWK to UTF-8 bytes, matching the legacy JS
@@ -346,12 +326,6 @@ fn jwk_to_utf8(jwk: &crate::subtle_export_key::JsonWebKey) -> Vec<u8> {
   }
   if let Some(ref v) = jwk.y {
     emit_str!("y", v);
-  }
-  if let Some(ref v) = jwk.pub_field {
-    emit_str!("pub", v);
-  }
-  if let Some(ref v) = jwk.priv_field {
-    emit_str!("priv", v);
   }
   if !jwk.key_ops.is_empty() {
     if !first {
