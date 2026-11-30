@@ -54,19 +54,117 @@
     },
     "tests/unit/version_test.ts": {
       "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"
-    }
-  },
-  "windows": {
-    "tests": {
-      "tests/unit/command_test.ts": {
-        "commandWindowsRawArguments": "runs `deno --version` through cmd.exe and expects a real Deno (\"typescript\" in the output); the harness hides any installed deno from PATH"
-      }
     },
-    "skip": {
-      "tests/unit/inspector_test.ts": [
-        "inspector_break_on_first_line_in_test",
-        "inspector_test_waits_for_debugger_disconnect"
-      ]
+    "tests/unit/webcrypto_mldsa_test.ts": {
+      "webcrypto ML-DSA-44 generate/sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 sign with empty context": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 non-empty context unsupported": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 export raw-public / raw-seed": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 import raw-seed round-trip": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 pkcs8/spki round-trip + sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 jwk round-trip + sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 jwk import rejects mismatched pub": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 getPublicKey() returns matching public key": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 getPublicKey() rejects invalid input": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-44 signatures are non-deterministic": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 generate/sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 sign with empty context": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 non-empty context unsupported": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 export raw-public / raw-seed": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 import raw-seed round-trip": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA (the WebIDL raw-seed import rejects with TypeError before the algorithm is reached)",
+      "webcrypto ML-DSA-65 pkcs8/spki round-trip + sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 jwk round-trip + sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 jwk import rejects mismatched pub": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 getPublicKey() returns matching public key": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 getPublicKey() rejects invalid input": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-65 signatures are non-deterministic": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 generate/sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 sign with empty context": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 non-empty context unsupported": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 export raw-public / raw-seed": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 import raw-seed round-trip": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA (the WebIDL raw-seed import rejects with TypeError before the algorithm is reached)",
+      "webcrypto ML-DSA-87 pkcs8/spki round-trip + sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 jwk round-trip + sign/verify": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 jwk import rejects mismatched pub": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 getPublicKey() returns matching public key": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 getPublicKey() rejects invalid input": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA-87 signatures are non-deterministic": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA import raw-seed rejects wrong length": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA (the WebIDL raw-seed import rejects with TypeError before the algorithm is reached)",
+      "webcrypto ML-DSA spki round-trips for all variants": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA jwk import rejects wrong kty": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA jwk import rejects mismatched alg": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87",
+      "webcrypto ML-DSA jwk import rejects bad private usage": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA-44/65/87"
+    },
+    "tests/unit/webcrypto_test.ts": {
+      "testDeriveKeyAesOcb": "webcrypto-modern-algos (tentative-only) not implemented: AES-OCB",
+      "testAesGcmTagLength": "asserts the stage-3 fix backwards: it expects a truncated AES-GCM tag to be rejected on decrypt, but WebCrypto accepts tagLength 32-128 bits and WPT aes_gcm expects the decrypt to succeed",
+      "testSha3DigestAlgorithms": "webcrypto-modern-algos (tentative-only) not implemented: SHA3-256/384/512 digests",
+      "testSha3DigestKnownVectors": "webcrypto-modern-algos (tentative-only) not implemented: SHA3-256/384/512 digests",
+      "testSha3DigestVariousInputTypes": "webcrypto-modern-algos (tentative-only) not implemented: SHA3-256/384/512 digests",
+      "x448ImportRawInvalidLength": "X448 not implemented (tentative-only Secure Curves, no browser support): the raw import is an unknown algorithm, so the expected 'Invalid key data' message differs",
+      "chaCha20Poly1305RoundTrip": "webcrypto-modern-algos (tentative-only) not implemented: ChaCha20-Poly1305",
+      "chaCha20Poly1305TamperDetected": "webcrypto-modern-algos (tentative-only) not implemented: ChaCha20-Poly1305",
+      "chaCha20Poly1305RejectsBadIvLength": "webcrypto-modern-algos (tentative-only) not implemented: ChaCha20-Poly1305",
+      "chaCha20Poly1305ImportRawSecretKey": "webcrypto-modern-algos (tentative-only) not implemented: ChaCha20-Poly1305",
+      "chaCha20Poly1305ImportExportJwk": "webcrypto-modern-algos (tentative-only) not implemented: ChaCha20-Poly1305",
+      "chaCha20Poly1305DeriveKey": "webcrypto-modern-algos (tentative-only) not implemented: ChaCha20-Poly1305",
+      "chaCha20Poly1305RejectsRawFormat": "webcrypto-modern-algos (tentative-only) not implemented: ChaCha20-Poly1305",
+      "rawPublicAliasForExistingAsymmetricAlgorithms": "X448 not implemented (tentative-only Secure Curves, no browser support): the raw-public/raw-private aliases pass for the remaining curves",
+      "x448JwkExportImportRoundtrip": "X448 not implemented (tentative-only Secure Curves, no browser support)",
+      "x448DerivesCorrectPublicKey": "X448 not implemented (tentative-only Secure Curves, no browser support)",
+      "hmacSha3SignVerify": "webcrypto-modern-algos (tentative-only) not implemented: SHA3-256/384/512 digests",
+      "cshakeDigest": "webcrypto-modern-algos (tentative-only) not implemented: cSHAKE128/256",
+      "turboShakeDigest": "webcrypto-modern-algos (tentative-only) not implemented: TurboSHAKE128/256",
+      "kangarooTwelveDigest": "webcrypto-modern-algos (tentative-only) not implemented: KT128 (KangarooTwelve)",
+      "kmacSignVerifyAndJwkRoundTrip": "webcrypto-modern-algos (tentative-only) not implemented: KMAC128/256",
+      "slhDsaSignVerifyAndExportRoundTrips": "webcrypto-modern-algos (tentative-only) not implemented: SLH-DSA",
+      "webcryptoRawKeyFormatVariants": "webcrypto-modern-algos (tentative-only) not implemented: the raw-public/raw-private half uses SLH-DSA (the raw-secret half passes)",
+      "argon2DeriveBitsRfcVectors": "webcrypto-modern-algos (tentative-only) not implemented: Argon2i/d/id",
+      "shakeFamilyRequiresOutputLength": "webcrypto-modern-algos (tentative-only) not implemented: the XOF digests are unknown, so they reject with NotSupportedError instead of the expected TypeError",
+      "mlKemGenerateAndRoundTrip:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemEncapsulateKeyDecapsulateKey:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportRawPublic:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportPkcs8Spki:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportRawSeed:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportJwk:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemRawPrivateNotSupported:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemGetPublicKey:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemTamperedCiphertextRejected:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemBadCiphertextLengthRejected:ML-KEM-512": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemGenerateAndRoundTrip:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemEncapsulateKeyDecapsulateKey:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportRawPublic:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportPkcs8Spki:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportRawSeed:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportJwk:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemRawPrivateNotSupported:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemGetPublicKey:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemTamperedCiphertextRejected:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemBadCiphertextLengthRejected:ML-KEM-768": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemGenerateAndRoundTrip:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemEncapsulateKeyDecapsulateKey:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportRawPublic:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportPkcs8Spki:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportRawSeed:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemImportExportJwk:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemRawPrivateNotSupported:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemGetPublicKey:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemTamperedCiphertextRejected:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemBadCiphertextLengthRejected:ML-KEM-1024": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemAlgorithmMismatchRejected": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemRawSeedWrongLengthRejected": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM (the WebIDL argument check rejects the raw seed with TypeError before the expected DOMException)",
+      "mlKemJwkWrongKtyRejected": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemJwkMismatchedPubRejected": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemJwkMismatchedAlgRejected": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "mlKemJwkBadPrivateUsageRejected": "webcrypto-modern-algos (tentative-only) not implemented: ML-KEM-512/768/1024",
+      "subtleGetPublicKeyClassical": "webcrypto-modern-algos (tentative-only) not implemented: SubtleCrypto.getPublicKey was dropped with the modern algorithms",
+      "subtleGetPublicKeyNotSupported": "webcrypto-modern-algos (tentative-only) not implemented: SubtleCrypto.getPublicKey was dropped with the modern algorithms",
+      "subtleCryptoSupportsBasic": "webcrypto-modern-algos (tentative-only) not implemented: supports() is false for the SHA3/cSHAKE/ChaCha20-Poly1305 assertions",
+      "subtleCryptoSupportsPqcAlgorithms": "webcrypto-modern-algos (tentative-only) not implemented: supports() is false for ML-DSA/ML-KEM, including getPublicKey",
+      "subtleCryptoSupportsModernAlgorithms": "webcrypto-modern-algos (tentative-only) not implemented: supports() is false for the modern-algos digests, KMAC, Argon2, ChaCha20-Poly1305 and AES-OCB",
+      "subtleCryptoSupportsCaseInsensitive": "webcrypto-modern-algos (tentative-only) not implemented: the case-insensitive asserts use ml-dsa-65 and ml-kem-768",
+      "subtleCryptoSupportsAdditionalAlgorithm": "webcrypto-modern-algos (tentative-only) not implemented: the deriveKey target is AES-OCB and the encapsulateKey call is ML-KEM-768",
+      "subtleMlDsaNonEmptyContextRejected": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA"
     }
   },
   "conditional": {
@@ -81,6 +179,19 @@
           "WebSocket with custom http client with vsock proxy"
         ]
       }
+    }
+  },
+  "windows": {
+    "tests": {
+      "tests/unit/command_test.ts": {
+        "commandWindowsRawArguments": "runs `deno --version` through cmd.exe and expects a real Deno (\"typescript\" in the output); the harness hides any installed deno from PATH"
+      }
+    },
+    "skip": {
+      "tests/unit/inspector_test.ts": [
+        "inspector_break_on_first_line_in_test",
+        "inspector_test_waits_for_debugger_disconnect"
+      ]
     }
   }
 }

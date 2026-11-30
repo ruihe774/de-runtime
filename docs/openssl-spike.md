@@ -259,3 +259,36 @@ Retired WPT expected failures: all of `aes_gcm` and `aes_gcm_256_iv` (577 subtes
 Verification: `cargo check -p de-runtime`, `cargo check -p deno_net --tests`, `cargo clippy -p de-runtime -p deno_net --all-targets`, `cargo fmt --all --check` clean; `cargo test -p deno_net --lib` (57 pass) and `cargo test -p de-runtime` (18 pass); `tests/smoke/run.sh` 143 pass, 0 fail, including the module-cache and remote-import cases. `cargo tree -e normal --workspace` now shows `aws-lc-rs`/`aws-lc-sys` as the only crypto implementation, with `der`/`pkcs1`/`pkcs8`/`spki` (and their `const-oid`) as the only format crates.
 
 Stage 5 (test bookkeeping: trimming `tests/smoke/crypto_keys.ts`, the `tests/harness/expectations/unit.json` WebCrypto entries and the WPT `WebCryptoAPI.json` flips) remains.
+---
+
+# Update: stage 5 implemented
+
+> Test bookkeeping for the stages above. No runtime code was touched; the upstream unit and WPT test files are unchanged (per CLAUDE.md), only the fork's own smoke test and the expectation files.
+
+## Smoke test
+
+`tests/smoke/crypto_keys.ts` needed no trimming: stage 1 already rewrote it (commit `cc96a75ca4`) so that the dropped names are asserted to reject with `NotSupportedError`, `SubtleCrypto.supports()` is checked against exactly the surviving registry, and the modern-algos-only methods (`getPublicKey`, `encapsulate*`, `decapsulate*`) are asserted to be absent. Stage 5 only re-ran it (143 smoke tests pass, including the stage-3 operation-coverage section for truncated GCM tags, non-12-byte IVs, AES-CTR counter widths, AES-KW with a 192-bit KEK, ECDSA cross-hash and sub-2048-bit RSA).
+
+## Harness expectations
+
+`tests/harness/expectations/unit.json` now lists 107 upstream unit tests that fail by design, each with a reason: 69 in `tests/unit/webcrypto_test.ts` and 38 in `tests/unit/webcrypto_mldsa_test.ts`. The ML-DSA file is listed test by test rather than skipped as a file because two of its tests still pass (`webcrypto ML-DSA rejects invalid key usages`, `webcrypto ML-DSA import raw-public rejects wrong length`), and the harness fails on a listed test that passes.
+
+- 102 entries read `webcrypto-modern-algos (tentative-only) not implemented: <algorithm>`, naming the dropped registry item (ML-KEM, ML-DSA, SLH-DSA, AES-OCB, ChaCha20-Poly1305, SHA3, cSHAKE, TurboSHAKE, KT128, KMAC, Argon2), plus the `SubtleCrypto.supports()` / `getPublicKey` cases that went with the proposal.
+- 4 entries are X448 (`x448ImportRawInvalidLength`, `x448JwkExportImportRoundtrip`, `x448DerivesCorrectPublicKey`, and `rawPublicAliasForExistingAsymmetricAlgorithms`, which covers the modern-algos `raw-public` alias for the remaining curves and fails only on its X448 case): "X448 not implemented (tentative-only Secure Curves, no browser support)", since X448 is not a modern-algos name but was dropped by the same boundary test.
+- 1 entry is `testAesGcmTagLength`, whose reason is the stage-3 fix rather than the registry: it asserts the old rejection of a truncated AES-GCM tag on decrypt, which the spec allows (tagLength 32-128 bits) and WPT `aes_gcm` expects to succeed.
+
+Where the observed error differs from the algorithm itself (WebIDL argument validation rejects a raw-seed import with `TypeError` before the algorithm lookup, or an unknown XOF name makes `digest()` reject with `NotSupportedError` instead of the expected `TypeError`), the reason says so. `--update-expectations` was used to derive the list, and every placeholder reason was replaced; a full `tests/harness/run.sh` run is green (88 files, 1829 passed, 128 expected failures — the 107 above plus 21 pre-existing — 0 unexpected failures, 0 unexpected passes). The tool also moved the file's `windows` section to the end of the JSON (its writer's key order); the content is unchanged.
+
+## WPT expectations
+
+`tests/wpt/runner/expectations/WebCryptoAPI.json` was regenerated with `tests/wpt/run.sh update -- WebCryptoAPI`. The diff is exactly the flipped tentative entries: 86 leaves (43 test files, each in its `.any` and `.any.worker` scope), all under `*.tentative.*`, none added or removed.
+
+- 56 leaves are now `false` (every subtest fails): 54 of them were pass-expected (whole-file cases such as `digest/sha3`, `digest/cshake`, `digest/turboshake`, `digest/kangarootwelve`, `encap_decap/*`, `encrypt_decrypt/chacha20_poly1305`, `generateKey/successes_*`, the `*_importKey` files for AES-OCB/Argon2/ChaCha20-Poly1305/KMAC/ML-DSA/ML-KEM/X448 and `serialization/*` for those algorithms), plus `getPublicKey.tentative`, which had 2 expected failures and now fails outright.
+- 24 leaves went from pass-expected to `expectedFailures` lists (the file still runs and some subtests pass), e.g. `cfrg_curves_{bits,keys}_curve448`, `encrypt_decrypt/aes_ocb`, `generateKey/failures_*`, `sign_verify/{kmac,mldsa}` and `supports-modern` (41 of 94).
+- 6 leaves already had `expectedFailures` and grew them: `okp_importKey_failures_X448` (24 → 446 names, both scopes), `idlharness.tentative` (1 → 16, both scopes) and `supports.tentative` (1 → 8, both scopes, the 7 additions being `supports(getPublicKey, ...)`); every added name is `getPublicKey` / `encapsulate*` / `decapsulate*` or an X448 case.
+
+The WPT expectation format has no per-entry reason field (`true`, `false`, `{"expectedFailures": [...]}`, `{"ignore": true}` only), so the "webcrypto-modern-algos (tentative-only) not implemented" reason is recorded here and in the harness entries above; the flip itself is what stops `run` from reporting the dropped algorithms as regressions. No non-tentative entry changed, so nothing else regressed or started passing unexpectedly. `tests/wpt/run.sh run --quiet -- WebCryptoAPI` is green (312 files, 0 failed).
+
+## State of the plan
+
+All five stages are done. The stage-1 "Done when" list now holds: `ext/crypto/Cargo.toml` (and every other first-party crate) declares no RustCrypto implementation crate, `cargo tree` shows aws-lc as the only crypto implementation with the format crates `der`/`pkcs1`/`pkcs8`/`spki` retained, the dropped names return `NotSupportedError` and `subtle.supports()` reflects the surviving registry, and the smoke, harness and WebCryptoAPI WPT suites pass — with TLS/QUIC/fetch untouched apart from the stage-4 hashing swap. The release-notes obligation from the decision section still stands: the dropped algorithm names are a breaking change and must be called out, not shipped silently.
