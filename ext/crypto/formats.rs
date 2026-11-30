@@ -13,6 +13,7 @@ use der::Encode;
 use der::asn1::AnyRef;
 use der::asn1::BitStringRef;
 use der::asn1::ObjectIdentifier;
+use der::asn1::OctetStringRef;
 use der::asn1::UintRef;
 
 pub const RSA_ENCRYPTION_OID: ObjectIdentifier =
@@ -78,20 +79,20 @@ pub fn encode_pkcs8(
   params_null: bool,
   private_key: &[u8],
 ) -> Result<Vec<u8>, der::Error> {
-  pkcs8::PrivateKeyInfo::new(
+  pkcs8::PrivateKeyInfoRef::new(
     spki::AlgorithmIdentifierRef {
       oid,
       parameters: parameters(params_oid, params_null),
     },
-    private_key,
+    OctetStringRef::new(private_key)?,
   )
   .to_der()
 }
 
 pub fn parse_pkcs8(
   der_bytes: &[u8],
-) -> Result<pkcs8::PrivateKeyInfo<'_>, der::Error> {
-  pkcs8::PrivateKeyInfo::from_der(der_bytes)
+) -> Result<pkcs8::PrivateKeyInfoRef<'_>, der::Error> {
+  pkcs8::PrivateKeyInfoRef::from_der(der_bytes)
 }
 
 /// Wrap a PKCS#1 `RSAPrivateKey` as a PKCS#8 document (for EVP parsing).

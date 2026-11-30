@@ -888,7 +888,8 @@ impl OkpKind {
       return false;
     }
     // CurvePrivateKey ::= OCTET STRING wrapping the raw private key.
-    let Ok(inner) = OctetStringRef::from_der(pk_info.private_key) else {
+    let inner_der = pk_info.private_key.as_bytes();
+    let Ok(inner) = <&OctetStringRef>::from_der(inner_der) else {
       return false;
     };
     if inner.as_bytes().len() != out.len() {

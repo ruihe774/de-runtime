@@ -292,3 +292,13 @@ The WPT expectation format has no per-entry reason field (`true`, `false`, `{"ex
 ## State of the plan
 
 All five stages are done. The stage-1 "Done when" list now holds: `ext/crypto/Cargo.toml` (and every other first-party crate) declares no RustCrypto implementation crate, `cargo tree` shows aws-lc as the only crypto implementation with the format crates `der`/`pkcs1`/`pkcs8`/`spki` retained, the dropped names return `NotSupportedError` and `subtle.supports()` reflects the surviving registry, and the smoke, harness and WebCryptoAPI WPT suites pass — with TLS/QUIC/fetch untouched apart from the stage-4 hashing swap. The release-notes obligation from the decision section still stands: the dropped algorithm names are a breaking change and must be called out, not shipped silently.
+
+---
+
+# Update: format crates bumped to the 0.8 line
+
+> Maintenance pass on the four retained RustCrypto format crates: `der` 0.7.10 → 0.8.3, `pkcs1` 0.7.5 → 0.8.0, `pkcs8` 0.10.2 → 0.11.0, `spki` 0.7.3 → 0.8.1 (transitively `const-oid` 0.9.6 → 0.10.3 and `der_derive` 0.7.3 → 0.8.0). No implementation crate came back with them: `cargo tree -p deno_crypto` still shows `aws-lc-rs`/`aws-lc-sys` as the only crypto implementation.
+
+- The 0.8 line made the structures generic over their components (`SubjectPublicKeyInfo<Params, Key>`, `PrivateKeyInfo<Params, Key, PubKey>`, `RsaPrivateKey<U>`/`RsaPublicKey<U>`) and added `*Ref<'a>`/`*Owned` aliases; `OctetStringRef` lost its lifetime and is borrowed/decoded as `&OctetStringRef`. The migration in `ext/crypto` is type-level only: `formats::parse_pkcs8` returns `pkcs8::PrivateKeyInfoRef`, private-key contents are read with `as_bytes()` instead of being a `&[u8]` field, and the `pkcs1` `from_der` calls name the `*Ref` alias so the integer component (`UintRef`) is inferred.
+- Encoding is unchanged byte for byte: the same structures still produce the SPKI/PKCS#8/PKCS#1/ECDSA-Sig-Value bytes, and `UintRef::new` strips leading zeroes exactly as in 0.7, so the ECDSA raw↔DER transcode keeps its canonical form. WPT's `serialization/*` and the JWK round-trips confirm it.
+- Verified: `cargo test -p de-runtime` (18 pass), smoke 143 pass / 0 fail, harness 1829 passed + 128 expected failures + 0 unexpected, `tests/wpt/run.sh run -- WebCryptoAPI` 312 files / 0 failed; `cargo fmt --all --check`, `cargo clippy -p deno_crypto --all-targets` and `cargo check --workspace` clean.

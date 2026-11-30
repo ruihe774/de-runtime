@@ -86,9 +86,9 @@ fn generate_key_rsa(
   let pkcs8 = key
     .marshal_private_pkcs8()
     .ok_or(GenerateKeyError::FailedRSAKeySerialization)?;
-  let pk_info = pkcs8::PrivateKeyInfo::from_der(&pkcs8)
+  let pk_info = pkcs8::PrivateKeyInfoRef::from_der(&pkcs8)
     .map_err(|_| GenerateKeyError::FailedRSAKeySerialization)?;
-  Ok(pk_info.private_key.to_vec())
+  Ok(pk_info.private_key.as_bytes().to_vec())
 }
 
 fn generate_key_ec(

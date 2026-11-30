@@ -287,7 +287,7 @@ fn import_key_rsa_jwk(
         InvalidPublicExponent
       );
 
-      let public_key = pkcs1::RsaPublicKey {
+      let public_key = pkcs1::RsaPublicKeyRef {
         modulus,
         public_exponent,
       };
@@ -356,7 +356,7 @@ fn import_key_rsa_jwk(
         InvalidCRTCoefficient
       );
 
-      let private_key = pkcs1::RsaPrivateKey {
+      let private_key = pkcs1::RsaPrivateKeyRef {
         modulus,
         public_exponent,
         private_exponent,
@@ -399,8 +399,9 @@ fn import_key_rsa(
       if pk_info.algorithm.oid != RSA_ENCRYPTION_OID {
         return Err(ImportKeyError::UnsupportedAlgorithm);
       }
-      let public_key =
-        pkcs1::RsaPublicKey::from_der(pk_info.subject_public_key.raw_bytes())?;
+      let public_key = pkcs1::RsaPublicKeyRef::from_der(
+        pk_info.subject_public_key.raw_bytes(),
+      )?;
       // Validate the whole SPKI through aws-lc before trusting it.
       if crate::evp::EvpPkey::parse_public_spki(&data).is_none() {
         return Err(ImportKeyError::InvalidRSAPublicKey);
@@ -420,11 +421,12 @@ fn import_key_rsa(
       if pk_info.algorithm.oid != RSA_ENCRYPTION_OID {
         return Err(ImportKeyError::UnsupportedAlgorithm);
       }
-      let private_key = pkcs1::RsaPrivateKey::from_der(pk_info.private_key)?;
+      let private_key =
+        pkcs1::RsaPrivateKeyRef::from_der(pk_info.private_key.as_bytes())?;
       if crate::evp::EvpPkey::parse_private_pkcs8(&data).is_none() {
         return Err(ImportKeyError::InvalidRSAPrivateKey);
       }
-      let raw = pk_info.private_key.to_vec();
+      let raw = pk_info.private_key.as_bytes().to_vec();
       let public_exponent =
         private_key.public_exponent.as_bytes().to_vec().into();
       let modulus_length = private_key.modulus.as_bytes().len() * 8;

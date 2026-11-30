@@ -103,7 +103,7 @@ pub fn ec_public_point_from(
 pub fn rsa_public_key_from_private(
   pkcs1_private: &[u8],
 ) -> Result<Vec<u8>, SharedError> {
-  let private_key = pkcs1::RsaPrivateKey::from_der(pkcs1_private)
+  let private_key = pkcs1::RsaPrivateKeyRef::from_der(pkcs1_private)
     .map_err(|_| SharedError::ExpectedValidPrivateKey)?;
   private_key
     .public_key()
