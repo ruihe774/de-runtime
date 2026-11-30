@@ -244,3 +244,18 @@ Revision after review:
 
 Retired WPT expected failures: all of `aes_gcm` and `aes_gcm_256_iv` (577 subtests each, both scopes), the P-384/SHA-1 entries in `sign_verify/ecdsa`, and the EC JWK "Bad key length" entries in `ec_importKey_failures_*` now pass. The upstream unit test `testAesGcmTagLength` — which asserts the old truncated-tag decrypt rejection, i.e. the bug fixed here — now fails by design; it and the stage-1 dropped-algorithm failures are recorded in stage 5's test bookkeeping, not edited. Stages 4 (stragglers outside `ext/crypto`) and 5 remain.
 
+---
+
+# Update: stage 4 implemented
+
+> The two hashing stragglers outside `ext/crypto` now go through aws-lc, and the workspace no longer declares any of the RustCrypto crates the earlier stages stopped using. Behaviour is unchanged, so this stage needed no new tests: the existing smoke test `tests/smoke/module_cache.ts` asserts that cache entry names and record hashes equal JS-computed SHA-256 of the URL and body, and the `deno_net` unit test `fingerprint_certificate_must_be_currently_valid` exercises the WebTransport fingerprint path.
+
+- `ext/net/quic.rs` (`ServerFingerprints::verify_server_cert`, plus its test) uses `aws_lc_rs::digest::digest(&digest::SHA256, ..)` instead of `sha2::Sha256::digest`; `ext/net/Cargo.toml` swaps the `sha2` dependency for `aws-lc-rs`.
+- `cli/remote.rs`'s `sha256_hex` — the cache file name and the body integrity hash of a cache record — is likewise on `aws_lc_rs::digest`, and `cli/Cargo.toml` swaps the dependency. `aws_lc_rs::digest::Digest` has no `LowerHex` impl, so the helper encodes the digest with a two-nibble lookup table; the 64 lowercase hex characters are byte-identical to the previous `format!("{:x}", ..)`, so caches written by earlier builds remain valid reads.
+- Workspace `Cargo.toml`: dropped the 26 RustCrypto/implementation entries nothing declared any more — `aes`, `aes-gcm`, `aes-kw`, `argon2`, `cbc`, `const-oid`, `ctr`, `curve25519-dalek`, `ecdsa`, `ed448-goldilocks`, `elliptic-curve`, `fips203`, `fips205`, `hmac`, `ocb3`, `p256`, `p384`, `p521`, `rsa`, `sha1`, `sha2`, `sha3`, `signature`, `subtle`, `tiny-keccak`, `x25519-dalek` — and kept the format crates `der`, `pkcs1`, `pkcs8`, `spki` (now under a comment saying they perform no cryptographic operation).
+- Also removed the three profile overrides that named crates no longer in the tree: `[profile.dev.package.sha2]` and both `num-bigint-dig` entries (`num-bigint-dig` only ever arrived via `rsa`). `cargo check` warns about an unmatched profile spec, so leaving them would not be silent.
+- Lockfile effect beyond the dependency edges: `sha1`, still present transitively (via `fastwebsockets` and `swc_ecma_transforms_react`, i.e. third-party), loses its `oid` feature because the workspace declaration that enabled it is gone; `const-oid` now arrives only through `der`. `subtle` likewise stays as a `rustls` dependency. Neither is a first-party dependency.
+
+Verification: `cargo check -p de-runtime`, `cargo check -p deno_net --tests`, `cargo clippy -p de-runtime -p deno_net --all-targets`, `cargo fmt --all --check` clean; `cargo test -p deno_net --lib` (57 pass) and `cargo test -p de-runtime` (18 pass); `tests/smoke/run.sh` 143 pass, 0 fail, including the module-cache and remote-import cases. `cargo tree -e normal --workspace` now shows `aws-lc-rs`/`aws-lc-sys` as the only crypto implementation, with `der`/`pkcs1`/`pkcs8`/`spki` (and their `const-oid`) as the only format crates.
+
+Stage 5 (test bookkeeping: trimming `tests/smoke/crypto_keys.ts`, the `tests/harness/expectations/unit.json` WebCrypto entries and the WPT `WebCryptoAPI.json` flips) remains.

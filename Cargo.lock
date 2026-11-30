@@ -748,6 +748,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 name = "de-runtime"
 version = "2.9.8+post.1"
 dependencies = [
+ "aws-lc-rs",
  "deno_ast",
  "deno_core",
  "deno_error",
@@ -758,7 +759,6 @@ dependencies = [
  "log",
  "reqwest",
  "rustls",
- "sha2",
  "sys_traits",
  "tokio",
 ]
@@ -1100,6 +1100,7 @@ dependencies = [
 name = "deno_net"
 version = "0.252.0"
 dependencies = [
+ "aws-lc-rs",
  "deno_core",
  "deno_error",
  "deno_features",
@@ -1114,7 +1115,6 @@ dependencies = [
  "quinn",
  "rustls-tokio-stream",
  "serde",
- "sha2",
  "socket2 0.6.5",
  "sys_traits",
  "thiserror 2.0.21",
@@ -1494,7 +1494,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
  "block-buffer",
- "const-oid",
  "crypto-common",
 ]
 
@@ -3912,17 +3911,6 @@ name = "sha1"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "digest",
-]
-
-[[package]]
-name = "sha2"
-version = "0.10.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",

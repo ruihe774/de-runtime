@@ -32,8 +32,6 @@ use deno_runtime::deno_tls::SocketUse;
 use deno_runtime::deno_tls::TlsClientConfigOptions;
 use deno_runtime::deno_tls::create_client_config;
 use deno_runtime::deno_tls::rustls::RootCertStore;
-use sha2::Digest;
-use sha2::Sha256;
 
 /// A fetched module: its body, its `Content-Type` and the URL it was
 /// redirected to, if that differs from the requested one.
@@ -108,7 +106,14 @@ struct Entry {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-  format!("{:x}", Sha256::digest(bytes))
+  const HEX: &[u8; 16] = b"0123456789abcdef";
+  let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes);
+  let mut hex = String::with_capacity(digest.as_ref().len() * 2);
+  for &byte in digest.as_ref() {
+    hex.push(HEX[usize::from(byte >> 4)] as char);
+    hex.push(HEX[usize::from(byte & 0xf)] as char);
+  }
+  hex
 }
 
 /// Cache file name for a remote module: the hex SHA-256 of its URL (the
