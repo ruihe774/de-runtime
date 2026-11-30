@@ -857,7 +857,7 @@ await rejects(
     true,
     ["encrypt", "decrypt"],
   );
-  for (const length of [1, 13, 100, 128]) {
+  for (const length of [2, 13, 100, 128]) {
     const counter = bytes(16, 250);
     const ct = await subtle.encrypt(
       { name: "AES-CTR", counter, length },
@@ -868,6 +868,46 @@ await rejects(
       await subtle.decrypt({ name: "AES-CTR", counter, length }, ctrKey, ct),
     );
     assertEquals(Array.from(pt), Array.from(bytes(40)));
+  }
+
+  // Wrapping through zero is allowed, but using more than a full counter
+  // period would repeat the keystream, even for a partial final block.
+  for (const length of [1, 2]) {
+    const counter = bytes(16, 250);
+    const mask = (1 << length) - 1;
+    counter[15] |= mask;
+    const algorithm = { name: "AES-CTR", counter, length };
+    const periodBytes = 16 * (1 << length);
+    for (const size of [0, 1, periodBytes - 1, periodBytes]) {
+      const plaintext = bytes(size);
+      const ciphertext = await subtle.encrypt(algorithm, ctrKey, plaintext);
+      const decrypted = await subtle.decrypt(algorithm, ctrKey, ciphertext);
+      assertEquals(toHex(decrypted), toHex(plaintext));
+    }
+    for (const size of [periodBytes + 1, periodBytes + 16]) {
+      const encryptError = await rejects(
+        subtle.encrypt(algorithm, ctrKey, bytes(size)),
+        `AES-CTR ${length}-bit counter encrypt ${size} bytes`,
+      );
+      assertEquals(encryptError.name, "OperationError");
+      const decryptError = await rejects(
+        subtle.decrypt(algorithm, ctrKey, bytes(size)),
+        `AES-CTR ${length}-bit counter decrypt ${size} bytes`,
+      );
+      assertEquals(decryptError.name, "OperationError");
+    }
+
+    const wrapped = new Uint8Array(
+      await subtle.encrypt(algorithm, ctrKey, new Uint8Array(32)),
+    );
+    const wrappedCounter = counter.slice();
+    wrappedCounter[15] &= ~mask;
+    const firstAtZero = await subtle.encrypt(
+      { name: "AES-CTR", counter: wrappedCounter, length: 128 },
+      ctrKey,
+      new Uint8Array(16),
+    );
+    assertEquals(toHex(wrapped.subarray(16)), toHex(firstAtZero));
   }
 
   const kek = await subtle.generateKey({ name: "AES-KW", length: 192 }, true, [

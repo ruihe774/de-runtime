@@ -107,8 +107,9 @@ pub(crate) fn encrypt_aes_gcm(
 
 /// AES-CTR with an arbitrary counter length (1..=128): the low
 /// `ctr_length` bits of the counter block increment (wrapping modulo
-/// 2^length), the high bits stay fixed. The counter blocks are formed
-/// here and encrypted in one AES-ECB pass over the safe API.
+/// 2^length), the high bits stay fixed. Inputs spanning more than a full
+/// counter period are rejected to prevent keystream reuse. The counter
+/// blocks are formed here and encrypted in one AES-ECB pass over the safe API.
 pub(crate) fn aes_ctr_crypt(
   key: &[u8],
   key_length: usize,
@@ -125,6 +126,9 @@ pub(crate) fn aes_ctr_crypt(
     EncryptingKey::ecb(unbound).map_err(|_| EncryptError::InvalidKeyOrIv)?;
 
   let block_count = data.len().div_ceil(16);
+  if ctr_length < 128 && (block_count as u128) > (1u128 << ctr_length) {
+    return Err(EncryptError::TooMuchData);
+  }
   let mut keystream = Vec::with_capacity(block_count * 16);
   let initial =
     u128::from_be_bytes(counter.try_into().expect("counter is 16 bytes"));
