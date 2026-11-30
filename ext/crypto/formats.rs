@@ -10,10 +10,16 @@
 
 use der::Decode;
 use der::Encode;
+use der::Reader;
+use der::SliceReader;
+use der::Tag;
+use der::TagNumber;
+use der::Tagged;
 use der::asn1::AnyRef;
 use der::asn1::BitStringRef;
 use der::asn1::ObjectIdentifier;
 use der::asn1::OctetStringRef;
+use der::asn1::SequenceRef;
 use der::asn1::UintRef;
 
 pub const RSA_ENCRYPTION_OID: ObjectIdentifier =
@@ -95,6 +101,45 @@ pub fn parse_pkcs8(
   pkcs8::PrivateKeyInfoRef::from_der(der_bytes)
 }
 
+/// Remove v2's outer publicKey; callers must check its consistency before
+/// trusting the key. Preserve attributes and extensions for provider validation
+/// instead of silently discarding them through PrivateKeyInfo's lossy encoder.
+pub fn pkcs8_to_v1(der_bytes: &[u8]) -> Result<Vec<u8>, der::Error> {
+  if parse_pkcs8(der_bytes)?.public_key.is_none() {
+    return Ok(der_bytes.to_vec());
+  }
+  let sequence = <&SequenceRef>::from_der(der_bytes)?;
+  let mut reader = SliceReader::new(sequence.as_bytes())?;
+  reader.decode::<pkcs8::Version>()?;
+  let mut contents = pkcs8::Version::V1.to_der()?;
+  let mut seen_attributes = false;
+  let mut seen_public_key = false;
+  while !reader.is_finished() {
+    let field = reader.decode::<AnyRef>()?;
+    if let Tag::ContextSpecific {
+      number,
+      constructed,
+    } = field.tag()
+    {
+      match number {
+        TagNumber(0) if constructed && !seen_attributes && !seen_public_key => {
+          seen_attributes = true;
+        }
+        TagNumber(1) if !constructed && !seen_public_key => {
+          seen_public_key = true;
+          continue;
+        }
+        TagNumber(0) | TagNumber(1) => {
+          return Err(field.tag().value_error().into());
+        }
+        _ => {}
+      }
+    }
+    field.encode_to_vec(&mut contents)?;
+  }
+  AnyRef::new(Tag::Sequence, &contents)?.to_der()
+}
+
 /// Wrap a PKCS#1 `RSAPrivateKey` as a PKCS#8 document (for EVP parsing).
 pub fn rsa_pkcs1_to_pkcs8(pkcs1: &[u8]) -> Result<Vec<u8>, der::Error> {
   encode_pkcs8(RSA_ENCRYPTION_OID, None, true, pkcs1)
@@ -166,6 +211,59 @@ pub fn ecdsa_der_to_raw(
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  // One Attribute: OID 1.2.3 with a SET containing NULL.
+  const ATTRIBUTES: &[u8] = &[
+    0xa0, 0x0a, 0x30, 0x08, 0x06, 0x02, 0x2a, 0x03, 0x31, 0x02, 0x05, 0x00,
+  ];
+
+  #[test]
+  fn pkcs8_normalization_preserves_attributes_and_extensions() {
+    let v1 = encode_pkcs8(RSA_ENCRYPTION_OID, None, true, &[0]).unwrap();
+    let fields = <&SequenceRef>::from_der(&v1).unwrap().as_bytes();
+    for attributes in [&[][..], &[0xa0, 0x00], ATTRIBUTES] {
+      for extensions in [&[][..], &[0xa2, 0x02, 0x05, 0x00]] {
+        let mut expected = fields.to_vec();
+        expected.extend_from_slice(attributes);
+        let mut v2 = expected.clone();
+        v2[2] = 1;
+        v2.extend_from_slice(&[0x81, 0x02, 0x00, 0x42]);
+        expected.extend_from_slice(extensions);
+        v2.extend_from_slice(extensions);
+        let expected = AnyRef::new(Tag::Sequence, &expected)
+          .unwrap()
+          .to_der()
+          .unwrap();
+        let v2 = AnyRef::new(Tag::Sequence, &v2).unwrap().to_der().unwrap();
+        assert_eq!(pkcs8_to_v1(&v2).unwrap(), expected);
+        assert_eq!(pkcs8_to_v1(&expected).unwrap(), expected);
+      }
+    }
+  }
+
+  #[test]
+  fn pkcs8_normalization_rejects_duplicate_or_misordered_fields() {
+    let v1 = encode_pkcs8(RSA_ENCRYPTION_OID, None, true, &[0]).unwrap();
+    let fields = <&SequenceRef>::from_der(&v1).unwrap().as_bytes();
+    let public_key: &[u8] = &[0x81, 2, 0, 0x42];
+    for tail in [
+      // Duplicate attributes, attributes after publicKey, and duplicate
+      // publicKey fields in explicit and implicit encodings.
+      [ATTRIBUTES, ATTRIBUTES, public_key].concat(),
+      [public_key, ATTRIBUTES].concat(),
+      [public_key, &[0xa1, 4, 3, 2, 0, 0x42]].concat(),
+      [public_key, public_key].concat(),
+    ] {
+      let mut contents = fields.to_vec();
+      contents[2] = 1;
+      contents.extend_from_slice(&tail);
+      let input = AnyRef::new(Tag::Sequence, &contents)
+        .unwrap()
+        .to_der()
+        .unwrap();
+      assert!(pkcs8_to_v1(&input).is_err(), "accepted {input:02x?}");
+    }
+  }
 
   #[test]
   fn ecdsa_integer_sign_padding_and_zero() {

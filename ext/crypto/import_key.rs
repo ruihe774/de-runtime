@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 use aws_lc_rs::signature::EcdsaKeyPair;
+use aws_lc_rs::signature::KeyPair as _;
 use base64::Engine;
 use deno_core::JsBuffer;
 use deno_core::ToV8;
@@ -423,7 +424,16 @@ fn import_key_rsa(
       }
       let private_key =
         pkcs1::RsaPrivateKeyRef::from_der(pk_info.private_key.as_bytes())?;
-      if crate::evp::EvpPkey::parse_private_pkcs8(&data).is_none() {
+      if let Some(public_key) = pk_info.public_key
+        && public_key.as_bytes()
+          != Some(private_key.public_key().to_der()?.as_slice())
+      {
+        return Err(ImportKeyError::InvalidRSAPrivateKey);
+      }
+      // AWS-LC rejects v2's outer publicKey. Check it before normalising
+      // the envelope to v1, preserving the algorithm and private key bytes.
+      let normalized = formats::pkcs8_to_v1(&data)?;
+      if crate::evp::EvpPkey::parse_private_pkcs8(&normalized).is_none() {
         return Err(ImportKeyError::InvalidRSAPrivateKey);
       }
       let raw = pk_info.private_key.as_bytes().to_vec();
@@ -563,14 +573,25 @@ fn import_key_ec(
       if curve_from_oid(named_curve_alg) != Some(named_curve) {
         return Err(ImportKeyError::CurveMismatch);
       }
-      // aws-lc decides cryptographic validity (key type and curve).
-      if EcdsaKeyPair::from_pkcs8(named_curve.signing_algorithm(), &data)
-        .is_err()
-      {
-        return Err(ImportKeyError::ExpectedValidPkcs8Data);
+      // Normalise v2's envelope for AWS-LC, but retain its public key
+      // until it has been checked against the validated private key.
+      let normalized = formats::pkcs8_to_v1(&data)?;
+      let key_pair =
+        EcdsaKeyPair::from_pkcs8(named_curve.signing_algorithm(), &normalized)
+          .map_err(|_| ImportKeyError::ExpectedValidPkcs8Data)?;
+      if let Some(public_key) = pk.public_key {
+        let point = public_key
+          .as_bytes()
+          .ok_or(ImportKeyError::ExpectedValidPkcs8Data)?;
+        if !valid_ec_point_encoding(point, named_curve)
+          || crate::evp::ec_public_point(named_curve.oid(), point).as_deref()
+            != Some(key_pair.public_key().as_ref())
+        {
+          return Err(ImportKeyError::ExpectedValidPkcs8Data);
+        }
       }
       Ok(ImportKeyResult::Ec {
-        raw_data: RustRawKeyData::Private(data.to_vec().into()),
+        raw_data: RustRawKeyData::Private(normalized.into()),
       })
     }
     KeyData::Spki(data) => {

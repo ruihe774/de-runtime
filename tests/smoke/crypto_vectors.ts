@@ -603,6 +603,27 @@ const pssSignatures = [
   );
 }
 
+// A valid 512-bit key cannot fit SHA-384/SHA-512 DigestInfo plus padding.
+// This is an operation failure, not malformed key material.
+for (const hash of ["SHA-256", "SHA-384", "SHA-512"]) {
+  const algorithm = {
+    name: "RSASSA-PKCS1-v1_5",
+    modulusLength: 512,
+    publicExponent: hex("010001"),
+    hash,
+  };
+  const pair = await subtle.generateKey(algorithm, true, ["sign", "verify"]);
+  if (hash === "SHA-256") {
+    const signature = await subtle.sign(algorithm, pair.privateKey, message);
+    assert(await subtle.verify(algorithm, pair.publicKey, signature, message));
+  } else {
+    await assertRejects(
+      () => subtle.sign(algorithm, pair.privateKey, message),
+      "OperationError",
+    );
+  }
+}
+
 // DER can be structurally valid but contain a key the provider must reject.
 // Replace exactly one ASN.1 INTEGER 65537 with the invalid even exponent
 // 65536, preserving lengths and canonical positive-integer encodings.

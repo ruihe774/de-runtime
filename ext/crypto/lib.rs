@@ -280,7 +280,7 @@ pub(crate) fn sign_key_sync(
           .ok_or(CryptoError::InvalidKeyFormat)?;
         private_key
           .rsa_sign(hash, None, data)
-          .ok_or(CryptoError::InvalidKeyFormat)?
+          .ok_or(CryptoError::SigningError)?
       }
       Algorithm::RsaPss => {
         let hash = args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)?;

@@ -118,6 +118,7 @@ check "websocket: abort closes cleanly" 0 "ok"       -- run -A websocket_abort.t
 check "http: raw HTTP/1 serving"  0 "ok"            -- run -A http_raw.ts
 check "crypto: key import/export" 0 "ok"            -- run -A crypto_keys.ts
 check "crypto: vectors and rejections" 0 "ok"       -- run crypto_vectors.ts
+check "crypto: PKCS#8 v2 import" 0 "ok"             -- run crypto_pkcs8.ts
 check "test harness selftest"    0 "10 passed, 0 expected failures, 0 unexpected failures" \
   -- run -A ../harness/main.ts --quiet --flags=--enable-testing-features-do-not-use ../harness/selftest_test.ts
 check "test ops: exact list by default" 0 "op_base64_encode_from_buffer op_set_exit_code

@@ -172,8 +172,8 @@ fn export_asym_pkcs8(
       let opts = ExportKeyOptions::new(ExportKeyFormat::Pkcs8, alg);
       result_bytes(export_key_with_raw(opts, raw))
     }
-    "Ed25519" => export_okp_pkcs8(raw, &crate::ed25519::ED25519_OID, 0x20),
-    "X25519" => export_okp_pkcs8(raw, &crate::x25519::X25519_OID, 0x20),
+    "Ed25519" => export_okp_pkcs8(raw, &crate::ed25519::ED25519_OID),
+    "X25519" => export_okp_pkcs8(raw, &crate::x25519::X25519_OID),
     other => Err(type_error(format!("Unsupported algorithm: {other}"))),
   }
 }
@@ -192,7 +192,6 @@ fn export_okp_spki(
 fn export_okp_pkcs8(
   raw: &RawKeyData,
   oid: &der::asn1::ObjectIdentifier,
-  _inner_len_byte: u8,
 ) -> Result<Vec<u8>, CryptoError> {
   use der::Encode as _;
   use der::asn1::OctetStringRef;
