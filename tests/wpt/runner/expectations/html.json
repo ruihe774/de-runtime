@@ -7,61 +7,61 @@
           "charset-bom.any.worker.html": true,
           "invalid-content-type.any.html": {
             "expectedFailures": [
-              "Try importing JSON module with MIME type text+json",
-              "Try importing JSON module with MIME type json+json",
-              "Try importing JSON module with MIME type text/json/json+json",
+              "Try importing JSON module with MIME type \"application\"/\"vnd.api\"+json",
+              "Try importing JSON module with MIME type \"application/vnd.api+json",
+              "Try importing JSON module with MIME type /vnd.api+json",
+              "Try importing JSON module with MIME type aplicación/vnd.api+json",
               "Try importing JSON module with MIME type applic\tation/vnd.api+json",
+              "Try importing JSON module with MIME type applic ation/vnd api+json",
               "Try importing JSON module with MIME type applic ation/vnd.api+json",
-              "Try importing JSON module with MIME type application/vnd\t.api+json",
-              "Try importing JSON module with MIME type application/vnd .api+json",
+              "Try importing JSON module with MIME type applic\"ation/vnd\"api+json",
               "Try importing JSON module with MIME type applic\"ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic(ation/vnd(api+json",
               "Try importing JSON module with MIME type applic(ation/vnd.api+json",
               "Try importing JSON module with MIME type applic:ation/vnd.api+json",
               "Try importing JSON module with MIME type applic<ation/vnd.api+json",
-              "Try importing JSON module with MIME type applic>ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic<ation/vnd<api+json",
               "Try importing JSON module with MIME type applic=ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic=ation/vnd=api+json",
+              "Try importing JSON module with MIME type applic>ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic>ation/vnd>api+json",
               "Try importing JSON module with MIME type applic?ation/vnd.api+json",
               "Try importing JSON module with MIME type applic@ation/vnd.api+json",
               "Try importing JSON module with MIME type applic[ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic[ation/vnd[api+json",
               "Try importing JSON module with MIME type applic]ation/vnd.api+json",
-              "Try importing JSON module with MIME type applic{ation/vnd.api+json",
-              "Try importing JSON module with MIME type applic}ation/vnd.api+json",
+              "Try importing JSON module with MIME type applic]ation/vnd]api+json",
+              "Try importing JSON module with MIME type application /vnd.api+json",
+              "Try importing JSON module with MIME type application\"/vnd.api+json",
+              "Try importing JSON module with MIME type application/ vnd.api+json",
+              "Try importing JSON module with MIME type application/\"vnd.api+json",
+              "Try importing JSON module with MIME type application/café.api+json",
+              "Try importing JSON module with MIME type application/vnd\t.api+json",
+              "Try importing JSON module with MIME type application/vnd .api+json",
               "Try importing JSON module with MIME type application/vnd\"api\"+json",
               "Try importing JSON module with MIME type application/vnd(api+json",
+              "Try importing JSON module with MIME type application/vnd.api +json",
+              "Try importing JSON module with MIME type application/vnd.api\"+json",
+              "Try importing JSON module with MIME type application/vnd.apí+json",
               "Try importing JSON module with MIME type application/vnd:api+json",
               "Try importing JSON module with MIME type application/vnd<api+json",
-              "Try importing JSON module with MIME type application/vnd>api+json",
               "Try importing JSON module with MIME type application/vnd=api+json",
+              "Try importing JSON module with MIME type application/vnd>api+json",
               "Try importing JSON module with MIME type application/vnd?api+json",
               "Try importing JSON module with MIME type application/vnd@api+json",
               "Try importing JSON module with MIME type application/vnd[api+json",
               "Try importing JSON module with MIME type application/vnd]api+json",
               "Try importing JSON module with MIME type application/vnd{api+json",
               "Try importing JSON module with MIME type application/vnd}api+json",
-              "Try importing JSON module with MIME type aplicación/vnd.api+json",
-              "Try importing JSON module with MIME type applicatioñ/vnd.api+json",
               "Try importing JSON module with MIME type application/vñd.api+json",
-              "Try importing JSON module with MIME type application/vnd.apí+json",
-              "Try importing JSON module with MIME type application/café.api+json",
-              "Try importing JSON module with MIME type applic ation/vnd api+json",
-              "Try importing JSON module with MIME type applic\"ation/vnd\"api+json",
-              "Try importing JSON module with MIME type applic(ation/vnd(api+json",
-              "Try importing JSON module with MIME type applic=ation/vnd=api+json",
+              "Try importing JSON module with MIME type applicatioñ/vnd.api+json",
+              "Try importing JSON module with MIME type applic{ation/vnd.api+json",
               "Try importing JSON module with MIME type applic{ation/vnd{api+json",
+              "Try importing JSON module with MIME type applic}ation/vnd.api+json",
               "Try importing JSON module with MIME type applic}ation/vnd}api+json",
-              "Try importing JSON module with MIME type applic[ation/vnd[api+json",
-              "Try importing JSON module with MIME type applic]ation/vnd]api+json",
-              "Try importing JSON module with MIME type applic<ation/vnd<api+json",
-              "Try importing JSON module with MIME type applic>ation/vnd>api+json",
-              "Try importing JSON module with MIME type \"application/vnd.api+json",
-              "Try importing JSON module with MIME type application\"/vnd.api+json",
-              "Try importing JSON module with MIME type application /vnd.api+json",
-              "Try importing JSON module with MIME type /vnd.api+json",
-              "Try importing JSON module with MIME type application/\"vnd.api+json",
-              "Try importing JSON module with MIME type application/vnd.api\"+json",
-              "Try importing JSON module with MIME type application/ vnd.api+json",
-              "Try importing JSON module with MIME type application/vnd.api +json",
-              "Try importing JSON module with MIME type \"application\"/\"vnd.api\"+json"
+              "Try importing JSON module with MIME type json+json",
+              "Try importing JSON module with MIME type text+json",
+              "Try importing JSON module with MIME type text/json/json+json"
             ]
           },
           "invalid-content-type.any.worker.html": false,
@@ -69,14 +69,14 @@
           "non-object.any.worker.html": true,
           "repeated-imports.any.html": {
             "expectedFailures": [
-              "Two modules of different type with the same specifier can load if the server changes its responses",
-              "An import should succeed even if the same specifier/module type pair previously failed due to a MIME type mismatch"
+              "An import should succeed even if the same specifier/module type pair previously failed due to a MIME type mismatch",
+              "Two modules of different type with the same specifier can load if the server changes its responses"
             ]
           },
           "repeated-imports.any.worker.html": {
             "expectedFailures": [
-              "Two modules of different type with the same specifier can load if the server changes its responses",
-              "An import should succeed even if the same specifier/module type pair previously failed due to a MIME type mismatch"
+              "An import should succeed even if the same specifier/module type pair previously failed due to a MIME type mismatch",
+              "Two modules of different type with the same specifier can load if the server changes its responses"
             ]
           },
           "charset-2.html": false,
@@ -149,10 +149,10 @@
               "base-url-worker.sub.html": false,
               "base-url.sub.html": {
                 "expectedFailures": [
-                  "Relative URL-like from same origin classic <script>",
-                  "Relative URL-like from cross origin classic <script> without crossorigin attribute",
                   "Relative URL-like from cross origin classic <script> with crossorigin attribute",
-                  "Relative URL-like from cross origin module <script>"
+                  "Relative URL-like from cross origin classic <script> without crossorigin attribute",
+                  "Relative URL-like from cross origin module <script>",
+                  "Relative URL-like from same origin classic <script>"
                 ]
               }
             },
@@ -169,8 +169,8 @@
             "dynamic-imports-fetch-error.sub.html": false,
             "dynamic-imports-script-error.html": {
               "expectedFailures": [
-                "import() must reject with the same error object for each import when there is a parse error",
-                "import() must reject with the same error object for each import when there is a bad module specifier in a dependency"
+                "import() must reject with the same error object for each import when there is a bad module specifier in a dependency",
+                "import() must reject with the same error object for each import when there is a parse error"
               ]
             },
             "dynamic-imports.html": true,
@@ -284,6 +284,13 @@
             "expectedFailures": [
               "Script 0",
               "Script 1",
+              "Script 10",
+              "Script 11",
+              "Script 12",
+              "Script 13",
+              "Script 14",
+              "Script 15",
+              "Script 16",
               "Script 2",
               "Script 3",
               "Script 4",
@@ -291,14 +298,7 @@
               "Script 6",
               "Script 7",
               "Script 8",
-              "Script 9",
-              "Script 10",
-              "Script 11",
-              "Script 12",
-              "Script 13",
-              "Script 14",
-              "Script 15",
-              "Script 16"
+              "Script 9"
             ]
           },
           "single-evaluation-1.html": false,
@@ -515,8 +515,8 @@
         },
         "historical.html": {
           "expectedFailures": [
-            "script.onbeforescriptexecute should not be supported",
-            "script.onafterscriptexecute should not be supported"
+            "script.onafterscriptexecute should not be supported",
+            "script.onbeforescriptexecute should not be supported"
           ]
         },
         "load-error-events-1.html": false,
@@ -589,9 +589,9 @@
         "nomodule-set-on-external-module-script.html": false,
         "nomodule-set-on-inline-classic-scripts.html": {
           "expectedFailures": [
-            "An inline classic script with nomodule content attribute must not run",
             "An inline classic script element dynamically inserted after noModule was set to false must run.",
-            "An inline classic script element dynamically inserted after noModule was set to true must not run."
+            "An inline classic script element dynamically inserted after noModule was set to true must not run.",
+            "An inline classic script with nomodule content attribute must not run"
           ]
         },
         "nomodule-set-on-inline-module-script.html": false,
@@ -613,6 +613,13 @@
           "expectedFailures": [
             "Script 0",
             "Script 1",
+            "Script 10",
+            "Script 11",
+            "Script 12",
+            "Script 13",
+            "Script 14",
+            "Script 15",
+            "Script 16",
             "Script 2",
             "Script 3",
             "Script 4",
@@ -620,14 +627,7 @@
             "Script 6",
             "Script 7",
             "Script 8",
-            "Script 9",
-            "Script 10",
-            "Script 11",
-            "Script 12",
-            "Script 13",
-            "Script 14",
-            "Script 15",
-            "Script 16"
+            "Script 9"
           ]
         },
         "script-not-executed-after-shutdown.html": false,
@@ -664,14 +664,14 @@
           "referrer-policies.sub.html": false,
           "repeated-imports.any.html": {
             "expectedFailures": [
-              "Two modules of different type with the same specifier can load if the server changes its responses (first text, then JS)",
-              "Two modules of different type with the same specifier can load if the server changes its responses (first JS, then text)"
+              "Two modules of different type with the same specifier can load if the server changes its responses (first JS, then text)",
+              "Two modules of different type with the same specifier can load if the server changes its responses (first text, then JS)"
             ]
           },
           "repeated-imports.any.worker.html": {
             "expectedFailures": [
-              "Two modules of different type with the same specifier can load if the server changes its responses (first text, then JS)",
-              "Two modules of different type with the same specifier can load if the server changes its responses (first JS, then text)"
+              "Two modules of different type with the same specifier can load if the server changes its responses (first JS, then text)",
+              "Two modules of different type with the same specifier can load if the server changes its responses (first text, then JS)"
             ]
           },
           "script-element-json-src.html": false,
@@ -815,12 +815,12 @@
         "messageevent-constructor.https.html": {
           "expectedFailures": [
             "Default event values",
+            "Passing ServiceWorker for source member",
             "Passing null for ports member",
-            "ports attribute should be a FrozenArray",
-            "initMessageEvent operation",
             "Passing null for ports parameter to initMessageEvent",
+            "initMessageEvent operation",
             "initMessageEvent operation default parameter values",
-            "Passing ServiceWorker for source member"
+            "ports attribute should be a FrozenArray"
           ]
         },
         "onerroreventhandler.html": false,
@@ -942,13 +942,13 @@
             "appCodeName",
             "appName",
             "appVersion",
+            "oscpu",
             "product",
             "productSub",
+            "taintEnabled",
             "userAgent value",
             "vendor",
-            "vendorSub",
-            "taintEnabled",
-            "oscpu"
+            "vendorSub"
           ]
         },
         "navigator.any.worker.html": {
@@ -1189,34 +1189,34 @@
     "safe-passing-of-structured-data": {
       "messagechannel.any.html": {
         "expectedFailures": [
-          "FileList empty",
           "Array FileList object, FileList empty",
-          "Object FileList object, FileList empty",
-          "ImageData 1x1 transparent black",
-          "ImageData 1x1 non-transparent non-black",
-          "Array ImageData object, ImageData 1x1 transparent black",
-          "Array ImageData object, ImageData 1x1 non-transparent non-black",
-          "Object ImageData object, ImageData 1x1 transparent black",
-          "Object ImageData object, ImageData 1x1 non-transparent non-black",
-          "ImageBitmap 1x1 transparent black",
-          "ImageBitmap 1x1 non-transparent non-black",
           "Array ImageBitmap object, ImageBitmap 1x1 transparent black",
           "Array ImageBitmap object, ImageBitmap 1x1 transparent non-black",
-          "Object ImageBitmap object, ImageBitmap 1x1 transparent black",
-          "Object ImageBitmap object, ImageBitmap 1x1 transparent non-black",
-          "Serializing a non-serializable platform object fails",
+          "Array ImageData object, ImageData 1x1 non-transparent non-black",
+          "Array ImageData object, ImageData 1x1 transparent black",
+          "FileList empty",
           "Growable SharedArrayBuffer",
           "ImageBitmap",
+          "ImageBitmap 1x1 non-transparent non-black",
+          "ImageBitmap 1x1 transparent black",
+          "ImageData 1x1 non-transparent non-black",
+          "ImageData 1x1 transparent black",
+          "Object FileList object, FileList empty",
+          "Object ImageBitmap object, ImageBitmap 1x1 transparent black",
+          "Object ImageBitmap object, ImageBitmap 1x1 transparent non-black",
+          "Object ImageData object, ImageData 1x1 non-transparent non-black",
+          "Object ImageData object, ImageData 1x1 transparent black",
           "OffscreenCanvas",
+          "Serializing a non-serializable platform object fails",
           "Transferring a non-transferable platform object fails"
         ]
       },
       "messagechannel.any.worker.html": {
         "expectedFailures": [
-          "Serializing a non-serializable platform object fails",
           "Growable SharedArrayBuffer",
           "ImageBitmap",
           "OffscreenCanvas",
+          "Serializing a non-serializable platform object fails",
           "Transferring a non-transferable platform object fails"
         ]
       },
@@ -1232,8 +1232,8 @@
         "broadcastchannel-success.https.html": false,
         "identity-not-preserved.https.html": {
           "expectedFailures": [
-            "postMessaging to this window does not give back the same SharedArrayBuffer (but does use the same backing block)",
-            "postMessaging to an iframe and back does not give back the same SharedArrayBuffer"
+            "postMessaging to an iframe and back does not give back the same SharedArrayBuffer",
+            "postMessaging to this window does not give back the same SharedArrayBuffer (but does use the same backing block)"
           ]
         },
         "nested-worker-success.https.html": {
@@ -1253,24 +1253,24 @@
         "window-messagechannel-success.https.html": true,
         "window-simple-success.https.html": {
           "expectedFailures": [
-            "postMessaging to a same-origin iframe allows them to see each others' modifications",
             "postMessaging to a same-origin deeply-nested iframe allows them to see each others' modifications",
+            "postMessaging to a same-origin iframe allows them to see each others' modifications",
             "postMessaging to a same-origin opened window allows them to see each others' modifications"
           ]
         }
       },
       "structured-cloning-error-stack-optional.sub.window.html": {
         "expectedFailures": [
-          "page-created Error (cross-site iframe)",
-          "page-created Error (same-origin iframe)",
-          "page-created DOMException (cross-site iframe)",
-          "page-created DOMException (same-origin iframe)",
           "JS-engine-created TypeError (cross-site iframe)",
           "JS-engine-created TypeError (same-origin iframe)",
-          "web API-created TypeError (cross-site iframe)",
-          "web API-created TypeError (same-origin iframe)",
+          "page-created DOMException (cross-site iframe)",
+          "page-created DOMException (same-origin iframe)",
+          "page-created Error (cross-site iframe)",
+          "page-created Error (same-origin iframe)",
           "web API-created DOMException (cross-site iframe)",
-          "web API-created DOMException (same-origin iframe)"
+          "web API-created DOMException (same-origin iframe)",
+          "web API-created TypeError (cross-site iframe)",
+          "web API-created TypeError (same-origin iframe)"
         ]
       },
       "transfer-errors.window.html": false,
@@ -1283,13 +1283,13 @@
       },
       "structuredclone_0.html": {
         "expectedFailures": [
-          "Value 'undefined' is cloned",
-          "ImageData object can be cloned",
-          "ImageData expandos are not cloned",
           "Document objects cannot be cloned",
-          "URIError objects from other realms are treated as URIError",
+          "ImageData expandos are not cloned",
+          "ImageData object can be cloned",
           "QuotaExceededError objects can be cloned",
-          "QuotaExceededError objects with empty quota/requested can be cloned"
+          "QuotaExceededError objects with empty quota/requested can be cloned",
+          "URIError objects from other realms are treated as URIError",
+          "Value 'undefined' is cloned"
         ]
       },
       "structured-cloning-error-stack.window.html": {
@@ -1387,8 +1387,8 @@
           "utf-8.html?include=workers": {
             "expectedFailures": [
               "SharedWorker constructor",
-              "importScripts() in a shared worker",
-              "Worker() in a shared worker"
+              "Worker() in a shared worker",
+              "importScripts() in a shared worker"
             ]
           },
           "utf-8.html?include=xhr": false,
@@ -1409,9 +1409,9 @@
           "windows-1251.html?include=workers": {
             "expectedFailures": [
               "SharedWorker constructor",
-              "importScripts() in a shared worker",
+              "Worker constructor",
               "Worker() in a shared worker",
-              "Worker constructor"
+              "importScripts() in a shared worker"
             ]
           },
           "windows-1251.html?include=xhr": false,
@@ -1432,9 +1432,9 @@
           "windows-1252.html?include=workers": {
             "expectedFailures": [
               "SharedWorker constructor",
-              "importScripts() in a shared worker",
+              "Worker constructor",
               "Worker() in a shared worker",
-              "Worker constructor"
+              "importScripts() in a shared worker"
             ]
           },
           "windows-1252.html?include=xhr": false,

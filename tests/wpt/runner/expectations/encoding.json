@@ -18,16 +18,16 @@
   "idlharness.any.html": {
     "expectedFailures": [
       "TextDecoder interface: existence and properties of interface object",
-      "TextEncoder interface: existence and properties of interface object",
       "TextDecoderStream interface: existence and properties of interface object",
+      "TextEncoder interface: existence and properties of interface object",
       "TextEncoderStream interface: existence and properties of interface object"
     ]
   },
   "idlharness.any.worker.html": {
     "expectedFailures": [
       "TextDecoder interface: existence and properties of interface object",
-      "TextEncoder interface: existence and properties of interface object",
       "TextDecoderStream interface: existence and properties of interface object",
+      "TextEncoder interface: existence and properties of interface object",
       "TextEncoderStream interface: existence and properties of interface object"
     ]
   },

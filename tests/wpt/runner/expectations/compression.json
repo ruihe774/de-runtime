@@ -45,18 +45,8 @@
   "decompression-constructor-error.any.worker.html": true,
   "decompression-correct-input.any.html": true,
   "decompression-correct-input.any.worker.html": true,
-  "decompression-corrupt-input.any.html": {
-    "expectedFailures": [
-      "truncating the input for 'deflate' should give an error",
-      "format 'deflate' field DATA should be error for 5"
-    ]
-  },
-  "decompression-corrupt-input.any.worker.html": {
-    "expectedFailures": [
-      "truncating the input for 'deflate' should give an error",
-      "format 'deflate' field DATA should be error for 5"
-    ]
-  },
+  "decompression-corrupt-input.any.html": true,
+  "decompression-corrupt-input.any.worker.html": true,
   "decompression-empty-input.any.html": true,
   "decompression-empty-input.any.worker.html": true,
   "decompression-extra-input.any.html": false,

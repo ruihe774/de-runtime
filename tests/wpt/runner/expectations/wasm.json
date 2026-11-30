@@ -207,26 +207,26 @@
       "resolve-export.tentative.any.worker.html": true,
       "source-phase-string-builtins.tentative.any.html": {
         "expectedFailures": [
-          "String builtins should be supported in source phase imports",
-          "Source phase import should handle string builtin import reflection correctly"
+          "Source phase import should handle string builtin import reflection correctly",
+          "String builtins should be supported in source phase imports"
         ]
       },
       "source-phase-string-builtins.tentative.any.worker.html": {
         "expectedFailures": [
-          "String builtins should be supported in source phase imports",
-          "Source phase import should handle string builtin import reflection correctly"
+          "Source phase import should handle string builtin import reflection correctly",
+          "String builtins should be supported in source phase imports"
         ]
       },
       "source-phase-string-constants.tentative.any.html": {
         "expectedFailures": [
-          "String constants from wasm:js/string-constants should be supported in source phase imports",
-          "Source phase import should handle string constants import reflection correctly"
+          "Source phase import should handle string constants import reflection correctly",
+          "String constants from wasm:js/string-constants should be supported in source phase imports"
         ]
       },
       "source-phase-string-constants.tentative.any.worker.html": {
         "expectedFailures": [
-          "String constants from wasm:js/string-constants should be supported in source phase imports",
-          "Source phase import should handle string constants import reflection correctly"
+          "Source phase import should handle string constants import reflection correctly",
+          "String constants from wasm:js/string-constants should be supported in source phase imports"
         ]
       },
       "source-phase.tentative.any.html": true,
@@ -264,8 +264,8 @@
       "window-similar-but-cross-origin-success.sub.html": false,
       "window-simple-success.html": {
         "expectedFailures": [
-          "postMessaging to a same-origin iframe allows them to instantiate",
           "postMessaging to a same-origin deeply-nested iframe allows them to instantiate",
+          "postMessaging to a same-origin iframe allows them to instantiate",
           "postMessaging to a same-origin opened window allows them to instantiate"
         ]
       }
@@ -276,17 +276,17 @@
     "memory": {
       "clone-error.tentative.https.any.html": {
         "expectedFailures": [
-          "Cloning a shared WebAssembly.Memory through a MessagePort without COOP+COEP throws",
+          "Bonus: self.crossOriginIsolated is false (precondition for the shared-memory cases above)",
           "Cloning a shared WebAssembly.Memory through a BroadcastChannel without COOP+COEP throws",
-          "Cloning a shared WebAssembly.Memory via self.postMessage() without COOP+COEP throws",
-          "Bonus: self.crossOriginIsolated is false (precondition for the shared-memory cases above)"
+          "Cloning a shared WebAssembly.Memory through a MessagePort without COOP+COEP throws",
+          "Cloning a shared WebAssembly.Memory via self.postMessage() without COOP+COEP throws"
         ]
       },
       "clone-error.tentative.https.any.worker.html": {
         "expectedFailures": [
-          "Cloning a shared WebAssembly.Memory through a MessagePort without COOP+COEP throws",
+          "Bonus: self.crossOriginIsolated is false (precondition for the shared-memory cases above)",
           "Cloning a shared WebAssembly.Memory through a BroadcastChannel without COOP+COEP throws",
-          "Bonus: self.crossOriginIsolated is false (precondition for the shared-memory cases above)"
+          "Cloning a shared WebAssembly.Memory through a MessagePort without COOP+COEP throws"
         ]
       },
       "no-transferring.tentative.html": {

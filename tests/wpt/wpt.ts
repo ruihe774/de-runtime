@@ -599,7 +599,8 @@ function newExpectation(
     if (failed.length == 0 && testSucceeded) {
       finalExpectation = true;
     } else if (failed.length > 0 && passed.length > 0 && testSucceeded) {
-      finalExpectation = { expectedFailures: failed };
+      // Sorted: the order cases report in is not deterministic.
+      finalExpectation = { expectedFailures: failed.sort() };
     } else {
       finalExpectation = false;
     }
