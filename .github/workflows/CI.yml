@@ -52,6 +52,8 @@ env:
 jobs:
   build-release:
     name: Build release (${{ matrix.target }})
+    # Slow: pull requests, manual runs and tags (releases) only.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -83,17 +85,6 @@ jobs:
         with:
           tool: cargo-zigbuild
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release-${{ matrix.target }}
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      # rust-cache drops the prebuilt V8 archive (~200 MB) the v8 build script
-      # downloaded into target/<triple>/<profile>/gn_out/ (it keeps only build,
-      # .fingerprint and deps); see the script for why that breaks a v8 rebuild.
-      - name: Invalidate cached V8 build if its archive is missing
-        run: .github/scripts/invalidate-cached-v8.sh target
 
       - name: Build
         run: >
@@ -139,19 +130,12 @@ jobs:
 
   build-release-win:
     name: Build release (x86_64-pc-windows-msvc)
+    # Slow: pull requests, manual runs and tags (releases) only.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release-win
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Invalidate cached V8 build if its archive is missing
-        run: .github/scripts/invalidate-cached-v8.sh target
 
       - name: Build
         run: cargo build --release --locked -p de-runtime
@@ -190,6 +174,7 @@ jobs:
         with:
           key: debug-cov-${{ matrix.target }}
           cache-on-failure: true
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
@@ -254,6 +239,7 @@ jobs:
         with:
           key: debug-win
           cache-on-failure: true
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
@@ -286,6 +272,7 @@ jobs:
         with:
           key: lint
           cache-on-failure: true
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
@@ -316,6 +303,7 @@ jobs:
         with:
           key: test-cov-${{ matrix.target }}
           cache-on-failure: true
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # The instrumented build lives here, not in target/debug.
           cache-directories: target/llvm-cov-target
@@ -367,6 +355,7 @@ jobs:
         with:
           key: test-win
           cache-on-failure: true
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
