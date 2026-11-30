@@ -101,6 +101,21 @@ jobs:
       - name: Smoke test
         run: tests/smoke/run.sh "$PWD/target/${{ matrix.target }}/release/de-runtime"
 
+      # Upstream's release artifacts are stripped after the build (line tables are
+      # kept in the binary for local debugging, see `debug` in the release profile),
+      # and the unwind tables are dropped too. Strip only after the smoke test, so a
+      # failure there still gets symbolised backtraces.
+      - name: Strip
+        run: |
+          bin=target/${{ matrix.target }}/release/de-runtime
+          strip --remove-section=.eh_frame --remove-section=.eh_frame_hdr "$bin"
+          # Some linkers leave an empty PT_GNU_EH_FRAME program header behind; the
+          # sections are what matters.
+          if readelf -SW "$bin" | grep -Eq '\.eh_frame(_hdr)?'; then
+            echo "::error::unwind sections remain in $bin"
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v7
         with:
           name: de-runtime-release-${{ matrix.target }}
