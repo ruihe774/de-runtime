@@ -27,6 +27,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.ref_type == 'tag' && github.ref) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Caches are only *saved* from main (`save-if` on every rust-cache step). PRs,
+# tag runs and manual runs on other branches still restore main's caches: a
+# cache of the default branch is visible everywhere, and rust-cache falls back
+# to the newest cache of the same job when Cargo.lock differs, so a PR only
+# rebuilds the dependencies it changed. Saving there would instead fill the
+# repository-wide 10 GB cache budget with per-branch copies; Dependabot PRs,
+# which change Cargo.lock in every PR, are the worst offenders.
+
 # Git Bash on the Windows runners (the smoke and harness runners are bash scripts); the same
 # `bash -eo pipefail` as on Linux, instead of PowerShell.
 defaults:
@@ -65,6 +73,11 @@ jobs:
         with:
           version: 0.17.1
           cache-key: release-${{ matrix.target }}
+          # setup-zig saves $GITHUB_WORKSPACE/.zig-cache under a key that ends in
+          # the run id, so every run reserves a new ~27 MB entry that is only ever
+          # read by the next run's prefix lookup; it accumulates for 7 days. The
+          # directory is still used within the run, it is just not carried over.
+          use-cache: false
 
       - uses: taiki-e/install-action@v2
         with:
@@ -74,6 +87,7 @@ jobs:
         with:
           key: release-${{ matrix.target }}
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # rust-cache drops the prebuilt V8 archive (~200 MB) the v8 build script
       # downloaded into target/<triple>/<profile>/gn_out/ (it keeps only build,
@@ -134,6 +148,7 @@ jobs:
         with:
           key: release-win
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
         run: .github/scripts/invalidate-cached-v8.sh target
@@ -175,6 +190,7 @@ jobs:
         with:
           key: debug-cov-${{ matrix.target }}
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
       # archive; see .github/scripts/invalidate-cached-v8.sh.
@@ -238,6 +254,7 @@ jobs:
         with:
           key: debug-win
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
         run: .github/scripts/invalidate-cached-v8.sh target
@@ -269,6 +286,7 @@ jobs:
         with:
           key: lint
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
         run: .github/scripts/invalidate-cached-v8.sh target
@@ -298,6 +316,7 @@ jobs:
         with:
           key: test-cov-${{ matrix.target }}
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           # The instrumented build lives here, not in target/debug.
           cache-directories: target/llvm-cov-target
 
@@ -348,6 +367,7 @@ jobs:
         with:
           key: test-win
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
         run: .github/scripts/invalidate-cached-v8.sh target
