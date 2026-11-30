@@ -1,7 +1,7 @@
 # Changes
 
 Release notes of De-runtime. Each release has a `## <version>` section, which the
-[Release workflow](.github/workflows/release.yml) publishes as the notes of the GitHub release for tag
+`release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
 ## 2.9.8+post.1 - 2026-11-29

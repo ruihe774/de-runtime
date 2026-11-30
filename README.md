@@ -149,10 +149,10 @@ build machine, so build on the architecture you run on. Release binaries are bui
 
 ## Releasing
 
-Add a `## <version>` section to [CHANGES.md](CHANGES.md), merge it to `main`, and push the tag once CI has
-started on that commit: `git tag v<version> && git push origin v<version>`. The
-[Release workflow](.github/workflows/release.yml) waits for that CI run to pass, packages the binaries CI built,
-and creates the GitHub release with the section as its notes.
+Add a `## <version>` section to [CHANGES.md](CHANGES.md), merge it to `main`, and push the tag:
+`git tag v<version> && git push origin v<version>`. The tag runs the whole [CI workflow](.github/workflows/CI.yml)
+(WPT included); its `release` job then packages the binaries built by that run and creates the GitHub release with
+the section as its notes.
 
 ## Testing
 
