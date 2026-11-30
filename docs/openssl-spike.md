@@ -97,3 +97,57 @@ End-to-end details worth recording:
 - The original plan stands for the current tree: quinn 0.11.12 + rustls 0.23.46 + `rustls-openssl`, keeping `ring` as the small static remnant in quinn-proto. Nothing upstream changes that today.
 - The provider-agnostic end state is real and maintainer-endorsed, but gated on a chain that has not landed: rustls 0.24 release → quinn release consuming it (#2701 or a successor, rebased onto final 0.24) → a `rustls-openssl` (or equivalent) release against rustls 0.24 → then the quinn-proto feature-gate and token/reset-key port sketched above. Don't block the OpenSSL migration on it.
 - Even after #2701, watch the token/reset keys: in that branch they remain `ring`-backed, so the "one token-AES remnant" caveat above shrinks to HMAC/HKDF/token plumbing rather than disappearing, unless a follow-up ports them to the provider as in the spike (demonstrated feasible with existing 0.24 APIs).
+
+---
+
+# Decision: drop tentative-only algorithms, unify on aws-lc (supersedes the recommendation above)
+
+> Decided after reconsidering the OpenSSL migration above. Migrating to system OpenSSL is a larger leap than this fork needs: it bets on the young `rustls-openssl` provider, accepts distro-dependent runtime behaviour, and solves a problem — "no rebuild for crypto CVE fixes" — that matters less when we ship and rebuild the binary ourselves. Instead: keep TLS exactly as it is (rustls + the aws-lc provider), shrink WebCrypto to what Web APIs actually require, and implement all of that on aws-lc. The accepted cost is the one the OpenSSL plan was trying to avoid: aws-lc stays statically linked, so a crypto CVE still means bump, rebuild, re-ship — which makes prompt aws-lc updates a release-process obligation.
+
+## The boundary rule
+
+A registered algorithm is kept **iff it is required by the WebCrypto spec, as evidenced by non-tentative WPT coverage**. Anything whose WPT coverage exists only as `*.tentative.*` files is dropped. This is a mechanical test, not a per-algorithm judgement call, and it is what makes the cut defensible: no major browser implements the tentative set (browser WPT pass rates for webcrypto-modern-algos are near zero, and several of its algorithms are supported by none of Chrome/Firefox/Safari/Edge), so interoperable web content cannot depend on it.
+
+Kept: SHA-1/256/384/512, RSASSA-PKCS1-v1_5, RSA-PSS, RSA-OAEP, ECDSA, ECDH (P-256/384/521), AES-CTR/CBC/GCM/KW, HMAC, HKDF, PBKDF2, and Ed25519/X25519. Ed25519/X25519 are **not** modern-algos: they entered via the Secure Curves work, are merged into the WebCrypto spec, have non-tentative WPT (`successes_Ed25519`, `successes_X25519`), and ship in browsers.
+
+Dropped — exactly the webcrypto-modern-algos proposal list, as implemented in `ext/crypto/algorithm.rs`:
+
+| Proposal item | Registry names dropped |
+|---|---|
+| ML-KEM [FIPS-203] | `ML-KEM-512/768/1024`, plus the `encapsulateKey`/`encapsulateBits`/`decapsulateKey`/`decapsulateBits` operations that exist only for it |
+| ML-DSA [FIPS-204] | `ML-DSA-44/65/87` |
+| SLH-DSA [FIPS-205] | All twelve `SLH-DSA-SHA2/SHAKE-*` variants |
+| AES-OCB [RFC7253] | `AES-OCB` |
+| ChaCha20-Poly1305 [RFC8439] | `ChaCha20-Poly1305` |
+| SHA3 [FIPS-202] | `SHA3-256/384/512` digest |
+| cSHAKE / KMAC [SP800-185] | `cSHAKE128/256`, `KMAC128/256` |
+| TurboSHAKE / KT [RFC9861] | `TurboSHAKE128/256`, `KT128/256` (incl. the `KangarooTwelve` alias) |
+| Argon2 [RFC9106] | `Argon2i/d/id` |
+
+Notes:
+
+- *Hybrid KEMs* are on the proposal list but were never implemented here (no hybrid KEM is exposed to JS; `X25519MLKEM768` exists only inside rustls for TLS, which is untouched). Nothing to drop.
+- `X448` is **not** modern-algos (it comes from the older Secure Curves draft), but it fails the same boundary test — tentative-only WPT, no browser support — so it is dropped as a separate, smaller decision. This is what allows deleting `libs/crypto` (`deno_crypto_provider`), whose only external consumer is `ext/crypto/x448.rs`.
+- `getPublicKey` goes with the dropped set. `SubtleCrypto.supports()` is retained as a pure registry lookup over the surviving algorithms (no crypto exposure; it is how scripts feature-detect this removal).
+- This is a breaking change: scripts using a dropped name get `NotSupportedError`. It must be called out in release notes, not ride along silently inside the provider migration.
+
+## Goal
+
+**No RustCrypto dependencies in the final code, and one crypto provider: aws-lc** (via `aws-lc-rs`, plus `aws-lc-sys` where the safe API has gaps). That covers the implementation crates (`aes`, `aes-gcm`, `aes-kw`, `cbc`, `ctr`, `rsa`, `p256/p384/p521`, `ecdsa`, `elliptic-curve`, `sha1/sha2/sha3`, `hmac`, …) *and* the RustCrypto formats/traits crates (`spki`, `const-oid`, `signature`, `elliptic-curve`): key import/export moves onto aws-lc's EVP-backed parsing/serialisation, and the small fixed DER wrappers still needed (e.g. SPKI prefixes for raw Ed25519/X25519 public keys) are hand-rolled in `ext/crypto`. Also removed: the non-RustCrypto pure-Rust implementations that the dropped algorithms were keeping alive (`fips203`, `fips205`, `argon2`, `ocb3`, `tiny-keccak`, `curve25519-dalek`, `x25519-dalek`, `ed448-goldilocks`).
+
+## Plan
+
+Order matters: **shrink first, then port.** Deleting the tentative algorithms while the current implementations still exist halves the surface the provider port has to cover.
+
+1. **Drop the tentative-only algorithms.** Remove their entries from the registry in `ext/crypto/algorithm.rs`, the associated WebIDL dictionaries/JS in `ext/crypto/00_crypto.js` (rebuild the snapshot), and the implementation files/branches (`mldsa.rs`, `mlkem.rs`, `slhdsa.rs`, `x448.rs`, the XOF paths in `digest.rs`, the OCB and ChaCha branches in `encrypt.rs`/`decrypt.rs`, the Argon2 path in `subtle_derive_bits.rs`, KMAC handling throughout). Delete `libs/crypto` with X448. Crates that should leave `ext/crypto/Cargo.toml` in this step alone: `fips203`, `fips205`, `argon2`, `ocb3`, `tiny-keccak`, `sha3`, and `deno_crypto_provider`; also drop the `unstable` feature from the `aws-lc-rs` dependency if nothing surviving needs it.
+2. **Spike the awkward corners of the surviving surface against aws-lc-rs 1.18.x** (same discipline as the spikes above; verified available already: AES-CBC/CTR via `cipher::OperatingMode`, AES-GCM incl. 192-bit, AES-KW via `key_wrap`, RSA keygen/PSS/PKCS1/OAEP, SHA3-free digests, X25519). The spike must answer: AES-GCM with non-12-byte IVs and non-default tag lengths, AES-CTR with arbitrary counter length/increment, RSA import/export across PKCS#1/PKCS#8/SEC1 and JWK, ECDSA raw↔DER signature conversion, EC/OKP JWK import/export — all without the formats crates.
+3. **Port the remaining WebCrypto to `aws-lc-rs`**, algorithm family by algorithm family (digests/HMAC/HKDF/PBKDF2 → AES modes/KW → RSA → ECDSA/ECDH → Ed25519/X25519), running the harness WebCrypto unit tests and the WebCryptoAPI WPT suite after each family. Delete each RustCrypto crate from `ext/crypto/Cargo.toml` as its last use goes.
+4. **Sweep the stragglers outside `ext/crypto`:** `sha2` in `ext/net/quic.rs` (cert fingerprints) and `cli/remote.rs` (module-cache hashes) → `aws_lc_rs::digest`. Then remove the now-unused RustCrypto entries from the workspace `Cargo.toml`. (TLS/QUIC otherwise untouched; `ring` arriving transitively via quinn-proto is upstream's dependency, not ours — see the 0.24 note above.)
+5. **Test bookkeeping.** Trim `tests/smoke/crypto_keys.ts` to the surviving registry. Upstream test files are not edited (per CLAUDE.md): record the resulting failures in `tests/harness/expectations/unit.json` (`webcrypto_test.ts`, `webcrypto_mldsa_test.ts`) and flip the tentative entries in `tests/wpt/runner/expectations/WebCryptoAPI.json`, each with the reason "webcrypto-modern-algos (tentative-only) not implemented". Expect `ext/crypto` to become a higher-conflict area in future upstream merges; this fork already accepts that pattern for other removed features.
+
+## Done when
+
+- `ext/crypto/Cargo.toml` depends on no RustCrypto crate (implementation or formats/traits), and neither does any other first-party crate; `cargo tree -p deno_crypto` shows `aws-lc-rs` as the only crypto implementation.
+- The dropped algorithm names return `NotSupportedError` from every operation, and `crypto.subtle.supports()` reflects exactly the surviving registry.
+- Smoke, harness (with the new expectations), and WebCryptoAPI WPT suites pass; TLS/QUIC/fetch behaviour is unchanged.
+
