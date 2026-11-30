@@ -175,6 +175,7 @@ jobs:
           key: debug-cov-${{ matrix.target }}
           cache-on-failure: true
           cache-workspace-crates: true
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
@@ -240,6 +241,7 @@ jobs:
           key: debug-win
           cache-on-failure: true
           cache-workspace-crates: true
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
@@ -273,6 +275,7 @@ jobs:
           key: lint
           cache-on-failure: true
           cache-workspace-crates: true
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
@@ -304,6 +307,7 @@ jobs:
           key: test-cov-${{ matrix.target }}
           cache-on-failure: true
           cache-workspace-crates: true
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # The instrumented build lives here, not in target/debug.
           cache-directories: target/llvm-cov-target
@@ -356,6 +360,7 @@ jobs:
           key: test-win
           cache-on-failure: true
           cache-workspace-crates: true
+          cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
