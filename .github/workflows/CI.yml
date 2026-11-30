@@ -74,8 +74,12 @@ jobs:
         with:
           key: release-${{ matrix.target }}
           cache-on-failure: true
-          # The prebuilt V8 archive (~200 MB) is downloaded by the v8 build
-          # script into target/; rust-cache keeps it with the build output.
+
+      # rust-cache drops the prebuilt V8 archive (~200 MB) the v8 build script
+      # downloaded into target/<triple>/<profile>/gn_out/ (it keeps only build,
+      # .fingerprint and deps); see the script for why that breaks a v8 rebuild.
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
 
       - name: Build
         run: >
@@ -115,6 +119,9 @@ jobs:
           key: release-win
           cache-on-failure: true
 
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
+
       - name: Build
         run: cargo build --release --locked -p de-runtime
 
@@ -151,6 +158,11 @@ jobs:
         with:
           key: debug-cov-${{ matrix.target }}
           cache-on-failure: true
+
+      # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
+      # archive; see .github/scripts/invalidate-cached-v8.sh.
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
 
       - run: rustup component add llvm-tools
 
@@ -209,6 +221,9 @@ jobs:
           key: debug-win
           cache-on-failure: true
 
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
+
       - name: Build
         run: cargo build --locked -p de-runtime -p test_server
 
@@ -235,6 +250,9 @@ jobs:
         with:
           key: lint
           cache-on-failure: true
+
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
 
       - name: Format
         run: cargo fmt --all --check
@@ -263,6 +281,11 @@ jobs:
           cache-on-failure: true
           # The instrumented build lives here, not in target/debug.
           cache-directories: target/llvm-cov-target
+
+      # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
+      # archive; see .github/scripts/invalidate-cached-v8.sh.
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target target/llvm-cov-target
 
       - run: rustup component add llvm-tools
 
@@ -306,6 +329,9 @@ jobs:
         with:
           key: test-win
           cache-on-failure: true
+
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
 
       - name: Test
         run: |
