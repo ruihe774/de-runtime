@@ -6,8 +6,7 @@
 //!
 //! Used by every method that takes a `CryptoKey`: `encrypt`, `decrypt`,
 //! `sign`, `verify`, `wrapKey`, `unwrapKey`, `deriveBits`, `deriveKey`,
-//! `exportKey`, `encapsulateKey`, `encapsulateBits`, `decapsulateKey`,
-//! `decapsulateBits`, and `getPublicKey`.
+//! `exportKey`.
 
 use std::borrow::Cow;
 
@@ -196,9 +195,6 @@ fn read_algorithm_hash<'s>(
     "SHA-256" => Some(ShaHash::Sha256),
     "SHA-384" => Some(ShaHash::Sha384),
     "SHA-512" => Some(ShaHash::Sha512),
-    "SHA3-256" => Some(ShaHash::Sha3_256),
-    "SHA3-384" => Some(ShaHash::Sha3_384),
-    "SHA3-512" => Some(ShaHash::Sha3_512),
     _ => None,
   }
 }

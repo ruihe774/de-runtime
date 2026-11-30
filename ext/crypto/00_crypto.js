@@ -2,8 +2,7 @@
 
 // This module is intentionally thin: every WebCrypto algorithm body
 // (`SubtleCrypto.{digest,encrypt,decrypt,sign,verify,deriveBits,deriveKey,
-// importKey,exportKey,wrapKey,unwrapKey,generateKey,getPublicKey,
-// encapsulateKey,encapsulateBits,decapsulateKey,decapsulateBits,supports}`,
+// importKey,exportKey,wrapKey,unwrapKey,generateKey,supports}`,
 // and the `Crypto.{getRandomValues,randomUUID,subtle}` members) is
 // implemented natively on the cppgc-wrapped Rust classes in
 // `ext/crypto/{crypto,subtle_crypto,crypto_key}.rs` and the per-algorithm
@@ -141,8 +140,8 @@ ObjectDefineProperty(SubtleCryptoPrototype, "deriveBits", {
   configurable: true,
 });
 
-// The WebCrypto spec declares `importKey`, `getPublicKey`, `unwrapKey`,
-// `encapsulateKey`, and `decapsulateKey` as returning Promises. The cppgc
+// The WebCrypto spec declares `importKey` and `unwrapKey`
+// as returning Promises. The cppgc
 // impls (`subtle_crypto.rs`) run their bodies synchronously because the
 // per-algorithm work is bounded (no IO, no large key derivation off-CPU),
 // but a sync error path would propagate to JS as a synchronous `throw`.
@@ -203,13 +202,8 @@ makeAsyncForwarder("deriveKey", "deriveKey", 5);
 makeAsyncForwarder("importKey", "importKey", 5);
 makeAsyncForwarder("exportKey", "exportKey", 2);
 makeAsyncForwarder("generateKey", "generateKey", 3);
-makeAsyncForwarder("getPublicKey", "getPublicKey", 2);
 makeAsyncForwarder("wrapKey", "wrapKey", 4);
 makeAsyncForwarder("unwrapKey", "unwrapKey", 7);
-makeAsyncForwarder("encapsulateBits", "encapsulateBits", 2);
-makeAsyncForwarder("encapsulateKey", "encapsulateKey", 5);
-makeAsyncForwarder("decapsulateBits", "decapsulateBits", 3);
-makeAsyncForwarder("decapsulateKey", "decapsulateKey", 6);
 
 // `SubtleCrypto`'s prototype keeps a single privateCustomInspect helper so
 // `Deno.inspect(crypto.subtle)` prints `SubtleCrypto {}` rather than the

@@ -41,7 +41,6 @@ deno_websocket = { version = "0.265.0", path = "./ext/websocket" }
 # backend-independent runtime defaults enabled here without pulling deno_core's
 # public V8 default into a QuickJS feature graph.
 deno_core = { version = "0.413.0", path = "./libs/core", default-features = false, features = ["v8", "reactor-tokio", "v8_use_custom_libcxx"] }
-deno_crypto_provider = { version = "0.54.0", path = "./libs/crypto" }
 deno_features = { version = "0.57.0", path = "./runtime/features" }
 deno_http_h1 = { version = "0.11.0", path = "./libs/http_h1" }
 deno_inspector_server = { version = "0.34.0", path = "./libs/inspector_server" }

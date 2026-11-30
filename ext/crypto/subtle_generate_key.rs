@@ -32,7 +32,6 @@ use crate::make_key::make_crypto_key;
 use crate::shared::EcNamedCurve;
 use crate::shared::RawKeyData;
 use crate::shared::ShaHash;
-use crate::x448::generate_x448_keypair;
 use crate::x25519::generate_x25519_keypair;
 
 /// Per-algorithm shape captured at WebIDL conversion time. Mirrors the
@@ -63,17 +62,8 @@ pub enum GenerateKeyAlgorithm {
     hash: String,
     length: Option<u32>,
   },
-  Kmac {
-    name: String,
-    length: Option<u32>,
-  },
-  ChaCha20Poly1305,
   Ed25519,
   X25519,
-  X448,
-  MlKem(crate::mlkem::MlKemVariant),
-  MlDsa(u8, String),
-  SlhDsa(crate::slhdsa::SlhDsaVariantId),
   /// Captured for any algorithm name not registered under `generateKey`.
   /// Deferring the error to [`run`] lets us reject with `NotSupportedError`
   /// (the WebCrypto spec's `normalizeAlgorithm` outcome) rather than the
@@ -145,7 +135,7 @@ impl<'a> WebIdlConverter<'a> for GenerateKeyAlgorithm {
           named_curve: curve_str,
         }
       }
-      "AES-CTR" | "AES-CBC" | "AES-GCM" | "AES-OCB" | "AES-KW" => {
+      "AES-CTR" | "AES-CBC" | "AES-GCM" | "AES-KW" => {
         let o = obj.ok_or_else(|| {
           make_err(prefix.clone(), context.borrowed(), "Missing AES dict")
         })?;
@@ -171,28 +161,8 @@ impl<'a> WebIdlConverter<'a> for GenerateKeyAlgorithm {
           length,
         }
       }
-      "KMAC128" | "KMAC256" => {
-        let length = obj
-          .as_ref()
-          .and_then(|o| read_u32_member(scope, **o, b"length"));
-        Self::Kmac {
-          name: canonical,
-          length,
-        }
-      }
-      "ChaCha20-Poly1305" => Self::ChaCha20Poly1305,
       "Ed25519" => Self::Ed25519,
       "X25519" => Self::X25519,
-      "X448" => Self::X448,
-      "ML-KEM-512" => Self::MlKem(crate::mlkem::MlKemVariant::MlKem512),
-      "ML-KEM-768" => Self::MlKem(crate::mlkem::MlKemVariant::MlKem768),
-      "ML-KEM-1024" => Self::MlKem(crate::mlkem::MlKemVariant::MlKem1024),
-      "ML-DSA-44" => Self::MlDsa(0, canonical),
-      "ML-DSA-65" => Self::MlDsa(1, canonical),
-      "ML-DSA-87" => Self::MlDsa(2, canonical),
-      _ if let Some(variant) = crate::slhdsa::variant_from_name(&canonical) => {
-        Self::SlhDsa(variant)
-      }
       _ => Self::Unknown(canonical),
     })
   }
@@ -445,36 +415,6 @@ pub async fn run(
         extractable,
       })
     }
-    GenerateKeyAlgorithm::Kmac { name, length } => {
-      check_usages(&usages, &["sign", "verify"])?;
-      let length = length.unwrap_or(if name == "KMAC128" { 128 } else { 256 });
-      if length == 0 || !length.is_multiple_of(8) {
-        return Err(op_error("Invalid length".into()));
-      }
-      let mut bytes = vec![0u8; (length / 8) as usize];
-      crate::rand::thread_rng().fill(&mut bytes[..]);
-      Ok(GenerateKeyOutput::Symmetric {
-        algorithm_name: name,
-        length: Some(length),
-        hash_name: None,
-        bytes,
-        usages,
-        extractable,
-      })
-    }
-    GenerateKeyAlgorithm::ChaCha20Poly1305 => {
-      check_usages(&usages, &["encrypt", "decrypt", "wrapKey", "unwrapKey"])?;
-      let bytes = generate_aes(256)
-        .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))?;
-      Ok(GenerateKeyOutput::Symmetric {
-        algorithm_name: "ChaCha20-Poly1305".to_string(),
-        length: None,
-        hash_name: None,
-        bytes,
-        usages,
-        extractable,
-      })
-    }
     GenerateKeyAlgorithm::Ed25519 => {
       check_usages(&usages, &["sign", "verify"])?;
       let mut pkey = [0u8; 32];
@@ -509,94 +449,6 @@ pub async fn run(
         extractable,
       })
     }
-    GenerateKeyAlgorithm::X448 => {
-      check_usages(&usages, &["deriveKey", "deriveBits"])?;
-      let mut pkey = [0u8; 56];
-      let mut pubkey = [0u8; 56];
-      generate_x448_keypair(&mut pkey, &mut pubkey);
-      let alg = AlgorithmDict::new("X448");
-      let (pub_us, priv_us) = pair_usages_xcurve(&usages);
-      Ok(GenerateKeyOutput::Pair {
-        algorithm: alg,
-        pub_usages: pub_us,
-        priv_usages: priv_us,
-        pub_raw: RawKeyData::Raw(pubkey.to_vec().into_boxed_slice()),
-        priv_raw: RawKeyData::Raw(pkey.to_vec().into_boxed_slice()),
-        extractable,
-      })
-    }
-    GenerateKeyAlgorithm::MlKem(variant) => {
-      check_usages(
-        &usages,
-        &[
-          "encapsulateKey",
-          "encapsulateBits",
-          "decapsulateKey",
-          "decapsulateBits",
-        ],
-      )?;
-      // Generate a fresh 64-byte FIPS 203 seed.
-      let mut seed = vec![0u8; 64];
-      crate::rand::thread_rng().fill(&mut seed[..]);
-      let res = crate::mlkem::from_seed(variant, &seed)
-        .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))?;
-      let alg = AlgorithmDict::new(ml_kem_name(variant));
-      let pub_us =
-        filter_usages(&usages, &["encapsulateKey", "encapsulateBits"]);
-      let priv_us =
-        filter_usages(&usages, &["decapsulateKey", "decapsulateBits"]);
-      Ok(GenerateKeyOutput::Pair {
-        algorithm: alg,
-        pub_usages: pub_us,
-        priv_usages: priv_us,
-        pub_raw: RawKeyData::Raw(res.public_key.into_boxed_slice()),
-        priv_raw: RawKeyData::SeededPrivate {
-          seed: Some(seed.into_boxed_slice()),
-          private_key: res.private_key.into_boxed_slice(),
-        },
-        extractable,
-      })
-    }
-    GenerateKeyAlgorithm::MlDsa(variant, name) => {
-      check_usages(&usages, &["sign", "verify"])?;
-      let mut seed = vec![0u8; 32];
-      crate::rand::thread_rng().fill(&mut seed[..]);
-      let res = crate::mldsa::from_seed(variant, &seed)
-        .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))?;
-      let alg = AlgorithmDict::new(&name);
-      let pub_us = filter_usages(&usages, &["verify"]);
-      let priv_us = filter_usages(&usages, &["sign"]);
-      Ok(GenerateKeyOutput::Pair {
-        algorithm: alg,
-        pub_usages: pub_us,
-        priv_usages: priv_us,
-        pub_raw: RawKeyData::Raw(res.public_key.into_boxed_slice()),
-        priv_raw: RawKeyData::SeededPrivate {
-          seed: Some(seed.into_boxed_slice()),
-          private_key: res.private_key.into_boxed_slice(),
-        },
-        extractable,
-      })
-    }
-    GenerateKeyAlgorithm::SlhDsa(variant) => {
-      check_usages(&usages, &["sign", "verify"])?;
-      let (public_key, private_key) = crate::slhdsa::generate(variant)
-        .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))?;
-      let alg = AlgorithmDict::new(crate::slhdsa::params(variant).name);
-      let pub_us = filter_usages(&usages, &["verify"]);
-      let priv_us = filter_usages(&usages, &["sign"]);
-      Ok(GenerateKeyOutput::Pair {
-        algorithm: alg,
-        pub_usages: pub_us,
-        priv_usages: priv_us,
-        pub_raw: RawKeyData::Raw(public_key.into_boxed_slice()),
-        priv_raw: RawKeyData::SeededPrivate {
-          seed: None,
-          private_key: private_key.into_boxed_slice(),
-        },
-        extractable,
-      })
-    }
     GenerateKeyAlgorithm::Unknown(name) => {
       Err(CryptoError::Other(JsErrorBox::new(
         "DOMExceptionNotSupportedError",
@@ -624,8 +476,6 @@ pub async fn run(
   }
   Ok(result)
 }
-
-use crate::rand::Rng;
 
 fn check_usages(
   usages: &[String],
@@ -713,23 +563,12 @@ fn ec_curve_str(curve: EcNamedCurve) -> &'static str {
   }
 }
 
-fn ml_kem_name(variant: crate::mlkem::MlKemVariant) -> &'static str {
-  match variant {
-    crate::mlkem::MlKemVariant::MlKem512 => "ML-KEM-512",
-    crate::mlkem::MlKemVariant::MlKem768 => "ML-KEM-768",
-    crate::mlkem::MlKemVariant::MlKem1024 => "ML-KEM-1024",
-  }
-}
-
 fn sha_name(h: ShaHash) -> &'static str {
   match h {
     ShaHash::Sha1 => "SHA-1",
     ShaHash::Sha256 => "SHA-256",
     ShaHash::Sha384 => "SHA-384",
     ShaHash::Sha512 => "SHA-512",
-    ShaHash::Sha3_256 => "SHA3-256",
-    ShaHash::Sha3_384 => "SHA3-384",
-    ShaHash::Sha3_512 => "SHA3-512",
   }
 }
 
@@ -748,12 +587,6 @@ pub(crate) fn sha_from_name(s: &str) -> Option<ShaHash> {
     ShaHash::Sha384
   } else if s.eq_ignore_ascii_case("SHA-512") {
     ShaHash::Sha512
-  } else if s.eq_ignore_ascii_case("SHA3-256") {
-    ShaHash::Sha3_256
-  } else if s.eq_ignore_ascii_case("SHA3-384") {
-    ShaHash::Sha3_384
-  } else if s.eq_ignore_ascii_case("SHA3-512") {
-    ShaHash::Sha3_512
   } else {
     return None;
   })

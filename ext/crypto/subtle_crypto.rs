@@ -41,13 +41,6 @@ use crate::subtle_derive_key::DerivedKey;
 use crate::subtle_derive_key::check_base_key;
 use crate::subtle_derive_key::key_length_for;
 use crate::subtle_derive_key::run as run_derive_key;
-use crate::subtle_encapsulate::EncapsulateBitsOutput;
-use crate::subtle_encapsulate::SubtleEncapsulateParams;
-use crate::subtle_encapsulate::run_decapsulate_bits;
-use crate::subtle_encapsulate::run_encapsulate_bits;
-use crate::subtle_encapsulate_key::EncapsulateKeyOutput;
-use crate::subtle_encapsulate_key::run_decapsulate_key;
-use crate::subtle_encapsulate_key::run_encapsulate_key;
 use crate::subtle_encrypt::SubtleEncryptParams;
 use crate::subtle_encrypt::run as run_encrypt;
 use crate::subtle_encrypt::v8_str;
@@ -57,7 +50,6 @@ use crate::subtle_export_key::run as run_export_key;
 use crate::subtle_generate_key::GenerateKeyAlgorithm;
 use crate::subtle_generate_key::GenerateKeyOutput;
 use crate::subtle_generate_key::run as run_generate_key;
-use crate::subtle_get_public_key::run as run_get_public_key;
 use crate::subtle_import_key::ImportAlgorithm;
 use crate::subtle_import_key::ImportKeyData;
 use crate::subtle_import_key::run as run_import_key;
@@ -105,13 +97,12 @@ impl SubtleCrypto {
     SubtleCrypto
   }
 
-  /// `SubtleCrypto.supports(operation, algorithm, lengthOrHash?)` from the
-  /// WICG modern-algos spec. Both overloads are implemented here in Rust:
+  /// `SubtleCrypto.supports(operation, algorithm, lengthOrHash?)`.
+  /// Both overloads are implemented here in Rust:
   /// the third argument is sniffed as either a numeric `length` (ignored,
   /// per spec) or as an additional `AlgorithmIdentifier`. The
-  /// `deriveKey` / `unwrapKey` / `wrapKey` / `encapsulateKey` /
-  /// `decapsulateKey` paperwork that the spec layers on the second
-  /// overload runs in this method body without re-entering JS.
+  /// `deriveKey` / `unwrapKey` / `wrapKey` paperwork that the spec layers
+  /// on the second overload runs in this method body without re-entering JS.
   #[fast]
   #[required(2)]
   #[static_method]
@@ -180,7 +171,7 @@ impl SubtleCrypto {
   /// `SubtleCrypto.sign(algorithm, key, data)` — produce a signature
   /// of `data` under `key`. The `SubtleSignParams` `WebIdlConverter`
   /// handles the per-algorithm parameter dictionary (`saltLength` for
-  /// RSA-PSS, `hash` for ECDSA, optional `context` for ML-DSA), and
+  /// RSA-PSS, `hash` for ECDSA), and
   /// `SubtleKey` snapshots the `CryptoKey` slots so the dispatch runs
   /// off the v8 stack inside `spawn_blocking`. Ed25519 stays a sync
   /// fastcall in the spawned closure.
@@ -213,7 +204,7 @@ impl SubtleCrypto {
 
   /// `SubtleCrypto.deriveBits(algorithm, baseKey, length?)` —
   /// algorithm-specific key derivation (PBKDF2 / HKDF / ECDH /
-  /// X25519 / X448). The `SubtleDeriveBitsParams` `WebIdlConverter`
+  /// X25519). The `SubtleDeriveBitsParams` `WebIdlConverter`
   /// pulls the algorithm dictionary (`hash` / `salt` / `iterations`
   /// for PBKDF2; `hash` / `salt` / `info` for HKDF; peer `public`
   /// `CryptoKey` for the ECDH / X-curve variants) and `SubtleKey`
@@ -273,8 +264,7 @@ impl SubtleCrypto {
   /// [`crate::subtle_import_key`]. Returns the v8 `CryptoKey` object.
   ///
   /// All algorithm paths (RSA-*, ECDSA, ECDH, AES-*, HMAC, HKDF,
-  /// PBKDF2, ChaCha20-Poly1305, Ed25519, X25519, X448, ML-KEM-*,
-  /// ML-DSA-*) are implemented in Rust.
+  /// PBKDF2, Ed25519, X25519) are implemented in Rust.
   #[rename("importKey")]
   #[required(4)]
   fn import_key<'s>(
@@ -320,8 +310,8 @@ impl SubtleCrypto {
   /// `SubtleCrypto.exportKey(format, key)` — produce the wire-encoded key
   /// material for an extractable `CryptoKey`. The `KeyFormat`
   /// `WebIdlConverter` accepts the WebCrypto spec formats
-  /// (`raw`/`spki`/`pkcs8`/`jwk`) plus the WICG modern-algos extensions
-  /// (`raw-secret`/`raw-public`/`raw-seed`); per-algorithm dispatch lives
+  /// (`raw`/`spki`/`pkcs8`/`jwk`) plus the `raw-secret`/`raw-public`
+  /// extensions; per-algorithm dispatch lives
   /// in [`crate::subtle_export_key::run`], which assembles the JWK shape
   /// in Rust and returns either an `ArrayBuffer` or a plain `Object`.
   #[rename("exportKey")]
@@ -334,45 +324,10 @@ impl SubtleCrypto {
     spawn_blocking(move || run_export_key(format, key)).await?
   }
 
-  /// `SubtleCrypto.encapsulateBits(algorithm, encapsulationKey)` from the
-  /// WICG modern-algos spec -- ML-KEM-only. Returns a dict with the KEM
-  /// `ciphertext` and the raw `sharedKey` bytes as `ArrayBuffer`s.
-  ///
-  /// https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-encapsulateBits
-  #[rename("encapsulateBits")]
-  async fn encapsulate_bits(
-    &self,
-    #[webidl] algorithm: SubtleEncapsulateParams,
-    #[webidl] encapsulation_key: SubtleKey,
-  ) -> Result<EncapsulateBitsOutput, CryptoError> {
-    spawn_blocking(move || run_encapsulate_bits(algorithm, encapsulation_key))
-      .await?
-  }
-
-  /// `SubtleCrypto.decapsulateBits(algorithm, decapsulationKey, ciphertext)`
-  /// from the WICG modern-algos spec -- ML-KEM-only. Returns the raw
-  /// shared-secret bytes recovered from the KEM ciphertext.
-  ///
-  /// https://wicg.github.io/webcrypto-modern-algos/#SubtleCrypto-method-decapsulateBits
-  #[arraybuffer]
-  #[rename("decapsulateBits")]
-  async fn decapsulate_bits(
-    &self,
-    #[webidl] algorithm: SubtleEncapsulateParams,
-    #[webidl] decapsulation_key: SubtleKey,
-    #[webidl] ciphertext: BufferSource,
-  ) -> Result<Vec<u8>, CryptoError> {
-    spawn_blocking(move || {
-      run_decapsulate_bits(algorithm, decapsulation_key, ciphertext.0)
-    })
-    .await?
-  }
-
   /// `SubtleCrypto.generateKey(algorithm, extractable, keyUsages)` —
   /// generates a fresh `CryptoKey` (symmetric) or `{ publicKey,
   /// privateKey }` pair. The body's heavy lifts (RSA + EC key
-  /// generation) run inside `spawn_blocking`; ML-KEM and ML-DSA also
-  /// generate fresh seeds.
+  /// generation) run inside `spawn_blocking`.
   #[rename("generateKey")]
   #[required(3)]
   async fn generate_key(
@@ -384,29 +339,11 @@ impl SubtleCrypto {
     run_generate_key(algorithm, extractable, usages).await
   }
 
-  /// `SubtleCrypto.getPublicKey(key, keyUsages)` from the WICG
-  /// modern-algos spec. Derives the matching public key of a private
-  /// `CryptoKey`. RSA / EC keys round-trip through SPKI export+import;
-  /// OKP keys derive the raw bytes and reimport. ML-KEM derives via
-  /// `public_from_expanded`; ML-DSA recomputes via `from_seed` (which
-  /// is always available for seeded private keys).
-  #[rename("getPublicKey")]
-  #[required(2)]
-  fn get_public_key<'s>(
-    &self,
-    scope: &mut v8::PinScope<'s, '_>,
-    #[webidl] key: SubtleKey,
-    #[webidl] key_usages: Vec<String>,
-  ) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-    run_get_public_key(scope, key, key_usages)
-  }
-
   /// `SubtleCrypto.wrapKey(format, key, wrappingKey, wrapAlgorithm)` —
   /// export `key` in `format`, then encrypt the resulting bytes under
   /// `wrappingKey` using `wrapAlgorithm`. Uses AES-KW when
   /// `wrapAlgorithm` is `AES-KW`; otherwise falls through to the
-  /// `encrypt` op for the algorithm (RSA-OAEP, AES-GCM, ChaCha20-Poly1305,
-  /// etc).
+  /// `encrypt` op for the algorithm (RSA-OAEP, AES-GCM, etc).
   #[arraybuffer]
   #[rename("wrapKey")]
   #[required(4)]
@@ -456,56 +393,6 @@ impl SubtleCrypto {
       usages,
     )
   }
-
-  /// `SubtleCrypto.encapsulateKey(algorithm, encapsulationKey,
-  /// sharedKeyAlgorithm, extractable, usages)` from the WICG modern-algos
-  /// spec. Returns `{ ciphertext, sharedKey: CryptoKey }`. Composes
-  /// [`run_encapsulate_bits`] (ML-KEM) with the Rust-native
-  /// [`crate::subtle_import_key::run`] (`raw-secret`).
-  #[rename("encapsulateKey")]
-  fn encapsulate_key<'s>(
-    &self,
-    scope: &mut v8::PinScope<'s, '_>,
-    #[webidl] algorithm: SubtleEncapsulateParams,
-    #[webidl] encapsulation_key: SubtleKey,
-    #[webidl] shared_key_algorithm: crate::subtle_import_key::ImportAlgorithm,
-    extractable: bool,
-    #[webidl] usages: Vec<String>,
-  ) -> Result<EncapsulateKeyOutput<'s>, CryptoError> {
-    run_encapsulate_key(
-      scope,
-      algorithm,
-      encapsulation_key,
-      shared_key_algorithm,
-      extractable,
-      usages,
-    )
-  }
-
-  /// `SubtleCrypto.decapsulateKey(algorithm, decapsulationKey, ciphertext,
-  /// sharedKeyAlgorithm, extractable, usages)` from the WICG modern-algos
-  /// spec. Returns the imported shared `CryptoKey`.
-  #[rename("decapsulateKey")]
-  fn decapsulate_key<'s>(
-    &self,
-    scope: &mut v8::PinScope<'s, '_>,
-    #[webidl] algorithm: SubtleEncapsulateParams,
-    #[webidl] decapsulation_key: SubtleKey,
-    #[webidl] ciphertext: BufferSource,
-    #[webidl] shared_key_algorithm: crate::subtle_import_key::ImportAlgorithm,
-    extractable: bool,
-    #[webidl] usages: Vec<String>,
-  ) -> Result<v8::Local<'s, v8::Object>, CryptoError> {
-    run_decapsulate_key(
-      scope,
-      algorithm,
-      decapsulation_key,
-      shared_key_algorithm,
-      ciphertext.0,
-      extractable,
-      usages,
-    )
-  }
 }
 
 /// Body of `SubtleCrypto.supports()` — kept out of the macro `impl` block so
@@ -546,9 +433,7 @@ fn supports_inner<'s>(
     let (additional_name, additional_obj) =
       extract_alg_name(scope, additional)?;
     let additional_check_op = match operation {
-      "deriveKey" | "unwrapKey" | "encapsulateKey" | "decapsulateKey" => {
-        Some("importKey")
-      }
+      "deriveKey" | "unwrapKey" => Some("importKey"),
       "wrapKey" => Some("exportKey"),
       _ => None,
     };
@@ -595,7 +480,7 @@ fn supports_inner<'s>(
   ))
 }
 
-/// `check support for an algorithm` from the WICG modern-algos spec --
+/// `check support for an algorithm` --
 /// the registry membership test plus the parameter-shape validation that
 /// rejects bogus members like `AES-GCM` `tagLength: 17` or `HKDF`
 /// `length: 7`.
@@ -610,10 +495,8 @@ fn supports_check<'s>(
     return false;
   }
   let registered_op = match operation {
-    "encapsulateKey" | "encapsulateBits" => "encapsulate",
-    "decapsulateKey" | "decapsulateBits" => "decapsulate",
     "deriveKey" => "deriveBits",
-    "exportKey" | "getPublicKey" => "importKey",
+    "exportKey" => "importKey",
     "wrapKey" => {
       if registered_algorithm("wrapKey", algorithm_name).is_some() {
         "wrapKey"
@@ -656,13 +539,7 @@ fn supports_params_valid<'s>(
 
   // HKDF / PBKDF2 length constraint applies regardless of whether the
   // algorithm argument was a string or a dictionary.
-  if registered_op == "deriveBits"
-    && (upper == "HKDF"
-      || upper == "PBKDF2"
-      || upper == "ARGON2I"
-      || upper == "ARGON2D"
-      || upper == "ARGON2ID")
-  {
+  if registered_op == "deriveBits" && (upper == "HKDF" || upper == "PBKDF2") {
     let Some(l) = length else { return false };
     if l == 0 || !l.is_multiple_of(8) {
       return false;
@@ -682,16 +559,7 @@ fn supports_params_valid<'s>(
   }
 
   match registered_op {
-    "digest" => match upper.as_str() {
-      "CSHAKE128" | "CSHAKE256" | "TURBOSHAKE128" | "TURBOSHAKE256"
-      | "KT128" | "KT256" | "KANGAROOTWELVE" => {
-        let Some(l) = read_u32_member(scope, obj, b"outputLength") else {
-          return true;
-        };
-        l != 0 && l.is_multiple_of(8)
-      }
-      _ => true,
-    },
+    "digest" => true,
     "encrypt" | "decrypt" => match upper.as_str() {
       "AES-CBC" => {
         if let Some(n) = read_buffer_source_byte_length(scope, obj, b"iv")
@@ -714,7 +582,7 @@ fn supports_params_valid<'s>(
         }
         true
       }
-      "AES-GCM" | "AES-OCB" => {
+      "AES-GCM" => {
         if let Some(n) = read_buffer_source_byte_length(scope, obj, b"iv")
           && n != 12
           && n != 16
@@ -728,23 +596,10 @@ fn supports_params_valid<'s>(
         }
         true
       }
-      "CHACHA20-POLY1305" => {
-        if let Some(n) = read_buffer_source_byte_length(scope, obj, b"iv")
-          && n != 12
-        {
-          return false;
-        }
-        if let Some(l) = read_u32_member(scope, obj, b"tagLength")
-          && l != 128
-        {
-          return false;
-        }
-        true
-      }
       _ => true,
     },
     "generateKey" | "get key length" => match upper.as_str() {
-      "AES-CBC" | "AES-CTR" | "AES-GCM" | "AES-OCB" | "AES-KW" => {
+      "AES-CBC" | "AES-CTR" | "AES-GCM" | "AES-KW" => {
         if let Some(l) = read_u32_member(scope, obj, b"length")
           && !matches!(l, 128 | 192 | 256)
         {
@@ -758,47 +613,9 @@ fn supports_params_valid<'s>(
         }
         true
       }
-      "KMAC128" | "KMAC256" => {
-        if let Some(l) = read_u32_member(scope, obj, b"length")
-          && (l == 0 || !l.is_multiple_of(8))
-        {
-          return false;
-        }
-        true
-      }
       "ECDSA" | "ECDH" => {
         if let Some(curve) = read_string_member(scope, obj, b"namedCurve")
           && !matches!(curve.as_str(), "P-256" | "P-384" | "P-521")
-        {
-          return false;
-        }
-        true
-      }
-      _ => true,
-    },
-    "sign" | "verify" => match upper.as_str() {
-      "KMAC128" | "KMAC256" => {
-        let Some(l) = read_u32_member(scope, obj, b"outputLength") else {
-          return true;
-        };
-        l != 0 && l.is_multiple_of(8)
-      }
-      _ => true,
-    },
-    "deriveBits" => match upper.as_str() {
-      "ARGON2I" | "ARGON2D" | "ARGON2ID" => {
-        if let Some(memory) = read_u32_member(scope, obj, b"memory")
-          && memory == 0
-        {
-          return false;
-        }
-        if let Some(passes) = read_u32_member(scope, obj, b"passes")
-          && passes == 0
-        {
-          return false;
-        }
-        if let Some(parallelism) = read_u32_member(scope, obj, b"parallelism")
-          && parallelism == 0
         {
           return false;
         }

@@ -347,12 +347,6 @@ fn jwk_to_utf8(jwk: &crate::subtle_export_key::JsonWebKey) -> Vec<u8> {
   if let Some(ref v) = jwk.y {
     emit_str!("y", v);
   }
-  if let Some(ref v) = jwk.pub_field {
-    emit_str!("pub", v);
-  }
-  if let Some(ref v) = jwk.priv_field {
-    emit_str!("priv", v);
-  }
   if !jwk.key_ops.is_empty() {
     if !first {
       out.push(',');

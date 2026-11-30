@@ -109,7 +109,7 @@ pub enum ExportKeyResult {
 }
 
 /// Rust-side entry that accepts an already-`RawKeyData` and dispatches
-/// per algorithm. Used by `getPublicKey` where the key material is owned
+/// per algorithm. Used where the key material is owned
 /// by Rust (the `CryptoKeyHandle` lives in the cppgc heap).
 pub fn export_key_with_raw(
   opts: ExportKeyOptions,
@@ -130,7 +130,7 @@ pub fn export_key_with_raw(
 }
 
 impl ExportKeyOptions {
-  /// Builder used by the Rust-native `getPublicKey` dispatcher.
+  /// Builder used by Rust-native dispatchers.
   pub fn new(format: ExportKeyFormat, algorithm: ExportKeyAlgorithm) -> Self {
     Self { format, algorithm }
   }

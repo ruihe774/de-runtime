@@ -3,15 +3,12 @@
 //! `SubtleCrypto.deriveBits()` body in Rust.
 //!
 //! Per-algorithm `AlgorithmIdentifier` parameter parsing (PBKDF2 /
-//! HKDF / ECDH / X25519 / X448), the spec-mandated key-type / curve /
+//! HKDF / ECDH / X25519), the spec-mandated key-type / curve /
 //! length validation, and dispatch into the crate-internal helpers
-//! ([`crate::derive_bits_sync`], [`crate::x25519::x25519_derive_bits`],
-//! [`crate::x448::x448_derive_bits`]).
+//! ([`crate::derive_bits_sync`], [`crate::x25519::x25519_derive_bits`]).
 
 use std::borrow::Cow;
 
-use argon2::Argon2;
-use argon2::ParamsBuilder;
 use deno_core::v8;
 use deno_core::webidl::ContextFn;
 use deno_core::webidl::WebIdlConverter;
@@ -33,7 +30,6 @@ use crate::subtle_encrypt::v8_str;
 use crate::subtle_key::SubtleKey;
 use crate::subtle_sign::read_optional_buffer_source;
 use crate::subtle_sign::read_required_u32;
-use crate::x448::x448_derive_bits;
 use crate::x25519::x25519_derive_bits;
 
 pub enum SubtleDeriveBitsParams {
@@ -47,22 +43,10 @@ pub enum SubtleDeriveBitsParams {
     salt: Vec<u8>,
     info: Vec<u8>,
   },
-  Argon2 {
-    name: &'static str,
-    memory: u32,
-    passes: u32,
-    parallelism: u32,
-    nonce: Vec<u8>,
-    secret_value: Option<Vec<u8>>,
-    associated_data: Option<Vec<u8>>,
-  },
   Ecdh {
     public: Box<SubtleKey>,
   },
   X25519 {
-    public: Box<SubtleKey>,
-  },
-  X448 {
     public: Box<SubtleKey>,
   },
   Unknown(String),
@@ -73,10 +57,8 @@ impl SubtleDeriveBitsParams {
     match self {
       Self::Pbkdf2 { .. } => "PBKDF2",
       Self::Hkdf { .. } => "HKDF",
-      Self::Argon2 { name, .. } => name,
       Self::Ecdh { .. } => "ECDH",
       Self::X25519 { .. } => "X25519",
-      Self::X448 { .. } => "X448",
       Self::Unknown(n) => n,
     }
   }
@@ -157,49 +139,6 @@ impl<'a> WebIdlConverter<'a> for SubtleDeriveBitsParams {
           info,
         })
       }
-      "Argon2i" | "Argon2d" | "Argon2id" => {
-        let memory =
-          read_required_u32(scope, obj, "memory", prefix.clone(), &context)?;
-        let passes =
-          read_required_u32(scope, obj, "passes", prefix.clone(), &context)?;
-        let parallelism = read_required_u32(
-          scope,
-          obj,
-          "parallelism",
-          prefix.clone(),
-          &context,
-        )?;
-        let nonce = read_required_buffer_source(
-          scope,
-          obj,
-          "nonce",
-          prefix.clone(),
-          &context,
-        )?;
-        let secret_value = read_optional_buffer_source(
-          scope,
-          obj,
-          "secretValue",
-          prefix.clone(),
-          &context,
-        )?;
-        let associated_data = read_optional_buffer_source(
-          scope,
-          obj,
-          "associatedData",
-          prefix.clone(),
-          &context,
-        )?;
-        Ok(Self::Argon2 {
-          name: canonical,
-          memory,
-          passes,
-          parallelism,
-          nonce,
-          secret_value,
-          associated_data,
-        })
-      }
       "ECDH" => {
         let public = read_required_public_key(
           scope,
@@ -224,28 +163,13 @@ impl<'a> WebIdlConverter<'a> for SubtleDeriveBitsParams {
           public: Box::new(public),
         })
       }
-      "X448" => {
-        let public = read_required_public_key(
-          scope,
-          obj,
-          "public",
-          prefix.clone(),
-          &context,
-        )?;
-        Ok(Self::X448 {
-          public: Box::new(public),
-        })
-      }
       _ => unreachable!(),
     }
   }
 }
 
 fn canonical_derive_name(name: &str) -> Option<&'static str> {
-  const NAMES: &[&str] = &[
-    "PBKDF2", "HKDF", "Argon2i", "Argon2d", "Argon2id", "ECDH", "X25519",
-    "X448",
-  ];
+  const NAMES: &[&str] = &["PBKDF2", "HKDF", "ECDH", "X25519"];
   NAMES.iter().copied().find(|n| n.eq_ignore_ascii_case(name))
 }
 
@@ -505,56 +429,6 @@ pub fn run(
         Some(salt),
       )
     }
-    SubtleDeriveBitsParams::Argon2 {
-      name,
-      memory,
-      passes,
-      parallelism,
-      nonce,
-      secret_value,
-      associated_data,
-    } => {
-      let length =
-        length_u32.ok_or_else(|| op_error("Invalid length".to_string()))?;
-      if length == 0 || length % 8 != 0 {
-        return Err(op_error("Invalid length".to_string()));
-      }
-      let mut builder = ParamsBuilder::new();
-      builder
-        .m_cost(memory)
-        .t_cost(passes)
-        .p_cost(parallelism)
-        .output_len((length / 8) as usize);
-      if let Some(associated_data) = associated_data {
-        let data = argon2::AssociatedData::new(&associated_data)
-          .map_err(|_| op_error("Invalid associatedData".to_string()))?;
-        builder.data(data);
-      }
-      let params = builder
-        .build()
-        .map_err(|_| op_error("Invalid Argon2 parameters".to_string()))?;
-      let algorithm = match name {
-        "Argon2i" => argon2::Algorithm::Argon2i,
-        "Argon2d" => argon2::Algorithm::Argon2d,
-        "Argon2id" => argon2::Algorithm::Argon2id,
-        _ => unreachable!(),
-      };
-      let argon2 = match secret_value.as_deref() {
-        Some(secret_value) => Argon2::new_with_secret(
-          secret_value,
-          algorithm,
-          argon2::Version::V0x13,
-          params,
-        )
-        .map_err(|_| op_error("Invalid secretValue".to_string()))?,
-        None => Argon2::new(algorithm, argon2::Version::V0x13, params),
-      };
-      let mut out = vec![0; (length / 8) as usize];
-      argon2
-        .hash_password_into(key.raw.bytes(), &nonce, &mut out)
-        .map_err(|_| op_error("Argon2 derivation failed".to_string()))?;
-      Ok(out)
-    }
     SubtleDeriveBitsParams::Ecdh { public } => {
       if key.key_type != CryptoKeyType::Private {
         return Err(invalid_access("Invalid key type".to_string()));
@@ -611,25 +485,6 @@ pub fn run(
       }
       truncate_to_length(secret.to_vec(), length_u32)
     }
-    SubtleDeriveBitsParams::X448 { public } => {
-      if key.key_type != CryptoKeyType::Private {
-        return Err(invalid_access("Invalid key type".to_string()));
-      }
-      if public.key_type != CryptoKeyType::Public {
-        return Err(invalid_access("Invalid key type".to_string()));
-      }
-      if public.algorithm_name != key.algorithm_name {
-        return Err(invalid_access("Algorithm mismatch".to_string()));
-      }
-      let mut secret = [0u8; 56];
-      let is_identity =
-        x448_derive_bits(key.raw.bytes(), public.raw.bytes(), &mut secret)
-          .map_err(|e| CryptoError::Other(JsErrorBox::from_err(e)))?;
-      if is_identity {
-        return Err(op_error("Invalid key".to_string()));
-      }
-      truncate_to_length(secret.to_vec(), length_u32)
-    }
     // `Unknown` is rejected with `NotSupportedError` above before we even
     // check the key-algorithm match (matches the spec normalize step).
     SubtleDeriveBitsParams::Unknown(_) => unreachable!(),
@@ -652,7 +507,7 @@ fn truncate_to_length(
 
 /// Map a `HashAlgorithmIdentifier.name` string onto the digest-registry
 /// `ShaHash` enum. The lookup is case-sensitive and requires the exact
-/// canonical spelling per the spec ("SHA-256", "SHA3-256", etc.), so a stray
+/// canonical spelling per the spec ("SHA-256", etc.), so a stray
 /// "SHA384" or non-digest name like "PBKDF2" yields `None`.
 fn parse_sha_hash(name: &str) -> Option<ShaHash> {
   match name {
@@ -660,9 +515,6 @@ fn parse_sha_hash(name: &str) -> Option<ShaHash> {
     "SHA-256" => Some(ShaHash::Sha256),
     "SHA-384" => Some(ShaHash::Sha384),
     "SHA-512" => Some(ShaHash::Sha512),
-    "SHA3-256" => Some(ShaHash::Sha3_256),
-    "SHA3-384" => Some(ShaHash::Sha3_384),
-    "SHA3-512" => Some(ShaHash::Sha3_512),
     _ => None,
   }
 }
@@ -673,9 +525,6 @@ fn sha_to_crypto_hash(h: ShaHash) -> CryptoHash {
     ShaHash::Sha256 => CryptoHash::Sha256,
     ShaHash::Sha384 => CryptoHash::Sha384,
     ShaHash::Sha512 => CryptoHash::Sha512,
-    ShaHash::Sha3_256 => CryptoHash::Sha3_256,
-    ShaHash::Sha3_384 => CryptoHash::Sha3_384,
-    ShaHash::Sha3_512 => CryptoHash::Sha3_512,
   }
 }
 

@@ -30,7 +30,7 @@ function bytes(length: number, start = 0): Uint8Array {
 // ---------------------------------------------------------------------------
 // Secret-key algorithms: raw / raw-secret imports.
 // ---------------------------------------------------------------------------
-for (const name of ["AES-CBC", "AES-CTR", "AES-GCM", "AES-OCB"]) {
+for (const name of ["AES-CBC", "AES-CTR", "AES-GCM"]) {
   for (const length of [16, 24, 32]) {
     const key = await subtle.importKey(
       "raw",
@@ -190,46 +190,6 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
       ["encrypt"],
     ),
     "oct bad base64",
-  );
-}
-
-// ChaCha20-Poly1305 uses raw secrets (`raw` is accepted by the node interop
-// importSync bridge, exercised further down).
-{
-  const key = await subtle.importKey(
-    "raw-secret",
-    bytes(32),
-    { name: "ChaCha20-Poly1305" },
-    true,
-    ["encrypt", "decrypt"],
-  );
-  assertEquals(key.algorithm.name, "ChaCha20-Poly1305");
-  const jwk = await subtle.exportKey("jwk", key);
-  assertEquals(
-    (await subtle.importKey("jwk", jwk, { name: "ChaCha20-Poly1305" }, true, [
-      "encrypt",
-    ])).type,
-    "secret",
-  );
-  await rejects(
-    subtle.importKey(
-      "raw-secret",
-      bytes(31),
-      { name: "ChaCha20-Poly1305" },
-      true,
-      ["encrypt"],
-    ),
-    "ChaCha20 bad length",
-  );
-  await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...jwk, alg: "A128GCM" },
-      { name: "ChaCha20-Poly1305" },
-      true,
-      ["encrypt"],
-    ),
-    "ChaCha20 jwk bad alg",
   );
 }
 
@@ -561,13 +521,12 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
 }
 
 // ---------------------------------------------------------------------------
-// OKP: Ed25519 / X25519 / X448.
+// OKP: Ed25519 / X25519.
 // ---------------------------------------------------------------------------
 for (
   const [name, privUsages, pubUsages] of [
     ["Ed25519", ["sign"], ["verify"]],
     ["X25519", ["deriveKey", "deriveBits"], []],
-    ["X448", ["deriveKey", "deriveBits"], []],
   ] as const
 ) {
   const pair = await subtle.generateKey({ name }, true, [
@@ -601,7 +560,7 @@ for (
   );
 
   // Wrong key sizes are rejected for raw imports.
-  const wrongLen = name === "X448" ? 55 : 31;
+  const wrongLen = 31;
   await rejects(
     subtle.importKey("raw", bytes(wrongLen), { name }, true, pubUsages),
     `${name} bad raw length`,
@@ -626,117 +585,6 @@ for (
     ),
     `${name} bad crv`,
   );
-}
-
-// ---------------------------------------------------------------------------
-// Post-quantum and hash-based signatures (AKP JWK / spki / pkcs8).
-// ---------------------------------------------------------------------------
-for (
-  const [name, usages, pubUsages, privUsages] of [
-    ["ML-KEM-768", ["encapsulateKey", "decapsulateKey", "encapsulateBits", "decapsulateBits"], ["encapsulateKey", "encapsulateBits"], ["decapsulateKey", "decapsulateBits"]],
-    ["ML-KEM-1024", ["encapsulateKey", "decapsulateKey", "encapsulateBits", "decapsulateBits"], ["encapsulateKey", "encapsulateBits"], ["decapsulateKey", "decapsulateBits"]],
-    ["ML-DSA-44", ["sign", "verify"], ["verify"], ["sign"]],
-    ["ML-DSA-65", ["sign", "verify"], ["verify"], ["sign"]],
-    ["ML-DSA-87", ["sign", "verify"], ["verify"], ["sign"]],
-    ["SLH-DSA-SHA2-128s", ["sign", "verify"], ["verify"], ["sign"]],
-  ] as const
-) {
-  const pair = await subtle.generateKey({ name }, true, [
-    ...usages,
-  ]) as CryptoKeyPair;
-  const pubJwk = await subtle.exportKey("jwk", pair.publicKey);
-  const privJwk = await subtle.exportKey("jwk", pair.privateKey);
-  const spki = await subtle.exportKey("spki", pair.publicKey);
-  const pkcs8 = await subtle.exportKey("pkcs8", pair.privateKey);
-
-  assertEquals(
-    (await subtle.importKey("jwk", pubJwk, { name }, true, pubUsages)).type,
-    "public",
-  );
-  assertEquals(
-    (await subtle.importKey("jwk", privJwk, { name }, true, privUsages)).type,
-    "private",
-  );
-  assertEquals(
-    (await subtle.importKey("spki", spki, { name }, true, pubUsages)).type,
-    "public",
-  );
-  assertEquals(
-    (await subtle.importKey("pkcs8", pkcs8, { name }, true, privUsages)).type,
-    "private",
-  );
-
-  // Raw public keys and seeded/raw private keys round-trip.
-  const rawPublic = await subtle.exportKey("raw-public", pair.publicKey);
-  assertEquals(
-    (await subtle.importKey("raw-public", rawPublic, { name }, true, pubUsages))
-      .type,
-    "public",
-  );
-  const privateFormat = name.startsWith("SLH-") ? "raw-private" : "raw-seed";
-  const rawPrivate = await subtle.exportKey(
-    privateFormat as "raw-seed" | "raw-private",
-    pair.privateKey,
-  );
-  assertEquals(
-    (await subtle.importKey(privateFormat, rawPrivate, { name }, true, [
-      ...privUsages,
-    ])).type,
-    "private",
-  );
-  // `raw` itself is not a supported format.
-  await rejects(
-    subtle.importKey("raw", bytes(32), { name }, true, [...pubUsages]),
-    `${name} raw unsupported`,
-  );
-  // AKP JWK validation.
-  await rejects(
-    subtle.importKey("jwk", { ...pubJwk, kty: "RSA" }, { name }, true, [
-      ...pubUsages,
-    ]),
-    `${name} bad kty`,
-  );
-  await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...pubJwk, alg: "bogus" },
-      { name },
-      true,
-      [...pubUsages],
-    ),
-    `${name} bad alg`,
-  );
-  await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...pubJwk, use: name.startsWith("ML-KEM") ? "sig" : "enc" },
-      { name },
-      true,
-      [...pubUsages],
-    ),
-    `${name} bad use`,
-  );
-  await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...pubJwk, ext: false },
-      { name },
-      true,
-      [...pubUsages],
-    ),
-    `${name} ext false`,
-  );
-  // Wrong raw key sizes.
-  await rejects(
-    subtle.importKey("raw-public", bytes(3), { name }, true, [...pubUsages]),
-    `${name} bad raw-public length`,
-  );
-  if (!name.startsWith("SLH-")) {
-    await rejects(
-      subtle.importKey("raw-seed", bytes(3), { name }, true, [...privUsages]),
-      `${name} bad raw-seed length`,
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -778,8 +626,7 @@ await rejects(
   assertEquals(material.type, "secret");
   assertEquals(Array.from(material.data), Array.from(bytes(32, 3)));
 
-  // importSync from raw bytes (also exercises the ChaCha raw -> raw-secret
-  // remap).
+  // importSync from raw bytes.
   const sync = CryptoKey.importSync(
     "raw",
     bytes(32),
@@ -788,15 +635,6 @@ await rejects(
     ["sign", "verify"],
   ) as CryptoKey;
   assertEquals(sync.type, "secret");
-  const syncChaCha = CryptoKey.importSync(
-    "raw",
-    bytes(32),
-    { name: "ChaCha20-Poly1305" },
-    true,
-    ["encrypt", "decrypt"],
-  ) as CryptoKey;
-  assertEquals(syncChaCha.type, "secret");
-
   // RSA public/private material exports SPKI/PKCS#8 DER.
   const rsa = await subtle.generateKey(
     {
@@ -829,22 +667,6 @@ await rejects(
   ]) as CryptoKeyPair;
   assertEquals(CryptoKey.exportNodeMaterial(ed.publicKey).type, "public");
   assertEquals(CryptoKey.exportNodeMaterial(ed.privateKey).type, "private");
-  const x448 = await subtle.generateKey({ name: "X448" }, true, [
-    "deriveKey",
-    "deriveBits",
-  ]) as CryptoKeyPair;
-  assertEquals(CryptoKey.exportNodeMaterial(x448.publicKey).type, "public");
-  assertEquals(CryptoKey.exportNodeMaterial(x448.privateKey).type, "private");
-
-  // ML-DSA exposes the seeded private key.
-  const ml = await subtle.generateKey({ name: "ML-DSA-65" }, true, [
-    "sign",
-    "verify",
-  ]) as CryptoKeyPair;
-  const mlPriv = CryptoKey.exportNodeMaterial(ml.privateKey);
-  assertEquals(mlPriv.type, "private");
-  assert(mlPriv.data.length > 0);
-
   // Non-keys and algorithms without node material are rejected.
   let notKey: unknown;
   try {
@@ -853,16 +675,6 @@ await rejects(
     notKey = error;
   }
   assert(notKey instanceof TypeError);
-  const mlKem = await subtle.generateKey({ name: "ML-KEM-768" }, true, [
-    "encapsulateKey",
-    "decapsulateKey",
-    "encapsulateBits",
-    "decapsulateBits",
-  ]) as CryptoKeyPair;
-  await rejects(
-    (async () => CryptoKey.exportNodeMaterial(mlKem.publicKey))(),
-    "ml-kem node material",
-  );
 }
 
 // fromCloneData reconstructs keys from the structured-clone snapshot shape.
@@ -913,6 +725,89 @@ await rejects(
     }
     assert(error instanceof Error, `fromCloneData rejected ${JSON.stringify(data)}`);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Dropped tentative-only algorithms (webcrypto-modern-algos, X448) reject
+// with NotSupportedError, and the modern-algos-only methods are gone.
+// ---------------------------------------------------------------------------
+{
+  const droppedGenerate = [
+    "ML-KEM-512",
+    "ML-KEM-768",
+    "ML-KEM-1024",
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87",
+    "SLH-DSA-SHA2-128s",
+    "SLH-DSA-SHAKE-256f",
+    "AES-OCB",
+    "ChaCha20-Poly1305",
+    "KMAC128",
+    "KMAC256",
+    "X448",
+  ];
+  for (const name of droppedGenerate) {
+    const error = await rejects(
+      // deno-lint-ignore no-explicit-any
+      subtle.generateKey({ name } as any, true, ["sign"]),
+      `${name} generateKey`,
+    );
+    assertEquals(error.name, "NotSupportedError");
+  }
+  for (const name of ["SHA3-256", "SHA3-384", "SHA3-512", "cSHAKE128", "cSHAKE256", "TurboSHAKE128", "KT128", "KangarooTwelve"]) {
+    const error = await rejects(
+      // deno-lint-ignore no-explicit-any
+      subtle.digest(name as any, bytes(4)),
+      `${name} digest`,
+    );
+    assertEquals(error.name, "NotSupportedError");
+  }
+  const kdfKey = await subtle.importKey("raw", bytes(16), { name: "PBKDF2" }, false, [
+    "deriveBits",
+  ]);
+  const argonError = await rejects(
+    // deno-lint-ignore no-explicit-any
+    subtle.deriveBits({ name: "Argon2id" } as any, kdfKey, 128),
+    "Argon2id deriveBits",
+  );
+  assertEquals(argonError.name, "NotSupportedError");
+  const sha3HashError = await rejects(
+    subtle.importKey("raw", bytes(16), { name: "HMAC", hash: "SHA3-256" }, true, [
+      "sign",
+    ]),
+    "HMAC with SHA3-256 hash import",
+  );
+  assertEquals(sha3HashError.name, "NotSupportedError");
+
+  // supports() reflects exactly the surviving registry.
+  // deno-lint-ignore no-explicit-any
+  const supports = (globalThis as any).SubtleCrypto.supports as (
+    operation: string,
+    algorithm: string,
+  ) => boolean;
+  assertEquals(supports("digest", "SHA-256"), true);
+  assertEquals(supports("digest", "SHA3-256"), false);
+  assertEquals(supports("digest", "cSHAKE128"), false);
+  assertEquals(supports("generateKey", "AES-GCM"), true);
+  assertEquals(supports("generateKey", "ML-KEM-768"), false);
+  assertEquals(supports("encrypt", "AES-GCM"), true);
+  assertEquals(supports("encrypt", "AES-OCB"), false);
+  assertEquals(supports("encrypt", "ChaCha20-Poly1305"), false);
+  assertEquals(supports("sign", "KMAC128"), false);
+  assertEquals(supports("deriveBits", "Argon2id"), false);
+  assertEquals(supports("deriveBits", "X448"), false);
+  assertEquals(supports("getPublicKey", "Ed25519"), false);
+  assertEquals(supports("encapsulateKey", "ML-KEM-768"), false);
+
+  // The modern-algos-only SubtleCrypto methods are not present.
+  // deno-lint-ignore no-explicit-any
+  const subtleAny = subtle as any;
+  assertEquals(subtleAny.getPublicKey, undefined);
+  assertEquals(subtleAny.encapsulateKey, undefined);
+  assertEquals(subtleAny.encapsulateBits, undefined);
+  assertEquals(subtleAny.decapsulateKey, undefined);
+  assertEquals(subtleAny.decapsulateBits, undefined);
 }
 
 // Sanity: generated keys are distinct.

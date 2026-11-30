@@ -17,9 +17,6 @@ use sha2::Digest;
 use sha2::Sha256;
 use sha2::Sha384;
 use sha2::Sha512;
-use sha3::Sha3_256;
-use sha3::Sha3_384;
-use sha3::Sha3_512;
 
 pub const RSA_ENCRYPTION_OID: const_oid::ObjectIdentifier =
   const_oid::ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
@@ -41,12 +38,6 @@ pub enum ShaHash {
   Sha384,
   #[serde(rename = "SHA-512")]
   Sha512,
-  #[serde(rename = "SHA3-256")]
-  Sha3_256,
-  #[serde(rename = "SHA3-384")]
-  Sha3_384,
-  #[serde(rename = "SHA3-512")]
-  Sha3_512,
 }
 
 fn rsa_oaep_padding_for_digest<D>(label: &[u8]) -> rsa::Oaep
@@ -71,9 +62,6 @@ pub(crate) fn rsa_oaep_padding(hash: ShaHash, label: &[u8]) -> rsa::Oaep {
     ShaHash::Sha256 => rsa_oaep_padding_for_digest::<Sha256>(label),
     ShaHash::Sha384 => rsa_oaep_padding_for_digest::<Sha384>(label),
     ShaHash::Sha512 => rsa_oaep_padding_for_digest::<Sha512>(label),
-    ShaHash::Sha3_256 => rsa_oaep_padding_for_digest::<Sha3_256>(label),
-    ShaHash::Sha3_384 => rsa_oaep_padding_for_digest::<Sha3_384>(label),
-    ShaHash::Sha3_512 => rsa_oaep_padding_for_digest::<Sha3_512>(label),
   }
 }
 
@@ -112,24 +100,14 @@ pub enum RustRawKeyData {
 /// serialized back to JavaScript and passed to every operation.
 ///
 /// The `Raw` variant is key material that is stored verbatim (e.g.
-/// Ed25519/X25519/X448/ML-KEM public key bytes) and carries no `secret`/
-/// `private`/`public` tag. `SeededPrivate` holds the composite
-/// `{ seed, private_key }` material used by the FIPS 203/204 algorithms
-/// (ML-KEM decapsulation keys and ML-DSA signing keys), where `private_key`
-/// is the expanded key bytes and `seed` is the short seed used to derive them.
+/// Ed25519/X25519 public key bytes) and carries no `secret`/`private`/
+/// `public` tag.
 #[derive(Debug, Clone)]
 pub enum RawKeyData {
   Secret(Box<[u8]>),
   Private(Box<[u8]>),
   Public(Box<[u8]>),
   Raw(Box<[u8]>),
-  /// `seed` is `None` for keys imported from expanded raw private bytes (which
-  /// carry no seed); exporting the `raw-seed`/`jwk`/`pkcs8` formats then
-  /// correctly rejects.
-  SeededPrivate {
-    seed: Option<Box<[u8]>>,
-    private_key: Box<[u8]>,
-  },
 }
 
 #[derive(Deserialize)]
@@ -139,19 +117,15 @@ pub enum KeyKind {
   Private,
   Public,
   Raw,
-  Seeded,
 }
 
 /// Wire representation used by the key store insert op. JavaScript passes a
-/// `{ kind, data }` object (or `{ kind: "seeded", seed, privateKey }` for the
-/// composite ML-KEM/ML-DSA private key material).
+/// `{ kind, data }` object.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InsertKeyData {
   kind: KeyKind,
   data: Option<JsBuffer>,
-  seed: Option<JsBuffer>,
-  private_key: Option<JsBuffer>,
 }
 
 /// Wire representation used by the key store get op, returned to JavaScript for
@@ -160,8 +134,6 @@ pub struct InsertKeyData {
 pub struct StoredKeyData {
   kind: &'static str,
   data: Option<Uint8Array>,
-  seed: Option<Uint8Array>,
-  private_key: Option<Uint8Array>,
 }
 
 fn into_boxed(buf: Option<JsBuffer>) -> Box<[u8]> {
@@ -175,10 +147,6 @@ impl From<InsertKeyData> for RawKeyData {
       KeyKind::Private => RawKeyData::Private(into_boxed(data.data)),
       KeyKind::Public => RawKeyData::Public(into_boxed(data.data)),
       KeyKind::Raw => RawKeyData::Raw(into_boxed(data.data)),
-      KeyKind::Seeded => RawKeyData::SeededPrivate {
-        seed: data.seed.map(|b| b.as_ref().into()),
-        private_key: into_boxed(data.private_key),
-      },
     }
   }
 }
@@ -188,51 +156,22 @@ impl RawKeyData {
     let tagged = |kind, b: &[u8]| StoredKeyData {
       kind,
       data: Some(b.to_vec().into()),
-      seed: None,
-      private_key: None,
     };
     match self {
       RawKeyData::Secret(b) => tagged("secret", b),
       RawKeyData::Private(b) => tagged("private", b),
       RawKeyData::Public(b) => tagged("public", b),
       RawKeyData::Raw(b) => tagged("raw", b),
-      RawKeyData::SeededPrivate { seed, private_key } => StoredKeyData {
-        kind: "seeded",
-        data: None,
-        seed: seed.as_ref().map(|s| s.as_ref().to_vec().into()),
-        private_key: Some(private_key.as_ref().to_vec().into()),
-      },
     }
   }
 
   /// The raw key bytes, regardless of the secret/private/public/raw tag.
-  ///
-  /// Not valid for `SeededPrivate`; use [`Self::expanded_private_key`] /
-  /// [`Self::seed`] for those.
   pub fn bytes(&self) -> &[u8] {
     match self {
       RawKeyData::Secret(b)
       | RawKeyData::Private(b)
       | RawKeyData::Public(b)
       | RawKeyData::Raw(b) => b,
-      RawKeyData::SeededPrivate { .. } => unreachable!(),
-    }
-  }
-
-  /// The expanded private key bytes of a `SeededPrivate` (ML-KEM/ML-DSA).
-  pub fn expanded_private_key(&self) -> &[u8] {
-    match self {
-      RawKeyData::SeededPrivate { private_key, .. } => private_key,
-      _ => unreachable!(),
-    }
-  }
-
-  /// The seed of a `SeededPrivate`, or `None` for keys imported from expanded
-  /// raw private bytes.
-  pub fn seed(&self) -> Option<&[u8]> {
-    match self {
-      RawKeyData::SeededPrivate { seed, .. } => seed.as_deref(),
-      _ => None,
     }
   }
 
