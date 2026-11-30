@@ -45,7 +45,7 @@ non-tentative WPT coverage.
   AWS-LC; cache entries written by earlier builds remain valid.
 - The RustCrypto `der`, `pkcs1`, `pkcs8` and `spki` crates remain as ASN.1 format helpers only (0.8 line);
   they perform no cryptographic operation.
-- AWS-LC is statically linked, so crypto CVE fixes now require a new release of the runtime.
+- Crypto remains statically linked as before, so a crypto CVE fix still requires a new release of the runtime.
 
 ## 2.9.8+post.1 - 2026-11-29
 

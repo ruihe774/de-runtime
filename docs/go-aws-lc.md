@@ -175,8 +175,9 @@ the WebCryptoAPI WPT suite, 312 files, 0 failed.
 
 ## Consequences
 
-- **AWS-LC updates are an obligation.** The implementation is static, so a crypto CVE needs a dependency
-  bump and a new release. `aws-lc-rs = "1.18.2"` currently resolves to 1.19.0 / `aws-lc-sys` 0.47.0.
+- **AWS-LC updates are an obligation.** The implementation stays statically linked, as the RustCrypto crates
+  were, so a crypto CVE needs a dependency bump and a new release (the migration did not change this).
+  `aws-lc-rs = "1.18.2"` currently resolves to 1.19.0 / `aws-lc-sys` 0.47.0.
 - **The dropped names are breaking.** They are documented in the 2.9.8+post.2 release notes, not shipped
   silently.
 - **`ext/crypto` is a higher-conflict area for upstream merges.** The fork already accepts this pattern for
