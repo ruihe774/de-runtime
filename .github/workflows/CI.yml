@@ -652,9 +652,10 @@ jobs:
             mkdir -p "$stage"
             install -m 755 "$src/$bin" "$stage/$bin" # artifacts do not keep the executable bit
             cp LICENSE.md "$stage/"
+            # -9 is the maximum compression level for both deflate (zip) and gzip.
             case $target in
-              *windows*) (cd "$RUNNER_TEMP/stage" && zip -qr "$RUNNER_TEMP/assets/de-runtime-$target.zip" "de-runtime-$target") ;;
-              *) tar -C "$RUNNER_TEMP/stage" -czf "$RUNNER_TEMP/assets/de-runtime-$target.tar.gz" "de-runtime-$target" ;;
+              *windows*) (cd "$RUNNER_TEMP/stage" && zip -9 -qr "$RUNNER_TEMP/assets/de-runtime-$target.zip" "de-runtime-$target") ;;
+              *) tar -C "$RUNNER_TEMP/stage" -I 'gzip -9' -cf "$RUNNER_TEMP/assets/de-runtime-$target.tar.gz" "de-runtime-$target" ;;
             esac
           done
           (cd "$RUNNER_TEMP/assets" && sha256sum -- * >SHA256SUMS && cat SHA256SUMS)
