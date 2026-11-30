@@ -162,3 +162,85 @@ pub fn ecdsa_der_to_raw(
   }
   Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn ecdsa_integer_sign_padding_and_zero() {
+    // Strip fixed-width zero padding, but add DER's sign-protecting zero.
+    let raw = [0x80, 0x01, 0x00, 0x01];
+    let der = [0x30, 0x08, 0x02, 0x03, 0x00, 0x80, 0x01, 0x02, 0x01, 0x01];
+    assert_eq!(ecdsa_raw_to_der(&raw, 2).unwrap(), der);
+    assert_eq!(ecdsa_der_to_raw(&der, 2).unwrap(), raw);
+
+    // Zero is a valid ASN.1 integer (not a valid ECDSA scalar); validity
+    // belongs to the provider, not this wire-format conversion.
+    let zero_der = [0x30, 0x06, 0x02, 0x01, 0x00, 0x02, 0x01, 0x00];
+    assert_eq!(ecdsa_raw_to_der(&[0; 4], 2).unwrap(), zero_der);
+    assert_eq!(ecdsa_der_to_raw(&zero_der, 2).unwrap(), [0; 4]);
+  }
+
+  #[test]
+  fn ecdsa_short_integers_are_left_padded() {
+    let der = [0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x7f];
+    for coordinate_len in [32, 48, 66] {
+      let mut expected = vec![0; coordinate_len * 2];
+      expected[coordinate_len - 1] = 1;
+      expected[coordinate_len * 2 - 1] = 0x7f;
+      assert_eq!(ecdsa_der_to_raw(&der, coordinate_len).unwrap(), expected);
+      assert_eq!(ecdsa_raw_to_der(&expected, coordinate_len).unwrap(), der);
+    }
+  }
+
+  #[test]
+  fn ecdsa_p521_long_form_sequence_length() {
+    // P-521's 66-byte components require a long-form SEQUENCE length.
+    let mut raw = vec![0; 132];
+    raw[0] = 1;
+    raw[66] = 1;
+    let mut expected = vec![0x30, 0x81, 0x88, 0x02, 0x42];
+    expected.extend_from_slice(&raw[..66]);
+    expected.extend_from_slice(&[0x02, 0x42]);
+    expected.extend_from_slice(&raw[66..]);
+    assert_eq!(ecdsa_raw_to_der(&raw, 66).unwrap(), expected);
+    assert_eq!(ecdsa_der_to_raw(&expected, 66).unwrap(), raw);
+  }
+
+  #[test]
+  fn ecdsa_rejects_oversized_integers_and_wrong_raw_lengths() {
+    // Check each integer independently: no truncation of r or s.
+    for der in [
+      &[0x30, 0x08, 0x02, 0x03, 0x01, 0x00, 0x00, 0x02, 0x01, 0x01][..],
+      &[0x30, 0x08, 0x02, 0x01, 0x01, 0x02, 0x03, 0x01, 0x00, 0x00][..],
+    ] {
+      assert!(ecdsa_der_to_raw(der, 2).is_err());
+    }
+    for coordinate_len in [32, 48, 66] {
+      for len in [0, coordinate_len * 2 - 1, coordinate_len * 2 + 1] {
+        assert!(ecdsa_raw_to_der(&vec![0; len], coordinate_len).is_err());
+      }
+    }
+  }
+
+  #[test]
+  fn ecdsa_rejects_noncanonical_or_malformed_der() {
+    for der in [
+      &[][..],
+      // Negative r, redundant sign padding, and an empty INTEGER.
+      &[0x30, 0x06, 0x02, 0x01, 0x80, 0x02, 0x01, 0x01],
+      &[0x30, 0x07, 0x02, 0x02, 0x00, 0x01, 0x02, 0x01, 0x01],
+      &[0x30, 0x05, 0x02, 0x00, 0x02, 0x01, 0x01],
+      // Missing s, a truncated SEQUENCE, and trailing bytes.
+      &[0x30, 0x03, 0x02, 0x01, 0x01],
+      &[0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01],
+      &[0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00],
+      // Nonminimal length encoding and an indefinite-length SEQUENCE.
+      &[0x30, 0x81, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01],
+      &[0x30, 0x80, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00, 0x00],
+    ] {
+      assert!(ecdsa_der_to_raw(der, 32).is_err(), "accepted {der:02x?}");
+    }
+  }
+}
