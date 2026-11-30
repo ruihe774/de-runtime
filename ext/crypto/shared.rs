@@ -2,31 +2,20 @@
 
 use std::borrow::Cow;
 
+use aws_lc_rs::signature::EcdsaKeyPair;
+use aws_lc_rs::signature::KeyPair as _;
 use deno_core::JsBuffer;
 use deno_core::ToV8;
 use deno_core::convert::Uint8Array;
-use elliptic_curve::sec1::ToEncodedPoint;
-use p256::pkcs8::DecodePrivateKey;
-use rsa::RsaPrivateKey;
-use rsa::pkcs1::DecodeRsaPrivateKey;
-use rsa::pkcs1::EncodeRsaPublicKey;
+use der::Decode as _;
+use der::Encode as _;
 use serde::Deserialize;
 use serde::Serialize;
-use sha1::Sha1;
-use sha2::Digest;
-use sha2::Sha256;
-use sha2::Sha384;
-use sha2::Sha512;
 
-pub const RSA_ENCRYPTION_OID: const_oid::ObjectIdentifier =
-  const_oid::ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
-
-pub const ID_SECP256R1_OID: const_oid::ObjectIdentifier =
-  const_oid::ObjectIdentifier::new_unwrap("1.2.840.10045.3.1.7");
-pub const ID_SECP384R1_OID: const_oid::ObjectIdentifier =
-  const_oid::ObjectIdentifier::new_unwrap("1.3.132.0.34");
-pub const ID_SECP521R1_OID: const_oid::ObjectIdentifier =
-  const_oid::ObjectIdentifier::new_unwrap("1.3.132.0.35");
+pub use crate::formats::ID_SECP256R1_OID;
+pub use crate::formats::ID_SECP384R1_OID;
+pub use crate::formats::ID_SECP521R1_OID;
+pub use crate::formats::RSA_ENCRYPTION_OID;
 
 #[derive(Serialize, Deserialize, Copy, Clone, Eq, PartialEq)]
 pub enum ShaHash {
@@ -40,32 +29,7 @@ pub enum ShaHash {
   Sha512,
 }
 
-fn rsa_oaep_padding_for_digest<D>(label: &[u8]) -> rsa::Oaep
-where
-  D: Digest + sha2::digest::DynDigest + Default + Send + Sync + 'static,
-{
-  let mut digest = D::default();
-  Digest::update(&mut digest, label);
-
-  // `rsa::Oaep` only accepts string labels. Preloading the label bytes into
-  // the label digest and passing an empty label preserves arbitrary bytes.
-  rsa::Oaep {
-    digest: Box::new(digest),
-    mgf_digest: Box::<D>::default(),
-    label: None,
-  }
-}
-
-pub(crate) fn rsa_oaep_padding(hash: ShaHash, label: &[u8]) -> rsa::Oaep {
-  match hash {
-    ShaHash::Sha1 => rsa_oaep_padding_for_digest::<Sha1>(label),
-    ShaHash::Sha256 => rsa_oaep_padding_for_digest::<Sha256>(label),
-    ShaHash::Sha384 => rsa_oaep_padding_for_digest::<Sha384>(label),
-    ShaHash::Sha512 => rsa_oaep_padding_for_digest::<Sha512>(label),
-  }
-}
-
-#[derive(Serialize, Deserialize, Copy, Clone, Eq, PartialEq)]
+#[derive(Serialize, Deserialize, Copy, Clone, Eq, PartialEq, Debug)]
 pub enum EcNamedCurve {
   #[serde(rename = "P-256")]
   P256,
@@ -73,6 +37,80 @@ pub enum EcNamedCurve {
   P384,
   #[serde(rename = "P-521")]
   P521,
+}
+
+impl EcNamedCurve {
+  pub fn coordinate_len(self) -> usize {
+    match self {
+      EcNamedCurve::P256 => 32,
+      EcNamedCurve::P384 => 48,
+      EcNamedCurve::P521 => 66,
+    }
+  }
+
+  pub fn oid(self) -> der::asn1::ObjectIdentifier {
+    match self {
+      EcNamedCurve::P256 => ID_SECP256R1_OID,
+      EcNamedCurve::P384 => ID_SECP384R1_OID,
+      EcNamedCurve::P521 => ID_SECP521R1_OID,
+    }
+  }
+
+  pub fn signing_algorithm(
+    self,
+  ) -> &'static aws_lc_rs::signature::EcdsaSigningAlgorithm {
+    match self {
+      EcNamedCurve::P256 => {
+        &aws_lc_rs::signature::ECDSA_P256_SHA256_FIXED_SIGNING
+      }
+      EcNamedCurve::P384 => {
+        &aws_lc_rs::signature::ECDSA_P384_SHA384_FIXED_SIGNING
+      }
+      EcNamedCurve::P521 => {
+        &aws_lc_rs::signature::ECDSA_P521_SHA512_FIXED_SIGNING
+      }
+    }
+  }
+
+  pub fn agreement_algorithm(self) -> &'static aws_lc_rs::agreement::Algorithm {
+    match self {
+      EcNamedCurve::P256 => &aws_lc_rs::agreement::ECDH_P256,
+      EcNamedCurve::P384 => &aws_lc_rs::agreement::ECDH_P384,
+      EcNamedCurve::P521 => &aws_lc_rs::agreement::ECDH_P521,
+    }
+  }
+}
+
+/// Extract the uncompressed public point from EC key material stored
+/// either as a (possibly compressed) point or as a PKCS#8 private key.
+pub fn ec_public_point_from(
+  is_public: bool,
+  data: &[u8],
+  named_curve: EcNamedCurve,
+) -> Result<Vec<u8>, SharedError> {
+  if is_public {
+    crate::evp::ec_public_point(named_curve.oid(), data)
+      .ok_or(SharedError::ExpectedValidPublicECKey)
+  } else {
+    let key_pair =
+      EcdsaKeyPair::from_pkcs8(named_curve.signing_algorithm(), data)
+        .map_err(|_| SharedError::ExpectedValidPrivateECKey)?;
+    Ok(key_pair.public_key().as_ref().to_vec())
+  }
+}
+
+/// Convert RSA private key material (PKCS#1) to its PKCS#1 public key.
+pub fn rsa_public_key_from_private(
+  pkcs1_private: &[u8],
+) -> Result<Vec<u8>, SharedError> {
+  let private_key = crate::formats::RsaPrivateKeyRef::from_der(pkcs1_private)
+    .map_err(|_| SharedError::ExpectedValidPrivateKey)?;
+  crate::formats::RsaPublicKeyRef {
+    modulus: private_key.modulus,
+    public_exponent: private_key.public_exponent,
+  }
+  .to_der()
+  .map_err(|_| SharedError::ExpectedValidPublicKey)
 }
 
 #[derive(Deserialize)]
@@ -179,15 +217,7 @@ impl RawKeyData {
     match self {
       RawKeyData::Public(data) => Ok(Cow::Borrowed(data)),
       RawKeyData::Private(data) => {
-        let private_key = RsaPrivateKey::from_pkcs1_der(data)
-          .map_err(|_| SharedError::ExpectedValidPrivateKey)?;
-
-        let public_key_doc = private_key
-          .to_public_key()
-          .to_pkcs1_der()
-          .map_err(|_| SharedError::ExpectedValidPublicKey)?;
-
-        Ok(Cow::Owned(public_key_doc.as_bytes().into()))
+        Ok(Cow::Owned(rsa_public_key_from_private(data)?))
       }
       _ => Err(SharedError::ExpectedPublicKey),
     }
@@ -207,49 +237,14 @@ impl RawKeyData {
     }
   }
 
-  pub fn as_ec_public_key_p256(
+  pub fn as_ec_public_key(
     &self,
-  ) -> Result<p256::EncodedPoint, SharedError> {
+    named_curve: EcNamedCurve,
+  ) -> Result<Vec<u8>, SharedError> {
     match self {
-      RawKeyData::Public(data) => p256::PublicKey::from_sec1_bytes(data)
-        .map(|p| p.to_encoded_point(false))
-        .map_err(|_| SharedError::ExpectedValidPublicECKey),
+      RawKeyData::Public(data) => ec_public_point_from(true, data, named_curve),
       RawKeyData::Private(data) => {
-        let signing_key = p256::SecretKey::from_pkcs8_der(data)
-          .map_err(|_| SharedError::ExpectedValidPrivateECKey)?;
-        Ok(signing_key.public_key().to_encoded_point(false))
-      }
-      _ => unreachable!(),
-    }
-  }
-
-  pub fn as_ec_public_key_p384(
-    &self,
-  ) -> Result<p384::EncodedPoint, SharedError> {
-    match self {
-      RawKeyData::Public(data) => p384::PublicKey::from_sec1_bytes(data)
-        .map(|p| p.to_encoded_point(false))
-        .map_err(|_| SharedError::ExpectedValidPublicECKey),
-      RawKeyData::Private(data) => {
-        let signing_key = p384::SecretKey::from_pkcs8_der(data)
-          .map_err(|_| SharedError::ExpectedValidPrivateECKey)?;
-        Ok(signing_key.public_key().to_encoded_point(false))
-      }
-      _ => unreachable!(),
-    }
-  }
-
-  pub fn as_ec_public_key_p521(
-    &self,
-  ) -> Result<p521::EncodedPoint, SharedError> {
-    match self {
-      RawKeyData::Public(data) => p521::PublicKey::from_sec1_bytes(data)
-        .map(|p| p.to_encoded_point(false))
-        .map_err(|_| SharedError::ExpectedValidPublicECKey),
-      RawKeyData::Private(data) => {
-        let signing_key = p521::SecretKey::from_pkcs8_der(data)
-          .map_err(|_| SharedError::ExpectedValidPrivateECKey)?;
-        Ok(signing_key.public_key().to_encoded_point(false))
+        ec_public_point_from(false, data, named_curve)
       }
       _ => unreachable!(),
     }
@@ -318,15 +313,7 @@ impl V8RawKeyData {
     match self {
       V8RawKeyData::Public(data) => Ok(Cow::Borrowed(data)),
       V8RawKeyData::Private(data) => {
-        let private_key = RsaPrivateKey::from_pkcs1_der(data)
-          .map_err(|_| SharedError::ExpectedValidPrivateKey)?;
-
-        let public_key_doc = private_key
-          .to_public_key()
-          .to_pkcs1_der()
-          .map_err(|_| SharedError::ExpectedValidPublicKey)?;
-
-        Ok(Cow::Owned(public_key_doc.as_bytes().into()))
+        Ok(Cow::Owned(rsa_public_key_from_private(data)?))
       }
       _ => Err(SharedError::ExpectedPublicKey),
     }
@@ -346,54 +333,16 @@ impl V8RawKeyData {
     }
   }
 
-  pub fn as_ec_public_key_p256(
+  pub fn as_ec_public_key(
     &self,
-  ) -> Result<p256::EncodedPoint, SharedError> {
-    match self {
-      V8RawKeyData::Public(data) => p256::PublicKey::from_sec1_bytes(data)
-        .map(|p| p.to_encoded_point(false))
-        .map_err(|_| SharedError::ExpectedValidPublicECKey),
-      V8RawKeyData::Private(data) => {
-        let signing_key = p256::SecretKey::from_pkcs8_der(data)
-          .map_err(|_| SharedError::ExpectedValidPrivateECKey)?;
-        Ok(signing_key.public_key().to_encoded_point(false))
-      }
-      // Should never reach here.
-      V8RawKeyData::Secret(_) => unreachable!(),
-    }
-  }
-
-  pub fn as_ec_public_key_p384(
-    &self,
-  ) -> Result<p384::EncodedPoint, SharedError> {
-    match self {
-      V8RawKeyData::Public(data) => p384::PublicKey::from_sec1_bytes(data)
-        .map(|p| p.to_encoded_point(false))
-        .map_err(|_| SharedError::ExpectedValidPublicECKey),
-      V8RawKeyData::Private(data) => {
-        let signing_key = p384::SecretKey::from_pkcs8_der(data)
-          .map_err(|_| SharedError::ExpectedValidPrivateECKey)?;
-        Ok(signing_key.public_key().to_encoded_point(false))
-      }
-      // Should never reach here.
-      V8RawKeyData::Secret(_) => unreachable!(),
-    }
-  }
-
-  pub fn as_ec_public_key_p521(
-    &self,
-  ) -> Result<p521::EncodedPoint, SharedError> {
+    named_curve: EcNamedCurve,
+  ) -> Result<Vec<u8>, SharedError> {
     match self {
       V8RawKeyData::Public(data) => {
-        // public_key is a serialized EncodedPoint
-        p521::PublicKey::from_sec1_bytes(data)
-          .map(|p| p.to_encoded_point(false))
-          .map_err(|_| SharedError::ExpectedValidPublicECKey)
+        ec_public_point_from(true, data, named_curve)
       }
       V8RawKeyData::Private(data) => {
-        let signing_key = p521::SecretKey::from_pkcs8_der(data)
-          .map_err(|_| SharedError::ExpectedValidPrivateECKey)?;
-        Ok(signing_key.public_key().to_encoded_point(false))
+        ec_public_point_from(false, data, named_curve)
       }
       // Should never reach here.
       V8RawKeyData::Secret(_) => unreachable!(),

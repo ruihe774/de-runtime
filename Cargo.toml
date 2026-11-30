@@ -60,7 +60,7 @@ async-compression = "0.4"
 async-stream = "0.3"
 async-trait = "0.1.73"
 aws-lc-rs = { version = "1.18.2" }
-aws-lc-sys = { version = "0.40.0", features = ["prebuilt-nasm"] }
+aws-lc-sys = { version = "0.47.0", features = ["prebuilt-nasm"] }
 base64 = "0.23"
 bit-set = "0.11"
 bit-vec = "0.10"
@@ -76,6 +76,7 @@ color-print = "0.3.5"
 cooked-waker = "5"
 dashmap = "6"
 data-url = "=0.3.2"
+der = { version = "0.7.10", features = ["alloc", "derive", "oid", "std"] }
 encoding_rs = "=0.8.44"
 error_reporter = "1"
 fast-socks5 = "0.9.6"

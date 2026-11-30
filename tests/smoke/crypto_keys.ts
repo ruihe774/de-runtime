@@ -810,6 +810,136 @@ await rejects(
   assertEquals(subtleAny.decapsulateBits, undefined);
 }
 
+// ---------------------------------------------------------------------------
+// Stage-3 (aws-lc) operation coverage: truncated GCM tags and non-12-byte
+// IVs, arbitrary AES-CTR counter lengths, AES-KW with a 192-bit KEK,
+// ECDSA with cross curve/hash pairings, and sub-2048-bit RSA.
+// ---------------------------------------------------------------------------
+{
+  const key = await subtle.generateKey({ name: "AES-GCM", length: 256 }, true, [
+    "encrypt",
+    "decrypt",
+  ]);
+  const iv = bytes(32, 7);
+  for (const tagLength of [32, 64, 96, 104, 112, 120, 128]) {
+    const ct = await subtle.encrypt(
+      { name: "AES-GCM", iv, tagLength },
+      key,
+      bytes(9),
+    );
+    assertEquals(ct.byteLength, 9 + tagLength / 8);
+    const pt = new Uint8Array(
+      await subtle.decrypt({ name: "AES-GCM", iv, tagLength }, key, ct),
+    );
+    assertEquals(Array.from(pt), Array.from(bytes(9)));
+    const tampered = new Uint8Array(ct);
+    tampered[0] ^= 1;
+    await rejects(
+      subtle.decrypt({ name: "AES-GCM", iv, tagLength }, key, tampered),
+      `AES-GCM tampered tagLength ${tagLength}`,
+    );
+  }
+
+  const ctrKey = await subtle.generateKey(
+    { name: "AES-CTR", length: 128 },
+    true,
+    ["encrypt", "decrypt"],
+  );
+  for (const length of [1, 13, 100, 128]) {
+    const counter = bytes(16, 250);
+    const ct = await subtle.encrypt(
+      { name: "AES-CTR", counter, length },
+      ctrKey,
+      bytes(40),
+    );
+    const pt = new Uint8Array(
+      await subtle.decrypt({ name: "AES-CTR", counter, length }, ctrKey, ct),
+    );
+    assertEquals(Array.from(pt), Array.from(bytes(40)));
+  }
+
+  const kek = await subtle.generateKey({ name: "AES-KW", length: 192 }, true, [
+    "wrapKey",
+    "unwrapKey",
+  ]);
+  const wrapped = await subtle.wrapKey("raw", key, kek, "AES-KW");
+  assertEquals(wrapped.byteLength, 40);
+  const unwrapped = await subtle.unwrapKey(
+    "raw",
+    wrapped,
+    kek,
+    "AES-KW",
+    { name: "AES-GCM", length: 256 },
+    true,
+    ["encrypt"],
+  );
+  assertEquals((unwrapped.algorithm as AesKeyAlgorithm).length, 256);
+
+  for (const namedCurve of ["P-256", "P-384", "P-521"] as const) {
+    const pair = await subtle.generateKey(
+      { name: "ECDSA", namedCurve },
+      true,
+      ["sign", "verify"],
+    ) as CryptoKeyPair;
+    // Cross pairings the safe aws-lc signing constants cannot express:
+    // P-256/SHA-512, P-384/SHA-1 and P-521/SHA-1 go through EVP.
+    for (const hash of ["SHA-1", "SHA-512"] as const) {
+      const sig = await subtle.sign(
+        { name: "ECDSA", hash },
+        pair.privateKey,
+        bytes(8),
+      );
+      assert(
+        await subtle.verify(
+          { name: "ECDSA", hash },
+          pair.publicKey,
+          sig,
+          bytes(8),
+        ),
+        `ECDSA ${namedCurve}/${hash} verifies`,
+      );
+    }
+  }
+
+  // 1024-bit RSA with exponent 3: keygen, sign/verify and OAEP all run
+  // on keys below the safe API's 2048-bit floor.
+  const rsa = await subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      hash: "SHA-256",
+      modulusLength: 1024,
+      publicExponent: new Uint8Array([3]),
+    },
+    true,
+    ["sign", "verify"],
+  ) as CryptoKeyPair;
+  const sig = await subtle.sign("RSASSA-PKCS1-v1_5", rsa.privateKey, bytes(8));
+  assertEquals(sig.byteLength, 128);
+  assert(
+    await subtle.verify("RSASSA-PKCS1-v1_5", rsa.publicKey, sig, bytes(8)),
+    "RSA-1024 verifies",
+  );
+  const oaep = await subtle.generateKey(
+    {
+      name: "RSA-OAEP",
+      hash: "SHA-256",
+      modulusLength: 1024,
+      publicExponent: new Uint8Array([1, 0, 1]),
+    },
+    true,
+    ["encrypt", "decrypt"],
+  ) as CryptoKeyPair;
+  const ct = await subtle.encrypt(
+    { name: "RSA-OAEP", label: bytes(4) },
+    oaep.publicKey,
+    bytes(6),
+  );
+  const pt = new Uint8Array(
+    await subtle.decrypt({ name: "RSA-OAEP", label: bytes(4) }, oaep.privateKey, ct),
+  );
+  assertEquals(Array.from(pt), Array.from(bytes(6)));
+}
+
 // Sanity: generated keys are distinct.
 {
   const a = await subtle.importKey("raw", bytes(16, 1), { name: "AES-GCM" }, true, ["encrypt"]);

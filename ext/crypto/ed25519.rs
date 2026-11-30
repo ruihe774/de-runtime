@@ -1,13 +1,12 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+use aws_lc_rs::rand::SecureRandom as _;
 use aws_lc_rs::signature::Ed25519KeyPair;
 use aws_lc_rs::signature::KeyPair;
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
-use rand::RngCore;
-use rand::rngs::OsRng;
-use spki::der::Encode;
-use spki::der::asn1::BitString;
+use der::Encode as _;
+use der::asn1::OctetStringRef;
 
 #[derive(Debug, thiserror::Error, deno_error::JsError)]
 pub enum Ed25519Error {
@@ -16,7 +15,7 @@ pub enum Ed25519Error {
   FailedExport,
   #[class(generic)]
   #[error(transparent)]
-  Der(#[from] rsa::pkcs1::der::Error),
+  Der(#[from] der::Error),
   #[class(generic)]
   #[error(transparent)]
   KeyRejected(#[from] aws_lc_rs::error::KeyRejected),
@@ -25,8 +24,10 @@ pub enum Ed25519Error {
 /// Rust-callable wrapper for [`op_crypto_generate_ed25519_keypair`]. Fills
 /// the provided 32-byte buffers with a random Ed25519 keypair.
 pub fn generate_ed25519_keypair(pkey: &mut [u8], pubkey: &mut [u8]) -> bool {
-  let mut rng = OsRng;
-  rng.fill_bytes(pkey);
+  let rng = aws_lc_rs::rand::SystemRandom::new();
+  if rng.fill(pkey).is_err() {
+    return false;
+  }
   let pair = match Ed25519KeyPair::from_seed_unchecked(pkey) {
     Ok(p) => p,
     Err(_) => return false,
@@ -68,37 +69,23 @@ pub(crate) fn ed25519_verify(
 }
 
 // id-Ed25519 OBJECT IDENTIFIER ::= { 1 3 101 112 }
-pub const ED25519_OID: const_oid::ObjectIdentifier =
-  const_oid::ObjectIdentifier::new_unwrap("1.3.101.112");
+pub const ED25519_OID: der::asn1::ObjectIdentifier =
+  crate::formats::ED25519_OID;
 
 pub(crate) fn export_spki_ed25519(
   pubkey: &[u8],
 ) -> Result<Vec<u8>, Ed25519Error> {
-  let key_info = spki::SubjectPublicKeyInfo {
-    algorithm: spki::AlgorithmIdentifierOwned {
-      oid: ED25519_OID,
-      parameters: None,
-    },
-    subject_public_key: BitString::from_bytes(pubkey)?,
-  };
-  key_info.to_der().map_err(|_| Ed25519Error::FailedExport)
+  crate::formats::encode_spki(ED25519_OID, None, false, pubkey)
+    .map_err(|_| Ed25519Error::FailedExport)
 }
 
 pub(crate) fn export_pkcs8_ed25519(
   pkey: &[u8],
 ) -> Result<Vec<u8>, Ed25519Error> {
-  use rsa::pkcs1::der::Encode;
-  let pk_info = rsa::pkcs8::PrivateKeyInfo {
-    public_key: None,
-    algorithm: rsa::pkcs8::AlgorithmIdentifierRef {
-      oid: ED25519_OID,
-      parameters: None,
-    },
-    private_key: pkey,
-  };
-  let mut buf = Vec::new();
-  pk_info.encode_to_vec(&mut buf)?;
-  Ok(buf)
+  // CurvePrivateKey ::= OCTET STRING wrapping the raw seed.
+  let inner = OctetStringRef::new(pkey)?.to_der()?;
+  crate::formats::encode_pkcs8(ED25519_OID, None, false, &inner)
+    .map_err(|_| Ed25519Error::FailedExport)
 }
 
 pub(crate) fn jwk_x_ed25519(pkey: &[u8]) -> Result<String, Ed25519Error> {

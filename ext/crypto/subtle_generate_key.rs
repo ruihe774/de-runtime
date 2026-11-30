@@ -705,12 +705,8 @@ fn read_hash_name<'s>(
 }
 
 fn public_exponent_from_pkcs1(pkcs1_der: &[u8]) -> Vec<u8> {
-  use rsa::pkcs1::DecodeRsaPrivateKey;
-  rsa::RsaPrivateKey::from_pkcs1_der(pkcs1_der)
-    .map(|k| {
-      use rsa::traits::PublicKeyParts;
-      let e = k.e();
-      e.to_bytes_be()
-    })
+  use der::Decode as _;
+  crate::formats::RsaPrivateKeyRef::from_der(pkcs1_der)
+    .map(|k| k.public_exponent.as_bytes().to_vec())
     .unwrap_or_else(|_| vec![1, 0, 1])
 }

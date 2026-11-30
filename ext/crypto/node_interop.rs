@@ -180,23 +180,9 @@ fn export_asym_pkcs8(
 
 fn export_okp_spki(
   raw: &RawKeyData,
-  oid: &const_oid::ObjectIdentifier,
+  oid: &der::asn1::ObjectIdentifier,
 ) -> Result<Vec<u8>, CryptoError> {
-  use spki::der::Encode;
-  let bit_string = spki::der::asn1::BitString::from_bytes(raw.bytes())
-    .map_err(|e| {
-      CryptoError::Other(JsErrorBox::type_error(format!(
-        "OKP SPKI encode failed: {e:?}"
-      )))
-    })?;
-  let info = spki::SubjectPublicKeyInfo {
-    algorithm: spki::AlgorithmIdentifierOwned {
-      oid: *oid,
-      parameters: None,
-    },
-    subject_public_key: bit_string,
-  };
-  info.to_der().map_err(|e| {
+  crate::formats::encode_spki(*oid, None, false, raw.bytes()).map_err(|e| {
     CryptoError::Other(JsErrorBox::type_error(format!(
       "OKP SPKI encode failed: {e:?}"
     )))
@@ -205,38 +191,24 @@ fn export_okp_spki(
 
 fn export_okp_pkcs8(
   raw: &RawKeyData,
-  oid: &const_oid::ObjectIdentifier,
-  inner_len_byte: u8,
+  oid: &der::asn1::ObjectIdentifier,
+  _inner_len_byte: u8,
 ) -> Result<Vec<u8>, CryptoError> {
-  use rsa::pkcs8 as pk8;
-  use rsa::pkcs8::der::Encode;
-  // CurvePrivateKey ::= OCTET STRING. The PKCS#8 wrapper provides:
-  //   [0x04, inner_len, ...raw bytes].
-  let inner_len = raw.bytes().len() as u8;
-  let mut wrapped = Vec::with_capacity(2 + raw.bytes().len());
-  wrapped.push(0x04);
-  wrapped.push(inner_len);
-  wrapped.extend_from_slice(raw.bytes());
-  let pk = pk8::PrivateKeyInfo {
-    algorithm: pk8::AlgorithmIdentifierRef {
-      oid: *oid,
-      parameters: None,
-    },
-    private_key: &wrapped,
-    public_key: None,
-  };
-  let mut out = pk.to_der().map_err(|e| {
+  use der::Encode as _;
+  use der::asn1::OctetStringRef;
+  // CurvePrivateKey ::= OCTET STRING wrapping the raw bytes.
+  let inner = OctetStringRef::new(raw.bytes())
+    .and_then(|o| o.to_der())
+    .map_err(|e| {
+      CryptoError::Other(JsErrorBox::type_error(format!(
+        "OKP PKCS8 encode failed: {e:?}"
+      )))
+    })?;
+  crate::formats::encode_pkcs8(*oid, None, false, &inner).map_err(|e| {
     CryptoError::Other(JsErrorBox::type_error(format!(
       "OKP PKCS8 encode failed: {e:?}"
     )))
-  })?;
-  // The legacy JS wrote `data[15] = inner_len_byte` to set the inner
-  // OCTET STRING length byte. Match the legacy behavior for byte-perfect
-  // parity with consumers that grew tolerant of the original encoder.
-  if out.len() > 15 {
-    out[15] = inner_len_byte;
-  }
-  Ok(out)
+  })
 }
 
 fn ec_curve(named: Option<&str>) -> Result<EcNamedCurve, CryptoError> {

@@ -219,3 +219,21 @@ Keeping §2 means accepting the small `aws-lc-sys` surface the spike flagged —
 - Confine sys use to the three helpers above: AES-GCM EVP cipher, ECDSA `EVP_DigestSign`/`Verify`, and RSA `EVP_PKEY` parse/keygen. Everything else stays on the safe `aws-lc-rs` API (including AES-CTR's hand-rolled counter over safe ECB, which needs no sys).
 - The `der` decision (§1) is what keeps this list short: RSA JWK export and ECDSA signature transcoding consume DER bytes through safe Rust instead of adding `RSA`/`BN`/`ECDSA_SIG` sys extractions.
 
+---
+
+# Update: stage 3 implemented
+
+> The remaining WebCrypto surface is now implemented on aws-lc. `ext/crypto/Cargo.toml` depends on no RustCrypto implementation crate: `cargo tree -p deno_crypto` shows `aws-lc-rs`/`aws-lc-sys` as the only crypto implementation, with `der` (plus its `const-oid` OID type) as the sole retained formats crate. Two details beyond the settled decisions above:
+
+- The unsafe sys surface is centralised in `ext/crypto/evp.rs` (RAII `EvpPkey`/`EvpMdCtx`/`EvpPkeyCtx`/`EvpCipherCtx`, confined to the AES-GCM cipher, ECDSA digest-sign/verify, and RSA parse/keygen — RSA sign/verify/OAEP also run on the parsed `EVP_PKEY`, since keys below the safe API's 2048-bit floor cannot be operated on through it). ASN.1 lives in `ext/crypto/formats.rs`. AES-KW is the RFC 3394 construction over safe AES-ECB (the safe `key_wrap` API has no AES-192), and AES-CTR is the settled hand-rolled counter over safe ECB, wrapping modulo 2^length for every length 1–128. The workspace `aws-lc-sys` requirement was aligned to 0.47.0 so the direct and `aws-lc-rs`-transitive dependencies resolve to one sys crate (1.19.0/0.47.0, as spiked).
+- EC JWK private import now validates through `EcdsaKeyPair::from_private_key_and_public_key`, so a `d`/`x`/`y` mismatch (the WPT "Bad key length" cases) is rejected instead of silently deriving the public key from `d` alone.
+
+Minor judgement calls made during the port (each isolated enough to reverse without disturbing the rest):
+
+- An empty AES-GCM IV returns `OperationError` at the subtle layer, rather than being passed down to the EVP helper to fail there.
+- RSA/ECDSA key-parse and sign failures map to the existing `InvalidKeyFormat` error instead of the removed `rsa`/`p256` error variants; a truncated RSA signature now returns `false` from EVP verify rather than throwing, which is the spec behaviour.
+- The `PrivateKeyInfo` structure in `formats.rs` only models the PKCS#8 v1 shape (version, algorithm, private key): documents carrying attributes or a v2 public-key field fail to parse, where the old `pkcs8` crate accepted them. No WPT or smoke case exercises this, but it is a real narrowing.
+- OKP PKCS#8 export builds the inner `CurvePrivateKey` OCTET STRING properly instead of reproducing the legacy hack of writing a wrong inner length byte and patching byte 15 afterwards; the output bytes are identical for 32-byte keys.
+
+Retired WPT expected failures: all of `aes_gcm` and `aes_gcm_256_iv` (577 subtests each, both scopes), the P-384/SHA-1 entries in `sign_verify/ecdsa`, and the EC JWK "Bad key length" entries in `ec_importKey_failures_*` now pass. The upstream unit test `testAesGcmTagLength` — which asserts the old truncated-tag decrypt rejection, i.e. the bug fixed here — now fails by design; it and the stage-1 dropped-algorithm failures are recorded in stage 5's test bookkeeping, not edited. Stages 4 (stragglers outside `ext/crypto`) and 5 remain.
+

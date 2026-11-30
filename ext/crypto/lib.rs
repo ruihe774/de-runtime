@@ -10,38 +10,10 @@ use deno_core::OpState;
 use deno_core::convert::Uint8Array;
 use deno_core::op2;
 use deno_error::JsErrorBox;
-use p256::ecdsa::Signature as P256Signature;
-use p256::ecdsa::SigningKey as P256SigningKey;
-use p256::ecdsa::VerifyingKey as P256VerifyingKey;
-use p256::elliptic_curve::sec1::FromEncodedPoint;
-use p256::pkcs8::DecodePrivateKey;
-use p384::ecdsa::Signature as P384Signature;
-use p384::ecdsa::SigningKey as P384SigningKey;
-use p384::ecdsa::VerifyingKey as P384VerifyingKey;
-use p521::ecdsa::Signature as P521Signature;
-use p521::ecdsa::SigningKey as P521SigningKey;
-use p521::ecdsa::VerifyingKey as P521VerifyingKey;
 pub use rand;
 use rand::SeedableRng;
-use rand::rngs::OsRng;
 use rand::rngs::StdRng;
-use rsa::Pss;
-use rsa::RsaPrivateKey;
-use rsa::RsaPublicKey;
-use rsa::pkcs1::DecodeRsaPrivateKey;
-use rsa::pkcs1::DecodeRsaPublicKey;
-use rsa::signature::SignatureEncoding;
-use rsa::signature::Signer;
-use rsa::signature::Verifier;
-use rsa::traits::SignatureScheme;
 use serde::Deserialize;
-use sha1::Sha1;
-use sha2::Digest;
-use sha2::Sha256;
-use sha2::Sha384;
-use sha2::Sha512;
-use signature::hazmat::PrehashSigner;
-use signature::hazmat::PrehashVerifier;
 
 mod algorithm;
 mod crypto;
@@ -50,7 +22,9 @@ mod decrypt;
 mod digest;
 mod ed25519;
 mod encrypt;
+mod evp;
 mod export_key;
+mod formats;
 mod generate_key;
 mod import_key;
 mod key;
@@ -138,7 +112,7 @@ pub enum CryptoError {
   ),
   #[class(generic)]
   #[error(transparent)]
-  Der(#[from] rsa::pkcs1::der::Error),
+  Der(#[from] der::Error),
   #[class(type)]
   #[error("Missing argument hash")]
   MissingArgumentHash,
@@ -153,19 +127,10 @@ pub enum CryptoError {
   KeyRejected(#[from] aws_lc_rs::error::KeyRejected),
   #[class(generic)]
   #[error(transparent)]
-  RSA(#[from] rsa::Error),
-  #[class(generic)]
-  #[error(transparent)]
-  Pkcs1(#[from] rsa::pkcs1::Error),
-  #[class(generic)]
-  #[error(transparent)]
   Unspecified(#[from] aws_lc_rs::error::Unspecified),
   #[class(type)]
   #[error("Invalid key format")]
   InvalidKeyFormat,
-  #[class(generic)]
-  #[error(transparent)]
-  P256Ecdsa(#[from] p256::ecdsa::Error),
   #[class(type)]
   #[error("Unexpected error decoding private key")]
   DecodePrivateKey,
@@ -285,6 +250,16 @@ impl SignArg {
   }
 }
 
+pub(crate) fn ec_named_curve(
+  curve: CryptoNamedCurve,
+) -> crate::shared::EcNamedCurve {
+  match curve {
+    CryptoNamedCurve::P256 => crate::shared::EcNamedCurve::P256,
+    CryptoNamedCurve::P384 => crate::shared::EcNamedCurve::P384,
+    CryptoNamedCurve::P521 => crate::shared::EcNamedCurve::P521,
+  }
+}
+
 /// Synchronous per-algorithm sign dispatch. Called from
 /// [`crate::subtle_sign::run`] inside `spawn_blocking`; the op-layer
 /// wrapper that previously fronted this for the JS shim has been
@@ -299,123 +274,36 @@ pub(crate) fn sign_key_sync(
 
     let signature = match algorithm {
       Algorithm::RsassaPkcs1v15 => {
-        use rsa::pkcs1v15::SigningKey;
-        let private_key = RsaPrivateKey::from_pkcs1_der(&key.data)?;
-        match args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)? {
-          CryptoHash::Sha1 => {
-            let signing_key = SigningKey::<Sha1>::new(private_key);
-            signing_key.sign(data)
-          }
-          CryptoHash::Sha256 => {
-            let signing_key = SigningKey::<Sha256>::new(private_key);
-            signing_key.sign(data)
-          }
-          CryptoHash::Sha384 => {
-            let signing_key = SigningKey::<Sha384>::new(private_key);
-            signing_key.sign(data)
-          }
-          CryptoHash::Sha512 => {
-            let signing_key = SigningKey::<Sha512>::new(private_key);
-            signing_key.sign(data)
-          }
-        }
-        .to_vec()
+        let hash = args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)?;
+        let private_key = evp::rsa_private_key(&key.data)
+          .ok_or(CryptoError::InvalidKeyFormat)?;
+        private_key
+          .rsa_sign(hash, None, data)
+          .ok_or(CryptoError::InvalidKeyFormat)?
       }
       Algorithm::RsaPss => {
-        let private_key = RsaPrivateKey::from_pkcs1_der(&key.data)?;
-
+        let hash = args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)?;
         let salt_len = args
           .salt_length
           .ok_or_else(|| CryptoError::MissingArgumentSaltLength)?
           as usize;
-
-        let mut rng = OsRng;
-        match args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)? {
-          CryptoHash::Sha1 => {
-            let signing_key = Pss::new_with_salt::<Sha1>(salt_len);
-            let hashed = Sha1::digest(data);
-            signing_key.sign(Some(&mut rng), &private_key, &hashed)?
-          }
-          CryptoHash::Sha256 => {
-            let signing_key = Pss::new_with_salt::<Sha256>(salt_len);
-            let hashed = Sha256::digest(data);
-            signing_key.sign(Some(&mut rng), &private_key, &hashed)?
-          }
-          CryptoHash::Sha384 => {
-            let signing_key = Pss::new_with_salt::<Sha384>(salt_len);
-            let hashed = Sha384::digest(data);
-            signing_key.sign(Some(&mut rng), &private_key, &hashed)?
-          }
-          CryptoHash::Sha512 => {
-            let signing_key = Pss::new_with_salt::<Sha512>(salt_len);
-            let hashed = Sha512::digest(data);
-            signing_key.sign(Some(&mut rng), &private_key, &hashed)?
-          }
-        }
-        .to_vec()
+        let private_key = evp::rsa_private_key(&key.data)
+          .ok_or(CryptoError::InvalidKeyFormat)?;
+        private_key
+          .rsa_sign(hash, Some(salt_len), data)
+          .ok_or(CryptoError::InvalidKeyFormat)?
       }
       Algorithm::Ecdsa => {
         let hash = args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)?;
         let named_curve =
           args.named_curve.ok_or_else(JsErrorBox::not_supported)?;
-        match named_curve {
-          CryptoNamedCurve::P256 => {
-            // Decode PKCS#8 private key.
-            let secret_key = p256::SecretKey::from_pkcs8_der(&key.data)
-              .map_err(|_| CryptoError::InvalidKeyFormat)?;
-            let signing_key = P256SigningKey::from(secret_key);
-            let prehash = match hash {
-              CryptoHash::Sha1 => sha1::Sha1::digest(data).to_vec(),
-              CryptoHash::Sha256 => sha2::Sha256::digest(data).to_vec(),
-              CryptoHash::Sha384 => sha2::Sha384::digest(data).to_vec(),
-              CryptoHash::Sha512 => sha2::Sha512::digest(data).to_vec(),
-            };
-            // Sign the prehashed message, producing a raw r||s signature.
-            let signature: P256Signature =
-              signing_key.sign_prehash(&prehash)?;
-            signature.to_bytes().to_vec()
-          }
-          CryptoNamedCurve::P384 => {
-            let secret_key = p384::SecretKey::from_pkcs8_der(&key.data)
-              .map_err(|_| CryptoError::InvalidKeyFormat)?;
-            let signing_key = P384SigningKey::from(secret_key);
-            let prehash = match hash {
-              CryptoHash::Sha1 => sha1::Sha1::digest(data).to_vec(),
-              CryptoHash::Sha256 => sha2::Sha256::digest(data).to_vec(),
-              CryptoHash::Sha384 => sha2::Sha384::digest(data).to_vec(),
-              CryptoHash::Sha512 => sha2::Sha512::digest(data).to_vec(),
-            };
-            let signature: P384Signature =
-              signing_key.sign_prehash(&prehash)?;
-            signature.to_bytes().to_vec()
-          }
-          CryptoNamedCurve::P521 => {
-            let secret_key = p521::SecretKey::from_pkcs8_der(&key.data)
-              .map_err(|_| CryptoError::InvalidKeyFormat)?;
-            let signing_key =
-              P521SigningKey::from_bytes(&secret_key.to_bytes())
-                .map_err(|_| CryptoError::InvalidKeyFormat)?;
-            let prehash = match hash {
-              CryptoHash::Sha1 => sha1::Sha1::digest(data).to_vec(),
-              CryptoHash::Sha256 => sha2::Sha256::digest(data).to_vec(),
-              CryptoHash::Sha384 => sha2::Sha384::digest(data).to_vec(),
-              CryptoHash::Sha512 => sha2::Sha512::digest(data).to_vec(),
-            };
-            // P-521 field size is 66 bytes; bits2field requires at least
-            // half that (33 bytes). Left-pad shorter hashes to meet the
-            // minimum.
-            let prehash = if prehash.len() < 33 {
-              let mut padded = vec![0u8; 33 - prehash.len()];
-              padded.extend_from_slice(&prehash);
-              padded
-            } else {
-              prehash
-            };
-            let signature: P521Signature =
-              signing_key.sign_prehash(&prehash)?;
-            signature.to_bytes().to_vec()
-          }
-        }
+        let curve = ec_named_curve(named_curve);
+        let private_key = evp::ec_private_key(&key.data)
+          .ok_or(CryptoError::InvalidKeyFormat)?;
+        let der_signature = private_key
+          .ecdsa_sign(hash, data)
+          .ok_or(CryptoError::InvalidKeyFormat)?;
+        formats::ecdsa_der_to_raw(&der_signature, curve.coordinate_len())?
       }
       Algorithm::Hmac => {
         let hash = args.hash.ok_or_else(JsErrorBox::not_supported)?;
@@ -475,60 +363,18 @@ pub(crate) fn verify_key_sync(
 
     let verification = match algorithm {
       Algorithm::RsassaPkcs1v15 => {
-        use rsa::pkcs1v15::Signature;
-        use rsa::pkcs1v15::VerifyingKey;
-        let public_key = read_rsa_public_key(key)?;
-        let signature: Signature = (&*args.signature).try_into()?;
-        match args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)? {
-          CryptoHash::Sha1 => {
-            let verifying_key = VerifyingKey::<Sha1>::new(public_key);
-            verifying_key.verify(data, &signature).is_ok()
-          }
-          CryptoHash::Sha256 => {
-            let verifying_key = VerifyingKey::<Sha256>::new(public_key);
-            verifying_key.verify(data, &signature).is_ok()
-          }
-          CryptoHash::Sha384 => {
-            let verifying_key = VerifyingKey::<Sha384>::new(public_key);
-            verifying_key.verify(data, &signature).is_ok()
-          }
-          CryptoHash::Sha512 => {
-            let verifying_key = VerifyingKey::<Sha512>::new(public_key);
-            verifying_key.verify(data, &signature).is_ok()
-          }
-        }
+        let hash = args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)?;
+        let public_key = rsa_verify_key(&key)?;
+        public_key.rsa_verify(hash, None, &args.signature, data)
       }
       Algorithm::RsaPss => {
-        let public_key = read_rsa_public_key(key)?;
-        let signature = args.signature.as_ref();
-
+        let hash = args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)?;
         let salt_len = args
           .salt_length
           .ok_or_else(|| CryptoError::MissingArgumentSaltLength)?
           as usize;
-
-        match args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)? {
-          CryptoHash::Sha1 => {
-            let pss = Pss::new_with_salt::<Sha1>(salt_len);
-            let hashed = Sha1::digest(data);
-            pss.verify(&public_key, &hashed, signature).is_ok()
-          }
-          CryptoHash::Sha256 => {
-            let pss = Pss::new_with_salt::<Sha256>(salt_len);
-            let hashed = Sha256::digest(data);
-            pss.verify(&public_key, &hashed, signature).is_ok()
-          }
-          CryptoHash::Sha384 => {
-            let pss = Pss::new_with_salt::<Sha384>(salt_len);
-            let hashed = Sha384::digest(data);
-            pss.verify(&public_key, &hashed, signature).is_ok()
-          }
-          CryptoHash::Sha512 => {
-            let pss = Pss::new_with_salt::<Sha512>(salt_len);
-            let hashed = Sha512::digest(data);
-            pss.verify(&public_key, &hashed, signature).is_ok()
-          }
-        }
+        let public_key = rsa_verify_key(&key)?;
+        public_key.rsa_verify(hash, Some(salt_len), &args.signature, data)
       }
       Algorithm::Hmac => {
         let hash = args.hash.ok_or_else(JsErrorBox::not_supported)?;
@@ -540,94 +386,19 @@ pub(crate) fn verify_key_sync(
         let hash = args.hash.ok_or_else(|| CryptoError::MissingArgumentHash)?;
         let named_curve =
           args.named_curve.ok_or_else(JsErrorBox::not_supported)?;
-        match named_curve {
-          CryptoNamedCurve::P256 => {
-            let verifying_key = match key.r#type {
-              KeyType::Public => P256VerifyingKey::from_sec1_bytes(&key.data)
-                .map_err(|_| CryptoError::InvalidKeyFormat)?,
-              KeyType::Private => {
-                let secret_key = p256::SecretKey::from_pkcs8_der(&key.data)
-                  .map_err(|_| CryptoError::InvalidKeyFormat)?;
-                let signing_key = P256SigningKey::from(secret_key);
-                *signing_key.verifying_key()
-              }
-              _ => return Err(CryptoError::InvalidKeyFormat),
-            };
-            match P256Signature::from_slice(&args.signature) {
-              Ok(signature) => {
-                let prehash = match hash {
-                  CryptoHash::Sha1 => sha1::Sha1::digest(data).to_vec(),
-                  CryptoHash::Sha256 => sha2::Sha256::digest(data).to_vec(),
-                  CryptoHash::Sha384 => sha2::Sha384::digest(data).to_vec(),
-                  CryptoHash::Sha512 => sha2::Sha512::digest(data).to_vec(),
-                };
-                verifying_key.verify_prehash(&prehash, &signature).is_ok()
-              }
-              _ => false,
-            }
+        let curve = ec_named_curve(named_curve);
+        let verifying_key = match key.r#type {
+          KeyType::Public => evp::ec_public_key(curve.oid(), &key.data),
+          KeyType::Private => evp::ec_private_key(&key.data),
+          _ => return Err(CryptoError::InvalidKeyFormat),
+        }
+        .ok_or(CryptoError::InvalidKeyFormat)?;
+        match formats::ecdsa_raw_to_der(&args.signature, curve.coordinate_len())
+        {
+          Ok(der_signature) => {
+            verifying_key.ecdsa_verify(hash, &der_signature, data)
           }
-          CryptoNamedCurve::P384 => {
-            let verifying_key = match key.r#type {
-              KeyType::Public => P384VerifyingKey::from_sec1_bytes(&key.data)
-                .map_err(|_| CryptoError::InvalidKeyFormat)?,
-              KeyType::Private => {
-                let secret_key = p384::SecretKey::from_pkcs8_der(&key.data)
-                  .map_err(|_| CryptoError::InvalidKeyFormat)?;
-                let signing_key = P384SigningKey::from(secret_key);
-                *signing_key.verifying_key()
-              }
-              _ => return Err(CryptoError::InvalidKeyFormat),
-            };
-            match P384Signature::from_slice(&args.signature) {
-              Ok(signature) => {
-                let prehash = match hash {
-                  CryptoHash::Sha1 => sha1::Sha1::digest(data).to_vec(),
-                  CryptoHash::Sha256 => sha2::Sha256::digest(data).to_vec(),
-                  CryptoHash::Sha384 => sha2::Sha384::digest(data).to_vec(),
-                  CryptoHash::Sha512 => sha2::Sha512::digest(data).to_vec(),
-                };
-                verifying_key.verify_prehash(&prehash, &signature).is_ok()
-              }
-              _ => false,
-            }
-          }
-          CryptoNamedCurve::P521 => {
-            let verifying_key = match key.r#type {
-              KeyType::Public => P521VerifyingKey::from_sec1_bytes(&key.data)
-                .map_err(|_| CryptoError::InvalidKeyFormat)?,
-              KeyType::Private => {
-                let secret_key = p521::SecretKey::from_pkcs8_der(&key.data)
-                  .map_err(|_| CryptoError::InvalidKeyFormat)?;
-                // Construct inner ecdsa signing key to get verifying key
-                let inner_signing_key =
-                  ecdsa::SigningKey::<p521::NistP521>::from(secret_key);
-                P521VerifyingKey::from(*inner_signing_key.verifying_key())
-              }
-              _ => return Err(CryptoError::InvalidKeyFormat),
-            };
-            match P521Signature::from_slice(&args.signature) {
-              Ok(signature) => {
-                let prehash = match hash {
-                  CryptoHash::Sha1 => sha1::Sha1::digest(data).to_vec(),
-                  CryptoHash::Sha256 => sha2::Sha256::digest(data).to_vec(),
-                  CryptoHash::Sha384 => sha2::Sha384::digest(data).to_vec(),
-                  CryptoHash::Sha512 => sha2::Sha512::digest(data).to_vec(),
-                };
-                // P-521 field size is 66 bytes; bits2field requires at least
-                // half that (33 bytes). Left-pad shorter hashes to meet the
-                // minimum.
-                let prehash = if prehash.len() < 33 {
-                  let mut padded = vec![0u8; 33 - prehash.len()];
-                  padded.extend_from_slice(&prehash);
-                  padded
-                } else {
-                  prehash
-                };
-                verifying_key.verify_prehash(&prehash, &signature).is_ok()
-              }
-              _ => false,
-            }
-          }
+          _ => false,
         }
       }
       _ => return Err(CryptoError::UnsupportedAlgorithm),
@@ -685,107 +456,29 @@ pub(crate) fn derive_bits_sync(
       let public_key =
         public_key.ok_or(CryptoError::MissingArgumentPublicKey)?;
 
-      match named_curve {
-        CryptoNamedCurve::P256 => {
-          let secret_key = p256::SecretKey::from_pkcs8_der(&key.data)
-            .map_err(|_| CryptoError::DecodePrivateKey)?;
-
-          let public_key = match public_key.r#type {
-            KeyType::Private => {
-              p256::SecretKey::from_pkcs8_der(&public_key.data)
-                .map_err(|_| CryptoError::DecodePrivateKey)?
-                .public_key()
-            }
-            KeyType::Public => {
-              let point = p256::EncodedPoint::from_bytes(public_key.data)
-                .map_err(|_| CryptoError::DecodePrivateKey)?;
-
-              let pk = p256::PublicKey::from_encoded_point(&point);
-              // pk is a constant time Option.
-              if pk.is_some().into() {
-                pk.unwrap()
-              } else {
-                return Err(CryptoError::DecodePrivateKey);
-              }
-            }
-            _ => unreachable!(),
-          };
-
-          let shared_secret = p256::elliptic_curve::ecdh::diffie_hellman(
-            secret_key.to_nonzero_scalar(),
-            public_key.as_affine(),
-          );
-
-          // raw serialized x-coordinate of the computed point
-          Ok(shared_secret.raw_secret_bytes().to_vec())
+      let curve = ec_named_curve(named_curve);
+      let private_key = aws_lc_rs::agreement::PrivateKey::from_private_key_der(
+        curve.agreement_algorithm(),
+        &key.data,
+      )
+      .map_err(|_| CryptoError::DecodePrivateKey)?;
+      let public_point = match public_key.r#type {
+        KeyType::Private => {
+          crate::shared::ec_public_point_from(false, &public_key.data, curve)
+            .map_err(|_| CryptoError::DecodePrivateKey)?
         }
-        CryptoNamedCurve::P384 => {
-          let secret_key = p384::SecretKey::from_pkcs8_der(&key.data)
-            .map_err(|_| CryptoError::DecodePrivateKey)?;
-
-          let public_key = match public_key.r#type {
-            KeyType::Private => {
-              p384::SecretKey::from_pkcs8_der(&public_key.data)
-                .map_err(|_| CryptoError::DecodePrivateKey)?
-                .public_key()
-            }
-            KeyType::Public => {
-              let point = p384::EncodedPoint::from_bytes(public_key.data)
-                .map_err(|_| CryptoError::DecodePrivateKey)?;
-
-              let pk = p384::PublicKey::from_encoded_point(&point);
-              // pk is a constant time Option.
-              if pk.is_some().into() {
-                pk.unwrap()
-              } else {
-                return Err(CryptoError::DecodePrivateKey);
-              }
-            }
-            _ => unreachable!(),
-          };
-
-          let shared_secret = p384::elliptic_curve::ecdh::diffie_hellman(
-            secret_key.to_nonzero_scalar(),
-            public_key.as_affine(),
-          );
-
-          // raw serialized x-coordinate of the computed point
-          Ok(shared_secret.raw_secret_bytes().to_vec())
-        }
-        CryptoNamedCurve::P521 => {
-          let secret_key = p521::SecretKey::from_pkcs8_der(&key.data)
-            .map_err(|_| CryptoError::DecodePrivateKey)?;
-
-          let public_key = match public_key.r#type {
-            KeyType::Private => {
-              p521::SecretKey::from_pkcs8_der(&public_key.data)
-                .map_err(|_| CryptoError::DecodePrivateKey)?
-                .public_key()
-            }
-            KeyType::Public => {
-              let point = p521::EncodedPoint::from_bytes(public_key.data)
-                .map_err(|_| CryptoError::DecodePrivateKey)?;
-
-              let pk = p521::PublicKey::from_encoded_point(&point);
-              // pk is a constant time Option.
-              if pk.is_some().into() {
-                pk.unwrap()
-              } else {
-                return Err(CryptoError::DecodePrivateKey);
-              }
-            }
-            _ => unreachable!(),
-          };
-
-          let shared_secret = p521::elliptic_curve::ecdh::diffie_hellman(
-            secret_key.to_nonzero_scalar(),
-            public_key.as_affine(),
-          );
-
-          // raw serialized x-coordinate of the computed point
-          Ok(shared_secret.raw_secret_bytes().to_vec())
-        }
-      }
+        KeyType::Public => public_key.data.to_vec(),
+        _ => unreachable!(),
+      };
+      aws_lc_rs::agreement::agree(
+        &private_key,
+        aws_lc_rs::agreement::UnparsedPublicKey::new(
+          curve.agreement_algorithm(),
+          &public_point,
+        ),
+        CryptoError::DecodePrivateKey,
+        |shared_secret| Ok(shared_secret.to_vec()),
+      )
     }
     Algorithm::Hkdf => {
       let salt = salt.ok_or_else(JsErrorBox::not_supported)?;
@@ -814,15 +507,13 @@ pub(crate) fn derive_bits_sync(
   }
 }
 
-fn read_rsa_public_key(key_data: KeyData) -> Result<RsaPublicKey, CryptoError> {
-  let public_key = match key_data.r#type {
-    KeyType::Private => {
-      RsaPrivateKey::from_pkcs1_der(&key_data.data)?.to_public_key()
-    }
-    KeyType::Public => RsaPublicKey::from_pkcs1_der(&key_data.data)?,
+fn rsa_verify_key(key: &KeyData) -> Result<evp::EvpPkey, CryptoError> {
+  match key.r#type {
+    KeyType::Private => evp::rsa_private_key(&key.data),
+    KeyType::Public => evp::rsa_public_key(&key.data),
     KeyType::Secret => unreachable!("unexpected KeyType::Secret"),
-  };
-  Ok(public_key)
+  }
+  .ok_or(CryptoError::InvalidKeyFormat)
 }
 
 const HEX_CHARS: &[u8; 16] = b"0123456789abcdef";

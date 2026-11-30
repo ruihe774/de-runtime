@@ -861,7 +861,7 @@ impl OkpKind {
       Self::Ed25519 => crate::ed25519::ED25519_OID,
       Self::X25519 => crate::x25519::X25519_OID,
     };
-    let Ok(info) = spki::SubjectPublicKeyInfoRef::try_from(key_data) else {
+    let Ok(info) = crate::formats::parse_spki(key_data) else {
       return false;
     };
     if info.algorithm.oid != oid || info.algorithm.parameters.is_some() {
@@ -875,26 +875,27 @@ impl OkpKind {
     true
   }
   fn import_pkcs8(self, key_data: &[u8], out: &mut [u8]) -> bool {
-    use elliptic_curve::pkcs8::PrivateKeyInfo;
-    use elliptic_curve::pkcs8::der::Decode;
+    use der::Decode as _;
+    use der::asn1::OctetStringRef;
     let oid = match self {
       Self::Ed25519 => crate::ed25519::ED25519_OID,
       Self::X25519 => crate::x25519::X25519_OID,
     };
-    let Ok(pk_info) = PrivateKeyInfo::from_der(key_data) else {
+    let Ok(pk_info) = crate::formats::parse_pkcs8(key_data) else {
       return false;
     };
     if pk_info.algorithm.oid != oid || pk_info.algorithm.parameters.is_some() {
       return false;
     }
-    // CurvePrivateKey ::= OCTET STRING; the wrapper is the 2-byte DER
-    // octet-string header followed by the raw private key bytes.
-    let want_inner = out.len();
-    let want_total = want_inner + 2;
-    if pk_info.private_key.len() != want_total {
+    // CurvePrivateKey ::= OCTET STRING wrapping the raw private key.
+    let Ok(inner) = OctetStringRef::from_der(pk_info.private_key.as_bytes())
+    else {
+      return false;
+    };
+    if inner.as_bytes().len() != out.len() {
       return false;
     }
-    out.copy_from_slice(&pk_info.private_key[2..]);
+    out.copy_from_slice(inner.as_bytes());
     true
   }
 }

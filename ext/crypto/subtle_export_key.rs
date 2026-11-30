@@ -583,23 +583,14 @@ fn export_okp(
       if key.key_type != CryptoKeyType::Private {
         return Err(invalid_access("Key is not a private key"));
       }
-      let (prefix, len_byte): (&[u8], u8) = match kind {
-        OkpKind::Ed25519 => (&[0x04, 0x22], 0x20),
-        OkpKind::X25519 => (&[0x04, 0x22], 0x20),
-      };
-      let mut combined = Vec::with_capacity(prefix.len() + raw.len());
-      combined.extend_from_slice(prefix);
-      combined.extend_from_slice(raw);
-      let mut pkcs8: Vec<u8> = match kind {
-        OkpKind::Ed25519 => export_pkcs8_ed25519(&combined)
-          .map_err(|e| op_error(e.to_string()))?,
+      let pkcs8: Vec<u8> = match kind {
+        OkpKind::Ed25519 => {
+          export_pkcs8_ed25519(raw).map_err(|e| op_error(e.to_string()))?
+        }
         OkpKind::X25519 => {
-          export_pkcs8_x25519(&combined).map_err(|e| op_error(e.to_string()))?
+          export_pkcs8_x25519(raw).map_err(|e| op_error(e.to_string()))?
         }
       };
-      if pkcs8.len() > 15 {
-        pkcs8[15] = len_byte;
-      }
       Ok(ExportKeyOutput::Bytes(pkcs8))
     }
     KeyFormat::Jwk => {

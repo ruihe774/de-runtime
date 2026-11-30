@@ -78,6 +78,17 @@ impl From<CryptoHash> for HmacAlgorithm {
   }
 }
 
+impl From<crate::shared::ShaHash> for CryptoHash {
+  fn from(hash: crate::shared::ShaHash) -> Self {
+    match hash {
+      crate::shared::ShaHash::Sha1 => CryptoHash::Sha1,
+      crate::shared::ShaHash::Sha256 => CryptoHash::Sha256,
+      crate::shared::ShaHash::Sha384 => CryptoHash::Sha384,
+      crate::shared::ShaHash::Sha512 => CryptoHash::Sha512,
+    }
+  }
+}
+
 impl From<CryptoHash> for &'static digest::Algorithm {
   fn from(hash: CryptoHash) -> &'static digest::Algorithm {
     match hash {
