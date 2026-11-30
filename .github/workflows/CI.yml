@@ -585,8 +585,7 @@ jobs:
   release-check:
     name: Check release
     if: github.ref_type == 'tag'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@v7
         with:
@@ -625,8 +624,7 @@ jobs:
       - harness-win
       - specs
       - wpt
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    runs-on: ubuntu-slim
     permissions:
       contents: write # create the release
     env:
