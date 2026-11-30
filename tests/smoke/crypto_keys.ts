@@ -39,6 +39,12 @@ function toHex(bytes: ArrayBuffer | Uint8Array): string {
     .join("");
 }
 
+function rsaModulusLength(jwk: JsonWebKey): number {
+  assert(jwk.n !== undefined);
+  const n = atob(jwk.n.replaceAll("-", "+").replaceAll("_", "/"));
+  return (n.length - 1) * 8 + 32 - Math.clz32(n.charCodeAt(0));
+}
+
 // ---------------------------------------------------------------------------
 // Secret-key algorithms: raw / raw-secret imports.
 // ---------------------------------------------------------------------------
@@ -278,6 +284,38 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
   const pkcs8 = await subtle.exportKey("pkcs8", pair.privateKey);
   const pubJwk = await subtle.exportKey("jwk", pair.publicKey);
   const privJwk = await subtle.exportKey("jwk", pair.privateKey);
+  assertEquals(
+    (pair.publicKey.algorithm as RsaKeyAlgorithm).modulusLength,
+    1024,
+  );
+  assertEquals(rsaModulusLength(pubJwk), 1024);
+
+  // Unsupported sizes must fail, not succeed with AWS-LC's rounded-down key.
+  for (const modulusLength of [0, 1023, 1025, 2049]) {
+    const error = await rejects(
+      subtle.generateKey({ ...algorithm, modulusLength }, true, [...usages]),
+      `${name} unsupported modulusLength ${modulusLength}`,
+    );
+    assertEquals(error.name, "OperationError");
+  }
+  // Multiples of 128 outside the safe API's fixed size list still work.
+  const unusualSize = await subtle.generateKey(
+    { ...algorithm, modulusLength: 1152, publicExponent: new Uint8Array([3]) },
+    true,
+    [...usages],
+  ) as CryptoKeyPair;
+  assertEquals(
+    (unusualSize.publicKey.algorithm as RsaKeyAlgorithm).modulusLength,
+    1152,
+  );
+  assertEquals(
+    (unusualSize.privateKey.algorithm as RsaKeyAlgorithm).modulusLength,
+    1152,
+  );
+  assertEquals(
+    rsaModulusLength(await subtle.exportKey("jwk", unusualSize.publicKey)),
+    1152,
+  );
 
   const fromSpki = await subtle.importKey("spki", spki, { name, hash }, true, [
     pubUsage,
@@ -466,6 +504,55 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
         .type,
       "public",
     );
+
+    // Accept SEC1 compressed points, but reject hybrid encodings even when
+    // the parity bit agrees with the valid point's y coordinate.
+    const point = new Uint8Array(raw);
+    const coordinateLength = (point.length - 1) / 2;
+    const compressed = new Uint8Array(1 + coordinateLength);
+    compressed[0] = 2 | (point[point.length - 1] & 1);
+    compressed.set(point.subarray(1, 1 + coordinateLength), 1);
+    const compressedKey = await subtle.importKey(
+      "raw",
+      compressed,
+      algorithm,
+      true,
+      pubUsages,
+    );
+    assertEquals(
+      toHex(await subtle.exportKey("raw", compressedKey)),
+      toHex(raw),
+    );
+    for (const prefix of [0, 2, 3, 5, 6, 7]) {
+      const invalidPoint = point.slice();
+      invalidPoint[0] = prefix;
+      const invalidSpki = new Uint8Array(spki.slice(0));
+      invalidSpki[invalidSpki.length - point.length] = prefix;
+      for (
+        const [format, data] of [
+          ["raw", invalidPoint],
+          ["spki", invalidSpki],
+        ] as const
+      ) {
+        const error = await rejects(
+          subtle.importKey(format, data, algorithm, true, pubUsages),
+          `${name} ${namedCurve} ${format} invalid point prefix ${prefix}`,
+        );
+        assertEquals(error.name, "DataError");
+      }
+    }
+    for (
+      const invalidPoint of [
+        point.subarray(0, point.length - 1),
+        new Uint8Array([...point, 0]),
+      ]
+    ) {
+      const error = await rejects(
+        subtle.importKey("raw", invalidPoint, algorithm, true, pubUsages),
+        `${name} ${namedCurve} invalid point length`,
+      );
+      assertEquals(error.name, "DataError");
+    }
 
     // ECDH public keys take no usages.
     if (name === "ECDH") {
@@ -796,7 +883,7 @@ await rejects(
   // deno-lint-ignore no-explicit-any
   const supports = (globalThis as any).SubtleCrypto.supports as (
     operation: string,
-    algorithm: string,
+    algorithm: string | Record<string, unknown>,
   ) => boolean;
   assertEquals(supports("digest", "SHA-256"), true);
   assertEquals(supports("digest", "SHA3-256"), false);
@@ -811,6 +898,23 @@ await rejects(
   assertEquals(supports("deriveBits", "X448"), false);
   assertEquals(supports("getPublicKey", "Ed25519"), false);
   assertEquals(supports("encapsulateKey", "ML-KEM-768"), false);
+
+  for (const operation of ["encrypt", "decrypt", "wrapKey", "unwrapKey"]) {
+    for (const ivLength of [1, 8, 12, 16, 32]) {
+      assertEquals(
+        supports(operation, { name: "AES-GCM", iv: bytes(ivLength) }),
+        true,
+      );
+    }
+    assertEquals(
+      supports(operation, { name: "AES-GCM", iv: bytes(0) }),
+      false,
+    );
+    assertEquals(
+      supports(operation, { name: "AES-GCM", iv: bytes(32), tagLength: 17 }),
+      false,
+    );
+  }
 
   // The modern-algos-only SubtleCrypto methods are not present.
   // deno-lint-ignore no-explicit-any
@@ -832,24 +936,26 @@ await rejects(
     "encrypt",
     "decrypt",
   ]);
-  const iv = bytes(32, 7);
-  for (const tagLength of [32, 64, 96, 104, 112, 120, 128]) {
-    const ct = await subtle.encrypt(
-      { name: "AES-GCM", iv, tagLength },
-      key,
-      bytes(9),
-    );
-    assertEquals(ct.byteLength, 9 + tagLength / 8);
-    const pt = new Uint8Array(
-      await subtle.decrypt({ name: "AES-GCM", iv, tagLength }, key, ct),
-    );
-    assertEquals(Array.from(pt), Array.from(bytes(9)));
-    const tampered = new Uint8Array(ct);
-    tampered[0] ^= 1;
-    await rejects(
-      subtle.decrypt({ name: "AES-GCM", iv, tagLength }, key, tampered),
-      `AES-GCM tampered tagLength ${tagLength}`,
-    );
+  for (const ivLength of [8, 32]) {
+    const iv = bytes(ivLength, 7);
+    for (const tagLength of [32, 64, 96, 104, 112, 120, 128]) {
+      const ct = await subtle.encrypt(
+        { name: "AES-GCM", iv, tagLength },
+        key,
+        bytes(9),
+      );
+      assertEquals(ct.byteLength, 9 + tagLength / 8);
+      const pt = new Uint8Array(
+        await subtle.decrypt({ name: "AES-GCM", iv, tagLength }, key, ct),
+      );
+      assertEquals(Array.from(pt), Array.from(bytes(9)));
+      const tampered = new Uint8Array(ct);
+      tampered[0] ^= 1;
+      await rejects(
+        subtle.decrypt({ name: "AES-GCM", iv, tagLength }, key, tampered),
+        `AES-GCM tampered IV length ${ivLength} tagLength ${tagLength}`,
+      );
+    }
   }
 
   const ctrKey = await subtle.generateKey(

@@ -78,7 +78,7 @@ fn generate_key_rsa(
     return Err(GenerateKeyError::BadPublicExponent);
   }
 
-  // Arbitrary modulus lengths/exponents go through the EVP keygen
+  // Supported modulus lengths/exponents go through the EVP keygen
   // helper; the generated PKCS#8 is unwrapped to the PKCS#1 form the
   // rest of the crate stores.
   let key = crate::evp::rsa_generate_key(modulus_length, &exponent)

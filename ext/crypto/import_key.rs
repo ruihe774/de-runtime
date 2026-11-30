@@ -523,15 +523,28 @@ fn curve_from_oid(oid: ObjectIdentifier) -> Option<EcNamedCurve> {
   }
 }
 
+// SEC1 2.3.4 and RFC 5480 2.2 permit uncompressed and optionally
+// compressed points, but not the hybrid encodings accepted by EVP.
+fn valid_ec_point_encoding(point: &[u8], named_curve: EcNamedCurve) -> bool {
+  let coordinate_len = named_curve.coordinate_len();
+  match point.first() {
+    Some(0x02 | 0x03) => point.len() == 1 + coordinate_len,
+    Some(0x04) => point.len() == 1 + 2 * coordinate_len,
+    _ => false,
+  }
+}
+
 fn import_key_ec(
   key_data: KeyData,
   named_curve: EcNamedCurve,
 ) -> Result<ImportKeyResult, ImportKeyError> {
   match key_data {
     KeyData::Raw(data) => {
-      // The point is parsed and validated through aws-lc, ultimately
-      // the original data is returned though.
-      if crate::evp::ec_public_key(named_curve.oid(), &data).is_none() {
+      // Check the wire encoding before aws-lc validates the point itself;
+      // the original data is returned.
+      if !valid_ec_point_encoding(&data, named_curve)
+        || crate::evp::ec_public_key(named_curve.oid(), &data).is_none()
+      {
         return Err(invalid_ec_point(named_curve));
       }
       Ok(ImportKeyResult::Ec {
@@ -577,16 +590,18 @@ fn import_key_ec(
       if pk_named_curve != named_curve {
         return Err(ImportKeyError::CurveMismatch);
       }
-      if crate::evp::EvpPkey::parse_public_spki(&data).is_none() {
+      let encoded_key = pk_info.subject_public_key.raw_bytes();
+      if !valid_ec_point_encoding(encoded_key, named_curve)
+        || crate::evp::EvpPkey::parse_public_spki(&data).is_none()
+      {
         return Err(match named_curve {
           EcNamedCurve::P256 => ImportKeyError::InvalidP256ECSPKIData,
           EcNamedCurve::P384 => ImportKeyError::InvalidP384ECSPKIData,
           EcNamedCurve::P521 => ImportKeyError::InvalidP521ECSPKIData,
         });
       }
-      let encoded_key = pk_info.subject_public_key.raw_bytes().to_vec();
       Ok(ImportKeyResult::Ec {
-        raw_data: RustRawKeyData::Public(encoded_key.into()),
+        raw_data: RustRawKeyData::Public(encoded_key.to_vec().into()),
       })
     }
     KeyData::JwkPublicEc { .. } | KeyData::JwkPrivateEc { .. } => {

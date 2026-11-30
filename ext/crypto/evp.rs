@@ -5,7 +5,7 @@
 //! The settled stage-3 decisions confine unsafe sys use to three helpers:
 //! AES-GCM (non-12-byte IVs and non-default tag lengths), ECDSA
 //! `EVP_DigestSign`/`EVP_DigestVerify` (any curve x any hash), and RSA
-//! `EVP_PKEY` parsing/key generation (sub-2048-bit keys and arbitrary
+//! `EVP_PKEY` parsing/key generation (sub-2048-bit keys and supported
 //! keygen sizes/exponents, plus the RSA operations that must run on such
 //! keys). All raw pointers are owned by the RAII wrappers below; call
 //! sites outside this module stay in safe Rust.
@@ -570,13 +570,19 @@ pub fn ec_public_point(
   Some(parsed.subject_public_key.raw_bytes().to_vec())
 }
 
-/// RSA key generation with an arbitrary modulus length and public
-/// exponent (the safe API only offers 2048/3072/4096/8192 with the
-/// default exponent). Returns the key as an `EvpPkey`.
+/// RSA key generation beyond the safe API's fixed sizes and default
+/// exponent. Modulus lengths must be multiples of 128 so AWS-LC does
+/// not silently round down. Returns the key as an `EvpPkey`.
 pub fn rsa_generate_key(
   modulus_length: u32,
   public_exponent: &[u8],
 ) -> Option<EvpPkey> {
+  // WebCrypto RSA Generate Key requires the requested modulus length and
+  // maps generation failures to OperationError. Reject sizes AWS-LC would
+  // round down rather than return a weaker key with incorrect metadata.
+  if !modulus_length.is_multiple_of(128) {
+    return None;
+  }
   let ctx = EvpPkeyCtx::new_id(sys::EVP_PKEY_RSA)?;
   // SAFETY: configuring the fresh keygen context.
   if unsafe { sys::EVP_PKEY_keygen_init(ctx.0) } != 1 {

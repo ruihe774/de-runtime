@@ -584,8 +584,7 @@ fn supports_params_valid<'s>(
       }
       "AES-GCM" => {
         if let Some(n) = read_buffer_source_byte_length(scope, obj, b"iv")
-          && n != 12
-          && n != 16
+          && (n == 0 || i32::try_from(n).is_err())
         {
           return false;
         }
