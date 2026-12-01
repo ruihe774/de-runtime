@@ -288,8 +288,15 @@ async function runFile(file: string): Promise<FileResult> {
   if (opts.filter) args.push(`--filter=${opts.filter}`);
   // The file's temporary files go to a directory of its own, removed when it
   // is done: some tests never remove theirs (worker_test.ts leaves two copies
-  // of the binary, ~700 MB each in a debug build, per run).
-  const tmp = Deno.makeTempDirSync({ prefix: "de_harness_" });
+  // of the binary, ~700 MB each in a debug build, per run). On macOS it goes
+  // under /tmp: the default TMPDIR (/var/folders/xx/<28 chars>/T/) plus this
+  // directory and a test's own temp directory leaves Unix socket paths too
+  // long for sun_path (103 bytes) once realPath adds /private
+  // (fetchUnixSocket, fetchUnixProxyScopedAllowNetGrantsAccess).
+  const tmp = Deno.makeTempDirSync({
+    prefix: "de_harness_",
+    dir: Deno.build.os === "darwin" ? "/tmp" : undefined,
+  });
   // On a timeout the runner's whole process group is killed, so that a
   // process a test started cannot keep the output pipes (and the wait) open.
   const { stdout: out, stderr: err, status, timedOut } = await runWithTimeout(
