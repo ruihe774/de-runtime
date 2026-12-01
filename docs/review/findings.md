@@ -174,6 +174,24 @@ cache lookup, TLS root handling, URL normalization, and denial propagation.
 - **Follow-up (N):** after removing the Node cwd opt-out, `RunEnv.set_cwd_on_command` is always
   `true`; the `false` branch and its tests remain. Candidate for a later cleanup.
 
+## Kept / accepted (N)
+
+- **P2A-03 `UnconfiguredRuntime`:** keep as public `deno_runtime` API; it has no in-tree constructor.
+  If kept, document it as the embedder API.
+- **P2A-07 `FeatureChecker::set_exit_cb`:** upstream-parity message; rationale in `289983b23b`. Keep.
+- **P2A-08 snapshot source minification:** removed in `0e221e7f86`; internal, so the commit reference is
+  the record (no `CHANGES.md` entry; there is no unreleased section).
+- **P2A-09 worker-option warning rework:** commit `40e48e7fb2`; accept.
+- **P2B-01 Web Locks teardown:** rejected as a finding. Upstream assigns `web_lock_client_id` only for
+  `WorkerThreadType::Node`; classic/module workers rely on the resource-drop backstop. Residue:
+  `WebWorkerHandle::terminate_execution` is now uncalled.
+- **P2B-06 stale comments:** skip per E3-01 (comment-only); clean only when those files are touched.
+- **P2C-02 error-type narrowing:** documented by the fork test; accept.
+- **P2C-04 ArenaSharedAtomic lock leak:** inherited and unreachable in-tree; open item upstream #37244 /
+  PR #37247; cherry-pick after merge.
+- **P2C-07 `deno_v8` facade:** keep per the `deno_*` crate-name policy.
+- **P3-01..P3-03:** upstream-parity notes; no change.
+
 ## Settled decisions
 
 - **Unstable flags (2026-12-01):** keep every accepted no-op flag whose feature is present —
