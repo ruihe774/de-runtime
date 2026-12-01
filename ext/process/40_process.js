@@ -1,10 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 (function () {
-const { core, internals, primordials } = __bootstrap;
+const { core, primordials } = __bootstrap;
 const {
   op_kill,
-  op_node_spawn_child,
   op_run,
   op_run_status,
   op_spawn_child,
@@ -23,7 +22,6 @@ const {
   TypedArrayPrototypeSet,
   Uint8Array,
   TypeError,
-  NumberIsFinite,
   ObjectEntries,
   ObjectFreeze,
   ObjectSetPrototypeOf,
@@ -178,10 +176,6 @@ function run({
   return new Process(res);
 }
 
-const kExtraStdio = Symbol("extraStdio");
-const kNeedsNpmProcessState = Symbol("needsNpmProcessState");
-const kArgv0 = Symbol("argv0");
-
 const illegalConstructorKey = Symbol("illegalConstructorKey");
 
 function spawnChildInner(command, apiName, {
@@ -197,16 +191,13 @@ function spawnChildInner(command, apiName, {
   stderr = "piped",
   windowsRawArguments = false,
   detached = false,
-  [kExtraStdio]: extraStdio = [],
-  [kNeedsNpmProcessState]: needsNpmProcessState = false,
-  [kArgv0]: argv0 = undefined,
 } = EMPTY_OPTIONS) {
   const child = op_spawn_child({
     cmd: pathFromURL(command),
     args: ArrayPrototypeMap(args, String),
     cwd: pathFromURL(cwd),
     clearEnv,
-    argv0,
+    argv0: undefined,
     env: ObjectEntries(env),
     uid,
     gid,
@@ -214,9 +205,9 @@ function spawnChildInner(command, apiName, {
     stdout,
     stderr,
     windowsRawArguments,
-    extraStdio,
+    extraStdio: [],
     detached,
-    needsNpmProcessState,
+    needsNpmProcessState: false,
   }, apiName);
   return new ChildProcess(illegalConstructorKey, {
     ...child,
@@ -271,153 +262,6 @@ const _extraPipeRids = Symbol("[[_extraPipeRids]]");
 const _stdinRid = Symbol("[[stdinRid]]");
 const _stdoutRid = Symbol("[[stdoutRid]]");
 const _stderrRid = Symbol("[[stderrRid]]");
-
-internals.getExtraPipeRids = (process) => process[_extraPipeRids];
-internals.kExtraStdio = kExtraStdio;
-
-// Node compat spawn: returns a lightweight object with raw fds for stdio
-// instead of a full Deno.ChildProcess with web streams.
-// The caller (child_process.ts) is responsible for providing all fields.
-function nodeSpawnChild(command, {
-  args = [],
-  cwd,
-  clearEnv = false,
-  argv0,
-  env = EMPTY_OPTIONS,
-  uid,
-  gid,
-  stdin = "null",
-  stdout = "piped",
-  stderr = "piped",
-  windowsRawArguments = false,
-  windowsHide = false,
-  extraStdio = [],
-  detached = false,
-  needsNpmProcessState = false,
-}) {
-  const child = op_node_spawn_child({
-    cmd: pathFromURL(command),
-    args: ArrayPrototypeMap(args, String),
-    cwd: pathFromURL(cwd),
-    clearEnv,
-    argv0,
-    env: ObjectEntries(env),
-    uid,
-    gid,
-    stdin,
-    stdout,
-    stderr,
-    windowsRawArguments,
-    windowsHide,
-    extraStdio,
-    detached,
-    needsNpmProcessState,
-  }, "node:child_process");
-
-  const waitPromise = op_spawn_wait(child.rid);
-  let waitComplete = false;
-  const status = PromisePrototypeThen(waitPromise, (res) => {
-    waitComplete = true;
-    return res;
-  });
-
-  return {
-    __proto__: null,
-    rid: child.rid,
-    pid: child.pid,
-    stdinFd: child.stdinFd,
-    stdoutFd: child.stdoutFd,
-    stderrFd: child.stderrFd,
-    extraPipeFds: child.extraPipeFds,
-    status,
-    kill(signal) {
-      op_spawn_kill(child.rid, signal);
-    },
-    ref() {
-      core.refOpPromise(waitPromise);
-      if (!waitComplete) {
-        op_spawn_child_ref(child.rid);
-      }
-    },
-    unref() {
-      core.unrefOpPromise(waitPromise);
-      if (!waitComplete) {
-        op_spawn_child_unref(child.rid);
-      }
-    },
-  };
-}
-
-// Node compat sync spawn: calls op_spawn_sync and returns pid/killedByTimeout
-// as normal fields instead of hidden properties on a Deno.CommandOutput.
-function nodeSpawnSyncChild({
-  args,
-  cwd,
-  clearEnv,
-  argv0,
-  env,
-  uid,
-  gid,
-  stdin,
-  stdout,
-  stderr,
-  extraStdio = [],
-  windowsRawArguments,
-  windowsHide = false,
-  needsNpmProcessState,
-  input,
-  timeout,
-  killSignal,
-  maxBuffer,
-}) {
-  const spawnArgs = {
-    cmd: pathFromURL(args[0]),
-    args: ArrayPrototypeMap(ArrayPrototypeSlice(args, 1), String),
-    cwd: pathFromURL(cwd),
-    clearEnv,
-    env: ObjectEntries(env),
-    uid,
-    gid,
-    stdin,
-    stdout,
-    stderr,
-    windowsRawArguments,
-    windowsHide,
-    extraStdio,
-    detached: false,
-    needsNpmProcessState,
-    input,
-    argv0,
-  };
-  const hasTimeout = timeout != null && timeout > 0;
-  // Only forward a finite, non-negative `maxBuffer` to the op so that
-  // Infinity / missing values map to "no limit" on the Rust side.
-  const hasMaxBuffer = typeof maxBuffer === "number" &&
-    NumberIsFinite(maxBuffer) && maxBuffer >= 0;
-  if (hasTimeout) {
-    spawnArgs.timeout = timeout;
-  }
-  if (hasMaxBuffer) {
-    spawnArgs.maxBuffer = maxBuffer;
-  }
-  // killSignal applies to both `timeout` and `maxBuffer` kills, matching
-  // Node's behavior.
-  if (killSignal != null && (hasTimeout || hasMaxBuffer)) {
-    spawnArgs.killSignal = killSignal;
-  }
-  const result = op_spawn_sync(spawnArgs);
-  return {
-    __proto__: null,
-    success: result.status.success,
-    code: result.status.code,
-    signal: result.status.signal,
-    stdout: result.stdout,
-    stderr: result.stderr,
-    pid: result.pid,
-    killedByTimeout: result.killedByTimeout,
-    killedByMaxBuffer: result.killedByMaxBuffer,
-  };
-}
 
 class ChildProcess {
   #rid;
@@ -628,7 +472,6 @@ function spawnInner(command, {
   stdout = "piped",
   stderr = "piped",
   windowsRawArguments = false,
-  [kNeedsNpmProcessState]: needsNpmProcessState = false,
 } = EMPTY_OPTIONS) {
   if (stdin === "piped") {
     throw new TypeError(
@@ -654,7 +497,7 @@ function spawnInner(command, {
     windowsRawArguments,
     extraStdio: [],
     detached: false,
-    needsNpmProcessState,
+    needsNpmProcessState: false,
   }, "Deno.Command().output()");
 
   const stdoutRid = child.stdoutRid;
@@ -719,10 +562,8 @@ function spawnSyncInner(command, {
   stderr = "piped",
   windowsRawArguments = false,
   [kInputOption]: input,
-  [kNeedsNpmProcessState]: needsNpmProcessState = false,
   [kTimeoutOption]: timeout,
   [kKillSignalOption]: killSignal,
-  [kArgv0]: argv0 = undefined,
 } = EMPTY_OPTIONS) {
   if (stdin === "piped") {
     throw new TypeError(
@@ -743,9 +584,9 @@ function spawnSyncInner(command, {
     windowsRawArguments,
     extraStdio: [],
     detached: false,
-    needsNpmProcessState,
+    needsNpmProcessState: false,
     input,
-    argv0,
+    argv0: undefined,
   };
   if (timeout != null && timeout > 0) {
     spawnArgs.timeout = timeout;
@@ -856,15 +697,10 @@ function spawnAndWaitSync(command, argsOrOptions, maybeOptions) {
 return {
   ChildProcess,
   Command,
-  kArgv0,
-  kExtraStdio,
   kInputOption,
   kKillSignalOption,
-  kNeedsNpmProcessState,
   kTimeoutOption,
   kill,
-  nodeSpawnChild,
-  nodeSpawnSyncChild,
   Process,
   run,
   spawn,

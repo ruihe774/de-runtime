@@ -687,18 +687,11 @@ const finalDenoNs = ObjectDefineProperties(
   {
     internal: internalSymbol,
     [internalSymbol]: internals,
-    // Deno.test, Deno.bench, Deno.lint are noops here, but kept for
-    // compatibility; so that they don't cause errors when used outside of
-    // `deno test`/`deno bench`/`deno lint` contexts.
+    // Deno.test and Deno.bench are noops here, but kept for compatibility;
+    // so that they don't cause errors when used outside of
+    // `deno test`/`deno bench` contexts.
     test: noopTest,
     bench: () => {},
-    lint: {
-      runPlugin: () => {
-        throw new Error(
-          "`Deno.lint.runPlugin` is only available in `deno test` subcommand.",
-        );
-      },
-    },
   },
   getSafeOwnPropertyDescriptors(denoNs),
 );
@@ -976,25 +969,6 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
       tsVersion,
       target,
     );
-
-    // TODO(bartlomieju): this is not ideal, but because we use `ObjectAssign`
-    // above any properties that are defined elsewhere using `Object.defineProperty`
-    // are lost.
-    let jupyterNs = undefined;
-    ObjectDefineProperty(finalDenoNs, "jupyter", {
-      __proto__: null,
-      get() {
-        if (jupyterNs) {
-          return jupyterNs;
-        }
-        throw new Error(
-          "Deno.jupyter is only available in `deno jupyter` subcommand",
-        );
-      },
-      set(val) {
-        jupyterNs = val;
-      },
-    });
 
     for (let i = 0; i <= unstableFeatures.length; i++) {
       const id = unstableFeatures[i];

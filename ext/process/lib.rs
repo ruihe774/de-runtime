@@ -333,7 +333,6 @@ deno_core::extension!(
   deno_process,
   ops = [
     op_spawn_child,
-    op_node_spawn_child,
     op_spawn_wait,
     op_spawn_sync,
     op_spawn_kill,
@@ -962,18 +961,8 @@ struct Child {
   extra_pipe_rids: Vec<Option<ResourceId>>,
 }
 
-#[derive(ToV8)]
-struct NodeChild {
-  rid: ResourceId,
-  pid: u32,
-  stdin_fd: Option<i64>,
-  stdout_fd: Option<i64>,
-  stderr_fd: Option<i64>,
-  extra_pipe_fds: Vec<Option<i64>>,
-}
-
 /// Spawn a child process, returning the raw child and its PID.
-/// Shared by both the Deno API and Node compat spawn paths.
+/// Used by the Deno API spawn path.
 fn spawn_command(command: Command) -> Result<(AsyncChild, u32), ProcessError> {
   #[cfg(windows)]
   let mut command = command;
@@ -1117,74 +1106,6 @@ fn spawn_child(
     stdout_rid,
     stderr_rid,
     extra_pipe_rids,
-  })
-}
-
-/// Extract a raw OS file descriptor from a tokio child stdio handle.
-/// On Unix, uses `into_owned_fd()`. On Windows, uses `into_owned_handle()`
-/// + `open_osfhandle` to produce a CRT fd.
-macro_rules! child_stdio_to_fd {
-  ($child:expr, $field:ident) => {{
-    #[cfg(not(windows))]
-    {
-      $child
-        .$field
-        .take()
-        .map(|h| {
-          use std::os::unix::io::IntoRawFd;
-          h.into_owned_fd()
-            .map(|fd| fd.into_raw_fd() as i64)
-            .map_err(ProcessError::Io)
-        })
-        .transpose()?
-    }
-    #[cfg(windows)]
-    {
-      $child
-        .$field
-        .take()
-        .map(|h| {
-          use std::os::windows::io::IntoRawHandle;
-          let raw_handle = h.into_raw_handle();
-          // SAFETY: raw_handle is a valid OS handle from the child process.
-          let crt_fd = unsafe { libc::open_osfhandle(raw_handle as isize, 0) };
-          if crt_fd == -1 {
-            return Err(ProcessError::Io(crt_error()));
-          }
-          Ok(crt_fd as i64)
-        })
-        .transpose()?
-    }
-  }};
-}
-
-/// Spawn for Node compat: returns raw OS file descriptors for stdio
-/// instead of resource IDs, so the Node polyfill can use Pipe.open(fd).
-fn spawn_child_node(
-  state: &mut OpState,
-  command: Command,
-  extra_pipe_fds: Vec<Option<i64>>,
-  detached: bool,
-) -> Result<NodeChild, ProcessError> {
-  let (mut child, pid) = spawn_command(command)?;
-
-  let stdin_fd = child_stdio_to_fd!(child, stdin);
-  let stdout_fd = child_stdio_to_fd!(child, stdout);
-  let stderr_fd = child_stdio_to_fd!(child, stderr);
-
-  let child_rid = state.resource_table.add(ChildResource {
-    child: RefCell::new(child),
-    pid,
-    kill_on_drop: Cell::new(!detached),
-  });
-
-  Ok(NodeChild {
-    rid: child_rid,
-    pid,
-    stdin_fd,
-    stdout_fd,
-    stderr_fd,
-    extra_pipe_fds,
   })
 }
 
@@ -1490,42 +1411,6 @@ fn op_spawn_child(
       /* wrap_in_shell */ true,
     )?;
     let child = spawn_child(state, command, extra_pipe_fds, detached);
-    for handle in handles_to_close {
-      deno_io::close_raw_handle(handle);
-    }
-    return child;
-  }
-  child
-}
-
-/// Node compat version of op_spawn_child: returns raw OS file descriptors
-/// for stdio instead of resource IDs.
-#[op2(stack_trace)]
-fn op_node_spawn_child(
-  state: &mut OpState,
-  #[serde] args: SpawnArgs,
-  #[string] api_name: String,
-) -> Result<NodeChild, ProcessError> {
-  let detached = args.detached;
-  #[cfg(unix)]
-  let retry_args = args.clone();
-  // `child_process.spawn` in Node tolerates the parent's cwd being unlinked
-  // by inheriting it, so allow cwd inheritance for Node-compat spawns.
-  let (command, extra_pipe_fds, handles_to_close) = create_command(
-    state, args, &api_name, /* allow_cwd_inherit */ true,
-    /* wrap_in_shell */ false,
-  )?;
-  let child = spawn_child_node(state, command, extra_pipe_fds, detached);
-  for handle in handles_to_close {
-    deno_io::close_raw_handle(handle);
-  }
-  #[cfg(unix)]
-  if matches!(&child, Err(err) if err.is_enoexec()) {
-    let (command, extra_pipe_fds, handles_to_close) = create_command(
-      state, retry_args, &api_name, /* allow_cwd_inherit */ true,
-      /* wrap_in_shell */ true,
-    )?;
-    let child = spawn_child_node(state, command, extra_pipe_fds, detached);
     for handle in handles_to_close {
       deno_io::close_raw_handle(handle);
     }

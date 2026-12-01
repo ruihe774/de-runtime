@@ -1,5 +1,9 @@
 import { assert, assertEquals } from "./assert.ts";
 
+// Removed rather than stubbed: these subcommands do not exist.
+assert(!("lint" in Deno));
+assert(!("jupyter" in Deno));
+
 // File system
 const dir = await Deno.makeTempDir();
 const file = `${dir}/a.txt`;

@@ -23,6 +23,13 @@ Confidence: **provable** (mechanical evidence), **suspect** (needs one more chec
 | D1-02 | D1 vague reason | P2 | `tests/specs_runner/expectations.json` → `run/inspector_ws_events::ws_events_enabled` | Reason is `"removed: inspector"`, but the inspector is included (`--inspect*`). The actual missing piece is an inspector WebSocket-events unstable feature that no code provides (the name appears only in the spec). A wrong reason hides what is missing. | `jq` reason; repo-wide search for `UNSTABLE_INSPECTOR_WS_EVENTS` finds only the spec. | Correct the reason to name the missing capability; confirm it in Phase 3. | suspect |
 | D2-01 | D2/A6 skip granularity | P2 | `tests/harness/expectations/unit.json` → `tests["tests/unit/webcrypto_mldsa_test.ts"]` | 38 individual expected-failure entries for a file that only tests ML-DSA variants, which AWS-LC-only dropped. One `files` skip is the cheaper equivalent state. `webcrypto_test.ts`'s 69 entries are **not** reducible: that file mixes dropped and retained algorithms, so per-test entries preserve coverage of the retained ones. | `jq length` → 38 vs 69; `rg 'ML-DSA' tests/unit/webcrypto_mldsa_test.ts` shows no non-ML-DSA tests. | Move the ML-DSA file to the `files` skip list; note the lost tripwire if ML-DSA returns. | provable |
 
+## Resolved in this pass (2026-12-01)
+
+- **A1-01, A1-02, A2-01** — implemented and verified: the dead Node-compat spawn surface and the dead Node
+  WebSocket upgrade branch are removed; `Deno.lint` and `Deno.jupyter` are deleted (the smoke suite now asserts
+  their absence). `cargo fmt --check`, `cargo clippy -p de-runtime`, `cargo build -p de-runtime`, and
+  `tests/smoke/run.sh` (145 passed, 0 failed) all pass.
+
 ## Test expectations: why the 255 "class 3" entries are not findings
 
 `tests/unit`, `tests/specs` and `tests/wpt/suite` are vendored upstream suites, kept unchanged by design
