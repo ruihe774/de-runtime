@@ -12,6 +12,7 @@ use std::mem::take;
 use std::pin::Pin;
 use std::ptr::NonNull;
 use std::rc::Rc;
+use std::rc::Weak;
 use std::sync::Arc;
 use std::task::Context;
 use std::task::Poll;
@@ -85,7 +86,7 @@ struct NetworkDataEntry {
   is_streaming: bool,
 }
 
-/// Bounded per-process buffer of request/response bodies, keyed by
+/// Bounded per-isolate buffer of request/response bodies, keyed by
 /// CDP `requestId`. Sized to keep peak memory usage predictable so that
 /// long-running processes attached to a debugger don't grow unbounded.
 #[derive(Debug, Default)]
@@ -275,6 +276,11 @@ fn make_cdp_ok_response(
   .to_string()
 }
 
+// Kept separately from SessionContainer: V8 may execute instrumented JS
+// while the inspector is polling that container. Weak entries do not keep
+// disconnected sessions alive.
+type NetworkSubscribers = Rc<RefCell<Vec<Weak<InspectorSession>>>>;
+
 enum CustomDomainOutcome {
   Empty,
   Result(serde_json::Value),
@@ -287,15 +293,28 @@ enum CustomDomainOutcome {
 fn dispatch_custom_domain(
   method: &str,
   parsed: &serde_json::Value,
-  session: &InspectorSession,
+  session: &Rc<InspectorSession>,
 ) -> Option<CustomDomainOutcome> {
   match method {
     "Network.enable" => {
-      session.state.network_enabled.set(true);
+      if !session.state.network_enabled.replace(true) {
+        let mut subscribers = session.state.network_subscribers.borrow_mut();
+        subscribers.retain(|subscriber| subscriber.strong_count() != 0);
+        subscribers.push(Rc::downgrade(session));
+      }
       Some(CustomDomainOutcome::Empty)
     }
     "Network.disable" => {
-      session.state.network_enabled.set(false);
+      if session.state.network_enabled.replace(false) {
+        let current = Rc::downgrade(session);
+        session
+          .state
+          .network_subscribers
+          .borrow_mut()
+          .retain(|subscriber| {
+            subscriber.strong_count() != 0 && !subscriber.ptr_eq(&current)
+          });
+      }
       Some(CustomDomainOutcome::Empty)
     }
     "DOMStorage.enable" => {
@@ -462,10 +481,11 @@ struct JsRuntimeInspectorState {
   auto_attach_wait_for_debugger_on_start: Rc<Cell<bool>>,
   discover_targets_enabled: Rc<Cell<bool>>,
   /// Shared buffer of captured Network.* request/response bodies, populated
-  /// from `op_inspector_emit_protocol_event` and read by the dispatcher
+  /// from `op_inspector_emit_network_event` and read by the dispatcher
   /// when handling `Network.getResponseBody`/`getRequestPostData`/
   /// `streamResourceContent`.
   network_data: Rc<RefCell<NetworkDataBuffer>>,
+  network_subscribers: NetworkSubscribers,
 }
 
 struct JsRuntimeInspectorClient(Rc<JsRuntimeInspectorState>);
@@ -670,6 +690,7 @@ impl JsRuntimeInspectorState {
                 self.discover_targets_enabled.clone(),
                 self.flags.clone(),
                 self.network_data.clone(),
+                self.network_subscribers.clone(),
               );
 
               let prev = sessions.handshake.replace(session);
@@ -903,6 +924,7 @@ impl JsRuntimeInspector {
       auto_attach_wait_for_debugger_on_start: Rc::new(Cell::new(false)),
       discover_targets_enabled: Rc::new(Cell::new(false)),
       network_data: Rc::new(RefCell::new(NetworkDataBuffer::default())),
+      network_subscribers: Default::default(),
     });
     let client = Box::new(JsRuntimeInspectorClient(state.clone()));
     let v8_inspector_client = v8::inspector::V8InspectorClient::new(client);
@@ -1243,7 +1265,7 @@ impl JsRuntimeInspector {
 
   /// Capture an incoming `Network.*` event payload into the shared body buffer
   /// before it is broadcast to sessions. Called from
-  /// `op_inspector_emit_protocol_event` so subsequent
+  /// `op_inspector_emit_network_event` so subsequent
   /// `Network.getResponseBody`/`streamResourceContent`/`getRequestPostData`
   /// CDP commands have something to return.
   ///
@@ -1353,6 +1375,45 @@ impl JsRuntimeInspector {
     }
   }
 
+  /// Whether any live session on this isolate is recording Network events.
+  pub fn has_network_subscribers(&self) -> bool {
+    self
+      .state
+      .network_subscribers
+      .borrow()
+      .iter()
+      .any(|subscriber| subscriber.strong_count() != 0)
+  }
+
+  pub fn emit_network_event(
+    &self,
+    event_name: &str,
+    params: serde_json::Value,
+  ) {
+    let subscribers: Vec<_> = self
+      .state
+      .network_subscribers
+      .borrow()
+      .iter()
+      .filter_map(Weak::upgrade)
+      .collect();
+    if subscribers.is_empty()
+      || !self.capture_network_event(event_name, &params)
+    {
+      return;
+    }
+    let notification =
+      json!({ "method": event_name, "params": params }).to_string();
+    for session in subscribers {
+      if session.state.network_enabled.get() {
+        (session.state.send)(InspectorMsg {
+          kind: InspectorMsgKind::Notification,
+          content: notification.clone(),
+        });
+      }
+    }
+  }
+
   /// Broadcast a protocol event notification to all sessions that have the
   /// given domain enabled. Used for custom domains like Network.
   pub fn broadcast_to_sessions(&self, event_name: &str, params_json: &str) {
@@ -1413,6 +1474,7 @@ impl JsRuntimeInspector {
         inspector.state.discover_targets_enabled.clone(),
         inspector.state.flags.clone(),
         inspector.state.network_data.clone(),
+        inspector.state.network_subscribers.clone(),
       );
 
       let session_id = {
@@ -1859,6 +1921,7 @@ struct InspectorSessionState {
   flags: Rc<RefCell<InspectorFlags>>,
   // Shared body buffer used by the Network.* command handlers.
   network_data: Rc<RefCell<NetworkDataBuffer>>,
+  network_subscribers: NetworkSubscribers,
 }
 
 /// An inspector session that proxies messages to concrete "transport layer",
@@ -1887,6 +1950,7 @@ impl InspectorSession {
     discover_targets_enabled: Rc<Cell<bool>>,
     flags: Rc<RefCell<InspectorFlags>>,
     network_data: Rc<RefCell<NetworkDataBuffer>>,
+    network_subscribers: NetworkSubscribers,
   ) -> Rc<Self> {
     let state = InspectorSessionState {
       is_dispatching_message,
@@ -1907,6 +1971,7 @@ impl InspectorSession {
       debugger_enabled: Cell::new(false),
       flags,
       network_data,
+      network_subscribers,
     };
 
     let v8_session = v8_inspector.connect(

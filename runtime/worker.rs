@@ -39,6 +39,7 @@ use deno_permissions::PermissionsContainer;
 use deno_tls::RootCertStoreProvider;
 use deno_web::BlobStoreTrait;
 use deno_web::InMemoryBroadcastChannel;
+use deno_web::InspectorNetwork;
 use log::debug;
 
 use crate::BootstrapOptions;
@@ -558,7 +559,10 @@ impl MainWorker {
         options.should_break_on_first_statement
           || options.should_wait_for_inspector_session,
       );
-      js_runtime.op_state().borrow_mut().put(inspector_url);
+      let op_state = js_runtime.op_state();
+      let mut state = op_state.borrow_mut();
+      state.put(inspector_url);
+      state.put(InspectorNetwork(js_runtime.inspector()));
     }
 
     let (

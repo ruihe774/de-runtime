@@ -193,26 +193,13 @@ const BAD_PORTS = {
   "10080": true, // amanda
 };
 
-// ============================================================================
-// Inspector Network domain instrumentation (Chrome DevTools Protocol).
-//
-// When `node:inspector` has been loaded and `--inspect` is active, fetch()
-// emits `Network.requestWillBeSent` / `responseReceived` / `dataReceived` /
-// `loadingFinished` / `loadingFailed` events. The actual emitters and a
-// monotonic requestId generator are installed by `ext/node/polyfills/
-// inspector.js` onto `internals.__inspectorNetwork` so this layer doesn't
-// have to depend on ext/node.
-// ============================================================================
-
-function getInspectorNetwork() {
-  const ins = internals.__inspectorNetwork;
-  if (ins && ins.isEnabled()) return ins;
-  return null;
-}
+const { getInspectorNetwork } = core.loadExtScript(
+  "ext:deno_web/19_inspector_network.js",
+);
 
 // Inspector emission is purely observational - if anything goes wrong
 // (inspector detached mid-flight, payload validation in
-// `op_inspector_emit_protocol_event`, etc.) we never want it to surface
+// `op_inspector_emit_network_event`, etc.) we never want it to surface
 // as a fetch error to user code. Centralized so the call sites stay
 // straight-line.
 function safeEmit(fn, params) {
@@ -311,6 +298,12 @@ function drainResponseForInspector(inspectorStream, requestId, ins) {
   (async () => {
     try {
       while (true) {
+        if (!ins.isEnabled()) {
+          // The tee's cancel promise waits for the other branch; do not
+          // await it, since the caller might not consume their copy yet.
+          PromisePrototypeCatch(reader.cancel(), () => {});
+          return;
+        }
         const { done, value } = await reader.read();
         if (done) break;
         if (value) {
@@ -465,8 +458,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
   );
 
   // ---- Inspector: Network.requestWillBeSent ------------------------------
-  // Only fires when `node:inspector` is loaded AND the inspector is currently
-  // attached, so the cost is one method call (`isEnabled()`) otherwise.
+  // Only fires when a debugger session has enabled Network recording.
   //
   // For redirect chains the recursive call carries an `inspectorCtx` with the
   // original requestId plus the previous hop's response, so DevTools sees:
@@ -530,7 +522,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
         hasPostData,
         postData: postDataText,
       },
-      // initiator: filled in by `op_inspector_emit_protocol_event` using
+      // initiator: filled in by `op_inspector_emit_network_event` using
       // V8's current stack trace, so the user-code frame at the fetch()
       // call site is preserved.
       charset: requestCharset,
@@ -709,7 +701,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       // Tee the response body so the inspector can drain a copy in the
       // background for `Network.dataReceived` + `loadingFinished` /
       // `getResponseBody`, while the user still consumes the original.
-      if (inspectorRequestId !== null) {
+      if (inspectorRequestId !== null && inspectorNetwork.isEnabled()) {
         try {
           const tee = bodyStream.tee();
           bodyStream = tee[0];

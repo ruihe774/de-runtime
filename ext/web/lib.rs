@@ -10,6 +10,7 @@ mod css_value;
 mod f64;
 mod geometry;
 mod image_data;
+mod inspector_network;
 mod message_port;
 mod stream_resource;
 mod timers;
@@ -33,6 +34,7 @@ use encoding_rs::CoderResult;
 use encoding_rs::Decoder;
 use encoding_rs::DecoderResult;
 use encoding_rs::Encoding;
+pub use inspector_network::InspectorNetwork;
 pub use message_port::MessagePortError;
 pub use stream_resource::StreamResourceError;
 
@@ -74,6 +76,8 @@ deno_core::extension!(deno_web,
     op_base64_decode,
     op_base64_decode_into,
     op_base64_encode_from_buffer,
+    inspector_network::op_inspector_network_enabled,
+    inspector_network::op_inspector_emit_network_event,
     op_base64_atob,
     op_base64_btoa,
     op_base64url_decode,
@@ -192,6 +196,7 @@ deno_core::extension!(deno_web,
     "16_image_data.js",
     "17_geometry.js",
     "18_css_stylesheet.js",
+    "19_inspector_network.js",
   ],
   options = {
     blob_store: Arc<dyn BlobStoreTrait>,
