@@ -46,6 +46,7 @@ non-tentative WPT coverage.
 - The RustCrypto `der`, `pkcs1`, `pkcs8` and `spki` crates remain as ASN.1 format helpers only (0.8 line);
   they perform no cryptographic operation.
 - Crypto remains statically linked as before, so a crypto CVE fix still requires a new release of the runtime.
+- Added macOS build
 
 ## 2.9.8+post.1 - 2026-11-29
 
