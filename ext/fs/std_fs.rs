@@ -372,9 +372,9 @@ impl FileSystem for RealFs {
     mtime_secs: i64,
     mtime_nanos: u32,
   ) -> FsResult<()> {
-    let atime = filetime::FileTime::from_unix_time(atime_secs, atime_nanos);
-    let mtime = filetime::FileTime::from_unix_time(mtime_secs, mtime_nanos);
-    filetime::set_file_times(path, atime, mtime).map_err(Into::into)
+    let times =
+      deno_io::file_times(atime_secs, atime_nanos, mtime_secs, mtime_nanos);
+    std::fs::set_times(path, times).map_err(Into::into)
   }
   async fn utime_async(
     &self,
@@ -384,12 +384,10 @@ impl FileSystem for RealFs {
     mtime_secs: i64,
     mtime_nanos: u32,
   ) -> FsResult<()> {
-    let atime = filetime::FileTime::from_unix_time(atime_secs, atime_nanos);
-    let mtime = filetime::FileTime::from_unix_time(mtime_secs, mtime_nanos);
-    spawn_blocking(move || {
-      filetime::set_file_times(path, atime, mtime).map_err(Into::into)
-    })
-    .await?
+    let times =
+      deno_io::file_times(atime_secs, atime_nanos, mtime_secs, mtime_nanos);
+    spawn_blocking(move || std::fs::set_times(path, times).map_err(Into::into))
+      .await?
   }
 
   fn lutime_sync(
@@ -400,9 +398,9 @@ impl FileSystem for RealFs {
     mtime_secs: i64,
     mtime_nanos: u32,
   ) -> FsResult<()> {
-    let atime = filetime::FileTime::from_unix_time(atime_secs, atime_nanos);
-    let mtime = filetime::FileTime::from_unix_time(mtime_secs, mtime_nanos);
-    filetime::set_symlink_file_times(path, atime, mtime).map_err(Into::into)
+    let times =
+      deno_io::file_times(atime_secs, atime_nanos, mtime_secs, mtime_nanos);
+    std::fs::set_times_nofollow(path, times).map_err(Into::into)
   }
 
   async fn lutime_async(
@@ -413,10 +411,10 @@ impl FileSystem for RealFs {
     mtime_secs: i64,
     mtime_nanos: u32,
   ) -> FsResult<()> {
-    let atime = filetime::FileTime::from_unix_time(atime_secs, atime_nanos);
-    let mtime = filetime::FileTime::from_unix_time(mtime_secs, mtime_nanos);
+    let times =
+      deno_io::file_times(atime_secs, atime_nanos, mtime_secs, mtime_nanos);
     spawn_blocking(move || {
-      filetime::set_symlink_file_times(path, atime, mtime).map_err(Into::into)
+      std::fs::set_times_nofollow(path, times).map_err(Into::into)
     })
     .await?
   }

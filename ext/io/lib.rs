@@ -1379,11 +1379,10 @@ impl crate::fs::File for StdFileResourceInner {
     mtime_secs: i64,
     mtime_nanos: u32,
   ) -> FsResult<()> {
-    let atime = filetime::FileTime::from_unix_time(atime_secs, atime_nanos);
-    let mtime = filetime::FileTime::from_unix_time(mtime_secs, mtime_nanos);
+    let times = file_times(atime_secs, atime_nanos, mtime_secs, mtime_nanos);
 
     self.with_sync(|file| {
-      filetime::set_file_handle_times(file, Some(atime), Some(mtime))?;
+      file.set_times(times)?;
       Ok(())
     })
   }
@@ -1394,12 +1393,11 @@ impl crate::fs::File for StdFileResourceInner {
     mtime_secs: i64,
     mtime_nanos: u32,
   ) -> FsResult<()> {
-    let atime = filetime::FileTime::from_unix_time(atime_secs, atime_nanos);
-    let mtime = filetime::FileTime::from_unix_time(mtime_secs, mtime_nanos);
+    let times = file_times(atime_secs, atime_nanos, mtime_secs, mtime_nanos);
 
     self
       .with_inner_blocking_task(move |file| {
-        filetime::set_file_handle_times(file, Some(atime), Some(mtime))?;
+        file.set_times(times)?;
         Ok(())
       })
       .await
@@ -2362,4 +2360,25 @@ mod tests {
     let mut inner = Rc::try_unwrap(reader).ok().unwrap().into_inner();
     inner.write_all(b"x").await.unwrap();
   }
+}
+
+fn unix_time_to_system_time(secs: i64, nanos: u32) -> std::time::SystemTime {
+  let nanos = std::time::Duration::from_nanos(nanos as u64);
+  if secs >= 0 {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64) + nanos
+  } else {
+    std::time::UNIX_EPOCH - std::time::Duration::from_secs(secs.unsigned_abs())
+      + nanos
+  }
+}
+
+pub fn file_times(
+  atime_secs: i64,
+  atime_nanos: u32,
+  mtime_secs: i64,
+  mtime_nanos: u32,
+) -> std::fs::FileTimes {
+  std::fs::FileTimes::new()
+    .set_accessed(unix_time_to_system_time(atime_secs, atime_nanos))
+    .set_modified(unix_time_to_system_time(mtime_secs, mtime_nanos))
 }
