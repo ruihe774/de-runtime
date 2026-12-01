@@ -22,7 +22,9 @@ if [ -z "$bin" ]; then
 elif [ "${bin#/}" = "$bin" ]; then
   bin="$start_dir/$bin"
 fi
-BIN="$(realpath -m "$bin")"
+# Resolve the directory without GNU realpath's -m (unavailable on macOS),
+# allowing the filename to be absent until the Windows .exe fallback below.
+BIN="$(cd "$(dirname "$bin")" && printf '%s/%s' "$(pwd -P)" "$(basename "$bin")")"
 if [ ! -x "$BIN" ] && [ -x "$BIN.exe" ]; then BIN="$BIN.exe"; fi
 if [ ! -x "$BIN" ]; then
   echo "de-runtime binary not found: $bin (build it with 'cargo build -p de-runtime')" >&2
