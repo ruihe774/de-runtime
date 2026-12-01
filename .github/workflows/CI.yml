@@ -50,10 +50,58 @@ env:
   PROFRAW: ${{ github.workspace }}/target/profraw
 
 jobs:
+  triage:
+    name: Triage build type
+    runs-on: ubuntu-slim
+    outputs:
+      full_build: ${{ steps.step1.outputs.full_build }}
+      matrix_config: ${{ steps.step2.outputs.matrix_config }}
+    steps:
+      - id: step1
+        run: |
+          echo 'full_build=${{ case(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag', '1', '0') }}' >> "$GITHUB_OUTPUT"
+
+      - id: step2
+        run: |
+          if [[ ${{ steps.step1.outputs.full_build }} = 1 ]]
+          then echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}, {"target": "aarch64-unknown-linux-gnu", "runner": "ubuntu-26.04-arm"}]' >> "$GITHUB_OUTPUT"
+          else echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]' >> "$GITHUB_OUTPUT"
+          fi
+
+      # CI only runs for main and pull requests: only a commit of main is released. Checked in
+      # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+        if: ${{ github.ref_type == 'tag' }}
+
+      - name: Check that the tag is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not a commit of main"
+            exit 1
+          fi
+        if: ${{ github.ref_type == 'tag' }}
+
+      - name: Read the release notes
+        run: .github/scripts/release-notes.sh "$GITHUB_REF_NAME" | tee "$RUNNER_TEMP/notes.md"
+        if: ${{ github.ref_type == 'tag' }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+        if: ${{ github.ref_type == 'tag' }}
+
   build-release:
     name: Build release (${{ matrix.target }})
+    needs:
+      - triage
+      - rust-tests
     # Slow: pull requests, manual runs and tags (releases) only.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    if: needs.triage.outputs.full_build == '1'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -130,8 +178,11 @@ jobs:
 
   build-release-win:
     name: Build release (x86_64-pc-windows-msvc)
+    needs:
+      - triage
+      - rust-tests-win
     # Slow: pull requests, manual runs and tags (releases) only.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    if: needs.triage.outputs.full_build == '1'
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
@@ -153,11 +204,14 @@ jobs:
 
   build-debug:
     name: Build debug (${{ matrix.target }})
+    needs:
+      - triage
+      - rust-tests
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       matrix:
-        include: ${{ fromJSON(case(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag', '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}, {"target": "aarch64-unknown-linux-gnu", "runner": "ubuntu-26.04-arm"}]', '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]')) }}
+        include: ${{ fromJSON(needs.triage.outputs.matrix_config) }}
     env:
       CARGO_INCREMENTAL: 1
     steps:
@@ -287,12 +341,15 @@ jobs:
 
   rust-tests:
     name: Rust tests (${{ matrix.target }})
+    needs:
+      - triage
+      - lint
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(case(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag', '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}, {"target": "aarch64-unknown-linux-gnu", "runner": "ubuntu-26.04-arm"}]', '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]')) }}
+        include: ${{ fromJSON(needs.triage.outputs.matrix_config) }}
     env:
       CARGO_INCREMENTAL: 1
     steps:
@@ -372,13 +429,15 @@ jobs:
 
   harness:
     name: Harness (${{ matrix.target }})
-    needs: build-debug
+    needs:
+      - triage
+      - build-debug
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(case(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag', '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}, {"target": "aarch64-unknown-linux-gnu", "runner": "ubuntu-26.04-arm"}]', '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]')) }}
+        include: ${{ fromJSON(needs.triage.outputs.matrix_config) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -453,13 +512,15 @@ jobs:
 
   specs:
     name: Specs (${{ matrix.target }})
-    needs: build-debug
+    needs:
+      - triage
+      - build-debug
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(case(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag', '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}, {"target": "aarch64-unknown-linux-gnu", "runner": "ubuntu-26.04-arm"}]', '[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]')) }}
+        include: ${{ fromJSON(needs.triage.outputs.matrix_config) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -514,8 +575,10 @@ jobs:
   wpt:
     name: WPT (x86_64-unknown-linux-gnu)
     # Slow (about 10 minutes): pull requests, manual runs and tags (releases) only.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
-    needs: build-debug
+    if: needs.triage.outputs.full_build == '1'
+    needs:
+      - triage
+      - build-debug
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -569,40 +632,12 @@ jobs:
           name: wpt-x86_64-unknown-linux-gnu
           fail_ci_if_error: false
 
-  # Release jobs: only for version tags.
-  # CI only runs for main and pull requests: only a commit of main is released. Checked in
-  # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
-  release-check:
-    name: Check release
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-slim
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Check that the tag is on main
-        run: |
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
-            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not a commit of main"
-            exit 1
-          fi
-
-      - name: Read the release notes
-        run: .github/scripts/release-notes.sh "$GITHUB_REF_NAME" | tee "$RUNNER_TEMP/notes.md"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-notes
-          path: ${{ runner.temp }}/notes.md
-          if-no-files-found: error
 
   release:
     name: Publish release
     if: github.ref_type == 'tag'
     needs:
-      - release-check
+      - triage
       - build-release
       - build-release-win
       - build-debug
