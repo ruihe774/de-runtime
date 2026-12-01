@@ -27,18 +27,12 @@ pub enum DecryptError {
   #[class(type)]
   #[error("invalid counter length")]
   InvalidCounterLength,
-  #[class(type)]
-  #[error("invalid tag length")]
-  InvalidTagLength,
   #[class("DOMExceptionOperationError")]
   #[error("invalid key or iv")]
   InvalidKeyOrIv,
   #[class("DOMExceptionOperationError")]
   #[error("tried to decrypt too much data")]
   TooMuchData,
-  #[class(type)]
-  #[error("invalid iv length")]
-  InvalidIvLength,
 }
 
 pub(crate) fn decrypt_rsa_oaep(
@@ -103,7 +97,6 @@ pub(crate) fn decrypt_aes_ctr(
 
 pub(crate) fn decrypt_aes_gcm(
   key: &RawKeyData,
-  _length: usize,
   tag_length: usize,
   iv: Vec<u8>,
   additional_data: Option<Vec<u8>>,

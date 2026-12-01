@@ -1199,7 +1199,6 @@ version = "0.75.0"
 dependencies = [
  "deno_core",
  "deno_error",
- "deno_fs",
  "deno_io",
  "deno_os",
  "deno_path_util",
@@ -1211,7 +1210,6 @@ dependencies = [
  "nix 0.30.1",
  "serde",
  "sys_traits",
- "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "windows-sys 0.59.0",

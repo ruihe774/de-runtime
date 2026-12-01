@@ -197,7 +197,6 @@ function spawnChildInner(command, apiName, {
     args: ArrayPrototypeMap(args, String),
     cwd: pathFromURL(cwd),
     clearEnv,
-    argv0: undefined,
     env: ObjectEntries(env),
     uid,
     gid,
@@ -207,7 +206,6 @@ function spawnChildInner(command, apiName, {
     windowsRawArguments,
     extraStdio: [],
     detached,
-    needsNpmProcessState: false,
   }, apiName);
   return new ChildProcess(illegalConstructorKey, {
     ...child,
@@ -487,7 +485,6 @@ function spawnInner(command, {
     args: ArrayPrototypeMap(args, String),
     cwd: pathFromURL(cwd),
     clearEnv,
-    argv0: undefined,
     env: ObjectEntries(env),
     uid,
     gid,
@@ -497,7 +494,6 @@ function spawnInner(command, {
     windowsRawArguments,
     extraStdio: [],
     detached: false,
-    needsNpmProcessState: false,
   }, "Deno.Command().output()");
 
   const stdoutRid = child.stdoutRid;
@@ -584,9 +580,7 @@ function spawnSyncInner(command, {
     windowsRawArguments,
     extraStdio: [],
     detached: false,
-    needsNpmProcessState: false,
     input,
-    argv0: undefined,
   };
   if (timeout != null && timeout > 0) {
     spawnArgs.timeout = timeout;

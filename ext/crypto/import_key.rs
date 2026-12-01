@@ -49,10 +49,6 @@ pub enum ImportKeyError {
   InvalidRSAPrivateKey,
   #[error("unsupported algorithm")]
   UnsupportedAlgorithm,
-  #[error("public key is invalid (too long)")]
-  PublicKeyTooLong,
-  #[error("private key is invalid (too long)")]
-  PrivateKeyTooLong,
   #[error("invalid P-256 elliptic curve point")]
   InvalidP256ECPoint,
   #[error("invalid P-384 elliptic curve point")]

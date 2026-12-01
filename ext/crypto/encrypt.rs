@@ -24,13 +24,7 @@ pub enum EncryptError {
   #[error("invalid key or iv")]
   InvalidKeyOrIv,
   #[class(type)]
-  #[error("iv length not equal to 12 or 16")]
-  InvalidIvLength,
-  #[class("DOMExceptionOperationError")]
-  #[error("invalid tag length")]
-  InvalidTagLength,
-  #[class(type)]
-  #[error("invalid counter length. Currently supported 32/64/128 bits")]
+  #[error("invalid counter length")]
   InvalidCounterLength,
   #[class("DOMExceptionOperationError")]
   #[error("tried to encrypt too much data")]
@@ -92,7 +86,6 @@ pub(crate) fn encrypt_aes_cbc(
 
 pub(crate) fn encrypt_aes_gcm(
   key: &RawKeyData,
-  _length: usize,
   tag_length: usize,
   iv: Vec<u8>,
   additional_data: Option<Vec<u8>>,

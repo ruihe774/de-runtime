@@ -467,7 +467,7 @@ impl WebWorker {
       io: deno_io::deno_io::init(Some(options.stdio)),
       fs: deno_fs::deno_fs::init(services.fs.clone()),
       os: deno_os::deno_os::init(Some(deno_os::ExitCode::default())),
-      process: deno_process::deno_process::init(None),
+      process: deno_process::deno_process::init(),
       // Runtime ops that are always initialized for WebWorkers
       runtime_ops: ops::runtime::deno_runtime::init(
         options.main_module.clone(),

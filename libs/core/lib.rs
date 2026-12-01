@@ -289,27 +289,10 @@ mod tests {
     assert_eq!(&name[..expected.len()], expected);
   }
 
-  // If the deno command is available, we ensure the async stubs are correctly rebuilt.
+  // Requires the `deno` CLI, which this repo does not ship or install in CI.
   #[test]
-  #[cfg_attr(all(target_os = "windows", target_arch = "aarch64"), ignore)]
+  #[ignore = "needs the deno CLI"]
   fn test_rebuild_async_stubs() {
-    // Check for deno first
-    if let Err(e) = Command::new("deno")
-      .arg("--version")
-      .stderr(Stdio::null())
-      .stdout(Stdio::null())
-      .status()
-    {
-      #[allow(
-        clippy::print_stderr,
-        reason = "intentional test diagnostic output"
-      )]
-      {
-        eprintln!("Ignoring test because we couldn't find deno: {e:?}");
-      }
-      return;
-    }
-
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
       .join("rebuild_async_stubs.js");
     let status = Command::new("deno")

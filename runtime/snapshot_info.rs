@@ -28,7 +28,7 @@ pub fn get_extensions_in_snapshot() -> Vec<Extension> {
     io: deno_io::deno_io::init(Some(Default::default())),
     fs: deno_fs::deno_fs::init(fs.clone()),
     os: deno_os::deno_os::init(Default::default()),
-    process: deno_process::deno_process::init(Default::default()),
+    process: deno_process::deno_process::init(),
     runtime_ops: ops::runtime::deno_runtime::init(
       "deno:runtime".parse().unwrap(),
     ),

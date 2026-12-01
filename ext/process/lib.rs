@@ -48,7 +48,6 @@ use deno_io::ChildProcessStdio;
 use deno_io::ChildStderrResource;
 use deno_io::ChildStdinResource;
 use deno_io::ChildStdoutResource;
-use deno_io::IntoRawIoHandle;
 use deno_os::SignalError;
 use deno_permissions::PathQueryDescriptor;
 use deno_permissions::PermissionsContainer;
@@ -306,29 +305,6 @@ impl StdioOrFd {
   }
 }
 
-#[allow(clippy::disallowed_types, reason = "definition")]
-pub type NpmProcessStateProviderRc =
-  deno_fs::sync::MaybeArc<dyn NpmProcessStateProvider>;
-
-pub trait NpmProcessStateProvider:
-  std::fmt::Debug + deno_fs::sync::MaybeSend + deno_fs::sync::MaybeSync
-{
-  /// Gets a string containing the serialized npm state of the process.
-  ///
-  /// This will be set on the `DENO_DONT_USE_INTERNAL_NODE_COMPAT_STATE` environment
-  /// variable when doing a `child_process.fork`. The implementor can then check this environment
-  /// variable on startup to repopulate the internal npm state.
-  fn get_npm_process_state(&self) -> String {
-    // This method is only used in the CLI.
-    String::new()
-  }
-}
-
-#[derive(Debug)]
-pub struct EmptyNpmProcessStateProvider;
-
-impl NpmProcessStateProvider for EmptyNpmProcessStateProvider {}
-
 deno_core::extension!(
   deno_process,
   ops = [
@@ -343,10 +319,6 @@ deno_core::extension!(
     deprecated::op_kill,
   ],
   lazy_loaded_js = ["40_process.js"],
-  options = { get_npm_process_state: Option<NpmProcessStateProviderRc>  },
-  state = |state, options| {
-    state.put::<NpmProcessStateProviderRc>(options.get_npm_process_state.unwrap_or(deno_fs::sync::MaybeArc::new(EmptyNpmProcessStateProvider)));
-  },
 );
 
 /// Wraps an async child process handle.
@@ -419,9 +391,6 @@ pub struct SpawnArgs {
 
   extra_stdio: Vec<StdioOrFd>,
   detached: bool,
-  needs_npm_process_state: bool,
-  #[cfg(unix)]
-  argv0: Option<String>,
 
   #[serde(default)]
   timeout: Option<u64>,
@@ -598,70 +567,16 @@ pub struct SpawnOutput {
 
 type CreateCommand = (Command, Vec<Option<i64>>, Vec<deno_io::RawBiPipeHandle>);
 
-pub fn npm_process_state_tempfile(
-  contents: &[u8],
-) -> Result<deno_io::RawIoHandle, std::io::Error> {
-  let mut temp_file = tempfile::tempfile()?;
-  temp_file.write_all(contents)?;
-  let handle = temp_file.into_raw_io_handle();
-  #[cfg(windows)]
-  {
-    use windows_sys::Win32::Foundation::HANDLE_FLAG_INHERIT;
-    // make the handle inheritable
-    // SAFETY: Win32 call, handle is valid
-    unsafe {
-      windows_sys::Win32::Foundation::SetHandleInformation(
-        handle as _,
-        HANDLE_FLAG_INHERIT,
-        HANDLE_FLAG_INHERIT,
-      );
-    }
-    Ok(handle)
-  }
-  #[cfg(unix)]
-  {
-    // SAFETY: libc call, fd is valid
-    let inheritable = unsafe {
-      // duplicate the FD to get a new one that doesn't have the CLOEXEC flag set
-      // so it can be inherited by the child process
-      libc::dup(handle)
-    };
-    // SAFETY: libc call, fd is valid
-    unsafe {
-      // close the old one
-      libc::close(handle);
-    }
-    Ok(inheritable)
-  }
-}
-
-pub const NPM_RESOLUTION_STATE_FD_ENV_VAR_NAME: &str =
-  "DENO_DONT_USE_INTERNAL_NODE_COMPAT_STATE_FD";
-
 fn create_command(
   state: &mut OpState,
-  mut args: SpawnArgs,
+  args: SpawnArgs,
   api_name: &str,
-  allow_cwd_inherit: bool,
   // When `true` (Unix only), the resolved command is run as an argument to
   // `/bin/sh` instead of being exec'd directly. Used as a fallback when a
   // direct spawn fails with `ENOEXEC` (e.g. a shebang-less shell script), to
   // match the POSIX `execvp` / Node.js behavior. Always `false` on Windows.
   wrap_in_shell: bool,
 ) -> Result<CreateCommand, ProcessError> {
-  let maybe_npm_process_state = if args.needs_npm_process_state {
-    let provider = state.borrow::<NpmProcessStateProviderRc>();
-    let process_state = provider.get_npm_process_state();
-    let fd = npm_process_state_tempfile(process_state.as_bytes())?;
-    args.env.push((
-      NPM_RESOLUTION_STATE_FD_ENV_VAR_NAME.to_string(),
-      (fd as usize).to_string(),
-    ));
-    Some(fd)
-  } else {
-    None
-  };
-
   let (cmd, run_env) = compute_run_cmd_and_check_permissions(
     &args.cmd,
     args.cwd.as_deref(),
@@ -669,7 +584,6 @@ fn create_command(
     args.clear_env,
     state,
     api_name,
-    allow_cwd_inherit,
   )?;
 
   // On Unix, optionally run the command through `/bin/sh` so that files which
@@ -679,7 +593,7 @@ fn create_command(
   // the original argv[0] is dropped and replaced by the shell. Node.js/libuv
   // inherit this from `execvp`; Rust's `posix_spawn` on Linux does not, so we
   // replicate it. The user args (`args.args`, i.e. argv[1..]) are appended
-  // below; `argv0` is intentionally skipped (see below) to match libc.
+  // below.
   #[cfg(unix)]
   let mut command = if wrap_in_shell {
     let mut command = Command::new("/bin/sh");
@@ -711,13 +625,6 @@ fn create_command(
 
   #[cfg(not(windows))]
   {
-    // `argv0` overrides the executable's own argv[0]; when wrapping in a shell
-    // it would incorrectly apply to `/bin/sh`, so skip it in that case.
-    if let Some(ref argv0) = args.argv0
-      && !wrap_in_shell
-    {
-      command.arg0(argv0);
-    }
     command.args(args.args);
   }
 
@@ -788,9 +695,6 @@ fn create_command(
     let mut child_extra_stdio_fds = Vec::new();
     let mut fds_to_dup = Vec::new();
     let mut fds_to_close = Vec::new();
-    if let Some(fd) = maybe_npm_process_state {
-      fds_to_close.push(fd);
-    }
     for (i, stdio) in args.extra_stdio.into_iter().enumerate() {
       // index 0 in `extra_stdio` actually refers to fd 3
       // because we handle stdin,stdout,stderr specially
@@ -883,10 +787,7 @@ fn create_command(
     let mut extra_pipe_fds: Vec<Option<i64>> =
       Vec::with_capacity(args.extra_stdio.len());
 
-    let mut handles_to_close = Vec::with_capacity(1);
-    if let Some(handle) = maybe_npm_process_state {
-      handles_to_close.push(handle);
-    }
+    let handles_to_close = Vec::new();
     for (i, stdio) in args.extra_stdio.into_iter().enumerate() {
       // index 0 in `extra_stdio` actually refers to fd 3
       // because we handle stdin,stdout,stderr specially
@@ -1116,14 +1017,14 @@ fn compute_run_cmd_and_check_permissions(
   arg_clear_env: bool,
   state: &mut OpState,
   api_name: &str,
-  allow_cwd_inherit: bool,
 ) -> Result<(PathBuf, RunEnv), ProcessError> {
   let run_env =
-    compute_run_env(arg_cwd, arg_envs, arg_clear_env, allow_cwd_inherit)
-      .map_err(|e| ProcessError::SpawnFailed {
+    compute_run_env(arg_cwd, arg_envs, arg_clear_env).map_err(|e| {
+      ProcessError::SpawnFailed {
         command: arg_cmd.to_string(),
         error: Box::new(e),
-      })?;
+      }
+    })?;
   let cmd =
     resolve_cmd(arg_cmd, &run_env).map_err(|e| ProcessError::SpawnFailed {
       command: arg_cmd.to_string(),
@@ -1196,13 +1097,9 @@ impl std::cmp::PartialEq for EnvVarKey {
 struct RunEnv {
   envs: HashMap<EnvVarKey, OsString>,
   /// Best-effort cwd used for resolving relative cmd paths and PATH lookups.
-  /// When the cwd cannot be determined and the caller permits inheritance
-  /// (see `set_cwd_on_command`), this is set to `"."` as a placeholder.
   cwd: PathBuf,
-  /// When `false`, the spawned `Command` should not have its cwd set
-  /// explicitly so that the child inherits the parent's (possibly unlinked)
-  /// cwd. This matches Node.js semantics for `child_process.spawn` and is
-  /// only enabled for Node-compat code paths.
+  /// Whether the spawned `Command` should have its cwd set explicitly.
+  /// Always true now that the Node-compat opt-out is gone.
   set_cwd_on_command: bool,
 }
 
@@ -1212,15 +1109,10 @@ struct RunEnv {
 /// the same environment used to spawn the sub command. This protects against
 /// someone doing timing attacks by changing the environment on a worker.
 ///
-/// `allow_cwd_inherit` controls whether spawning is allowed to proceed when
-/// no explicit cwd was passed and `current_dir()` fails (e.g. the parent's
-/// cwd has been unlinked). Only Node-compat ops opt into this; Deno's own
-/// `Deno.run` / `Deno.Command` keep the existing strict behavior.
 fn compute_run_env(
   arg_cwd: Option<&str>,
   arg_envs: &[(String, String)],
   arg_clear_env: bool,
-  allow_cwd_inherit: bool,
 ) -> Result<RunEnv, ProcessError> {
   #[allow(
     clippy::disallowed_methods,
@@ -1240,11 +1132,7 @@ fn compute_run_env(
         (resolve_path(cwd_arg, &base), true)
       }
     }
-    None => match current_dir {
-      Ok(c) => (c, true),
-      Err(_) if allow_cwd_inherit => (PathBuf::from("."), false),
-      Err(e) => return Err(ProcessError::FailedResolvingCwd(e)),
-    },
+    None => (current_dir.map_err(ProcessError::FailedResolvingCwd)?, true),
   };
   let envs = if arg_clear_env {
     arg_envs
@@ -1396,10 +1284,8 @@ fn op_spawn_child(
   let detached = args.detached;
   #[cfg(unix)]
   let retry_args = args.clone();
-  let (command, extra_pipe_fds, handles_to_close) = create_command(
-    state, args, &api_name, /* allow_cwd_inherit */ false,
-    /* wrap_in_shell */ false,
-  )?;
+  let (command, extra_pipe_fds, handles_to_close) =
+    create_command(state, args, &api_name, /* wrap_in_shell */ false)?;
   let child = spawn_child(state, command, extra_pipe_fds, detached);
   for handle in handles_to_close {
     deno_io::close_raw_handle(handle);
@@ -1407,8 +1293,7 @@ fn op_spawn_child(
   #[cfg(unix)]
   if matches!(&child, Err(err) if err.is_enoexec()) {
     let (command, extra_pipe_fds, handles_to_close) = create_command(
-      state, retry_args, &api_name, /* allow_cwd_inherit */ false,
-      /* wrap_in_shell */ true,
+      state, retry_args, &api_name, /* wrap_in_shell */ true,
     )?;
     let child = spawn_child(state, command, extra_pipe_fds, detached);
     for handle in handles_to_close {
@@ -1464,7 +1349,6 @@ fn op_spawn_sync(
     state,
     args,
     "Deno.Command().outputSync()",
-    /* allow_cwd_inherit */ false,
     /* wrap_in_shell */ false,
   )?;
 
@@ -1495,7 +1379,6 @@ fn op_spawn_sync(
         state,
         retry_args,
         "Deno.Command().outputSync()",
-        /* allow_cwd_inherit */ false,
         /* wrap_in_shell */ true,
       )?;
       if timeout.is_some_and(|t| t > 0) {
@@ -1871,7 +1754,6 @@ mod deprecated {
       /* clear env */ false,
       state,
       "Deno.run()",
-      /* allow_cwd_inherit */ false,
     )?;
 
     #[cfg(windows)]
@@ -2160,7 +2042,6 @@ mod tests {
   use std::path::Path;
   use std::path::PathBuf;
 
-  use super::NpmProcessStateProvider;
   use super::UnixChildSetupStep;
   use super::apply_unix_child_setup;
   use super::check_identity_syscall_result;
@@ -2375,13 +2256,6 @@ mod tests {
   }
 
   #[test]
-  fn npm_process_state_provider_default() {
-    let provider = super::EmptyNpmProcessStateProvider;
-    assert_eq!(provider.get_npm_process_state(), "");
-    assert!(format!("{provider:?}").contains("EmptyNpmProcessStateProvider"));
-  }
-
-  #[test]
   fn env_var_key_hashing_and_comparison() {
     use std::collections::HashSet;
 
@@ -2401,13 +2275,12 @@ mod tests {
   #[test]
   fn compute_run_env_resolves_cwd_and_envs() {
     // Absolute cwd is normalized.
-    let env =
-      super::compute_run_env(Some("/tmp/./deno"), &[], true, false).unwrap();
+    let env = super::compute_run_env(Some("/tmp/./deno"), &[], true).unwrap();
     assert_eq!(env.cwd, PathBuf::from("/tmp/deno"));
     assert!(env.set_cwd_on_command);
 
     // Relative cwd is resolved against the process cwd.
-    let env = super::compute_run_env(Some("sub"), &[], true, false).unwrap();
+    let env = super::compute_run_env(Some("sub"), &[], true).unwrap();
     assert_eq!(env.cwd, std::env::current_dir().unwrap().join("sub"));
 
     // `clear_env` keeps only the provided variables.
@@ -2415,7 +2288,6 @@ mod tests {
       None,
       &[("DENO_IO_ONLY".to_string(), "1".to_string())],
       true,
-      false,
     )
     .unwrap();
     assert_eq!(env.envs.len(), 1);
@@ -2434,7 +2306,6 @@ mod tests {
       None,
       &[("DENO_IO_ADDED".to_string(), "x".to_string())],
       false,
-      true,
     )
     .unwrap();
     assert_eq!(
@@ -2535,23 +2406,6 @@ mod tests {
       tmp.0.join("deno_io_test_bin")
     );
     assert!(super::resolve_cmd("definitely-not-a-real-binary", &env).is_err());
-  }
-
-  #[test]
-  fn npm_process_state_tempfile_round_trips() {
-    use std::io::Read;
-    use std::io::Seek;
-    use std::os::fd::FromRawFd;
-
-    let fd = super::npm_process_state_tempfile(b"{\"state\":1}").unwrap();
-    assert!(fd >= 0);
-    // SAFETY: the helper returns an owned descriptor we may wrap and close.
-    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
-    // The write left the shared file offset at the end.
-    file.seek(std::io::SeekFrom::Start(0)).unwrap();
-    let mut contents = String::new();
-    file.read_to_string(&mut contents).unwrap();
-    assert_eq!(contents, "{\"state\":1}");
   }
 
   struct TestBinDir(PathBuf);

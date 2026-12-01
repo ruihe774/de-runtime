@@ -116,7 +116,7 @@ are the production divergence. "Commit-only" means the rationale exists in a com
 | P2A-08 | B1b | N | `runtime/snapshot.rs:91-92`; `runtime/transpile.rs` | Snapshot source minification was deleted (`0e221e7f86`); release-visible behavior is explained only by the commit. | commit | Record in `CHANGES.md`; no code change. | provable |
 | P2A-09 | B1b | N | `runtime/js/11_workers.js:34-45,136-147` | The web-Worker option warning was reworked (`console.warn` → `core.print`, node advice dropped); commit-only rationale (`40e48e7fb2`). | commit + behavior check | Add a comment or accept. | provable |
 | P2A-10 | A1 | P2 | `runtime/worker_bootstrap.rs:117,151`; `runtime/js/99_main.js:812,946-947,1015,1044-1045` | `disable_offscreen_canvas` is never set true and `OffscreenCanvas` was removed; double-dead switch. | `rg` for the flag and global | Delete with P2A-02 (shared serialization tuple/index changes). | provable |
-| P2A-11 | A4 | P2 | `runtime/web_worker.rs:92` | `WorkerThreadType` still derives `ToV8`, but no `to_v8` call targets it (only `WorkerId` and op2 returns use the trait). | `rg 'to_v8\(\|ToV8' runtime` | Drop `ToV8` from the derive. | provable |
+| P2A-11 | A4 | N | `runtime/web_worker.rs:92` | Rejected: the `ToV8` derive is required by `#[op2] fn op_worker_get_type` (`runtime/ops/web_worker.rs:121`), which returns `WorkerThreadType`; removing it does not compile. | Build failure when removed. | Keep the derive. | provable |
 
 ### ext
 
@@ -162,6 +162,15 @@ cache lookup, TLS root handling, URL normalization, and denial propagation.
 | P3-01 | N | N | `cli/loader.rs:235-264` (comment `:241-246`) | Source-map diagnostics read arbitrary `file:` sources without `--allow-read`: a remote module whose map names a local file can surface that file's content in the error output. Upstream does the same (`cli/module_loader.rs` falls back to `file_fetcher.get_cached_source_or_local`; deno 2.9.8 prints identical output). The in-code comment is accurate for `source_map_source_exists`; the commit message's blanket "cannot probe the file system" is broader than the guarantee. | Code + probe on both binaries | No change for parity. If the divergence is wanted, gate reads to recorded sources; otherwise only clarify the comment. | provable |
 | P3-02 | N | N | `cli/loader.rs:156-160`; `cli/remote.rs:301-304` | The https→http prohibition applies to import edges, not redirect hops: an https module redirected to an http URL is fetched in plaintext if the http host is import-allowed. Upstream-identical. | Two-server probe; deny on an unlisted hop still enforced | Keep parity; revisit only if upstream tightens redirect schemes. | provable |
 | P3-03 | N | N | `cli/import_permissions.rs:184-206,108-134` | The `analyzed` set is URL-scoped, so a remote module's computed import of a local file is allowed if any loaded module mentions that URL in a literal `import()` (even in a dead branch). Upstream preloads the same literal graph. | `main.ts` dead literal + remote computed import probe; deno 2.9.8 identical | No change for parity; note the URL-scoped exemption in the code. | provable |
+
+## Fix batches (2026-12-01)
+
+- **Batch 1** (`005f926913`): P2A-04 and P2A-05. `locale` and `log_level` are wired through
+  `WorkerConfig` for the main worker and Web Workers; smoke asserts the main and worker locale.
+- **Batch 2** (same commit as this note): P2A-01, P2A-02, P2A-06, P2A-10, P2B-02, P2B-03,
+  P2B-07, P2C-03, P2C-05, P2C-06. P2A-11 is rejected above.
+- **Follow-up (N):** after removing the Node cwd opt-out, `RunEnv.set_cwd_on_command` is always
+  `true`; the `false` branch and its tests remain. Candidate for a later cleanup.
 
 ## Settled decisions
 

@@ -498,12 +498,11 @@ pub fn run(
           "Initialization vector must not be empty".to_string(),
         ));
       }
-      let key_length = key.algorithm_length.ok_or_else(|| {
+      key.algorithm_length.ok_or_else(|| {
         op_error("AES-GCM key is missing 'length'".to_string())
       })?;
       encrypt::encrypt_aes_gcm(
         &key.raw,
-        key_length as usize,
         tag_length as usize,
         iv,
         additional_data,

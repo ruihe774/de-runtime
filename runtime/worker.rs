@@ -265,7 +265,6 @@ pub struct WorkerOptions {
   /// If Some, print a low-level trace output for ops matching the given patterns.
   pub trace_ops: Option<Vec<String>>,
 
-  pub origin_storage_dir: Option<std::path::PathBuf>,
   pub stdio: Stdio,
   pub enable_raw_imports: bool,
   pub enable_stack_trace_arg_in_ops: bool,
@@ -286,7 +285,6 @@ impl Default for WorkerOptions {
       should_wait_for_inspector_session: Default::default(),
       trace_ops: Default::default(),
       format_js_error_fn: Default::default(),
-      origin_storage_dir: Default::default(),
       extensions: Default::default(),
       startup_snapshot: Default::default(),
       residual_lazy_js_sources: &[],
@@ -531,7 +529,7 @@ impl MainWorker {
         deno_io::deno_io::args(Some(options.stdio)),
         deno_fs::deno_fs::args(services.fs.clone()),
         deno_os::deno_os::args(Some(exit_code.clone())),
-        deno_process::deno_process::args(None),
+        deno_process::deno_process::args(),
         ops::runtime::deno_runtime::args(main_module.clone()),
         ops::worker_host::deno_worker_host::args(
           options.create_web_worker_cb.clone(),

@@ -37,10 +37,9 @@ deno_web = { version = "0.291.0", path = "./ext/web" }
 deno_webidl = { version = "0.260.0", path = "./ext/webidl" }
 deno_websocket = { version = "0.265.0", path = "./ext/websocket" }
 
-# Workspace binaries select the JavaScript engine at their top level. Keep the
-# backend-independent runtime defaults enabled here without pulling deno_core's
-# public V8 default into a QuickJS feature graph.
-deno_core = { version = "0.413.0", path = "./libs/core", default-features = false, features = ["v8", "reactor-tokio", "v8_use_custom_libcxx"] }
+# The V8 backend is unconditional; keep the runtime defaults enabled here
+# without relying on deno_core's default features.
+deno_core = { version = "0.413.0", path = "./libs/core", default-features = false, features = ["reactor-tokio", "v8_use_custom_libcxx"] }
 deno_features = { version = "0.57.0", path = "./runtime/features" }
 deno_http_h1 = { version = "0.11.0", path = "./libs/http_h1" }
 deno_inspector_server = { version = "0.34.0", path = "./libs/inspector_server" }
@@ -135,7 +134,6 @@ static_assertions = "1"
 strum = { version = "0.28", features = ["derive"] }
 strum_macros = "0.28"
 sys_traits = "0.1.28"
-tempfile = "3.4.0"
 testing_macros = "3"
 thiserror = "2.0.12"
 tokio = { version = "1.47.1", features = ["full"] }

@@ -14,10 +14,6 @@ description = "Provides the deno runtime library"
 docsrs = []
 # A feature that allows excluding `./js/99_main.js` from the exported extension.
 exclude_runtime_main_js = []
-# A dev feature to disable creation and loading of snapshots in favor of
-# loading JS sources at runtime. Extensions' `lazy_loaded_*` files are read
-# from disk via their `LoadedFromFsDuringSnapshot` paths.
-hmr = ["transpile"]
 snapshot = ["transpile"]
 transpile = ["deno_ast"]
 

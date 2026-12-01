@@ -27,13 +27,6 @@ pub enum WorkerExecutionMode {
   Test,
   /// `deno bench`
   Bench,
-  /// `deno serve`
-  ServeMain {
-    worker_count: usize,
-  },
-  ServeWorker {
-    worker_index: usize,
-  },
   /// `deno jupyter`
   Jupyter,
   /// `deno deploy`
@@ -50,8 +43,6 @@ impl WorkerExecutionMode {
       WorkerExecutionMode::Eval => 4,
       WorkerExecutionMode::Test => 5,
       WorkerExecutionMode::Bench => 6,
-      WorkerExecutionMode::ServeMain { .. }
-      | WorkerExecutionMode::ServeWorker { .. } => 7,
       WorkerExecutionMode::Jupyter => 8,
       WorkerExecutionMode::Deploy => 9,
     }
@@ -107,14 +98,8 @@ pub struct BootstrapOptions {
   pub is_standalone: bool,
   pub mode: WorkerExecutionMode,
   pub no_legacy_abort: bool,
-  // Used by `deno serve`
-  pub serve_port: Option<u16>,
-  pub serve_host: Option<String>,
-  pub auto_serve: bool,
   pub otel_config: OtelConfig,
   pub close_on_idle: bool,
-  /// When true, the `OffscreenCanvas` global is removed at bootstrap.
-  pub disable_offscreen_canvas: bool,
 }
 
 impl Default for BootstrapOptions {
@@ -141,14 +126,10 @@ impl Default for BootstrapOptions {
       inspect: false,
       args: Default::default(),
       is_standalone: false,
-      auto_serve: false,
       mode: WorkerExecutionMode::None,
       no_legacy_abort: false,
-      serve_port: Default::default(),
-      serve_host: Default::default(),
       otel_config: Default::default(),
       close_on_idle: false,
-      disable_offscreen_canvas: false,
     }
   }
 }
@@ -176,23 +157,11 @@ struct BootstrapV8<'a>(
   bool,
   // mode
   i32,
-  // serve port
-  u16,
-  // serve host
-  Option<&'a str>,
-  // serve is main
-  bool,
-  // serve worker count
-  Option<usize>,
   // OTEL config
   Box<[u8]>,
   // close on idle
   bool,
   // is_standalone
-  bool,
-  // auto serve
-  bool,
-  // disable offscreen canvas
   bool,
 );
 
@@ -212,19 +181,9 @@ impl BootstrapOptions {
       self.inspect,
       self.enable_testing_features,
       self.mode.discriminant() as _,
-      self.serve_port.unwrap_or_default(),
-      self.serve_host.as_deref(),
-      matches!(self.mode, WorkerExecutionMode::ServeMain { .. }),
-      match self.mode {
-        WorkerExecutionMode::ServeMain { worker_count } => Some(worker_count),
-        WorkerExecutionMode::ServeWorker { worker_index } => Some(worker_index),
-        _ => None,
-      },
       self.otel_config.as_v8(),
       self.close_on_idle,
       self.is_standalone,
-      self.auto_serve,
-      self.disable_offscreen_canvas,
     );
 
     bootstrap.serialize(ser).unwrap()

@@ -455,7 +455,6 @@ fn export_ec(
   format: KeyFormat,
   key: &SubtleKey,
 ) -> Result<ExportKeyOutput, CryptoError> {
-  use crate::export_key::ExportKeyAlgorithm;
   use crate::export_key::ExportKeyFormat as F;
   use crate::export_key::ExportKeyResult;
   let curve_name = key
@@ -464,11 +463,10 @@ fn export_ec(
     .ok_or_else(|| not_supported("Missing namedCurve".to_string()))?;
   let curve = ec_named_curve(curve_name)
     .ok_or_else(|| not_supported(format!("Unsupported curve: {curve_name}")))?;
-  let algorithm = match key.algorithm_name.as_str() {
-    "ECDSA" => ExportKeyAlgorithm::Ecdsa { named_curve: curve },
-    "ECDH" => ExportKeyAlgorithm::Ecdh { named_curve: curve },
+  match key.algorithm_name.as_str() {
+    "ECDSA" | "ECDH" => {}
     other => return Err(not_supported(format!("Unsupported EC: {other}"))),
-  };
+  }
 
   let (inner_format, want_jwk) = match (format, key.key_type) {
     (KeyFormat::Raw | KeyFormat::RawPublic, CryptoKeyType::Public) => {
@@ -492,13 +490,9 @@ fn export_ec(
     }
     _ => return Err(not_supported("Not implemented".to_string())),
   };
-  let res = crate::export_key::export_key_ec_for_subtle(
-    inner_format,
-    &key.raw,
-    algorithm,
-    curve,
-  )
-  .map_err(|e| op_error(e.to_string()))?;
+  let res =
+    crate::export_key::export_key_ec_for_subtle(inner_format, &key.raw, curve)
+      .map_err(|e| op_error(e.to_string()))?;
   if !want_jwk {
     return match res {
       ExportKeyResult::Raw(b)

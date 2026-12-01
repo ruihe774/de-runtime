@@ -116,7 +116,7 @@ pub fn export_key_with_raw(
     | ExportKeyAlgorithm::RsaOaep {} => export_key_rsa(opts.format, key_data),
     ExportKeyAlgorithm::Ecdh { named_curve }
     | ExportKeyAlgorithm::Ecdsa { named_curve } => {
-      export_key_ec(opts.format, key_data, opts.algorithm, named_curve)
+      export_key_ec(opts.format, key_data, named_curve)
     }
     ExportKeyAlgorithm::Aes {} | ExportKeyAlgorithm::Hmac {} => {
       export_key_symmetric(opts.format, key_data)
@@ -229,7 +229,6 @@ fn point_coordinates(
 pub(crate) fn export_key_ec(
   format: ExportKeyFormat,
   key_data: &RawKeyData,
-  _algorithm: ExportKeyAlgorithm,
   named_curve: EcNamedCurve,
 ) -> Result<ExportKeyResult, ExportKeyError> {
   match format {

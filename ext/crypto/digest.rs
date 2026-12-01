@@ -46,7 +46,7 @@ impl<'a> WebIdlConverter<'a> for DigestAlgorithm {
     context: ContextFn<'b>,
     _options: &Self::Options,
   ) -> Result<Self, WebIdlError> {
-    let (name_str, _maybe_obj) =
+    let (name_str, _) =
       extract_name_and_obj(scope, value, prefix.clone(), context.borrowed())?;
 
     let Some(canonical) = canonical_digest_name(&name_str) else {

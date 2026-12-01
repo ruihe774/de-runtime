@@ -13,10 +13,6 @@ description = "Rust to V8 serialization and deserialization"
 [lib]
 path = "lib.rs"
 
-[features]
-default = ["v8"]
-v8 = ["v8/v8", "serde_v8_utilities/v8"]
-
 [dependencies]
 deno_error.workspace = true
 num-bigint.workspace = true

@@ -3,7 +3,6 @@
 // Remove Intl.v8BreakIterator because it is a non-standard API.
 delete Intl.v8BreakIterator;
 
-const internalConsole = core.loadExtScript("ext:deno_web/01_console.js");
 import { core, internals, primordials } from "ext:core/mod.js";
 const ops = core.ops;
 import {
@@ -42,7 +41,6 @@ const {
   ObjectDefineProperty,
   ObjectFreeze,
   ObjectGetOwnPropertyDescriptors,
-  ObjectHasOwn,
   ObjectIsExtensible,
   ObjectKeys,
   ObjectPrototype,
@@ -53,7 +51,6 @@ const {
   PromiseResolve,
   queueMicrotask,
   ReflectOwnKeys,
-  StringPrototypePadEnd,
   Symbol,
   SymbolDispose,
   SymbolIterator,
@@ -74,13 +71,6 @@ function getSafeOwnPropertyDescriptors(object) {
 const {
   isNativeError,
 } = core;
-// Deno.serve (00_serve.ts) chains through 23_request/23_response/22_body
-// into the 208 KB web-streams polyfill. Only loaded if `deno serve` / a
-// declarative server export is actually used.
-let _serveMod;
-const lazyServeMod = () =>
-  _serveMod ??
-    (_serveMod = core.loadExtScript("ext:deno_http/00_serve.ts"));
 const event = core.loadExtScript("ext:deno_web/02_event.js");
 const location = core.loadExtScript("ext:deno_web/12_location.js");
 const version = core.loadExtScript("ext:runtime/01_version.ts");
@@ -721,18 +711,6 @@ const {
   target,
 } = op_snapshot_options();
 
-const executionModes = {
-  none: 0,
-  worker: 1,
-  run: 2,
-  repl: 3,
-  eval: 4,
-  test: 5,
-  bench: 6,
-  serve: 7,
-  jupyter: 8,
-};
-
 let protoSetRecorded = false;
 let protoGetRecorded = false;
 
@@ -801,106 +779,11 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
       0: denoVersion,
       1: location_,
       2: unstableFeatures,
-      5: mode,
-      6: servePort,
-      7: serveHost,
-      8: serveIsMain,
-      9: serveWorkerCountOrIndex,
-      10: otelConfig,
-      12: standalone,
-      13: autoServe,
-      14: disableOffscreenCanvas,
+      6: otelConfig,
+      8: standalone,
     } = runtimeOptions;
 
     denoNs.build.standalone = standalone;
-
-    let serveIsMain_ = serveIsMain;
-    let serveWorkerCountOrIndex_ = serveWorkerCountOrIndex;
-    if (autoServe) {
-      serveIsMain_ = true;
-      serveWorkerCountOrIndex_ = 0;
-    }
-
-    if (mode === executionModes.serve || autoServe) {
-      const hasMultipleThreads = serveIsMain_
-        ? serveWorkerCountOrIndex_ > 0 // count > 0
-        : true;
-      if (hasMultipleThreads) {
-        const serveLogIndex = serveIsMain_ ? 0 : (serveWorkerCountOrIndex_ + 1);
-        const base = `serve-worker-${serveLogIndex}`;
-        // 15 = "serve-worker-nn".length, assuming
-        // serveWorkerCount < 100
-        const prefix = `[${StringPrototypePadEnd(base, 15, " ")}]`;
-        // deno-lint-ignore no-global-assign
-        console = new internalConsole.Console((msg, level) =>
-          core.print(`${prefix} ` + msg, level > 1)
-        );
-      }
-    }
-
-    if (mode === executionModes.run || mode === executionModes.serve) {
-      let serve = undefined;
-      core.addMainModuleHandler((main) => {
-        if (ObjectHasOwn(main, "default")) {
-          const dflt = main.default;
-          // `registerDeclarativeServer` returns immediately unless the default
-          // export has an own `fetch`, but merely reaching that check loads
-          // 00_serve.ts -> 23_request/23_response/22_body -> the web-streams
-          // polyfill: ~430 KB across 11 modules. Every CommonJS entry point
-          // surfaces `module.exports` as `default`, and plenty of ESM ones
-          // have an unrelated `export default`, so that graph was being
-          // compiled for programs that will never serve anything. Hoist the
-          // guard here. `dflt == null` still calls through, so the TypeError
-          // `Object.hasOwn(null, ...)` raises under `deno serve` is unchanged.
-          if (dflt == null || ObjectHasOwn(dflt, "fetch")) {
-            try {
-              serve = lazyServeMod().registerDeclarativeServer(dflt);
-            } catch (e) {
-              if (mode === executionModes.serve || autoServe) {
-                throw e;
-              }
-            }
-          }
-        }
-
-        if (mode === executionModes.serve && !serve) {
-          if (serveIsMain_) {
-            // Only error if main worker
-            import.meta.log(
-              "error",
-              `%cerror: %cdeno serve requires %cexport default { fetch }%c in the main module, did you mean to run \"deno run\"?`,
-              "color: yellow;",
-              "color: inherit;",
-              "font-weight: bold;",
-              "font-weight: normal;",
-            );
-          }
-          return;
-        }
-
-        if (serve) {
-          if (mode === executionModes.run && !autoServe) {
-            import.meta.log(
-              "error",
-              `%cwarning: %cDetected %cexport default { fetch }%c, did you mean to run \"deno serve\"?`,
-              "color: yellow;",
-              "color: inherit;",
-              "font-weight: bold;",
-              "font-weight: normal;",
-            );
-          }
-          if (mode === executionModes.serve || autoServe) {
-            serve({
-              servePort,
-              serveHost,
-              workerCountWhenMain: serveIsMain_
-                ? serveWorkerCountOrIndex_
-                : undefined,
-            });
-          }
-        }
-      });
-    }
 
     removeImportedOps();
 
@@ -943,9 +826,6 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
       close: core.propWritable(windowClose),
       closed: core.propGetterOnly(() => windowIsClosing),
     });
-    if (disableOffscreenCanvas) {
-      delete globalThis.OffscreenCanvas;
-    }
     exposeUnstableFeaturesForWindowOrWorkerGlobalScope(unstableFeatures);
     ObjectSetPrototypeOf(globalThis, Window.prototype);
 
@@ -1010,14 +890,13 @@ function bootstrapWorkerRuntime(
       1: location_,
       2: unstableFeatures,
       4: enableTestingFeaturesFlag,
-      10: otelConfig,
-      12: standalone,
-      14: disableOffscreenCanvas,
+      6: otelConfig,
+      8: standalone,
     } = runtimeOptions;
 
     denoNs.build.standalone = standalone;
 
-    closeOnIdle = runtimeOptions[11];
+    closeOnIdle = runtimeOptions[7];
 
     removeImportedOps();
 
@@ -1041,9 +920,6 @@ function bootstrapWorkerRuntime(
       close: core.propNonEnumerable(workerClose),
       postMessage: core.propWritable(postMessage),
     });
-    if (disableOffscreenCanvas) {
-      delete globalThis.OffscreenCanvas;
-    }
     if (enableTestingFeaturesFlag) {
       ObjectDefineProperty(
         globalThis,
