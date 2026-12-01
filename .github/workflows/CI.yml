@@ -408,7 +408,7 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Clippy
-        run: cargo clippy -p de-runtime --locked -- -D warnings
+        run: cargo clippy --workspace --locked -- -D warnings
 
   rust-tests:
     name: Rust tests (${{ matrix.target }})
