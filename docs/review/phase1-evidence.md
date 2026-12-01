@@ -162,6 +162,44 @@ Notable hits, all judged non-findings in Phase 1:
   `cli/main.rs:104` `install_default()` for the single TLS provider.
 - `runtime/transpile.rs:35` panic only for build-time snapshot sources; not user-reachable.
 
+## Unstable flag settlement (upstream deno 2.9.8)
+
+```
+$ deno --version
+deno 2.9.8 (stable, release, aarch64-unknown-linux-gnu)
+v8 15.0.245.2-rusty
+
+$ probe='console.log(typeof BroadcastChannel, typeof Temporal, Object.keys(Deno).sort().join(","))'
+$ deno eval "$probe"
+function object ChildProcess,Command,FsFile,HttpClient,...
+$ for f in broadcast-channel fs http process temporal lazy-dynamic-imports subdomain-wildcards; do
+    deno eval --unstable-$f "$probe" | cmp against baseline
+  done
+all identical
+
+$ ./target/debug/de-runtime eval "$probe"
+function object ChildProcess,Command,FsFile,HttpClient,...
+$ (same per-flag loop)
+all identical
+```
+
+Upstream source (`upstream/main`):
+
+```
+libs/cli_parser/src/convert.rs:958  ("unstable-subdomain-wildcards", None),
+libs/cli_parser/src/convert.rs:945  ("unstable-broadcast-channel", None),
+libs/cli_parser/src/convert.rs:949  ("unstable-fs", None),
+libs/cli_parser/src/convert.rs:950  ("unstable-http", None),
+libs/cli_parser/src/convert.rs:957  ("unstable-process", None),
+libs/cli_parser/src/convert.rs:959  ("unstable-temporal", None),
+libs/cli_parser/src/convert.rs:924  ("unstable-lazy-dynamic-imports", Some(...))
+cli/args/flags_net.rs:43            NetDescriptor::parse_for_list(&host_and_port)   (unconditional)
+```
+
+`lazy-dynamic-imports` is the only one with a real upstream setter; the fork's loader is always lazy, so the
+flag is redundant but harmless. All seven features are present in de-runtime, so the removal rule does not
+apply to them. `UNSTABLE_FEATURE_NAME` in `ext/fs` and `ext/process` is also unread upstream.
+
 ## Pending
 
 - Expectations audit (agent running).
