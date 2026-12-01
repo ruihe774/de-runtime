@@ -47,6 +47,15 @@ unix_only() {
     "$@"
   fi
 }
+# linux_only <check function> <name> ...: run the check, or skip it elsewhere
+# (it reads /proc).
+linux_only() {
+  if [ "$(uname -s)" = Linux ]; then
+    "$@"
+  else
+    echo "skip $2 (Linux only)"; skipped=$((skipped + 1))
+  fi
+}
 server_pid=""
 cleanup() { [ -n "$server_pid" ] && kill "$server_pid" 2>/dev/null; rm -rf "$DE_RUNTIME_DIR"; }
 trap cleanup EXIT
@@ -166,7 +175,7 @@ check "workers: nested, shared state" 0 "ready,inner got hello 7 blob worker" --
 check "workers: args, seed, revoked blob URL" 0 "a,b seeded revoked blob workers started: 30" \
   -- run --seed=7 workers_inherit.js a b
 unix_only check "exit with a pending FIFO read" 0 "exited 0" -- run -A fifo_exit.js
-unix_only check "at most 32 blocking threads" 0 "ok"         -- run -A blocking_threads.js
+linux_only check "at most 32 blocking threads" 0 "ok"       -- run -A blocking_threads.js
 unix_only check "heap limit from system memory" 0 "ok"       -- run -A heap_limit.js
 unix_only check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
 check "command: output/status/spawn/stdio/kill" 0 "ok" -- run -A process.js
