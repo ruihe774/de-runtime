@@ -167,8 +167,10 @@ cache lookup, TLS root handling, URL normalization, and denial propagation.
 
 - **Batch 1** (`005f926913`): P2A-04 and P2A-05. `locale` and `log_level` are wired through
   `WorkerConfig` for the main worker and Web Workers; smoke asserts the main and worker locale.
-- **Batch 2** (same commit as this note): P2A-01, P2A-02, P2A-06, P2A-10, P2B-02, P2B-03,
-  P2B-07, P2C-03, P2C-05, P2C-06. P2A-11 is rejected above.
+- **Batch 2** (`7e70155db3`): P2A-01, P2A-02, P2A-06, P2A-10, P2B-02, P2B-03, P2B-07,
+  P2C-03, P2C-05, P2C-06. P2A-11 is rejected above.
+- **Batch 3** (this commit): P2C-01, P2B-05, P2B-04, P2B-08. P2C-01 is verified by a manual
+  wasm repro (the `deno_core` module tests have no wasm harness).
 - **Follow-up (N):** after removing the Node cwd opt-out, `RunEnv.set_cwd_on_command` is always
   `true`; the `false` branch and its tests remain. Candidate for a later cleanup.
 

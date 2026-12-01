@@ -583,6 +583,8 @@ fn supports_params_valid<'s>(
         true
       }
       "AES-GCM" => {
+        // Matches the encrypt/decrypt path: any non-empty IV and tag length
+        // 32..=128 (upstream: IV 12/16, tag 128).
         if let Some(n) = read_buffer_source_byte_length(scope, obj, b"iv")
           && (n == 0 || i32::try_from(n).is_err())
         {

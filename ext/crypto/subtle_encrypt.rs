@@ -486,6 +486,9 @@ pub fn run(
       // the `OperationError` WebCrypto requires (WPT
       // `aes_gcm_256_iv` "illegal tag length" subtests). Mirrors the
       // decrypt path.
+      // AWS-LC accepts any non-empty IV and the tag lengths below; upstream
+      // rejected IV lengths other than 12/16 and tag lengths other than 128.
+      // Keep this in sync with `supports` and the decrypt path.
       let tag_length = match tag_length {
         None => 128u32,
         Some(t) if [32, 64, 96, 104, 112, 120, 128].contains(&t) => t,

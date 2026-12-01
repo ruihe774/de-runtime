@@ -303,7 +303,7 @@ pub(crate) fn sign_key_sync(
           .ok_or(CryptoError::InvalidKeyFormat)?;
         let der_signature = private_key
           .ecdsa_sign(hash, data)
-          .ok_or(CryptoError::InvalidKeyFormat)?;
+          .ok_or(CryptoError::SigningError)?;
         formats::ecdsa_der_to_raw(&der_signature, curve.coordinate_len())?
       }
       Algorithm::Hmac => {

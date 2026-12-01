@@ -335,6 +335,8 @@ fn import_key_rsa<'s>(
   let hash = hash_name
     .ok_or_else(|| data_error("RSA import requires 'hash'".into()))?
     .to_string();
+  // Unknown hashes used to fail later (or were implemented); the removed
+  // implementations make this an import-time rejection.
   if crate::subtle_generate_key::sha_from_name(&hash).is_none() {
     return Err(not_supported(format!(
       "Unrecognized hash algorithm: {hash}"
@@ -1096,6 +1098,8 @@ fn import_key_hmac<'s>(
   let hash_name = hash_name
     .map(str::to_string)
     .ok_or_else(|| data_error("HMAC import requires 'hash'".into()))?;
+  // Unknown hashes used to fail later (or were implemented); the removed
+  // implementations make this an import-time rejection.
   if crate::subtle_generate_key::sha_from_name(&hash_name).is_none() {
     return Err(not_supported(format!(
       "Unrecognized hash algorithm: {hash_name}"

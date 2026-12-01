@@ -1034,19 +1034,23 @@ impl ModuleMap {
             parsed
           } else {
             // Say where the import is, as the loader does for load errors.
-            let location = module
-              .source_offset_to_location(module_request.get_source_offset());
+            // Wasm sources are rendered to synthetic JS modules, so V8's
+            // offsets there are not user positions; omit the location.
             use deno_error::JsErrorClass;
-            let e = JsErrorBox::new(
-              e.get_class(),
+            let message = if matches!(&module_type, ModuleType::Wasm) {
+              e.get_message().to_string()
+            } else {
+              let location = module
+                .source_offset_to_location(module_request.get_source_offset());
               format!(
                 "{}\n    at {}:{}:{}",
                 e.get_message(),
                 name.as_str(),
                 location.get_line_number() + 1,
                 location.get_column_number() + 1,
-              ),
-            );
+              )
+            };
+            let e = JsErrorBox::new(e.get_class(), message);
             return Err(ModuleError::Core(e.into()));
           }
         }

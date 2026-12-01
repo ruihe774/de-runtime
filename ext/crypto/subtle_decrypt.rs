@@ -422,6 +422,9 @@ pub fn run(
       additional_data,
       tag_length,
     } => {
+      // AWS-LC accepts any non-empty IV and the tag lengths below; upstream
+      // rejected IV lengths other than 12/16 and tag lengths other than 128.
+      // Keep this in sync with `supports` and the encrypt path.
       let tag_length = match tag_length {
         None => 128u32,
         Some(t) if [32, 64, 96, 104, 112, 120, 128].contains(&t) => t,
