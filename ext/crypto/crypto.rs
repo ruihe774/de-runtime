@@ -35,7 +35,9 @@ pub fn op_crypto_random_uuid_batch<'s>(
   thread_rng().fill(&mut entropy[..]);
 
   for (bytes, uuid_output) in entropy
-    .chunks_exact_mut(UUID_BYTES)
+    .as_chunks_mut::<UUID_BYTES>()
+    .0
+    .iter_mut()
     .zip(output.chunks_exact_mut(UUID_STRING_BYTES))
   {
     let bytes: &mut [u8; UUID_BYTES] = bytes.try_into().unwrap();

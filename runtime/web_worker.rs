@@ -1037,6 +1037,6 @@ pub async fn run_web_worker(
     return Ok(());
   }
 
-  debug!("Worker thread shuts down {}", &name);
+  debug!("Worker thread shuts down {}", name);
   Ok(())
 }

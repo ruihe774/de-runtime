@@ -1105,7 +1105,6 @@ dependencies = [
  "deno_error",
  "deno_features",
  "deno_permissions",
- "deno_signals",
  "deno_tls",
  "hickory-proto",
  "hickory-resolver",
