@@ -19,9 +19,9 @@ Confidence: **provable** (mechanical evidence), **suspect** (needs one more chec
 | E3-01 | E3 stale references | P2 | `ext/*` (list in evidence) | Comments and doc-comments still describe removed `ext/node` paths (`node:fs` dup rationale, `node:http` upgrade, `node:inspector`, `ext/node` handoffs). They mislead future readers about why code exists. | Repo-wide `rg 'node:'`/`ext/node`; none of the referenced modules exist. | Update/remove while touching A1-01/02/04; do not do a standalone comment-only sweep first. | provable |
 | B-01 | B1/A? fork marker | P2 | `ext/fetch/lib.rs:624,1542,1566` | Three `#[allow(clippy::result_large_err, reason = "TODO: investigate")]` are the only fork-authored debt markers in the tree. Blame: `4e672372ad` ("Fix clippy errors"), not an ancestor of `upstream/main`. They silence a lint without deciding anything. | `git blame` + `git merge-base --is-ancestor 4e672372ad upstream/main` → 1 (not upstream). All 320 other markers are upstream-inherited. | Investigate the size of the error type (likely `reqwest::Error`); shrink/box it or replace the reason with the real trade-off. | provable authorship |
 | B5-01 | B5 vendor drift | N | `vendor/deno_unsync`, `vendor/deno_terminal` | Only local vendored edits: `deno_unsync` `TaskQueuePermitAcquireFuture<'_>` lifetime, and a `[lints.rust]` block in `deno_terminal`. Both warning fixes, committed in `7027e66ec2`. `deno_ast/LICENSE` differs only by CRLF→LF. No hidden code patches in the other six crates. | Registry-source diff per crate; commit log. | Record these two edits in a short vendor note (or a re-vendor checklist); no code change. | provable |
-| D1-01 | D1 suppression | P2 | `tests/wpt/runner/expectations/{fetch,url,workers,websockets,webidl}.json` | 21 `"ignore": true` leaves are full skips with no recorded reason. The WPT schema has no reason field, and `wpt.ts` exempts `ignore` leaves from the stale/manifest check, so they are unreviewed by construction. | `rg '"ignore": true' … | wc -l` → 21 across 5 files; `tests/wpt/README.md` format section; `wpt.ts:457-463`. | Add a sidecar reason table (or annotate the JSON with a `_reasons` map if the runner tolerates it); review the 21 leaves once. | provable absence / suspect justification |
-| D1-02 | D1 vague reason | P2 | `tests/specs_runner/expectations.json` → `run/inspector_ws_events::ws_events_enabled` | Reason is `"removed: inspector"`, but the inspector is included (`--inspect*`). The actual missing piece is an inspector WebSocket-events unstable feature that no code provides (the name appears only in the spec). A wrong reason hides what is missing. | `jq` reason; repo-wide search for `UNSTABLE_INSPECTOR_WS_EVENTS` finds only the spec. | Correct the reason to name the missing capability; confirm it in Phase 3. | suspect |
-| D2-01 | D2/A6 skip granularity | P2 | `tests/harness/expectations/unit.json` → `tests["tests/unit/webcrypto_mldsa_test.ts"]` | 38 individual expected-failure entries for a file that only tests ML-DSA variants, which AWS-LC-only dropped. One `files` skip is the cheaper equivalent state. `webcrypto_test.ts`'s 69 entries are **not** reducible: that file mixes dropped and retained algorithms, so per-test entries preserve coverage of the retained ones. | `jq length` → 38 vs 69; `rg 'ML-DSA' tests/unit/webcrypto_mldsa_test.ts` shows no non-ML-DSA tests. | Move the ML-DSA file to the `files` skip list; note the lost tripwire if ML-DSA returns. | provable |
+| D1-01 | D1 suppression | N | `tests/wpt/runner/expectations/{fetch,url,workers,websockets,webidl}.json` | All 21 `"ignore": true` leaves have identical paths in `upstream/main`; the fork added none, so there is nothing fork-authored to justify. (Fork-added WPT `expectedFailures` are a different class: they still run, and the large sets are the dropped WebCrypto algorithms and the adapted-runner recording, explained at commit level.) | Semantic JSON diff of HEAD vs `upstream/main`: 7/7 (fetch), 3/3 (url), 7/7 (workers), 3/3 (websockets), 1/1 (webidl) ignore paths match exactly. | None; keep parity. No sidecar needed. | provable |
+| D1-02 | D1 vague reason | P2 | `tests/specs_runner/expectations.json` → `run/inspector_ws_events::ws_events_enabled` | Reason was `"removed: inspector"`, but the inspector is included (`--inspect*`), and its env-gated WS-events endpoint is present (`libs/inspector_server/lib.rs:546`). The spec actually fails because it spawns `de-runtime run --watch a.ts`, and `--watch` is not accepted. | `jq` reason; `rg -- '--watch' cli/` → none; the spec's `main.ts` spawns with `--watch`. | Resolved: reason now names `--watch` (commit `f469b81caa`). | provable |
+| D2-01 | D2/A6 skip granularity | P2 | `tests/harness/expectations/unit.json` → `tests["tests/unit/webcrypto_mldsa_test.ts"]` | 38 individual expected-failure entries for a file that only tests ML-DSA variants, which AWS-LC-only dropped. One `files` skip is the cheaper equivalent state. `webcrypto_test.ts`'s 69 entries are **not** reducible: that file mixes dropped and retained algorithms, so per-test entries preserve coverage of the retained ones. | `jq length` → 38 vs 69; `rg 'ML-DSA' tests/unit/webcrypto_mldsa_test.ts` shows no non-ML-DSA tests. | Resolved: moved to the `files` skip list (commit `f469b81caa`); the lost tripwire is accepted. | provable |
 
 ## Resolved in this pass (2026-12-01)
 
@@ -29,6 +29,12 @@ Confidence: **provable** (mechanical evidence), **suspect** (needs one more chec
   WebSocket upgrade branch are removed; `Deno.lint` and `Deno.jupyter` are deleted (the smoke suite now asserts
   their absence). `cargo fmt --check`, `cargo clippy -p de-runtime`, `cargo build -p de-runtime`, and
   `tests/smoke/run.sh` (145 passed, 0 failed) all pass.
+- **D2-01, D1-02** — the ML-DSA file is now a file-level skip, and the `inspector_ws_events` reason now names
+  `--watch`. Committed in `f469b81caa`.
+- **D1-01** — resolved as inherited: all 21 WPT `ignore` leaves have the same paths in `upstream/main`; the
+  fork added none, so there is nothing fork-authored to justify.
+- **A5 dependency rows** — all 10 candidates were removed; the build and all-targets checks pass. Committed in
+  `ac9389ef84`.
 
 ## Test expectations: why the 255 "class 3" entries are not findings
 
@@ -41,10 +47,10 @@ checking, `deno test`/`repl`, CommonJS, KV/tunnel/Web Storage, and similar. That
 not 255 findings.
 
 What is actionable from the audit is narrow:
-- **D2-01**: one file-level skip replaces 38 redundant entries (ML-DSA-only file). `webcrypto_test.ts` is mixed
-  and must stay per-test.
-- **D1-01**: 21 WPT `ignore` leaves have no recorded justification; the schema cannot express one.
-- **D1-02**: one reason is factually wrong (`inspector_ws_events`).
+- **D2-01 (resolved)**: one file-level skip replaced 38 redundant entries (ML-DSA-only file). `webcrypto_test.ts`
+  is mixed and stays per-test.
+- **D1-01 (resolved)**: all 21 WPT `ignore` leaves are inherited unchanged from upstream; the fork added none.
+- **D1-02 (resolved)**: the reason was factually wrong; it now names `--watch`.
 - **Class 2 (conditional misclassification): 0.** All four `conditional` entries genuinely use vsock.
 - **Class 4 (stale/duplicate/shadowed): 0 provable.** All unit paths/names and specs names resolve; no duplicate keys.
 - `permission/deny_run_binary_absolute_path` is a permanent binary-name mismatch (`deno` vs `de-runtime`). The
@@ -66,7 +72,8 @@ What is actionable from the audit is narrow:
 
 ## Dependency reachability (A5)
 
-391 manifest entries checked manually (cargo-machete/udeps unavailable). 10 candidates, 6 provable:
+391 manifest entries checked manually (cargo-machete/udeps unavailable). All 10 candidates were removed and
+confirmed unused by build/check (commit `ac9389ef84`):
 
 | Manifest | Dependency | Kind | Evidence | Conf |
 |---|---|---|---|---|
@@ -77,14 +84,14 @@ What is actionable from the audit is narrow:
 | `libs/core/Cargo.toml:71` | `unicycle` | dev | only the manifest | provable |
 | `ext/tls/Cargo.toml:22` | `rustls-pki-types` | dep | only a docs URL at `tls_key.rs:52`; code uses `rustls::pki_types` | provable |
 
-Suspect (verify before removal):
+Confirmed by removal (were suspect):
 
 - `runtime/Cargo.toml:67` `sys_traits`: only comments in `runtime/worker.rs:641,644`; the real uses are in
-  `runtime/permissions` (separate manifest). May exist for feature unification; `ext/process` already enables the
-  features. Check `cargo tree -e features` first.
+  `runtime/permissions` (separate manifest). The build and all-targets check pass without it; `ext/process` already
+  enables the features, so feature unification is unaffected.
 - `ext/fetch/Cargo.toml:52-53` `deno_web`, `deno_webidl` (dev) and `ext/web/Cargo.toml:35` `deno_webidl` (dev):
   identifiers appear only inside `deps = [ ... ]` in the extension macro, which `stringify!`s them; no path/import
-  use. Suspect because proc-macro expansion requirements are easy to misread.
+  use. The all-targets checks compile the tests without them, so the macro does not need the crates.
 
 ## Settled decisions
 
