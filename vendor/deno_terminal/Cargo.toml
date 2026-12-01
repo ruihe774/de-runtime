@@ -33,3 +33,6 @@ version = "1.0.0"
 [features]
 colors = ["termcolor"]
 default = ["colors"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(wasm)", "cfg(platform, values(\"windows\"))"] }
