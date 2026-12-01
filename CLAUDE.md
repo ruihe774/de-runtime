@@ -42,9 +42,9 @@ The `upstream` remote, if configured, points to `denoland/deno`.
   to workspace crates only; instrumenting registry crates made RSA keygen 10-25x slower. Don't set `RUSTFLAGS`: it replaces
   the rustflags of `.cargo/config.toml`, e.g. `--cfg tokio_unstable`), the smoke/harness/specs/wpt jobs run that binary with
   `LLVM_PROFILE_FILE=$PWD/target/profraw/%p-%m.profraw`, and `report.sh` (needs `rustup component add llvm-tools`) turns the
-  profiles into `target/coverage/<suite>.lcov`, uploaded to Codecov with the suite as flag. `rust-tests` uses `cargo llvm-cov`
-  (target dir `target/llvm-cov-target`). `codecov.yml` carries `wpt` (PR-only) forward. Locally: build with that env var, run a
-  suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
+  profiles into `target/coverage/<suite>.lcov`, uploaded to Codecov with the suite as flag. `rust-tests` uses the same wrapper
+  with `cargo test` and `report.sh rust [deps-directory]` (default `target/debug/deps`). `codecov.yml` carries `wpt` (PR-only)
+  forward. Locally: build with that env var, run a suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
   `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
 - `--inspect*` start `libs/inspector_server` (`create_inspector_server` in `cli/worker.rs`); `MainWorker` registers with it.
   Web Workers reach the debugger through `WorkerConfig::main_inspector_session_tx`. Upstream's SIGUSR1 activation is left out.

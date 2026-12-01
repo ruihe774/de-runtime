@@ -357,34 +357,28 @@ jobs:
           cache-workspace-crates: true
           cache-bin: false
           save-if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && github.ref == 'refs/heads/main' }}
-          # The instrumented build lives here, not in target/debug.
-          cache-directories: target/llvm-cov-target
 
       # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
       # archive; see .github/scripts/invalidate-cached-v8.sh.
       - name: Invalidate cached V8 build if its archive is missing
-        run: .github/scripts/invalidate-cached-v8.sh target target/llvm-cov-target
+        run: .github/scripts/invalidate-cached-v8.sh target
 
       - run: rustup component add llvm-tools
 
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov
-
-      # The tests run on an instrumented build (it replaces `cargo test`).
+      # Instrument workspace crates, as in build-debug, using the normal Cargo target directory.
       - name: Test
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/tests/coverage/rustc-wrapper.sh
+          LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
         run: |
-          cargo llvm-cov --no-report --workspace --locked --no-fail-fast --exclude deno_core
+          cargo test --workspace --locked --no-fail-fast --exclude deno_core
           # deno_core's tests create V8 isolates and snapshots concurrently,
           # which crashes V8 (and races on fd numbers) unless run serially.
-          cargo llvm-cov --no-report -p deno_core --locked --no-fail-fast -- --test-threads=1
+          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
 
       - name: Coverage report
         if: ${{ !cancelled() }}
-        run: |
-          mkdir -p target/coverage
-          cargo llvm-cov report --lcov --output-path target/coverage/rust.lcov \
-            --ignore-filename-regex '(^|/)(tests|\.cargo|rustc)/|/build\.rs$'
+        run: tests/coverage/report.sh rust
 
       - uses: codecov/codecov-action@v7
         if: ${{ !cancelled() }}
