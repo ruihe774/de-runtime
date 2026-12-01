@@ -338,8 +338,6 @@ unstableForWindowOrWorkerGlobalScope[unstableIds.net] = {
   ),
 };
 
-unstableForWindowOrWorkerGlobalScope[unstableIds.webgpu] = {};
-
 let _cssStyleSheetMod;
 const loadCssStyleSheet = () =>
   _cssStyleSheetMod ??
