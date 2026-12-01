@@ -397,6 +397,8 @@ impl<T> ArenaSharedAtomic<T> {
     let ptr = unsafe {
       let this = Self::lock(self.ptr);
       let Some(ptr) = this.raw_arena.allocate_if_space() else {
+        // The mutex is held manually; a failed allocation must release it.
+        Self::unlock(self.ptr);
         return Err(data);
       };
       this.ref_count += 1;
@@ -430,7 +432,11 @@ impl<T> ArenaSharedAtomic<T> {
   ) -> Option<ArenaSharedAtomicReservation<T>> {
     unsafe {
       let this = Self::lock(self.ptr);
-      let ptr = this.raw_arena.allocate_if_space()?;
+      let Some(ptr) = this.raw_arena.allocate_if_space() else {
+        // The mutex is held manually; a failed reservation must release it.
+        Self::unlock(self.ptr);
+        return None;
+      };
       this.ref_count += 1;
       Self::unlock(self.ptr);
       Some(ArenaSharedAtomicReservation(ptr))
@@ -589,10 +595,6 @@ mod tests {
 
   #[test]
   fn test_allocate_if_space_succeeds() {
-    // NOTE: only the success path is exercised. `allocate_if_space` returns
-    // from inside `lock()` without releasing the arena mutex when the block
-    // is full, which deadlocks on the next access; see the report on this
-    // bug rather than adding a test that would hang.
     let arena: ArenaSharedAtomic<RefCell<usize>> =
       ArenaSharedAtomic::with_capacity(2);
     let first = arena.allocate_if_space(RefCell::new(1)).ok().unwrap();
@@ -601,6 +603,26 @@ mod tests {
     assert_eq!(*second.borrow(), 2);
     drop(first);
     drop(second);
+  }
+
+  #[test]
+  fn test_allocate_if_space_unlocks_when_full() {
+    let arena: ArenaSharedAtomic<RefCell<usize>> =
+      ArenaSharedAtomic::with_capacity(1);
+    let first = arena.allocate_if_space(RefCell::new(1)).ok().unwrap();
+    assert!(arena.allocate_if_space(RefCell::new(2)).is_err());
+    drop(first);
+    assert!(arena.allocate_if_space(RefCell::new(3)).is_ok());
+  }
+
+  #[test]
+  fn test_reserve_space_unlocks_when_full() {
+    let arena: ArenaSharedAtomic<RefCell<usize>> =
+      ArenaSharedAtomic::with_capacity(1);
+    let first = arena.allocate_if_space(RefCell::new(1)).ok().unwrap();
+    assert!(unsafe { arena.reserve_space() }.is_none());
+    drop(first);
+    assert!(arena.allocate_if_space(RefCell::new(2)).is_ok());
   }
 
   #[test]

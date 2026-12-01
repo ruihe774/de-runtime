@@ -143,7 +143,7 @@ on the resource-drop backstop. The fork removed the `Node` variant (`runtime/web
 | P2C-01 | B1b | P2 | `libs/core/modules/map.rs:1036-1050` vs `:1056-1062` | Static-import resolution errors always get a location from `source_offset_to_location`. For Wasm that offset is not a user position; the same function discards it 20 lines below ("not applicable to user code"). A 0-line wasm importing a missing bare specifier is reported at `2:35`. | Reproduced with a 34-byte, newline-free wasm; removal commit `107d4173fc` | Restore the `ModuleType::Wasm` guard (omit the position) and add a wasm case. | provable |
 | P2C-02 | B1b | N | `libs/core/modules/map.rs:1039-1049` | Re-wrapping the error as `JsErrorBox::new(class, message)` discards the concrete error type and chain. The fork test documents the narrowing; production code has no marker. | `libs/core/modules/tests.rs:1926-1928`; CLI consumes class/message only | Comment the narrowing, or attach the location at the display layer so the typed error survives. | provable |
 | P2C-03 | A4 | P2 | `libs/deno_v8/Cargo.toml:18,29`; `libs/deno_v8/lib.rs:3-7`; `libs/serde_v8/Cargo.toml:17`; `libs/serde_v8/utilities/Cargo.toml:13`; `libs/core/Cargo.toml:17` | The quickjs removal left a four-crate `v8` feature that selects the only remaining backend: only `deno_v8` references it, as a `compile_error!` plus `pub use rusty_v8::*`. | `rg 'feature = "v8"' libs --glob '*.rs'` → `deno_v8/lib.rs` only | Make `rusty_v8` non-optional and delete the feature/compile_error/passthroughs, or annotate it as the intentional must-enable switch. | provable |
-| P2C-04 | A1/inherited | N | `libs/core/arena/shared_atomic_arena.rs:399-401,433-435` | Missing `unlock` on both failure paths; upstream-identical and unreachable in-tree. Upstream issue #37244, fix PR #37247. | Open item below | Cherry-pick after the PR merges; our added tests occupy the PR's test insertion point. | provable |
+| P2C-04 | A1/inherited | N | `libs/core/arena/shared_atomic_arena.rs` (`allocate_if_space`, `reserve_space`) | Missing `unlock` on both failure paths (upstream issue #37244). | Resolved: unlock before both early returns; the two new capacity-one regressions pass. | None; applied locally, no cherry-pick. | provable |
 | P2C-05 | A1/D1 | P2 | `libs/core/lib.rs:295-311` | `test_rebuild_async_stubs` silently returns when `deno` is not installed. CI installs no `deno`, so the async-stub freshness assertion can never fail in this repo. | `rg deno .github/workflows/CI.yml` → nothing; commit `8d4eb34fd0` added the `return` | Mark `#[ignore = "needs the deno CLI"]`, delete it, or run the script with a supported checker. | provable |
 | P2C-06 | B1b | P2 | `libs/ops/compile_test_runner/Cargo.toml:17-19` | The comment says `deno_core`'s default enables no engine backend, but its default is `["v8", ...]`; the real cause is the workspace dependency's `default-features = false`. | `libs/core/Cargo.toml:17` vs root `Cargo.toml:43` | Reword the comment. | provable |
 | P2C-07 | A4/N | N | `libs/deno_v8` (whole crate) | With one engine the facade is a rename shim: `pub use rusty_v8::*` plus feature passthroughs; no Rust code names `deno_v8` (it is the workspace `v8` alias). | `rg deno_v8` in Rust sources → none | Keep per the `deno_*` crate-name policy; record, no change. | provable |
@@ -169,8 +169,11 @@ cache lookup, TLS root handling, URL normalization, and denial propagation.
   `WorkerConfig` for the main worker and Web Workers; smoke asserts the main and worker locale.
 - **Batch 2** (`7e70155db3`): P2A-01, P2A-02, P2A-06, P2A-10, P2B-02, P2B-03, P2B-07,
   P2C-03, P2C-05, P2C-06. P2A-11 is rejected above.
-- **Batch 3** (this commit): P2C-01, P2B-05, P2B-04, P2B-08. P2C-01 is verified by a manual
+- **Batch 3** (`bdc6868d27`): P2C-01, P2B-05, P2B-04, P2B-08. P2C-01 is verified by a manual
   wasm repro (the `deno_core` module tests have no wasm harness).
+- **Batch 4** (`ec12e10f07`): record-only; see Kept / accepted below.
+- **Post-batch:** P2C-04 ArenaSharedAtomic lock leak fixed locally — unlock on both failure paths,
+  with capacity-one regressions for `allocate_if_space` and `reserve_space` (upstream #37244). No cherry-pick.
 - **Follow-up (N):** after removing the Node cwd opt-out, `RunEnv.set_cwd_on_command` is always
   `true`; the `false` branch and its tests remain. Candidate for a later cleanup.
 
@@ -187,8 +190,6 @@ cache lookup, TLS root handling, URL normalization, and denial propagation.
   `WebWorkerHandle::terminate_execution` is now uncalled.
 - **P2B-06 stale comments:** skip per E3-01 (comment-only); clean only when those files are touched.
 - **P2C-02 error-type narrowing:** documented by the fork test; accept.
-- **P2C-04 ArenaSharedAtomic lock leak:** inherited and unreachable in-tree; open item upstream #37244 /
-  PR #37247; cherry-pick after merge.
 - **P2C-07 `deno_v8` facade:** keep per the `deno_*` crate-name policy.
 - **P3-01..P3-03:** upstream-parity notes; no change.
 
@@ -209,14 +210,3 @@ cache lookup, TLS root handling, URL normalization, and denial propagation.
 - **B-01 (deferred, low priority):** the three `clippy::result_large_err` allows follow the existing pattern and
   arrived with the Rust toolchain upgrade; leave them unless the error type becomes a problem.
 - **E3-01 (skipped):** comment-only cleanup is cosmetic; many `node:` references are functional. Do not sweep.
-- **ArenaSharedAtomic lock leak (inherited; upstream #37244 / PR #37247, deferred):** `allocate_if_space`
-  (`libs/core/arena/shared_atomic_arena.rs:399-401`) and `reserve_space` (`:433-435`) return with the manually
-  held `RawMutex` still locked, so a failed allocation deadlocks every later access. The production code is
-  upstream-identical; the fork's test commit `406e40b231` added `test_allocate_if_space_succeeds`, whose comment
-  already refers to "the report on this bug" without citing it (the report is upstream issue #37244, not in-tree).
-  Upstream fix PR #37247 is open (+23/-1: unlock before both early returns plus two capacity-one regressions).
-  Cherry-pick after it merges. The production hunks apply as-is; the PR's test hunk lands before `test_threaded`,
-  where our added tests now sit, so adapt the two tests and replace the comment in `test_allocate_if_space_succeeds`.
-  `ArenaSharedAtomic` has no in-tree user today, so the impact is latent.
-- Phase 2: unmarked divergence — fork edits to retained upstream files with no rationale comment.
-- Phase 3: permission/loader behavioral review (`cli/import_permissions.rs`, `cli/loader.rs`, `cli/remote.rs`).
