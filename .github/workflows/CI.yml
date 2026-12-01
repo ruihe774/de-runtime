@@ -212,8 +212,6 @@ jobs:
     strategy:
       matrix:
         include: ${{ fromJSON(needs.triage.outputs.matrix_config) }}
-    env:
-      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v7
 
@@ -284,8 +282,6 @@ jobs:
     needs: rust-tests-win
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
-    env:
-      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v7
 
@@ -351,8 +347,6 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.triage.outputs.matrix_config) }}
-    env:
-      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v7
 
@@ -407,8 +401,6 @@ jobs:
     needs: lint
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
-    env:
-      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v7
 
