@@ -172,7 +172,7 @@ jobs:
           cache-on-failure: true
           cache-workspace-crates: true
           cache-bin: false
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && github.ref == 'refs/heads/main' }}
 
       # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
       # archive; see .github/scripts/invalidate-cached-v8.sh.
@@ -304,7 +304,7 @@ jobs:
           cache-on-failure: true
           cache-workspace-crates: true
           cache-bin: false
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && github.ref == 'refs/heads/main' }}
           # The instrumented build lives here, not in target/debug.
           cache-directories: target/llvm-cov-target
 
