@@ -824,7 +824,6 @@ dependencies = [
  "boxed_error",
  "bytes",
  "cooked-waker",
- "deno_ast",
  "deno_error",
  "deno_ops",
  "deno_path_util",
@@ -851,7 +850,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "twox-hash",
- "unicycle",
  "url",
  "uuid",
  "wasm_dep_analyzer",
@@ -921,8 +919,6 @@ dependencies = [
  "deno_path_util",
  "deno_permissions",
  "deno_tls",
- "deno_web",
- "deno_webidl",
  "error_reporter",
  "fast-socks5",
  "h2",
@@ -935,7 +931,6 @@ dependencies = [
  "ipnet",
  "percent-encoding",
  "rustls",
- "rustls-webpki",
  "serde_json",
  "sys_traits",
  "thiserror 2.0.21",
@@ -960,7 +955,6 @@ dependencies = [
  "deno_maybe_sync",
  "deno_path_util",
  "deno_permissions",
- "filetime",
  "junction",
  "libc",
  "nix 0.30.1",
@@ -1099,7 +1093,6 @@ dependencies = [
  "hickory-proto",
  "hickory-resolver",
  "libc",
- "log",
  "pin-project",
  "quinn",
  "rustls-tokio-stream",
@@ -1264,7 +1257,6 @@ dependencies = [
  "rustyline",
  "same-file",
  "serde",
- "sys_traits",
  "thiserror 2.0.21",
  "tokio",
  "tokio-metrics",
@@ -1326,7 +1318,6 @@ dependencies = [
  "deno_native_certs",
  "log",
  "rustls",
- "rustls-pki-types",
  "rustls-tokio-stream",
  "rustls-webpki",
  "serde",
@@ -1362,7 +1353,6 @@ dependencies = [
  "cssparser",
  "deno_core",
  "deno_error",
- "deno_webidl",
  "encoding_rs",
  "flate2",
  "futures",
@@ -5122,24 +5112,6 @@ name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
-
-[[package]]
-name = "unicycle"
-version = "0.10.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c246f543b97c159cd8494b0690745073efcf6a97a5be19aeee9dd1f8b8272170"
-dependencies = [
- "futures-core",
- "lock_api",
- "parking_lot",
- "uniset",
-]
-
-[[package]]
-name = "uniset"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40789245bbff5f31eb773c9ac4ee5c4e15eab9640d975e124d6ce4c34a6410d7"
 
 [[package]]
 name = "untrusted"

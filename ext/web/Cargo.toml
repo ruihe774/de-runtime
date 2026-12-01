@@ -32,4 +32,3 @@ uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 approx = "0.5.1"
-deno_webidl.workspace = true

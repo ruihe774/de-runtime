@@ -63,9 +63,7 @@ wasm_dep_analyzer = "0.4.0"
 windows-sys.workspace = true
 
 [dev-dependencies]
-deno_ast.workspace = true
 paste.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true
 twox-hash.workspace = true
-unicycle = "0.10.2"

@@ -35,7 +35,6 @@ hyper-rustls.workspace = true
 hyper-util.workspace = true
 ipnet.workspace = true
 percent-encoding.workspace = true
-rustls-webpki.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -49,8 +48,6 @@ tower-service.workspace = true
 tokio-vsock.workspace = true
 
 [dev-dependencies]
-deno_web.workspace = true
-deno_webidl.workspace = true
 fast-socks5.workspace = true
 rustls.workspace = true
 sys_traits = { workspace = true, features = ["libc", "real", "winapi"] }

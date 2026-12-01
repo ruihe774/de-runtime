@@ -64,7 +64,6 @@ once_cell.workspace = true
 rustyline = { workspace = true, features = ["custom-bindings"] }
 same-file.workspace = true
 serde.workspace = true
-sys_traits.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-metrics.workspace = true
