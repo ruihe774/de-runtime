@@ -1558,9 +1558,14 @@ mod tests {
       // chown with no changes is a no-op that still exercises the syscall.
       fs_impl.chown_sync(&checked(&file), None, None).unwrap();
 
-      // Linux has no lchmod; the implementation reports NotSupported.
-      let err = fs_impl.lchmod_sync(&checked(&file), 0o600).unwrap_err();
-      assert!(matches!(err, FsError::NotSupported));
+      #[cfg(target_os = "macos")]
+      fs_impl.lchmod_sync(&checked(&file), 0o600).unwrap();
+      #[cfg(not(target_os = "macos"))]
+      {
+        // Other Unix platforms have no lchmod implementation.
+        let err = fs_impl.lchmod_sync(&checked(&file), 0o600).unwrap_err();
+        assert!(matches!(err, FsError::NotSupported));
+      }
     }
 
     let link = tmp.child("link");

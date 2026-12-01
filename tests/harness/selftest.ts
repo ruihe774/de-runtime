@@ -28,18 +28,24 @@ interface Case {
 
 /** The pids of the live (not zombie) processes with this command line (`name args`). */
 function running(cmdline: string): Set<string> {
+  // ps works on both Linux and macOS; /proc is Linux-only.
+  const { success, stdout, stderr } = new Deno.Command("ps", {
+    args: ["-A", "-o", "pid=,stat=,args="],
+    stdout: "piped",
+    stderr: "piped",
+  }).outputSync();
+  if (!success) {
+    throw new Error(`ps failed: ${new TextDecoder().decode(stderr)}`);
+  }
   const pids = new Set<string>();
-  for (const e of Deno.readDirSync("/proc")) {
-    if (!/^\d+$/.test(e.name)) continue;
-    try {
-      const cmd = Deno.readTextFileSync(`/proc/${e.name}/cmdline`);
-      const stat = Deno.readTextFileSync(`/proc/${e.name}/stat`);
-      const state = stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3);
-      // argv[0] may be a full path (`sleep` found on PATH).
-      const argv = cmd.split("\0").filter(Boolean);
-      argv[0] = argv[0]?.slice(argv[0].lastIndexOf("/") + 1);
-      if (argv.join(" ") === cmdline && state !== "Z") pids.add(e.name);
-    } catch { /* exited meanwhile */ }
+  for (const line of new TextDecoder().decode(stdout).split("\n")) {
+    const match = /^\s*(\d+)\s+(\S+)\s+(.+)$/.exec(line);
+    if (!match) continue;
+    const [, pid, state, cmd] = match;
+    // argv[0] may be a full path (`sleep` found on PATH).
+    const argv = cmd.trim().split(/\s+/);
+    argv[0] = argv[0].slice(argv[0].lastIndexOf("/") + 1);
+    if (argv.join(" ") === cmdline && !state.startsWith("Z")) pids.add(pid);
   }
   return pids;
 }

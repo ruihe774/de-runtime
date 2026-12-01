@@ -202,6 +202,41 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-release-mac:
+    name: Build release (aarch64-apple-darwin)
+    needs:
+      - triage
+      - rust-tests-mac
+    # Slow: pull requests, manual runs and tags (releases) only.
+    if: needs.triage.outputs.full_build == '1'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # .cargo/config.toml uses ld64.lld for aarch64 macOS.
+      - name: Install LLD
+        run: |
+          brew install lld
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: cargo build --release --locked -p de-runtime
+
+      - name: Smoke test
+        run: tests/smoke/run.sh "$PWD/target/release/de-runtime"
+
+      # Match upstream's macOS release stripping, after testing with symbols.
+      - name: Strip
+        run: strip -x -S target/release/de-runtime
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: de-runtime-release-aarch64-apple-darwin
+          path: target/release/de-runtime
+          if-no-files-found: error
+          retention-days: 30
+
   build-debug:
     name: Build debug (${{ matrix.target }})
     needs:
@@ -310,6 +345,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Native aarch64 builds and tests on macOS, without coverage instrumentation.
+  build-debug-mac:
+    name: Build debug (aarch64-apple-darwin)
+    needs: rust-tests-mac
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install LLD
+        run: |
+          brew install lld
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: debug-mac
+          cache-on-failure: true
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
+
+      - name: Build
+        run: cargo build --locked -p de-runtime -p test_server
+
+      - name: Smoke test
+        run: tests/smoke/run.sh "$PWD/target/debug/de-runtime"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: de-runtime-debug-aarch64-apple-darwin
+          # test_server is needed by the upstream harness (test pipeline).
+          path: |
+            target/debug/de-runtime
+            target/debug/test_server
+          if-no-files-found: error
+          retention-days: 7
+
   lint:
     name: Lint
     runs-on: ubuntu-26.04
@@ -410,6 +485,35 @@ jobs:
           # Serial, as on Linux (concurrent V8 isolates and snapshots crash V8).
           cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
 
+  rust-tests-mac:
+    name: Rust tests (aarch64-apple-darwin)
+    needs: lint
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install LLD
+        run: |
+          brew install lld
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test-mac
+          cache-on-failure: true
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
+
+      - name: Test
+        run: |
+          cargo test --workspace --locked --no-fail-fast --exclude deno_core
+          # Serial, as on Linux (concurrent V8 isolates and snapshots crash V8).
+          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
+
   harness:
     name: Harness (${{ matrix.target }})
     needs:
@@ -490,6 +594,34 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: harness-test-server-log-x86_64-pc-windows-msvc
+          path: target/test_server.log
+          if-no-files-found: ignore
+
+  harness-mac:
+    name: Harness (aarch64-apple-darwin)
+    needs: build-debug-mac
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # tests/harness/run.sh expects target/debug/{de-runtime,test_server}.
+      - uses: actions/download-artifact@v8
+        with:
+          name: de-runtime-debug-aarch64-apple-darwin
+          path: target/debug
+
+      - name: Run upstream unit tests
+        run: |
+          chmod +x target/debug/de-runtime target/debug/test_server
+          tests/harness/run.sh --selftest
+          tests/harness/run.sh --quiet
+
+      - name: Upload test server log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harness-test-server-log-aarch64-apple-darwin
           path: target/test_server.log
           if-no-files-found: ignore
 
@@ -622,8 +754,10 @@ jobs:
     needs:
       - build-release
       - build-release-win
+      - build-release-mac
       - harness
       - harness-win
+      - harness-mac
       - specs
       - wpt
     runs-on: ubuntu-slim
@@ -637,6 +771,7 @@ jobs:
         x86_64-unknown-linux-gnu
         aarch64-unknown-linux-gnu
         x86_64-pc-windows-msvc
+        aarch64-apple-darwin
     steps:
       - uses: actions/checkout@v7
 
