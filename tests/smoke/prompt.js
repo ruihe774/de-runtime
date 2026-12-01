@@ -10,7 +10,7 @@ for (const desc of [
 }
 console.log(out.join(" "));
 try {
-  Deno.readTextFileSync("/etc/hostname");
+  Deno.readTextFileSync("/etc/hosts");
   console.log("read ok");
 } catch (e) {
   console.log("read", e.name);
