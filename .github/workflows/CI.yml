@@ -164,6 +164,8 @@ jobs:
             runner: ubuntu-26.04
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-26.04-arm
+    env:
+      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v7
 
@@ -233,6 +235,8 @@ jobs:
     name: Build debug (x86_64-pc-windows-msvc)
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v7
 
@@ -299,6 +303,8 @@ jobs:
             runner: ubuntu-26.04
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-26.04-arm
+    env:
+      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v7
 
@@ -352,6 +358,8 @@ jobs:
     name: Rust tests (x86_64-pc-windows-msvc)
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: 1
     steps:
       - uses: actions/checkout@v7
 
