@@ -281,6 +281,7 @@ jobs:
   # Linux jobs), so there is no coverage report or Codecov upload here.
   build-debug-win:
     name: Build debug (x86_64-pc-windows-msvc)
+    needs: rust-tests-win
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     env:
@@ -403,6 +404,7 @@ jobs:
   # Plain `cargo test`: no coverage on Windows (see build-debug-win).
   rust-tests-win:
     name: Rust tests (x86_64-pc-windows-msvc)
+    needs: lint
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     env:
@@ -637,14 +639,8 @@ jobs:
     name: Publish release
     if: github.ref_type == 'tag'
     needs:
-      - triage
       - build-release
       - build-release-win
-      - build-debug
-      - build-debug-win
-      - lint
-      - rust-tests
-      - rust-tests-win
       - harness
       - harness-win
       - specs
