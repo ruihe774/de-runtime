@@ -410,6 +410,12 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --locked -- -D warnings
 
+      - name: List old deps
+        run: |
+          docs/old-deps.py | grep direct | tee '${{ runner.temp }}/old-deps.txt'
+          [[ `wc -l '${{ runner.temp }}/old-deps.txt' | cut -f 1 -d' '` = 0 ]]
+        continue-on-error: true
+
   rust-tests:
     name: Rust tests (${{ matrix.target }})
     needs:
