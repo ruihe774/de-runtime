@@ -16,6 +16,7 @@ use deno_core::error::JsError;
 use deno_runtime::BootstrapOptions;
 use deno_runtime::FeatureChecker;
 use deno_runtime::WorkerExecutionMode;
+use deno_runtime::WorkerLogLevel;
 use deno_runtime::coverage::CoverageCollector;
 use deno_runtime::deno_fs::RealFs;
 use deno_runtime::deno_inspector_server::MainInspectorSessionChannel;
@@ -201,6 +202,7 @@ struct WorkerConfig {
   feature_checker: Arc<FeatureChecker>,
   unstable_features: Vec<i32>,
   no_legacy_abort: bool,
+  log_level: WorkerLogLevel,
   enable_raw_imports: bool,
   coverage_dir: Option<PathBuf>,
   /// `Deno.args`, in the main worker and in Web Workers.
@@ -269,6 +271,7 @@ impl WorkerConfig {
       feature_checker: Arc::new(feature_checker),
       unstable_features,
       no_legacy_abort: flags.unstable.contains(&"no-legacy-abort"),
+      log_level: flags.log_level.map(Into::into).unwrap_or_default(),
       enable_raw_imports: flags.unstable.contains(&"raw-imports"),
       coverage_dir: flags
         .coverage_dir
@@ -365,6 +368,8 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
         enable_testing_features: config.enable_testing_features,
         unstable_features: config.unstable_features.clone(),
         no_legacy_abort: config.no_legacy_abort,
+        locale: deno_core::v8::icu::get_language_tag(),
+        log_level: config.log_level,
         ..Default::default()
       },
       extensions: vec![],
@@ -466,6 +471,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         enable_testing_features: config.enable_testing_features,
         unstable_features: config.unstable_features.clone(),
         no_legacy_abort: config.no_legacy_abort,
+        locale: deno_core::v8::icu::get_language_tag(),
+        log_level: config.log_level,
         ..Default::default()
       },
       seed: config.seed,

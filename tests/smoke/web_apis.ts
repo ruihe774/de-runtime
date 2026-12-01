@@ -7,6 +7,20 @@ assertEquals(new TextDecoder().decode(new TextEncoder().encode("é✓")), "é✓
 assertEquals(structuredClone({ a: [1, new Date(0)], m: new Map([[1, 2]]) }).m.get(1), 2);
 assertEquals(atob(btoa("hello")), "hello");
 assert(new URLPattern({ pathname: "/x/:id" }).test("https://h/x/1"));
+// navigator locale mirrors V8's ICU default (not a hard-coded value)
+assertEquals(navigator.language, Intl.DateTimeFormat().resolvedOptions().locale);
+assertEquals(navigator.languages[0], navigator.language);
+// Web Workers get the same locale as the main worker
+const localeWorker = new Worker(
+  "data:text/javascript,postMessage([navigator.language,...navigator.languages].join('|'))",
+  { type: "module" },
+);
+const workerLocale = new Promise<string>((r) => (localeWorker.onmessage = (e) => r(e.data)));
+assertEquals(
+  await workerLocale,
+  [navigator.language, ...navigator.languages].join("|"),
+);
+localeWorker.terminate();
 
 // crypto
 const digest = new Uint8Array(
