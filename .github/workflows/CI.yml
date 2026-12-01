@@ -222,7 +222,6 @@ jobs:
         with:
           key: debug-cov-${{ matrix.target }}
           cache-on-failure: true
-          cache-workspace-crates: true
           cache-bin: false
           save-if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && github.ref == 'refs/heads/main' }}
 
@@ -289,7 +288,6 @@ jobs:
         with:
           key: debug-win
           cache-on-failure: true
-          cache-workspace-crates: true
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -323,7 +321,6 @@ jobs:
         with:
           key: lint
           cache-on-failure: true
-          cache-workspace-crates: true
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -354,7 +351,6 @@ jobs:
         with:
           key: test-cov-${{ matrix.target }}
           cache-on-failure: true
-          cache-workspace-crates: true
           cache-bin: false
           save-if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && github.ref == 'refs/heads/main' }}
 
@@ -402,7 +398,6 @@ jobs:
         with:
           key: test-win
           cache-on-failure: true
-          cache-workspace-crates: true
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
