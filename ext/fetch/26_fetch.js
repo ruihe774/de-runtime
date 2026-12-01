@@ -42,9 +42,13 @@ const {
   getReadableStreamResourceBacking,
   getReadableStreamStoredError,
   readableStreamClose,
+  readableStreamDefaultReaderRead,
   readableStreamDisturb,
   readableStreamError,
   readableStreamForRid,
+  readableStreamReaderGenericCancel,
+  readableStreamReaderGenericRelease,
+  ReadableStream,
   ReadableStreamPrototype,
   resourceForReadableStream,
 } = core.loadExtScript("ext:deno_web/06_streams.js");
@@ -288,59 +292,97 @@ function parseContentTypeForCdp(headerList) {
   return { mimeType, charset };
 }
 
-// Run a background drain of the inspector branch of a tee'd response stream,
-// emitting `Network.dataReceived` per chunk and `Network.loadingFinished` /
-// `loadingFailed` when the stream ends. Errors from this drain are swallowed
-// so they can't surface as unhandled rejections to user code.
-function drainResponseForInspector(inspectorStream, requestId, ins) {
-  const reader = inspectorStream.getReader();
+// Capture only what the caller pulls. An independently drained tee would
+// bypass backpressure and make cancellation wait for the inspector branch.
+function inspectResponseBody(stream, requestId, ins, terminator) {
+  const reader = acquireReadableStreamDefaultReader(stream);
   let totalLength = 0;
-  (async () => {
+  let finished = false;
+  let released = false;
+
+  function releaseReader() {
+    if (released) return;
+    released = true;
+    readableStreamReaderGenericRelease(reader);
+  }
+
+  function fail(err) {
+    if (finished) return;
+    finished = true;
+    terminator[abortSignal.remove](onAbort);
+    let errorText = "Response body failed";
     try {
-      while (true) {
-        if (!ins.isEnabled()) {
-          // The tee's cancel promise waits for the other branch; do not
-          // await it, since the caller might not consume their copy yet.
-          PromisePrototypeCatch(reader.cancel(), () => {});
-          return;
-        }
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          const len = TypedArrayPrototypeGetByteLength(value);
-          if (len > 0) {
-            totalLength += len;
-            safeEmit(ins.dataReceived, {
-              requestId,
-              timestamp: DateNow() / 1000,
-              dataLength: len,
-              encodedDataLength: len,
-              data: value,
-            });
-          }
-        }
-      }
-      safeEmit(ins.loadingFinished, {
-        requestId,
-        timestamp: DateNow() / 1000,
-        encodedDataLength: totalLength,
-      });
-    } catch (err) {
-      safeEmit(ins.loadingFailed, {
-        requestId,
-        timestamp: DateNow() / 1000,
-        type: "Fetch",
-        errorText: err && err.message ? String(err.message) : String(err),
-      });
-    } finally {
-      try {
-        reader.releaseLock();
-      } catch {
-        // releaseLock can throw if the stream errored mid-read; swallowing
-        // matches what the wrapping `safeEmit` calls do above.
-      }
+      errorText = err && err.message ? String(err.message) : String(err);
+    } catch {
+      // An arbitrary cancellation/abort reason may throw when stringified.
     }
-  })();
+    safeEmit(ins.loadingFailed, {
+      requestId,
+      timestamp: DateNow() / 1000,
+      type: "Fetch",
+      errorText,
+    });
+  }
+
+  const readable = new ReadableStream({
+    type: "bytes",
+    async pull(controller) {
+      try {
+        const value = await new Promise((resolve, reject) => {
+          readableStreamDefaultReaderRead(reader, {
+            chunkSteps: resolve,
+            closeSteps: () => resolve(null),
+            errorSteps: reject,
+          });
+        });
+        if (finished) return;
+        if (value === null) {
+          controller.close();
+          controller.byobRequest?.respond(0);
+          finished = true;
+          terminator[abortSignal.remove](onAbort);
+          safeEmit(ins.loadingFinished, {
+            requestId,
+            timestamp: DateNow() / 1000,
+            encodedDataLength: totalLength,
+          });
+        } else {
+          const len = TypedArrayPrototypeGetByteLength(value);
+          totalLength += len;
+          // Enqueueing transfers the buffer, so capture it first.
+          safeEmit(ins.dataReceived, {
+            requestId,
+            timestamp: DateNow() / 1000,
+            dataLength: len,
+            encodedDataLength: len,
+            data: value,
+          });
+          controller.enqueue(value);
+        }
+      } catch (err) {
+        fail(err);
+        controller.error(err);
+      } finally {
+        if (finished) releaseReader();
+      }
+    },
+    cancel(reason) {
+      fail("Response body canceled");
+      return SafePromisePrototypeFinally(
+        readableStreamReaderGenericCancel(reader, reason),
+        releaseReader,
+      );
+    },
+  });
+
+  function onAbort() {
+    fail(terminator.reason);
+    errorReadableStream(readable, terminator.reason);
+    // The resource stream's earlier abort listener settles pending reads.
+    releaseReader();
+  }
+  terminator[abortSignal.add](onAbort);
+  return readable;
 }
 
 /**
@@ -698,21 +740,13 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       }
     } else {
       let bodyStream = createResponseBodyStream(resp.responseRid, terminator);
-      // Tee the response body so the inspector can drain a copy in the
-      // background for `Network.dataReceived` + `loadingFinished` /
-      // `getResponseBody`, while the user still consumes the original.
       if (inspectorRequestId !== null && inspectorNetwork.isEnabled()) {
-        try {
-          const tee = bodyStream.tee();
-          bodyStream = tee[0];
-          drainResponseForInspector(
-            tee[1],
-            inspectorRequestId,
-            inspectorNetwork,
-          );
-        } catch {
-          // tee failed; leave bodyStream untouched, no inspector data
-        }
+        bodyStream = inspectResponseBody(
+          bodyStream,
+          inspectorRequestId,
+          inspectorNetwork,
+          terminator,
+        );
       }
       response.body = new InnerBody(bodyStream);
     }

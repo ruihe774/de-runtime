@@ -8,6 +8,21 @@ const server = Deno.serve(
       socket.onmessage = (event) => socket.send(event.data);
       return response;
     }
+    const path = new URL(req.url).pathname;
+    if (path.startsWith("/cancel") || path.startsWith("/abort")) {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode("first chunk"));
+          },
+        }),
+      );
+    }
+    if (path === "/error") {
+      return new Response("invalid gzip", {
+        headers: { "content-encoding": "gzip" },
+      });
+    }
     return new Response("recorded body", {
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
@@ -139,6 +154,159 @@ try {
     "Main fetch failed",
   );
   await waitForBody("/main");
+
+  const waitForFailure = async (path) => {
+    const { params: { requestId } } = await event(
+      "Network.requestWillBeSent",
+      (e) => e.params.request.url === url + path,
+    );
+    await event(
+      "Network.responseReceived",
+      (e) => e.params.requestId === requestId,
+    );
+    await event(
+      "Network.loadingFailed",
+      (e) => e.params.requestId === requestId,
+    );
+    assert(
+      !events.some((e) =>
+        e.params.requestId === requestId &&
+        (e.method === "Network.loadingFinished" ||
+          e.method === "Network.loadingFailed")
+      ),
+      `Duplicate terminal event for ${path}`,
+    );
+  };
+  for (const path of ["/cancel", "/cancel-pending"]) {
+    assert(
+      await evaluate(`(async () => {
+        const ac = new AbortController();
+        let timer;
+        try {
+          const response = await fetch(${
+        JSON.stringify(url + path)
+      }, { signal: ac.signal });
+          let cancel;
+          if (${JSON.stringify(path)} === "/cancel-pending") {
+            const reader = response.body.getReader();
+            await reader.read();
+            const pending = reader.read();
+            cancel = reader.cancel().then(async () => (await pending).done);
+          } else {
+            cancel = response.body.cancel().then(() => true);
+          }
+          return await Promise.race([
+            cancel,
+            new Promise(resolve => timer = setTimeout(() => resolve(false), 1000)),
+          ]);
+        } finally {
+          clearTimeout(timer);
+          ac.abort();
+        }
+      })()`),
+      `Response cancellation stalled for ${path}`,
+    );
+    await waitForFailure(path);
+  }
+  for (const path of ["/abort", "/abort-pending", "/abort-reason"]) {
+    assert(
+      await evaluate(`(async () => {
+        const ac = new AbortController();
+        const response = await fetch(${
+        JSON.stringify(url + path)
+      }, { signal: ac.signal });
+        const reader = response.body.getReader();
+        const reason = ${JSON.stringify(path)} === "/abort-reason"
+          ? { toString() { throw new Error("must not escape instrumentation"); } }
+          : new Error("abort sentinel");
+        const closed = reader.closed.then(() => false, e => e === reason);
+        let pending;
+        if (${JSON.stringify(path)} === "/abort-pending") {
+          await reader.read();
+          pending = reader.read().then(() => false, e => e === reason);
+        }
+        ac.abort(reason);
+        return await closed && (pending === undefined || await pending);
+      })()`),
+      `Abort did not preserve the original reason for ${path}`,
+    );
+    await waitForFailure(path);
+  }
+  assert(
+    await evaluate(`(async () => {
+      const response = await fetch(${JSON.stringify(url + "/unaligned")});
+      const reader = response.body.getReader({ mode: "byob" });
+      try {
+        while (!(await reader.read(new Uint16Array(1))).done) {}
+        return false;
+      } catch (e) {
+        return e instanceof TypeError;
+      }
+    })()`),
+    "An unaligned BYOB read did not fail",
+  );
+  await waitForFailure("/unaligned");
+  assert(
+    await evaluate(`${fetchText("/error")}.then(() => false, () => true)`),
+    "Invalid compressed response did not fail",
+  );
+  await waitForFailure("/error");
+
+  await evaluate(
+    `fetch(${
+      JSON.stringify(url + "/unread")
+    }).then(response => { globalThis.unreadResponse = response; })`,
+  );
+  const { params: { requestId: unreadId } } = await event(
+    "Network.requestWillBeSent",
+    (e) => e.params.request.url === url + "/unread",
+  );
+  await event(
+    "Network.responseReceived",
+    (e) => e.params.requestId === unreadId,
+  );
+  const buffered = await send("Network.streamResourceContent", {
+    requestId: unreadId,
+  });
+  assert(buffered.bufferedData === "", "Inspector read an unconsumed response");
+  assert(
+    !events.some((e) =>
+      e.params.requestId === unreadId &&
+      (e.method === "Network.dataReceived" ||
+        e.method === "Network.loadingFinished")
+    ),
+    "Inspector drained an unconsumed response",
+  );
+  assert(
+    await evaluate(`(async () => {
+      const reader = unreadResponse.body.getReader({ mode: "byob" });
+      let text = "";
+      for (;;) {
+        const { value, done } = await reader.read(new Uint8Array(3));
+        if (done) break;
+        text += new TextDecoder().decode(value);
+      }
+      delete globalThis.unreadResponse;
+      return text;
+    })()`) === "recorded body",
+    "BYOB response consumption failed",
+  );
+  await event(
+    "Network.loadingFinished",
+    (e) => e.params.requestId === unreadId,
+  );
+  let captured = "";
+  for (let i = 0; i < events.length;) {
+    if (
+      events[i].method === "Network.dataReceived" &&
+      events[i].params.requestId === unreadId
+    ) {
+      captured += atob(events.splice(i, 1)[0].params.data);
+    } else {
+      i++;
+    }
+  }
+  assert(captured === "recorded body", "Incorrect streamed response capture");
   const denied = await evaluate(
     `fetch("http://127.0.0.2:${server.addr.port}").then(() => "allowed", e => e.name)`,
   );
@@ -176,6 +344,57 @@ try {
     "Incorrect binary frame encoding",
   );
   await event("Network.webSocketClosed", onClient);
+  const viewTypes = [
+    "Int8Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "Int16Array",
+    "Uint16Array",
+    "Int32Array",
+    "Uint32Array",
+    "Float16Array",
+    "Float32Array",
+    "Float64Array",
+    "BigInt64Array",
+    "BigUint64Array",
+    "DataView",
+  ];
+  for (const type of viewTypes) {
+    const length = type === "DataView" ? "8" : `8 / ${type}.BYTES_PER_ELEMENT`;
+    assert(
+      await evaluate(`new Promise((resolve, reject) => {
+        const ws = new WebSocket(${JSON.stringify(wsUrl)});
+        ws.binaryType = "arraybuffer";
+        ws.onopen = () => {
+          const bytes = new Uint8Array([
+            255, 255, 255, 255, 255, 255, 255, 255,
+            1, 2, 3, 4, 5, 6, 7, 8,
+            255, 255, 255, 255, 255, 255, 255, 255,
+          ]);
+          ws.send(new ${type}(bytes.buffer, 8, ${length}));
+        };
+        ws.onmessage = e => { ws.close(); resolve(new Uint8Array(e.data).join(",")); };
+        ws.onerror = reject;
+      })`) === "1,2,3,4,5,6,7,8",
+      `${type} WebSocket echo failed`,
+    );
+    const { params: { requestId } } = await event(
+      "Network.webSocketCreated",
+      (e) => e.params.url === wsUrl,
+    );
+    const { params: { response } } = await event(
+      "Network.webSocketFrameSent",
+      (e) => e.params.requestId === requestId,
+    );
+    assert(
+      response.opcode === 2 && response.payloadData === "AQIDBAUGBwg=",
+      `${type}: incorrect binary frame encoding: ${JSON.stringify(response)}`,
+    );
+    await event(
+      "Network.webSocketClosed",
+      (e) => e.params.requestId === requestId,
+    );
+  }
   events.length = 0;
 
   await send("Network.disable");

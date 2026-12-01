@@ -11,43 +11,23 @@ const {
   op_inspector_network_enabled,
 } = core.ops;
 const {
-  ArrayBufferPrototype,
   JSONStringify,
   ObjectAssign,
-  ObjectPrototypeIsPrototypeOf,
-  TypeError,
   TypedArrayPrototypeGetByteLength,
-  TypedArrayPrototypeGetSymbolToStringTag,
-  Uint8Array,
 } = primordials;
+const { bufferSourceAsUint8Array } = core.loadExtScript(
+  "ext:deno_web/06_streams.js",
+);
 
 function encodeNetworkData(data) {
   if (data == null) return undefined;
-  if (typeof data === "string") {
-    const buf = core.encode(data);
-    return op_base64_encode_from_buffer(
-      buf,
-      0,
-      TypedArrayPrototypeGetByteLength(buf),
-    );
-  }
-  if (TypedArrayPrototypeGetSymbolToStringTag(data) === "Uint8Array") {
-    return op_base64_encode_from_buffer(
-      data,
-      0,
-      TypedArrayPrototypeGetByteLength(data),
-    );
-  }
-  if (ObjectPrototypeIsPrototypeOf(ArrayBufferPrototype, data)) {
-    const view = new Uint8Array(data);
-    return op_base64_encode_from_buffer(
-      view,
-      0,
-      TypedArrayPrototypeGetByteLength(view),
-    );
-  }
-  throw new TypeError(
-    "Expected data to be a string, Uint8Array, or ArrayBuffer",
+  const view = typeof data === "string"
+    ? core.encode(data)
+    : bufferSourceAsUint8Array(data);
+  return op_base64_encode_from_buffer(
+    view,
+    0,
+    TypedArrayPrototypeGetByteLength(view),
   );
 }
 
@@ -73,24 +53,11 @@ function emitWithData(eventName, params) {
 function emitFrame(eventName, params) {
   const payload = params?.response?.payloadData;
   if (payload != null && typeof payload !== "string") {
-    let view = null;
-    if (TypedArrayPrototypeGetSymbolToStringTag(payload) === "Uint8Array") {
-      view = payload;
-    } else if (ObjectPrototypeIsPrototypeOf(ArrayBufferPrototype, payload)) {
-      view = new Uint8Array(payload);
-    }
-    if (view !== null) {
-      const encoded = op_base64_encode_from_buffer(
-        view,
-        0,
-        TypedArrayPrototypeGetByteLength(view),
-      );
-      params = ObjectAssign({ __proto__: null }, params, {
-        response: ObjectAssign({ __proto__: null }, params.response, {
-          payloadData: encoded,
-        }),
-      });
-    }
+    params = ObjectAssign({ __proto__: null }, params, {
+      response: ObjectAssign({ __proto__: null }, params.response, {
+        payloadData: encodeNetworkData(payload),
+      }),
+    });
   }
   emit(eventName, params);
 }
