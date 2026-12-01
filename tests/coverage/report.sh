@@ -8,7 +8,7 @@
 # crates, via tests/coverage/rustc-wrapper.sh, and every test job runs them with
 # LLVM_PROFILE_FILE=$PWD/target/profraw/%p-%m.profraw. Afterwards this merges those
 # files and writes target/coverage/<suite>.lcov for Codecov. The rust subcommand
-# collects the test executables from target/debug/deps instead of a single binary.
+# collects the test executables from target/debug/deps (or build/*/*/out) instead of a single binary.
 # Needs `rustup component add llvm-tools` (no cargo-llvm-cov).
 set -eu
 cd "$(dirname "$0")/../.."
@@ -18,12 +18,15 @@ bindir=$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')
 shopt -s nullglob
 objects=()
 if [ "$suite" = rust ]; then
-  for bin in "${2:-target/debug/deps}"/*; do
+  # Older Cargo puts the test executables in target/debug/deps, newer ones in
+  # target/debug/build/<package>/<hash>/out (the new build-dir layout).
+  if [ -n "${2:-}" ]; then candidates=("$2"/*); else candidates=(target/debug/deps/* target/debug/build/*/*/out/*); fi
+  for bin in "${candidates[@]}"; do
     # Cargo's Linux test executables have no extension; skip libraries and metadata.
     [ -f "$bin" ] && [ -x "$bin" ] && [[ ${bin##*/} != *.* ]] || continue
     objects+=(-object "$bin")
   done
-  [ ${#objects[@]} -gt 0 ] || { echo "no test executables in ${2:-target/debug/deps}" >&2; exit 1; }
+  [ ${#objects[@]} -gt 0 ] || { echo "no test executables in ${2:-target/debug/deps or target/debug/build/*/*/out}" >&2; exit 1; }
 else
   objects=("${2:-target/debug/de-runtime}")
 fi
