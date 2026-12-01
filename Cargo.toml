@@ -21,7 +21,6 @@ deno_terminal = "=0.2.3"
 deno_unsync = { version = "0.4.4", default-features = false }
 v8 = { package = "deno_v8", version = "0.5.0", path = "./libs/deno_v8", default-features = false, features = ["simdutf"] }
 
-
 deno_crypto = { version = "0.274.0", path = "./ext/crypto" }
 deno_fetch = { version = "0.284.0", path = "./ext/fetch" }
 deno_fs = { version = "0.170.0", path = "./ext/fs" }
@@ -51,7 +50,6 @@ deno_runtime = { version = "0.268.0", path = "./runtime" }
 deno_snapshots = { version = "0.75.0", path = "./snapshot" }
 deno_subprocess_windows = { path = "./runtime/subprocess_windows", version = "0.55.0" }
 serde_v8 = { version = "0.322.0", path = "./libs/serde_v8", default-features = false }
-
 
 # widely used libraries
 anyhow = "1.0.57"
@@ -155,8 +153,6 @@ web-transport-proto = "0.2.7"
 webpki-roots = "1.0.10"
 which = { version = "8.0.0", default-features = false }
 
-
-
 dunce = "1.0.5"
 rustc-hash = "2.1.1"
 unicode-normalization = "0.1"
@@ -165,8 +161,6 @@ pkcs1 = { version = "0.8.0", features = ["std"] }
 pkcs8 = { version = "0.11.0", features = ["std"] }
 spki = { version = "0.8.1", features = ["std"] }
 x509-parser = "0.15.0"
-
-
 
 # geometry
 cssparser = "0.36.0"
@@ -187,115 +181,11 @@ windows-sys = { version = "0.59.0", features = ["Win32_Foundation", "Win32_Media
 codegen-units = 1
 incremental = false
 lto = true
-opt-level = 'z' # Optimize for size
+opt-level = 2
 split-debuginfo = "packed"
 debug = "line-tables-only"
 panic = "abort"
 
-[profile.release-with-debug]
-inherits = "release-lite"
-debug = true
-
-# Faster to compile than `release` but with similar performance.
-[profile.release-lite]
-inherits = "release"
-# Re-enable incremental here (release/bench are non-incremental for deterministic
-# codegen layout); release-lite is the local iteration profile, so keep it fast.
-incremental = true
-codegen-units = 128
-lto = "thin"
-
-[profile.dev.package.num-bigint-dig]
-opt-level = 3
-
 # rusty-v8 needs at least -O1 to not miscompile
 [profile.dev.package.v8]
 opt-level = 1
-
-[profile.dev.package.sha2]
-opt-level = 3
-
-[profile.release.package.async-compression]
-opt-level = 3
-[profile.release.package.base64-simd]
-opt-level = 3
-[profile.release.package.brotli]
-opt-level = 3
-[profile.release.package.brotli-decompressor]
-opt-level = 3
-[profile.release.package.bytes]
-opt-level = 3
-[profile.release.package.deno_core]
-opt-level = 3
-[profile.release.package.deno_crypto]
-opt-level = 3
-[profile.release.package.deno_fetch]
-opt-level = 3
-[profile.release.package.deno_http]
-opt-level = 3
-[profile.release.package.deno_http_h1]
-opt-level = 3
-[profile.release.package.deno_net]
-opt-level = 3
-[profile.release.package.deno_runtime]
-opt-level = 3
-[profile.release.package.deno_tls]
-opt-level = 3
-[profile.release.package.deno_web]
-opt-level = 3
-[profile.release.package.deno_process]
-opt-level = 3
-[profile.release.package.deno_websocket]
-opt-level = 3
-[profile.release.package.fastwebsockets]
-opt-level = 3
-[profile.release.package.flate2]
-opt-level = 3
-[profile.release.package.futures-util]
-opt-level = 3
-[profile.release.package.futures-io]
-opt-level = 3
-[profile.release.package.futures-channel]
-opt-level = 3
-[profile.release.package.futures-sink]
-opt-level = 3
-[profile.release.package.futures-task]
-opt-level = 3
-[profile.release.package.futures-core]
-opt-level = 3
-[profile.release.package.hyper]
-opt-level = 3
-[profile.release.package.miniz_oxide]
-opt-level = 3
-[profile.release.package.num-bigint-dig]
-opt-level = 3
-[profile.release.package.rand]
-opt-level = 3
-[profile.release.package.serde]
-opt-level = 3
-[profile.release.package.serde_v8]
-opt-level = 3
-[profile.release.package.tokio]
-opt-level = 3
-[profile.release.package.url]
-opt-level = 3
-[profile.release.package.v8]
-opt-level = 3
-[profile.release.package.http]
-opt-level = 3
-[profile.release.package.http-body]
-opt-level = 3
-[profile.release.package.httparse]
-opt-level = 3
-[profile.release.package.mio]
-opt-level = 3
-[profile.release.package.fnv]
-opt-level = 3
-[profile.release.package.hyper-util]
-opt-level = 3
-[profile.release.package.httpdate]
-opt-level = 3
-[profile.release.package.deno_unsync]
-opt-level = 3
-[profile.release.package.twox-hash]
-opt-level = 3
