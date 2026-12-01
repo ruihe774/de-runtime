@@ -383,3 +383,107 @@ lockfile, 0 `oxc_*`); clean release build time was a wash (18.8 s vs 16.5 s).
   `de-runtime run` on a `.ts` copy of `keys.mjs`.
 - Trees/builds: `docs/swc-oxc-spike/only_swc`, `docs/swc-oxc-spike/only_oxc`
   (`cargo tree --prefix none`, timed `cargo build --release`).
+
+## Follow-up: can memory management move to `oxc_allocator`?
+
+**Verdict: no — not repo-wide. `oxc_allocator` is feasible, and intended,
+only inside the future oxc transpile shim (one arena per parse/transpile,
+per Recommended path step 1). Do not carry a line item for migrating the
+runtime's general memory management to it; the two migrations are
+independent, and conflating them would turn the shim into a rewrite of
+`libs/core`.**
+
+Survey method: textual occurrence counts (not runtime allocation counts)
+over first-party Rust — `cli/ runtime/ ext/ libs/ snapshot/`, 367 `.rs`
+files, ~195k LOC, excluding `vendor/` and the test suites. `oxc_allocator`
+API as of the spike's pin, 0.161.0 (inspected from the registry source;
+the main workspace `Cargo.lock` has zero `oxc_*` crates today).
+
+### Heap use in this repo
+
+| Type | Occurrences (files) | Where it concentrates |
+|---|---|---|
+| `String` | 1987 (184 f) | everywhere; `libs/core` 530, `ext/web` 307, `ext/crypto` 262 |
+| `Vec<`/`Vec::` | 414 (97 f) | `libs/core` 106, `ext/web` 76, `libs/http_h1` 50 |
+| `Box<` | 287 (84 f) | `libs/core` 182 — largely `Box<dyn Error/Future/FnOnce>` (~260 `dyn`/`Pin<Box>` sites in total) |
+| `HashMap` / `HashSet` / `BTreeMap` | 171 / 29 / 50 | `libs/core` module/inspector maps |
+| `Rc<` | 727 (77 f) | `ext/*` 433 (mostly the repeated `Rc<RefCell<OpState>>` op pattern), `libs/core` 251 |
+| `Arc<` | 252 (58 f) | workers, inspector, `Arc<Mutex<…>>` cross-thread state |
+| `Bytes`/`VecDeque` / `SmallVec` / `IndexMap` | 354 / 61 / 10 | http/io buffers |
+
+The dominant patterns are architectural, not incidental:
+
+- **Shared, mutable, long-lived state:** `ResourceTable =
+  BTreeMap<ResourceId, Rc<dyn Resource>>` (`libs/core/io/resource_table.rs`),
+  module maps holding `v8::Global<Module>`, `Rc<RefCell<OpState>>` in
+  nearly every op, `Arc<Mutex<…>>` for workers/inspector. These live as
+  long as the isolate.
+- **`'static + Send` async:** `Pin<Box<dyn Future>>`, tokio tasks,
+  `Box<dyn FnOnce>` callbacks (`libs/core/{event_loop,tasks,reactor*}.rs`)
+  must outlive any call frame and cross threads.
+- **RAII/`Drop` ownership:** files, sockets, processes, V8 handles are
+  cleaned up per object, on drop, at unpredictable times.
+- **Boundary-owned data:** `String`/`Vec<u8>`/`Bytes` flowing Rust ↔ V8
+  via `serde_v8`, and network/crypto buffers that are resized and escape
+  into other tasks.
+
+### What `oxc_allocator` 0.161 offers — and its hard constraints
+
+- `Allocator`: a bump arena over exponentially growing chunks.
+  `alloc(val) -> &mut T`, `alloc_str -> &'alloc str`, `alloc_slice_copy`,
+  `alloc_layout`; `reset()` keeps the largest chunk for reuse. Interior
+  `Cell` cursors make it usable through `&Allocator` and movable to
+  another thread (`Send`) but not shareable across threads (`!Sync`);
+  `AllocatorPool` (feature `pool`) covers multi-thread reuse.
+- Arena ports of std types: `Box<'alloc, T>`, `Vec<'alloc, T>`,
+  `HashMap<'alloc, K, V, FxBuildHasher>` (hashbrown), `HashSet`, and
+  `StringBuilder<'a>` — note there is **no arena `String`**; strings are
+  `&'alloc str` / `StringBuilder`. `CloneIn`/`FromIn`/`TakeIn` copy data
+  between arenas or across the arena boundary.
+- Constraints, compile-time enforced: **no `Drop` types** may be
+  allocated (a const assert on `needs_drop`, so nothing containing a std
+  `String`/`Vec`/`Box`, a `File`, or a V8 handle); everything is
+  `'alloc`-bounded and freed in bulk at `reset()`/drop; there are **no
+  `Rc`/`Arc`/`VecDeque`/`Bytes` equivalents**.
+
+### Mapping, and why repo-wide migration fails
+
+| Our usage | Arena analogue | Feasible? |
+|---|---|---|
+| oxc AST in the transpile shim (the 3 call sites: `cli/loader.rs`, `cli/import_permissions.rs`, `runtime/transpile.rs`) | native — the AST is born in the arena | Yes; already proven by Spike B (per-parse `Allocator::default()`) |
+| Transient scratch in one synchronous computation (temp vecs, string building) | `Vec::new_in`, `StringBuilder`, `alloc_str` | Case-by-case only, where profiling shows allocation heat; output copied out at the boundary can erase the win |
+| `Rc<RefCell<OpState>>`, `ResourceTable`, module/inspector maps | none (no refcounting, no `Drop`, `'alloc`-bounded) | No |
+| `Arc<Mutex<…>>`, tokio futures, worker state | none (`!Sync`, not `'static`) | No |
+| `Box<dyn Future/Error/Resource>` | `Box<'alloc, dyn …>` syntactically | No in practice — lifetime-bounded and `Drop`-forbidden; cannot sit in `'static` op/resource registries |
+| `String`/`Vec<u8>`/`Bytes` crossing the V8/network boundary | `&'alloc str`, arena `Vec` | No — the data must escape the arena, so conversion copies anyway |
+
+Two points that close the question:
+
+1. `oxc_allocator` is **not a `#[global_allocator]`** that can slide
+   under existing std types. Migrating means changing types
+   (`Vec` → `Vec<'alloc, _>`), threading an `&Allocator` and a lifetime
+   through every constructor and signature, and giving up parts of the
+   std trait surface — 84–184 files *per type*, including `deno_core`'s
+   public API (`OpState`, ops, resources).
+2. For isolate-lifetime state there is no reset point, so an arena
+   there only grows — strictly worse than the global allocator it would
+   replace. The arena pays off exactly where allocations are numerous,
+   short-lived, `Drop`-free and single-threaded per task, which in this
+   repo is the transpile pipeline and little else.
+
+### Recommendation
+
+1. When the oxc shim is built (Recommended path step 1), scope the
+   arena to it: create/reuse one `Allocator` per parse+transpile, let
+   the AST/semantic/transform live and die in it, and return owned
+   `String`/source-map across the shim boundary (Spike B's
+   `oxc_transpile` already does this). Reuse via `reset()` in the
+   loader, or `AllocatorPool` if transpilation is ever parallelised.
+   Never let `'alloc` leak into the shim's public types.
+2. Keep std memory management (`Rc`/`Arc`/`Box<dyn …>`/`Bytes`)
+   everywhere else; it is load-bearing for the async, multi-isolate,
+   RAII design.
+3. Revisit only with profile data: a future short-lived,
+   single-threaded, `Drop`-free subsystem (e.g. a lint/format-style
+   pass over source text) would be a candidate for a local arena.
+   Nothing in this survey qualifies today.
