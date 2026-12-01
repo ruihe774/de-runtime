@@ -89,6 +89,9 @@ check_absent() {
 
 check "hello"                    0 "hi"            -- run hello.js
 check "web apis"                 0 "ok"            -- run -A web_apis.ts
+# C is available on every Unix host; Windows gets its locale from the OS.
+LC_ALL=C LANG=C unix_only check "web apis: locale propagation" 0 "ok" \
+  -- run -A web_apis.ts en-US-u-va-posix
 check "web locks"                0 "ok"            -- run locks.js
 check "geometry"                 0 "ok"            -- run geometry.js
 check "console: inspect and formatting" 0 'plain 1 { a: 1 }

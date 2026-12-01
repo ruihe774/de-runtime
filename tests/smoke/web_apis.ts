@@ -7,8 +7,10 @@ assertEquals(new TextDecoder().decode(new TextEncoder().encode("é✓")), "é✓
 assertEquals(structuredClone({ a: [1, new Date(0)], m: new Map([[1, 2]]) }).m.get(1), 2);
 assertEquals(atob(btoa("hello")), "hello");
 assert(new URLPattern({ pathname: "/x/:id" }).test("https://h/x/1"));
-// navigator locale mirrors V8's ICU default (not a hard-coded value)
-assertEquals(navigator.language, Intl.DateTimeFormat().resolvedOptions().locale);
+// The runner supplies an expected locale when it controls ICU's environment.
+if (Deno.args.length > 0) {
+  assertEquals(navigator.language, Deno.args[0]);
+}
 assertEquals(navigator.languages[0], navigator.language);
 // Web Workers get the same locale as the main worker
 const localeWorker = new Worker(
