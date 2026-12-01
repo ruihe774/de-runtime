@@ -206,13 +206,23 @@ check "unstable API without its flag" 70 "Unstable API 'Worker.deno.permissions'
   -- run -A --enable-testing-features-do-not-use workers_unstable.js
 check "worker: unsupported options warn" 0 "Warning: env, workerData option(s) are not supported for web Workers" -- run -A workers_options.js
 check "remote modules: tls, --cert, gzip, https->http" 0 "ok" -- run -A remote_tls.ts
+# GNU `timeout` is not on macOS by default (coreutils ships it as `gtimeout`);
+# the pty runner stops itself after 30s, so without one of them just run it.
+if command -v timeout >/dev/null 2>&1; then timeout_cmd=timeout
+elif command -v gtimeout >/dev/null 2>&1; then timeout_cmd=gtimeout
+else timeout_cmd=; fi
+pty_run() {
+  if [ -n "$timeout_cmd" ]; then "$timeout_cmd" 60 python3 pty_run.py "$@"
+  else python3 pty_run.py "$@"; fi
+}
+
 # check_pty <name> <exit code> <output substring> <answers> -- <args...>: like check, on a terminal
 # whose permission prompts get <answers> (see pty_run.py).
 check_pty() {
   local name=$1 want_code=$2 want_out=$3 answers=$4; shift 5
   local out code
   if [ "$windows" = 1 ]; then echo "skip $name (needs a Unix pty)"; skipped=$((skipped + 1)); return; fi
-  out=$(timeout 60 python3 pty_run.py "$answers" "$BIN" "$@" 2>&1); code=$?
+  out=$(pty_run "$answers" "$BIN" "$@" 2>&1); code=$?
   if [ "$code" = "$want_code" ] && [[ "$out" == *"$want_out"* ]]; then
     echo "ok   $name"; pass=$((pass + 1))
   else
@@ -235,7 +245,7 @@ check_absent_pty() {
   local name=$1 unwanted=$2; shift 3
   local out
   if [ "$windows" = 1 ]; then echo "skip $name (needs a Unix pty)"; skipped=$((skipped + 1)); return; fi
-  out=$(timeout 60 python3 pty_run.py yyy "$BIN" "$@" 2>&1)
+  out=$(pty_run yyy "$BIN" "$@" 2>&1)
   if [[ "$out" != *"$unwanted"* ]]; then
     echo "ok   $name"; pass=$((pass + 1))
   else

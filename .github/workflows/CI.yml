@@ -214,10 +214,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # .cargo/config.toml uses ld64.lld for aarch64 macOS.
-      - name: Install LLD
+      # .cargo/config.toml uses ld64.lld for aarch64 macOS; coreutils provides
+      # `gtimeout` (macOS has no `timeout`) for the smoke test.
+      - name: Install LLD and coreutils
         run: |
-          brew install lld
+          brew install lld coreutils
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
 
       - name: Build
@@ -354,9 +355,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install LLD
+      # coreutils provides `gtimeout` (macOS has no `timeout`) for the smoke test.
+      - name: Install LLD and coreutils
         run: |
-          brew install lld
+          brew install lld coreutils
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
 
       - uses: Swatinem/rust-cache@v2

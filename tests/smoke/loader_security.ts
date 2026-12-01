@@ -5,7 +5,10 @@
 // Runs de-runtime children against a local server.
 import { assert, assertEquals, toFileUrl } from "./assert.ts";
 
-const dir = Deno.makeTempDirSync();
+// A real path: the children resolve their main module against their working
+// directory, which is the canonical one (macOS's `/var` is a symlink to
+// `/private/var`), and errors name it.
+const dir = Deno.realPathSync(Deno.makeTempDirSync());
 const fileUrl = (name: string) => `${toFileUrl(dir)}/${name}`;
 
 /** An inline source map that claims `file` as the module's only source. */
