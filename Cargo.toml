@@ -4,6 +4,7 @@
 resolver = "2"
 members = ["cli", "libs/ops/compile_test_runner", "snapshot", "tests/util/server"]
 default-members = ["cli", "snapshot"]
+exclude = ["vendor"]
 
 [workspace.package]
 authors = ["the Deno authors"]
@@ -176,6 +177,16 @@ tokio-vsock = "0.7"
 # windows deps
 junction = "=1.4.2"
 windows-sys = { version = "0.59.0", features = ["Win32_Foundation", "Win32_Media", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_WindowsProgramming", "Wdk", "Wdk_System", "Wdk_System_SystemInformation", "Win32_Security", "Win32_System_Pipes", "Wdk_Storage_FileSystem", "Win32_System_Registry", "Win32_System_Kernel", "Win32_System_Threading", "Win32_UI", "Win32_UI_Shell"] }
+
+[patch.crates-io]
+deno_ast = { path = "vendor/deno_ast" }
+deno_error = { path = "vendor/deno_error" }
+deno_error_macro = { path = "vendor/deno_error_macro" }
+deno_media_type = { path = "vendor/deno_media_type" }
+deno_native_certs = { path = "vendor/deno_native_certs" }
+deno_path_util = { path = "vendor/deno_path_util" }
+deno_terminal = { path = "vendor/deno_terminal" }
+deno_unsync = { path = "vendor/deno_unsync" }
 
 [profile.release]
 codegen-units = 1
