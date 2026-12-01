@@ -1,4 +1,4 @@
-> Notes from removing Node compatibility from `runtime`, kept as a guide for merging upstream changes. Counts are from the time of the removal.
+> Record of removing Node compatibility from `runtime`. It was first done as a spike; the removal is complete and part of the tree. Counts are from the time of the removal. Useful when merging upstream changes that touch `deno_node`.
 
 # Removing deno_node from `runtime`
 
@@ -26,7 +26,7 @@ JS
 ## Globals / APIs lost
 `process`, `Buffer`, `setImmediate`, `clearImmediate`, `global`; all `node:*` imports/require; `Worker` `{type:"node"}`/worker_threads; process IPC (`Deno.Command` `ipc` option compiled in ext/process but nothing consumed it). Not provided as shims. Everything in `Deno.*` kept (109 keys, same as before). setTimeout/setInterval/clear* are now web timers (ids are numbers, not Timeout objects; `.unref()` objects gone, use `Deno.unrefTimer`).
 
-## Entanglement / surprises
+## Entanglement / surprises (at the time)
 - Only real hard deps from other ext crates: ext/crypto needs `internals.kKeyObject` (was defined in ext/node constants.ts) — fixed with a 1-line shim. Nothing else in deno_process/os/fs/io/net/http/websocket/fetch/web imports deno_node; they only have comments, optional hooks (ext/http 02_websocket.ts node-socket branch, fetch/websocket inspector hooks), and ext/process `needsNpmProcessState` / `kExtraStdio` (inert w/o node). The ext crates were not edited at the time of the removal.
 - ext/napi depended on deno_node; it is no longer in the tree.
 - The `internals.uint8ArrayToHex` capture was node-buffer only.

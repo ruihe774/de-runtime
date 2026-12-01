@@ -1,17 +1,23 @@
 # De-runtime development guide
 
-De-runtime is a fork of `denoland/deno` reduced to the core runtime (see README.md).
-The `upstream` remote, if configured, points to `denoland/deno`.
+De-runtime is a fork of `denoland/deno` reduced to the core runtime (see README.md; release notes in CHANGES.md).
+It has diverged from upstream on purpose (own CLI, no Node compat, AWS-LC-only crypto, vendored crates), so there is no
+goal of staying mergeable. The `upstream` remote, if configured, points to `denoland/deno` and is a source to cherry-pick from.
 
 ## Layout
 
-- `cli/` — the binary: `flags.rs` (argument parsing), `loader.rs` (module loader + TS transpile),
-  `worker.rs` (worker construction, event-loop driver), `remote.rs` (remote module fetch + on-disk cache),
+- `cli/` — the `de-runtime` binary (`run` and `eval` only): `flags.rs` (argument parsing), `loader.rs` (module loader +
+  TS transpile), `worker.rs` (worker construction, event-loop driver), `remote.rs` (remote module fetch + on-disk cache),
   `import_permissions.rs` (`--allow-import` and dynamic-import read checks), `certs.rs` (root cert store from
-  `--cert`), `wording.rs` (upstream's module-load error messages).
+  `--cert`), `wording.rs` (upstream's module-load error messages), `logger.rs`, `version.rs` (+ `build.rs`, `version.txt`),
+  `test_ops.rs` (ops for the conformance harness, behind `--enable-testing-features-do-not-use`).
 - `snapshot/` — build script producing the V8 startup snapshot.
 - `runtime/` — `deno_runtime`: worker assembly, bootstrap JS (`runtime/js/`), permissions.
-- `ext/` — extensions (Rust ops + JS). `libs/` — `deno_core` and friends.
+- `ext/` — extensions (Rust ops + JS). `ext/telemetry` is an inert stub kept for the crate/extension names.
+- `libs/` — `deno_core` (`core`, `ops`, `serde_v8`, `deno_v8`, `maybe_sync`), `http_h1`, `inspector_server`.
+- `vendor/` — registry `deno_*` crates (`deno_ast`, `deno_error`, `deno_media_type`, ...) patched in through
+  `[patch.crates-io]` in `Cargo.toml`; edit them here (the directory is excluded from the workspace).
+- `docs/` — records of finished work (`go-aws-lc.md`, `no-node.md`, `cli-survey.md`) and `old-deps.py`.
 - `tests/smoke/` — end-to-end tests: `tests/smoke/run.sh [binary]`.
 - `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
   `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).
@@ -46,6 +52,9 @@ The `upstream` remote, if configured, points to `denoland/deno`.
   with `cargo test` and `report.sh rust [deps-directory]` (default `target/debug/deps`). `codecov.yml` carries `wpt` (PR-only)
   forward. Locally: build with that env var, run a suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
   `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
+- `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
+  (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `docs/old-deps.py` report) and the
+  `release` job.
 - `--inspect*` start `libs/inspector_server` (`create_inspector_server` in `cli/worker.rs`); `MainWorker` registers with it.
   Web Workers reach the debugger through `WorkerConfig::main_inspector_session_tx`. Upstream's SIGUSR1 activation is left out.
 
@@ -69,16 +78,21 @@ cargo clippy -p de-runtime
   arguments). Also update the lazily-initialised `args` list in `worker.rs` (same relative order as the `lazy_init`
   entries), the `deps` list in `runtime/shared.rs`, and the JS globals in `runtime/js/90_deno_ns.js` and `98_global_scope_*.js`.
 - Extension JS is baked into the snapshot; rebuild after changing it.
-- No Node compat: do not reintroduce `node:`-dependent code in `ext/*`.
-- `deno_*` crate names stay unchanged so upstream changes remain mergeable.
-- `cli/version.txt` is the Deno version the fork implements (`Deno.version.deno`, `Deno/x.y.z` user agent). Update it
-  with every merge from upstream (it is the `version.txt` upstream keeps in `cli/lib/`).
+- No Node compat (see `docs/no-node.md`) and one crypto provider, AWS-LC (see `docs/go-aws-lc.md`): do not
+  reintroduce `node:`-dependent code or RustCrypto implementation crates.
+- `deno_*` crate names are kept as they are.
+- `cli/version.txt` is the Deno version the fork implements (`Deno.version.deno`, `Deno/x.y.z` user agent); the
+  runtime's own version is `cli/Cargo.toml` (`<deno version>+post.<n>`).
+- Toolchain is pinned in `rust-toolchain.toml`; `.cargo/config.toml` denies clippy warnings and sets
+  `--cfg tokio_unstable`. New dependency versions must be at least 3 days old (`global-min-publish-age`).
+- Releases: add a `## <version> - <date>` section to `CHANGES.md` (newest first); the CI `release` job publishes it
+  as the notes of tag `v<version>`.
 - Permission prompts: the runtime prompts (upstream's `TtyPrompter`) when stdin and stderr are terminals; otherwise a
   missing permission is denied. `--no-prompt`/`DENO_NO_PROMPT=1` turn it off. `--allow-import` is enforced by
   `cli/import_permissions.rs`. `tests/smoke/pty_run.py` drives prompts on a pty (answer after the prompt is displayed:
   the prompt flushes pending input).
 - Module loading checks (`cli/import_permissions.rs`, `cli/loader.rs`) decide on `ModuleLoadOptions::importer`, a
-  fork addition to `libs/core` (keep it across upstream merges): the real importing module. The `ModuleLoadReferrer`
+  fork addition to `libs/core`: the real importing module. The `ModuleLoadReferrer`
   passed to `load` is source-mapped (a module's source map can claim any file) and only gives the position for messages.
-- Keep changes minimal; add a smoke test in `tests/smoke/` for behaviour changes.
+- Add a smoke test in `tests/smoke/` for behaviour changes.
 - Commit messages: imperative, descriptive subject. No force pushes.

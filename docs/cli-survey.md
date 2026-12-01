@@ -1,6 +1,6 @@
-> Written against upstream `d196f635`. Paths under `cli/` refer to Deno's original CLI, which this fork replaced; the `libs/*` crate analysis still applies.
+> Record of the survey that preceded the fork's CLI. It was written against upstream `d196f635`, before `cli/` was replaced by the small `run`/`eval` CLI of this repo; it describes Deno's original `cli/`, not this one. The `libs/*` crate analysis was the basis for what was kept. Nothing here is outstanding: the findings were acted on, or rejected where noted in section 4.
 
-# Deno CLI-side survey: what a `deno run`-only CLI needs
+# Deno CLI-side survey: what a `deno run`-only CLI needed
 
 Snapshot: `denoland/deno` @ d196f635 (2026-11-28), `deno` 2.9.8, `deno_core` 0.413.0, `deno_runtime` 0.268.0.
 Numbers: LOC = `wc -l` of `*.rs` (tests dirs excluded where noted). Crate counts = unique `name version` pairs from
@@ -143,7 +143,9 @@ Risk: after End-of-development, these keep working on crates.io but won't track 
 
 Totals to delete from `cli/`: deploy/tunnel/desktop/publish/pack/framework/upgrade/x ≈ **~33k LOC** (+ `tools/` rest: lint 9.3k, test 7.1k, pm 7.0k, bundle 4.9k, installer 4.0k, coverage 3.5k, repl 2.6k, bench 1.4k, jupyter 0.7k, init 0.6k, fmt 3.0k, doc, info, clean, compile 1.6k, lsp 40k).
 
-## 4. Recommended essential subset for the CLI side (`deno run`-only)
+## 4. Recommended essential subset for the CLI side (`deno run`-only), as of the survey
+
+What was built instead: a new `cli/` of about 3.4k LOC with its own flag parser (no `deno_cli_parser`, `Flags`, `CliOptions` or `CliFactory`), remote-module fetch and cache, and no graph builder, npm, JSR, lockfile, `deno.json` or type checker; `deno_lib` and `cli/rt` were removed. Point 3 below was followed; the npm/JSR/lockfile parts of point 1 were not.
 
 1. **Keep**: `cli/lib` (deno_lib), `deno_runtime`/`deno_core`/`deno_v8` (runtime survey elsewhere), `libs/{resolver,config,package_json,npmrc,lockfile,cache_dir,node_resolver,npm,npm_cache,npm_installer(optionally)}` — published crates.
    From `cli/`: `factory.rs` (trimmed), `module_loader.rs`, `graph_util.rs`, `graph_container.rs`, `file_fetcher.rs`, `http_util.rs`, `npm.rs`, `jsr.rs`(parts), `worker.rs`, `cache/{cache_db,caches,code_cache,module_info,node}.rs`, `args/{flags,mod}.rs` (trimmed), `tools/run/mod.rs`, minimal `lib.rs`, minimal `util/`.  ≈ 15–18k LOC.
@@ -154,6 +156,8 @@ Totals to delete from `cli/`: deploy/tunnel/desktop/publish/pack/framework/upgra
 5. Notable: `deno_v8` facade lets `deno_core` be built against rusty_v8 150.x today; v8 is already at 152.x on crates.io — bumping requires touching `libs/deno_v8` and possibly `deno_core` (64k LOC) for API breaks. Lock that surface early.
 
 ## 5. Caveats
+
+(Measurement notes from the time of the survey.)
 
 * Dep counts are host-target only and by `name+version`; some crates appear in two versions (e.g. `base64` 0.22/0.23, `fastwebsockets`). "Exclusive" per-direct-dep counts are tiny because everything shares swc/tokio/hyper/serde — closures are the better metric.
 * LOC counts are physical lines, include comments/blank, exclude `tests/` dirs; `libs/cli_parser/src/tests*.rs` (11.7k) is included in its 22.4k.
