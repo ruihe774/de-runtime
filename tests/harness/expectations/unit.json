@@ -50,9 +50,6 @@
       "httpServerHttp2AutomaticCompressionCanBeDisabled": "needs node:http2 (shimmed to throw)",
       "httpServerHttp2CancelBeforeNativeResponse": "needs node:http2 (shimmed to throw)"
     },
-    "tests/unit/streams_test.ts": {
-      "decompressionStreamInvalidGzipStillReported": "asserts flate2's error text, which Deno passes through: flate2 >= 1.1.11 rejects an unfinished gzip stream with \"incomplete deflate stream\" before the checksum error (still a TypeError; tests/smoke/web_apis.ts checks the class)"
-    },
     "tests/unit/version_test.ts": {
       "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"
     },
