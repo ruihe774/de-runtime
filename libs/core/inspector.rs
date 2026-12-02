@@ -86,9 +86,9 @@ struct NetworkDataEntry {
   is_streaming: bool,
 }
 
-/// Bounded per-isolate buffer of request/response bodies, keyed by
-/// CDP `requestId`. Sized to keep peak memory usage predictable so that
-/// long-running processes attached to a debugger don't grow unbounded.
+/// Bounded per-session buffer of request/response bodies, keyed by
+/// CDP `requestId`. Sized to keep each session's peak memory usage predictable
+/// so long-running processes attached to a debugger don't grow unbounded.
 #[derive(Debug, Default)]
 struct NetworkDataBuffer {
   entries: HashMap<String, NetworkDataEntry>,
@@ -127,6 +127,118 @@ impl NetworkDataBuffer {
   fn erase(&mut self, request_id: &str) {
     if self.entries.remove(request_id).is_some() {
       self.order.retain(|id| id != request_id);
+    }
+  }
+
+  /// Capture body data for this session's Network.* command handlers, then
+  /// prepare the event for delivery. `dataSent` is capture-only; `dataReceived`
+  /// always reports timing/counts, but includes data only while this session
+  /// is streaming the request.
+  fn capture_event(
+    &mut self,
+    event_name: &str,
+    params: &mut serde_json::Value,
+  ) -> bool {
+    let request_id = params.get("requestId").and_then(|v| v.as_str());
+    match event_name {
+      "Network.requestWillBeSent" => {
+        let Some(request_id) = request_id else {
+          return true;
+        };
+        let charset = params
+          .get("charset")
+          .and_then(|v| v.as_str())
+          .map(|s| s.to_string());
+        let has_post_data = params
+          .pointer("/request/hasPostData")
+          .and_then(|v| v.as_bool())
+          .unwrap_or(false);
+        let mut entry = NetworkDataEntry {
+          request_charset: charset,
+          is_request_finished: !has_post_data,
+          ..NetworkDataEntry::default()
+        };
+        if let Some(post_data) =
+          params.pointer("/request/postData").and_then(|v| v.as_str())
+        {
+          extend_capped(&mut entry.post_data, post_data.as_bytes());
+        }
+        self.insert(request_id, entry);
+        true
+      }
+      "Network.responseReceived" => {
+        if let Some(entry) = request_id.and_then(|id| self.get_mut(id)) {
+          entry.response_charset = params
+            .pointer("/response/charset")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        }
+        true
+      }
+      "Network.loadingFinished" => {
+        if let Some(request_id) = request_id
+          && let Some(entry) = self.get_mut(request_id)
+        {
+          entry.is_response_finished = true;
+          if entry.is_streaming {
+            self.erase(request_id);
+          }
+        }
+        true
+      }
+      "Network.loadingFailed" => {
+        if let Some(request_id) = request_id {
+          self.erase(request_id);
+        }
+        true
+      }
+      "Network.dataReceived" => {
+        if let Some(entry) = request_id.and_then(|id| self.get_mut(id)) {
+          if entry.is_streaming {
+            return true;
+          }
+          if let Some(data_b64) = params.get("data").and_then(|v| v.as_str())
+            && let Ok(bytes) = base64::Engine::decode(
+              &base64::engine::general_purpose::STANDARD,
+              data_b64,
+            )
+          {
+            extend_capped(&mut entry.data, &bytes);
+          }
+        }
+        // Even an untracked or evicted request must not leak body data to a
+        // session that has not requested streamResourceContent for it.
+        if let Some(params) = params.as_object_mut() {
+          params.remove("data");
+        }
+        true
+      }
+      "Network.dataSent" => {
+        let Some(request_id) = request_id else {
+          return true;
+        };
+        let Some(entry) = self.get_mut(request_id) else {
+          return false;
+        };
+        if params
+          .get("finished")
+          .and_then(|v| v.as_bool())
+          .unwrap_or(false)
+        {
+          entry.is_request_finished = true;
+          return false;
+        }
+        if let Some(data_b64) = params.get("data").and_then(|v| v.as_str())
+          && let Ok(bytes) = base64::Engine::decode(
+            &base64::engine::general_purpose::STANDARD,
+            data_b64,
+          )
+        {
+          extend_capped(&mut entry.post_data, &bytes);
+        }
+        false
+      }
+      _ => true,
     }
   }
 }
@@ -480,11 +592,6 @@ struct JsRuntimeInspectorState {
   auto_attach_enabled: Rc<Cell<bool>>,
   auto_attach_wait_for_debugger_on_start: Rc<Cell<bool>>,
   discover_targets_enabled: Rc<Cell<bool>>,
-  /// Shared buffer of captured Network.* request/response bodies, populated
-  /// from `op_inspector_emit_network_event` and read by the dispatcher
-  /// when handling `Network.getResponseBody`/`getRequestPostData`/
-  /// `streamResourceContent`.
-  network_data: Rc<RefCell<NetworkDataBuffer>>,
   network_subscribers: NetworkSubscribers,
 }
 
@@ -689,7 +796,6 @@ impl JsRuntimeInspectorState {
                 self.auto_attach_wait_for_debugger_on_start.clone(),
                 self.discover_targets_enabled.clone(),
                 self.flags.clone(),
-                self.network_data.clone(),
                 self.network_subscribers.clone(),
               );
 
@@ -923,7 +1029,6 @@ impl JsRuntimeInspector {
       auto_attach_enabled: Rc::new(Cell::new(false)),
       auto_attach_wait_for_debugger_on_start: Rc::new(Cell::new(false)),
       discover_targets_enabled: Rc::new(Cell::new(false)),
-      network_data: Rc::new(RefCell::new(NetworkDataBuffer::default())),
       network_subscribers: Default::default(),
     });
     let client = Box::new(JsRuntimeInspectorClient(state.clone()));
@@ -1263,118 +1368,6 @@ impl JsRuntimeInspector {
     rx
   }
 
-  /// Capture an incoming `Network.*` event payload into the shared body buffer
-  /// before it is broadcast to sessions. Called from
-  /// `op_inspector_emit_network_event` so subsequent
-  /// `Network.getResponseBody`/`streamResourceContent`/`getRequestPostData`
-  /// CDP commands have something to return.
-  ///
-  /// Returns `true` if the event should still be broadcast to sessions, or
-  /// `false` if the event was fully consumed by the buffer. Matches Node's
-  /// `NetworkAgent`: `dataSent` is purely a capture event, and `dataReceived`
-  /// is only forwarded once `streamResourceContent` has flipped the entry
-  /// into streaming mode.
-  pub fn capture_network_event(
-    &self,
-    event_name: &str,
-    params: &serde_json::Value,
-  ) -> bool {
-    let Some(request_id) = params.get("requestId").and_then(|v| v.as_str())
-    else {
-      return true;
-    };
-
-    let mut buf = self.state.network_data.borrow_mut();
-    match event_name {
-      "Network.requestWillBeSent" => {
-        let charset = params
-          .get("charset")
-          .and_then(|v| v.as_str())
-          .map(|s| s.to_string());
-        let has_post_data = params
-          .pointer("/request/hasPostData")
-          .and_then(|v| v.as_bool())
-          .unwrap_or(false);
-        let mut entry = NetworkDataEntry {
-          request_charset: charset,
-          is_request_finished: !has_post_data,
-          ..NetworkDataEntry::default()
-        };
-        if let Some(post_data) =
-          params.pointer("/request/postData").and_then(|v| v.as_str())
-        {
-          extend_capped(&mut entry.post_data, post_data.as_bytes());
-        }
-        buf.insert(request_id, entry);
-        true
-      }
-      "Network.responseReceived" => {
-        if let Some(entry) = buf.get_mut(request_id) {
-          entry.response_charset = params
-            .pointer("/response/charset")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string());
-        }
-        true
-      }
-      "Network.loadingFinished" => {
-        if let Some(entry) = buf.get_mut(request_id) {
-          entry.is_response_finished = true;
-          if entry.is_streaming {
-            buf.erase(request_id);
-          }
-        }
-        true
-      }
-      "Network.loadingFailed" => {
-        buf.erase(request_id);
-        true
-      }
-      "Network.dataReceived" => {
-        let Some(entry) = buf.get_mut(request_id) else {
-          // No tracked request — pass through to the wire.
-          return true;
-        };
-        if entry.is_streaming {
-          // Streaming mode: bypass the buffer and forward to sessions.
-          return true;
-        }
-        if let Some(data_b64) = params.get("data").and_then(|v| v.as_str())
-          && let Ok(bytes) = base64::Engine::decode(
-            &base64::engine::general_purpose::STANDARD,
-            data_b64,
-          )
-        {
-          extend_capped(&mut entry.data, &bytes);
-        }
-        false
-      }
-      "Network.dataSent" => {
-        let Some(entry) = buf.get_mut(request_id) else {
-          return false;
-        };
-        if params
-          .get("finished")
-          .and_then(|v| v.as_bool())
-          .unwrap_or(false)
-        {
-          entry.is_request_finished = true;
-          return false;
-        }
-        if let Some(data_b64) = params.get("data").and_then(|v| v.as_str())
-          && let Ok(bytes) = base64::Engine::decode(
-            &base64::engine::general_purpose::STANDARD,
-            data_b64,
-          )
-        {
-          extend_capped(&mut entry.post_data, &bytes);
-        }
-        false
-      }
-      _ => true,
-    }
-  }
-
   /// Whether any live session on this isolate is recording Network events.
   pub fn has_network_subscribers(&self) -> bool {
     self
@@ -1397,20 +1390,24 @@ impl JsRuntimeInspector {
       .iter()
       .filter_map(Weak::upgrade)
       .collect();
-    if subscribers.is_empty()
-      || !self.capture_network_event(event_name, &params)
-    {
-      return;
-    }
-    let notification =
-      json!({ "method": event_name, "params": params }).to_string();
     for session in subscribers {
-      if session.state.network_enabled.get() {
-        (session.state.send)(InspectorMsg {
-          kind: InspectorMsgKind::Notification,
-          content: notification.clone(),
-        });
+      if !session.state.network_enabled.get() {
+        continue;
       }
+      let mut session_params = params.clone();
+      if !session
+        .state
+        .network_data
+        .borrow_mut()
+        .capture_event(event_name, &mut session_params)
+      {
+        continue;
+      }
+      // Release all RefCell borrows before invoking the session's callback.
+      (session.state.send)(InspectorMsg::notification(json!({
+        "method": event_name,
+        "params": session_params,
+      })));
     }
   }
 
@@ -1473,7 +1470,6 @@ impl JsRuntimeInspector {
           .clone(),
         inspector.state.discover_targets_enabled.clone(),
         inspector.state.flags.clone(),
-        inspector.state.network_data.clone(),
         inspector.state.network_subscribers.clone(),
       );
 
@@ -1919,7 +1915,7 @@ struct InspectorSessionState {
   debugger_enabled: Cell<bool>,
   // Inspector flags (shared with JsRuntimeInspectorState) for checking waiting_for_session
   flags: Rc<RefCell<InspectorFlags>>,
-  // Shared body buffer used by the Network.* command handlers.
+  // Session-local body buffer used by the Network.* command handlers.
   network_data: Rc<RefCell<NetworkDataBuffer>>,
   network_subscribers: NetworkSubscribers,
 }
@@ -1949,7 +1945,6 @@ impl InspectorSession {
     auto_attach_wait_for_debugger_on_start: Rc<Cell<bool>>,
     discover_targets_enabled: Rc<Cell<bool>>,
     flags: Rc<RefCell<InspectorFlags>>,
-    network_data: Rc<RefCell<NetworkDataBuffer>>,
     network_subscribers: NetworkSubscribers,
   ) -> Rc<Self> {
     let state = InspectorSessionState {
@@ -1970,7 +1965,7 @@ impl InspectorSession {
       notify_waiting_for_disconnect: Cell::new(false),
       debugger_enabled: Cell::new(false),
       flags,
-      network_data,
+      network_data: Rc::new(RefCell::new(NetworkDataBuffer::default())),
       network_subscribers,
     };
 
@@ -2417,5 +2412,169 @@ impl Drop for LocalInspectorSession {
     if sessions.main_session_id == Some(self.session_id) {
       sessions.main_session_id = sessions.local.keys().next().copied();
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn start_request(buf: &mut NetworkDataBuffer, request_id: &str) {
+    assert!(buf.capture_event(
+      "Network.requestWillBeSent",
+      &mut json!({ "requestId": request_id, "request": {} }),
+    ));
+    assert!(buf.capture_event(
+      "Network.responseReceived",
+      &mut json!({
+        "requestId": request_id,
+        "response": { "charset": "utf-8" },
+      }),
+    ));
+  }
+
+  fn data_received(request_id: &str, bytes: &[u8]) -> serde_json::Value {
+    json!({
+      "requestId": request_id,
+      "timestamp": 1.25,
+      "dataLength": bytes.len(),
+      "encodedDataLength": 0,
+      "data": encode_b64(bytes),
+    })
+  }
+
+  fn finish_request(buf: &mut NetworkDataBuffer, request_id: &str) {
+    assert!(buf.capture_event(
+      "Network.loadingFinished",
+      &mut json!({ "requestId": request_id }),
+    ));
+  }
+
+  fn response_body(
+    buf: &mut NetworkDataBuffer,
+    request_id: &str,
+  ) -> serde_json::Value {
+    build_get_response_body(buf, request_id)
+      .unwrap_or_else(|error| panic!("{}", error.message()))
+  }
+
+  #[test]
+  fn network_data_received_keeps_metrics_and_buffers_body() {
+    let mut buf = NetworkDataBuffer::default();
+    start_request(&mut buf, "request");
+    for bytes in [b"hello".as_slice(), b" world".as_slice()] {
+      let mut params = data_received("request", bytes);
+      let mut expected = params.clone();
+      expected.as_object_mut().unwrap().remove("data");
+      assert!(buf.capture_event("Network.dataReceived", &mut params));
+      assert_eq!(params, expected);
+    }
+    finish_request(&mut buf, "request");
+    assert_eq!(
+      response_body(&mut buf, "request"),
+      json!({ "body": "hello world", "base64Encoded": false }),
+    );
+  }
+
+  #[test]
+  fn network_data_received_untracked_requests_omit_data() {
+    let mut buf = NetworkDataBuffer::default();
+    for mut params in [
+      data_received("unknown", b"body"),
+      json!({ "data": encode_b64(b"body"), "dataLength": 4 }),
+    ] {
+      let mut expected = params.clone();
+      expected.as_object_mut().unwrap().remove("data");
+      assert!(buf.capture_event("Network.dataReceived", &mut params));
+      assert_eq!(params, expected);
+    }
+  }
+
+  #[test]
+  fn network_response_bodies_are_session_local() {
+    let mut first = NetworkDataBuffer::default();
+    let mut second = NetworkDataBuffer::default();
+    for buf in [&mut first, &mut second] {
+      start_request(buf, "request");
+      assert!(buf.capture_event(
+        "Network.dataReceived",
+        &mut data_received("request", b"body"),
+      ));
+      finish_request(buf, "request");
+    }
+    let expected = json!({ "body": "body", "base64Encoded": false });
+    assert_eq!(response_body(&mut first, "request"), expected);
+    assert!(first.get("request").is_none());
+    assert_eq!(response_body(&mut second, "request"), expected);
+  }
+
+  #[test]
+  fn network_streaming_is_session_local() {
+    let mut streaming = NetworkDataBuffer::default();
+    let mut buffered = NetworkDataBuffer::default();
+    for buf in [&mut streaming, &mut buffered] {
+      start_request(buf, "request");
+      assert!(buf.capture_event(
+        "Network.dataReceived",
+        &mut data_received("request", b"first"),
+      ));
+    }
+    let result = build_stream_resource_content(&mut streaming, "request")
+      .unwrap_or_else(|error| panic!("{}", error.message()));
+    assert_eq!(result, json!({ "bufferedData": encode_b64(b"first") }));
+
+    let original = data_received("request", b"second");
+    let mut streamed_params = original.clone();
+    let mut buffered_params = original.clone();
+    assert!(
+      streaming.capture_event("Network.dataReceived", &mut streamed_params)
+    );
+    assert!(
+      buffered.capture_event("Network.dataReceived", &mut buffered_params)
+    );
+    assert_eq!(streamed_params, original);
+    assert!(buffered_params.get("data").is_none());
+    assert!(streaming.get("request").unwrap().data.is_empty());
+    assert!(matches!(
+      build_get_response_body(&mut streaming, "request"),
+      Err(CdpError::InvalidParams(_)),
+    ));
+
+    finish_request(&mut streaming, "request");
+    assert!(streaming.get("request").is_none());
+    finish_request(&mut buffered, "request");
+    assert_eq!(
+      response_body(&mut buffered, "request"),
+      json!({ "body": "firstsecond", "base64Encoded": false }),
+    );
+  }
+
+  #[test]
+  fn network_buffer_limits_are_session_local() {
+    let mut first = NetworkDataBuffer::default();
+    let mut second = NetworkDataBuffer::default();
+    start_request(&mut first, "0");
+    start_request(&mut second, "0");
+    for id in 1..=NETWORK_BUFFER_MAX_REQUESTS {
+      start_request(&mut first, &id.to_string());
+    }
+    assert_eq!(first.entries.len(), NETWORK_BUFFER_MAX_REQUESTS);
+    assert_eq!(first.order.len(), NETWORK_BUFFER_MAX_REQUESTS);
+    assert!(first.get("0").is_none());
+    assert!(second.get("0").is_some());
+    let mut evicted = data_received("0", b"body");
+    assert!(first.capture_event("Network.dataReceived", &mut evicted));
+    assert!(evicted.get("data").is_none());
+
+    let entry = second.get_mut("0").unwrap();
+    entry.data = vec![b'a'; NETWORK_BUFFER_MAX_BYTES_PER_REQUEST - 1];
+    assert!(second.capture_event(
+      "Network.dataReceived",
+      &mut data_received("0", b"xyz"),
+    ));
+    let data = &second.get("0").unwrap().data;
+    assert_eq!(data.len(), NETWORK_BUFFER_MAX_BYTES_PER_REQUEST);
+    assert_eq!(data.last(), Some(&b'x'));
+    assert!(first.get("1").unwrap().data.is_empty());
   }
 }

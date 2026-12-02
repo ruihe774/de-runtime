@@ -1,14 +1,53 @@
 // Exercise the Network domain over the CLI inspector socket, without a
 // Node API or testing features in the target. Only the fixture host is allowed.
+let chunkController;
+const textHeaders = { "content-type": "text/plain; charset=utf-8" };
 const server = Deno.serve(
   { hostname: "127.0.0.1", port: 0, onListen() {} },
-  (req) => {
+  async (req) => {
     if (req.headers.get("upgrade") === "websocket") {
       const { socket, response } = Deno.upgradeWebSocket(req);
       socket.onmessage = (event) => socket.send(event.data);
       return response;
     }
     const path = new URL(req.url).pathname;
+    if (path.startsWith("/upload/")) {
+      const bytes = [...new Uint8Array(await req.arrayBuffer())];
+      return new Response(JSON.stringify(bytes), { headers: textHeaders });
+    }
+    if (path === "/chunks") {
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            chunkController = controller;
+            controller.enqueue(new TextEncoder().encode("first "));
+          },
+        }),
+        { headers: textHeaders },
+      );
+    }
+    if (path === "/redirect-none") {
+      return new Response("redirect body", {
+        status: 302,
+        headers: textHeaders,
+      });
+    }
+    const redirects = {
+      "/redirect": "/redirect-final",
+      "/redirect-loop": "/redirect-loop",
+      "/redirect-scheme": "data:text/plain,redirected",
+      "/redirect-invalid": "http://[",
+      "/redirect-denied": `http://127.0.0.2:${new URL(req.url).port}/`,
+      "/redirect-bad-port": "http://127.0.0.1:1/",
+      "/redirect-stream": "/redirect-final",
+    };
+    if (Object.hasOwn(redirects, path)) {
+      await req.arrayBuffer();
+      return new Response(null, {
+        status: path === "/redirect-stream" ? 307 : 302,
+        headers: { location: redirects[path] },
+      });
+    }
     if (path.startsWith("/cancel") || path.startsWith("/abort")) {
       return new Response(
         new ReadableStream({
@@ -42,26 +81,19 @@ const child = new Deno.Command(Deno.execPath(), {
 }).spawn();
 const stdout = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
 const stderr = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
-let ws;
+const clients = [];
 const timeout = setTimeout(() => {
   child.kill();
   console.error("Timed out waiting for inspector Network smoke test");
   Deno.exit(1);
-}, 15000);
+}, 30000);
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-try {
-  let output = "";
-  let match;
-  while (!(match = output.match(/Debugger listening on (ws:\/\/\S+)/))) {
-    const { value, done } = await stderr.read();
-    assert(!done, `Inspector did not start: ${output}`);
-    output += value;
-  }
-  ws = new WebSocket(match[1]);
+async function connect(inspectorUrl) {
+  const ws = new WebSocket(inspectorUrl);
   await new Promise((resolve, reject) => {
     ws.onopen = resolve;
     ws.onerror = reject;
@@ -78,14 +110,25 @@ try {
     }
   };
   let nextId = 0;
-  async function send(method, params = {}, sessionId) {
+  async function request(method, params, sessionId) {
     const id = ++nextId;
     const reply = new Promise((resolve) => replies.set(id, resolve));
     ws.send(JSON.stringify({ id, method, params, sessionId }));
     const msg = await reply;
     replies.delete(id);
+    return msg;
+  }
+  async function send(method, params = {}, sessionId) {
+    const msg = await request(method, params, sessionId);
     assert(!msg.error, `${method}: ${JSON.stringify(msg.error)}`);
     return msg.result;
+  }
+  async function sendError(method, params, message) {
+    const msg = await request(method, params);
+    assert(
+      msg.error?.message === message,
+      `${method}: expected ${message}, got ${JSON.stringify(msg)}`,
+    );
   }
   async function event(method, filter = () => true) {
     for (;;) {
@@ -103,6 +146,92 @@ try {
     assert(!reply.exceptionDetails, JSON.stringify(reply.exceptionDetails));
     return reply.result.value;
   }
+  function takeEvents(method, requestId, sessionId) {
+    const taken = [];
+    for (let i = 0; i < events.length;) {
+      const e = events[i];
+      if (
+        e.method === method && e.params.requestId === requestId &&
+        e.sessionId === sessionId
+      ) {
+        taken.push(events.splice(i, 1)[0]);
+      } else i++;
+    }
+    return taken;
+  }
+  const client = { ws, events, send, sendError, event, evaluate, takeEvents };
+  clients.push(client);
+  return client;
+}
+
+function assertNoTerminal(client, requestId, sessionId) {
+  assert(
+    !client.events.some((e) =>
+      e.sessionId === sessionId && e.params.requestId === requestId &&
+      (e.method === "Network.loadingFinished" ||
+        e.method === "Network.loadingFailed")
+    ),
+    `Duplicate terminal event for ${requestId}`,
+  );
+}
+
+function takeProgress(client, requestId, sessionId, streaming = false) {
+  const progress = client.takeEvents(
+    "Network.dataReceived",
+    requestId,
+    sessionId,
+  );
+  for (const { params } of progress) {
+    assert(
+      streaming ? typeof params.data === "string" : params.data === undefined,
+      `Unexpected progress payload: ${JSON.stringify(params)}`,
+    );
+    assert(
+      typeof params.timestamp === "number" && params.dataLength > 0 &&
+        params.encodedDataLength > 0,
+      `Invalid progress counts: ${JSON.stringify(params)}`,
+    );
+  }
+  return progress;
+}
+
+async function finishBody(client, requestId, expected, sessionId) {
+  await client.event(
+    "Network.responseReceived",
+    (e) => e.sessionId === sessionId && e.params.requestId === requestId,
+  );
+  await client.event(
+    "Network.loadingFinished",
+    (e) => e.sessionId === sessionId && e.params.requestId === requestId,
+  );
+  const length = new TextEncoder().encode(expected).length;
+  const progress = takeProgress(client, requestId, sessionId);
+  assert(
+    progress.reduce((sum, e) => sum + e.params.dataLength, 0) === length,
+    `Incorrect progress length for ${requestId}: ${JSON.stringify(progress)}`,
+  );
+  assertNoTerminal(client, requestId, sessionId);
+  const body = await client.send(
+    "Network.getResponseBody",
+    { requestId },
+    sessionId,
+  );
+  assert(
+    body.body === expected && !body.base64Encoded,
+    JSON.stringify(body),
+  );
+}
+
+try {
+  let output = "";
+  let match;
+  while (!(match = output.match(/Debugger listening on (ws:\/\/\S+)/))) {
+    const { value, done } = await stderr.read();
+    assert(!done, `Inspector did not start: ${output}`);
+    output += value;
+  }
+  const main = await connect(match[1]);
+  const { events, send, event, evaluate } = main;
   const fetchText = (path) =>
     `fetch(${JSON.stringify(url + path)}).then(r => r.text())`;
   const waitForBody = async (path, sessionId) => {
@@ -111,23 +240,8 @@ try {
       (e) => e.sessionId === sessionId && e.params.request.url === url + path,
     );
     assert(initiator, "Missing request initiator");
-    await event(
-      "Network.responseReceived",
-      (e) => e.sessionId === sessionId && e.params.requestId === requestId,
-    );
-    await event(
-      "Network.loadingFinished",
-      (e) => e.sessionId === sessionId && e.params.requestId === requestId,
-    );
-    const body = await send(
-      "Network.getResponseBody",
-      { requestId },
-      sessionId,
-    );
-    assert(
-      body.body === "recorded body" && !body.base64Encoded,
-      JSON.stringify(body),
-    );
+    await finishBody(main, requestId, "recorded body", sessionId);
+    return requestId;
   };
   const assertQuiet = () =>
     assert(
@@ -154,6 +268,227 @@ try {
     "Main fetch failed",
   );
   await waitForBody("/main");
+  assertQuiet();
+
+  assert(
+    await evaluate(fetchText("/redirect")) === "recorded body",
+    "Redirected fetch failed",
+  );
+  const { params: { requestId: redirectId } } = await event(
+    "Network.requestWillBeSent",
+    (e) => e.params.request.url === url + "/redirect",
+  );
+  const { params: redirect } = await event(
+    "Network.requestWillBeSent",
+    (e) => e.params.request.url === url + "/redirect-final",
+  );
+  assert(
+    redirect.requestId === redirectId &&
+      redirect.redirectResponse.url === url + "/redirect" &&
+      redirect.redirectResponse.status === 302,
+    `Incorrect redirect chain: ${JSON.stringify(redirect)}`,
+  );
+  await finishBody(main, redirectId, "recorded body");
+  assert(
+    await evaluate(fetchText("/redirect-none")) === "redirect body",
+    "A redirect without Location lost its body",
+  );
+  const { params: { requestId: noLocationId } } = await event(
+    "Network.requestWillBeSent",
+    (e) => e.params.request.url === url + "/redirect-none",
+  );
+  await finishBody(main, noLocationId, "redirect body");
+
+  for (
+    const path of [
+      "/redirect-scheme",
+      "/redirect-invalid",
+      "/redirect-loop",
+      "/redirect-denied",
+      "/redirect-bad-port",
+      "/redirect-stream",
+    ]
+  ) {
+    const init = path === "/redirect-stream"
+      ? `, { method: "POST", body: new ReadableStream({ start(c) {
+          c.enqueue(new TextEncoder().encode("streamed")); c.close();
+        } }) }`
+      : "";
+    assert(
+      await evaluate(`fetch(${JSON.stringify(url + path)}${init})
+        .then(() => false, () => true)`),
+      `Invalid redirect succeeded for ${path}`,
+    );
+    const { params: { requestId } } = await event(
+      "Network.requestWillBeSent",
+      (e) => e.params.request.url === url + path,
+    );
+    const { params: failure } = await event(
+      "Network.loadingFailed",
+      (e) => e.params.requestId === requestId,
+    );
+    assert(failure.errorText, `Missing redirect failure reason for ${path}`);
+    assertNoTerminal(main, requestId);
+    main.takeEvents("Network.requestWillBeSent", requestId);
+    takeProgress(main, requestId);
+  }
+  assertQuiet();
+
+  const uploadText = "héllo\u0000世界";
+  const uploadCases = [
+    { name: "unicode", text: uploadText },
+    { name: "empty", text: "" },
+    { name: "bom", text: String.fromCharCode(0xFEFF) + "text" },
+    { name: "unicode-bytes", text: uploadText, asBytes: true },
+    { name: "binary", bytes: [255, 0, 128] },
+    {
+      name: "binary-utf8-header",
+      bytes: [255, 0, 128],
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    },
+  ];
+  for (const test of uploadCases) {
+    const path = "/upload/" + test.name;
+    const bytes = test.bytes ?? [...new TextEncoder().encode(test.text)];
+    const body = test.bytes || test.asBytes
+      ? `new Uint8Array(${JSON.stringify(bytes)})`
+      : JSON.stringify(test.text);
+    const expected = JSON.stringify(bytes);
+    assert(
+      await evaluate(`fetch(${JSON.stringify(url + path)}, {
+        method: "POST", body: ${body},
+        headers: ${JSON.stringify(test.headers ?? {})},
+      }).then(r => r.text())`) === expected,
+      `Inspector changed the uploaded bytes for ${test.name}`,
+    );
+    const { params: { requestId, request } } = await event(
+      "Network.requestWillBeSent",
+      (e) => e.params.request.url === url + path,
+    );
+    if (test.bytes) {
+      assert(
+        request.postData === undefined,
+        `Binary upload exposed replacement text: ${JSON.stringify(request)}`,
+      );
+      await main.sendError(
+        "Network.getRequestPostData",
+        { requestId },
+        "Unable to serialize binary request body",
+      );
+    } else {
+      assert(request.postData === test.text, "Incorrect inline upload text");
+      const post = await send("Network.getRequestPostData", { requestId });
+      assert(post.postData === test.text, "Incorrect captured upload text");
+    }
+    await finishBody(main, requestId, expected);
+  }
+  assertQuiet();
+
+  const second = await connect(match[1]);
+  await second.send("Network.enable");
+  assert(
+    await evaluate(fetchText("/both")) === "recorded body",
+    "Fetch with two inspector clients failed",
+  );
+  const bothId = await waitForBody("/both");
+  const { params: { requestId: secondId } } = await second.event(
+    "Network.requestWillBeSent",
+    (e) => e.params.request.url === url + "/both",
+  );
+  assert(secondId === bothId, "Clients observed different request IDs");
+  await finishBody(second, secondId, "recorded body");
+
+  assert(
+    await evaluate(`(async () => {
+      globalThis.chunkReader = (await fetch(${
+      JSON.stringify(url + "/chunks")
+    })).body.getReader();
+      let text = "";
+      while (text.length < 6) {
+        text += new TextDecoder().decode((await chunkReader.read()).value);
+      }
+      return text;
+    })()`) === "first ",
+    "Could not consume the controlled response prefix",
+  );
+  // Flush the second connection too before inspecting its buffered progress.
+  await second.evaluate("undefined");
+  let chunkId;
+  for (const client of [main, second]) {
+    const { params: { requestId } } = await client.event(
+      "Network.requestWillBeSent",
+      (e) => e.params.request.url === url + "/chunks",
+    );
+    if (chunkId === undefined) chunkId = requestId;
+    assert(
+      requestId === chunkId,
+      "Clients observed different chunk request IDs",
+    );
+    await client.event(
+      "Network.responseReceived",
+      (e) => e.params.requestId === requestId,
+    );
+    const progress = takeProgress(client, requestId);
+    assert(
+      progress.reduce((sum, e) => sum + e.params.dataLength, 0) === 6,
+      "Missing buffered-prefix progress",
+    );
+  }
+  const prefix = await send("Network.streamResourceContent", {
+    requestId: chunkId,
+  });
+  assert(atob(prefix.bufferedData) === "first ", "Incorrect buffered prefix");
+  await second.sendError(
+    "Network.getResponseBody",
+    { requestId: chunkId },
+    "Response data is not finished yet",
+  );
+  chunkController.enqueue(new TextEncoder().encode("second"));
+  chunkController.close();
+  assert(
+    await evaluate(`(async () => {
+      let text = "";
+      for (;;) {
+        const { value, done } = await chunkReader.read();
+        if (done) break;
+        text += new TextDecoder().decode(value);
+      }
+      delete globalThis.chunkReader;
+      return text;
+    })()`) === "second",
+    "Could not consume the controlled response suffix",
+  );
+  for (const client of [main, second]) {
+    await client.event(
+      "Network.loadingFinished",
+      (e) => e.params.requestId === chunkId,
+    );
+    assertNoTerminal(client, chunkId);
+  }
+  const streamed = takeProgress(main, chunkId, undefined, true);
+  assert(
+    streamed.map((e) => atob(e.params.data)).join("") === "second",
+    "Streaming client did not receive the suffix payload",
+  );
+  const bufferedProgress = takeProgress(second, chunkId);
+  assert(
+    bufferedProgress.reduce((sum, e) => sum + e.params.dataLength, 0) === 6,
+    "Buffered client lost suffix progress",
+  );
+  const completeBody = await second.send("Network.getResponseBody", {
+    requestId: chunkId,
+  });
+  assert(
+    completeBody.body === "first second" && !completeBody.base64Encoded,
+    "One client's streaming switch consumed the other client's captured body",
+  );
+  await second.send("Network.disable");
+  second.ws.close();
+  assertQuiet();
+  assert(
+    !second.events.some((e) => e.method.startsWith("Network.")),
+    "Unexpected Network event on the second client",
+  );
 
   const waitForFailure = async (path) => {
     const { params: { requestId } } = await event(
@@ -168,14 +503,8 @@ try {
       "Network.loadingFailed",
       (e) => e.params.requestId === requestId,
     );
-    assert(
-      !events.some((e) =>
-        e.params.requestId === requestId &&
-        (e.method === "Network.loadingFinished" ||
-          e.method === "Network.loadingFailed")
-      ),
-      `Duplicate terminal event for ${path}`,
-    );
+    assertNoTerminal(main, requestId);
+    takeProgress(main, requestId);
   };
   for (const path of ["/cancel", "/cancel-pending"]) {
     assert(
@@ -295,18 +624,10 @@ try {
     "Network.loadingFinished",
     (e) => e.params.requestId === unreadId,
   );
-  let captured = "";
-  for (let i = 0; i < events.length;) {
-    if (
-      events[i].method === "Network.dataReceived" &&
-      events[i].params.requestId === unreadId
-    ) {
-      captured += atob(events.splice(i, 1)[0].params.data);
-    } else {
-      i++;
-    }
-  }
+  const captured = takeProgress(main, unreadId, undefined, true)
+    .map((e) => atob(e.params.data)).join("");
   assert(captured === "recorded body", "Incorrect streamed response capture");
+  assertNoTerminal(main, unreadId);
   const denied = await evaluate(
     `fetch("http://127.0.0.2:${server.addr.port}").then(() => "allowed", e => e.name)`,
   );
@@ -427,7 +748,7 @@ try {
   console.log("Network profiling passed");
 } finally {
   clearTimeout(timeout);
-  ws?.close();
+  for (const client of clients) client.ws.close();
   child.kill();
   await child.status;
   await server.shutdown();
