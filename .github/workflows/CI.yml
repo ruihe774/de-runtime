@@ -259,6 +259,7 @@ jobs:
           key: debug-cov-${{ matrix.target }}
           cache-on-failure: true
           cache-bin: false
+          cache-workspace-crates: true
           save-if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && github.ref == 'refs/heads/main' }}
 
       # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
@@ -325,6 +326,7 @@ jobs:
           key: debug-win
           cache-on-failure: true
           cache-bin: false
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
@@ -366,6 +368,7 @@ jobs:
           key: debug-mac
           cache-on-failure: true
           cache-bin: false
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
@@ -399,6 +402,7 @@ jobs:
           key: lint
           cache-on-failure: true
           cache-bin: false
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
@@ -435,6 +439,7 @@ jobs:
           key: test-cov-${{ matrix.target }}
           cache-on-failure: true
           cache-bin: false
+          cache-workspace-crates: true
           save-if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && github.ref == 'refs/heads/main' }}
 
       # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
@@ -482,6 +487,7 @@ jobs:
           key: test-win
           cache-on-failure: true
           cache-bin: false
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
@@ -511,6 +517,7 @@ jobs:
           key: test-mac
           cache-on-failure: true
           cache-bin: false
+          cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Invalidate cached V8 build if its archive is missing
