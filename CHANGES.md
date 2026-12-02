@@ -4,6 +4,35 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## 2.9.8+post.4 - 2026-12-02
+
+Security fixes cherry-picked from upstream, CDP Network profiling for the inspector, and cleanups.
+
+### Added
+
+- CDP `Network` domain support for the CLI inspector (`--inspect*`): fetch and WebSocket traffic is reported
+  to the debugger, with request lifecycles, empty chunks and cancellation handled, fetch backpressure preserved
+  and WebSocket frames encoded as inspector frames (#8).
+- `Deno.FsFile` exposes fd-based chmod/chown through `Deno.x.symbols`.
+
+### Fixed
+
+- fd-based `chmod`/`chown` re-check write permission, and fd-based `stat`/`utime` re-check path
+  permissions (upstream #37271, #37243). Smoke tests cover the re-checks and the deny-read case.
+- Internal ops that are stripped from the runtime are no longer re-exposed by the post-snapshot fast-op upgrade
+  (upstream #37270); the upgrade and the fast-call op rebinding are removed, and a smoke test asserts the
+  internal ops stay hidden.
+
+### Changed
+
+- Dependency updates from upstream: `url` 2.5.9, `flate2` 1.1.11, `notify` 8.2.2.
+- The permission specs that depended on `node:` are ported to smoke tests using Deno APIs.
+- The upstream JS/TS format and lint pipeline is restored, and the tree is formatted and lint-clean.
+
+### Removed
+
+- The unused `deno_native_certs` and `rustls-pemfile` dependencies.
+
 ## 2.9.8+post.3 - 2026-12-01
 
 Maintenance release from a review of the fork's own code, recorded in

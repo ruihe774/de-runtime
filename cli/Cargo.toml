@@ -1,6 +1,6 @@
 [package]
 name = "de-runtime"
-version = "2.9.8+post.3"
+version = "2.9.8+post.4"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
