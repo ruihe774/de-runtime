@@ -42,8 +42,9 @@ The summary prints the skip counts per reason; that is the list of what to imple
 
 Of the `permission/` specs, those that need `node:` modules, subcommands (`cache`, `info`, ...), `deno.json` or `jsr:` are skipped.
 The ones with a Deno-API equivalent are ported to `tests/smoke` (`fd_permissions.js`, `internal_ops_hidden.js`,
-`perm_kill_self.js`, `unix_net_perm.js`, `deny_net_bind.js`, `worker_import_perm.js`). `node_fd_ops_fchmod_fchown` and
-`node_dns_getservers_no_perms` have no equivalent: their ops have no JS caller without `node:`.
+`perm_kill_self.js`, `unix_net_perm.js`, `deny_net_bind.js`, `worker_import_perm.js`, and `fd_chmod_chown.js` for
+`node_fd_ops_fchmod_fchown`, whose ops are exposed as `Deno.x.symbols` methods of `Deno.FsFile`).
+`node_dns_getservers_no_perms` has no equivalent: its op has no JS caller without `node:`.
 
 ## Differences from the Rust runner
 

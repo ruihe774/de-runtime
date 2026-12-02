@@ -195,6 +195,12 @@ unix_only check "fd ops: stat re-checks the opened path (deny-read on the symlin
 unix_only check "fd ops: stat re-checks the resolved path (deny-read on the target)" 0 "ok" -- run --allow-read --allow-write --deny-read="$DE_RUNTIME_DIR/real/secret.txt" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
 check "fd ops: utime re-checks write (deny-write)" 0 "ok" -- run --allow-read --allow-write --deny-write="$fd_target" fd_permissions.js deny-write "$fd_target"
 check "fd ops: allowed without deny rules" 0 "ok" -- run --allow-read --allow-write fd_permissions.js allow "$fd_target"
+# Deno.x.symbols.chmod/chown on a read-only FsFile; "denied" must run first, while the mode is still 644.
+fd_mode_target="$DE_RUNTIME_DIR/fd_mode_target.txt"; echo content > "$fd_mode_target"; chmod 644 "$fd_mode_target"
+unix_only check "fd ops: chmod/chown re-check write (deny-write)" 0 "ok" \
+  -- run --allow-read --allow-write --deny-write="$fd_mode_target" fd_chmod_chown.js denied "$fd_mode_target"
+unix_only check "fd ops: chmod/chown via Deno.x.symbols" 0 "ok" \
+  -- run --allow-read --allow-write fd_chmod_chown.js allowed "$fd_mode_target"
 # Native-API ports of upstream's node:-based permission specs (tests/specs/permission, skipped by the specs runner).
 check "perm: kill(self, 0) needs no --allow-run" 0 "ok" -- run perm_kill_self.js
 unix_only check "perm: unix socket needs --allow-net (--deny-net)" 0 "ok" \

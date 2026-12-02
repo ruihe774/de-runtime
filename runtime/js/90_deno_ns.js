@@ -51,7 +51,7 @@ const signals = core.loadExtScript("ext:deno_os/40_signals.js");
 const tty = core.loadExtScript("ext:runtime/40_tty.js");
 import { unstableIds } from "ext:deno_features/flags.js";
 
-const { ObjectDefineProperty, Float64Array } = primordials;
+const { ObjectDefineProperty, ObjectFreeze, Float64Array } = primordials;
 
 const loadQuic = core.createLazyLoader("ext:deno_net/03_quic.js");
 const loadWebTransport = core.createLazyLoader(
@@ -229,6 +229,8 @@ const denoNs = {
   umask: fs.umask,
   HttpClient: httpClient.HttpClient,
   createHttpClient: httpClient.createHttpClient,
+  // The fork's extended APIs (not in upstream Deno).
+  x: ObjectFreeze({ __proto__: null, symbols: fs.xSymbols }),
 };
 
 core.defineGlobalProperties(denoNs, {

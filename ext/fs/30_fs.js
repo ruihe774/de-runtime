@@ -22,6 +22,10 @@ const {
   op_fs_file_sync_data_async,
   op_fs_file_sync_data_sync,
   op_fs_file_sync_sync,
+  op_fs_fchmod_async,
+  op_fs_fchmod_sync,
+  op_fs_fchown_async,
+  op_fs_fchown_sync,
   op_fs_file_truncate_async,
   op_fs_flock_async,
   op_fs_flock_sync,
@@ -116,6 +120,21 @@ function lazyStreams() {
 const { pathFromURL } = core.loadExtScript("ext:deno_web/00_infra.js");
 
 const fsFileConstructorKey = Symbol("Deno.internal.FsFile");
+
+// Method keys of the fork's extended APIs, exposed as `Deno.x.symbols`. A
+// symbol names an operation, not a class: another class that gains the same
+// operation implements the same symbol.
+const chmodSymbol = Symbol("Deno.x.symbols.chmod");
+const chmodSyncSymbol = Symbol("Deno.x.symbols.chmodSync");
+const chownSymbol = Symbol("Deno.x.symbols.chown");
+const chownSyncSymbol = Symbol("Deno.x.symbols.chownSync");
+const xSymbols = ObjectFreeze({
+  __proto__: null,
+  chmod: chmodSymbol,
+  chmodSync: chmodSyncSymbol,
+  chown: chownSymbol,
+  chownSync: chownSyncSymbol,
+});
 
 function chmodSync(path, mode) {
   op_fs_chmod_sync(pathFromURL(path), mode);
@@ -805,6 +824,22 @@ class FsFile {
     await op_fs_funlock_async(this.#rid);
   }
 
+  [chmodSyncSymbol](mode) {
+    op_fs_fchmod_sync(this.#rid, mode);
+  }
+
+  async [chmodSymbol](mode) {
+    await op_fs_fchmod_async(this.#rid, mode);
+  }
+
+  [chownSyncSymbol](uid, gid) {
+    op_fs_fchown_sync(this.#rid, uid, gid);
+  }
+
+  async [chownSymbol](uid, gid) {
+    await op_fs_fchown_async(this.#rid, uid, gid);
+  }
+
   [SymbolDispose]() {
     core.tryClose(this.#rid);
   }
@@ -1005,6 +1040,7 @@ return {
   cwd,
   FsFile,
   fsFileConstructorKey,
+  xSymbols,
   link,
   linkSync,
   lstat,

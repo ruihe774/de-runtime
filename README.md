@@ -100,6 +100,7 @@ APIs:
 | `Deno.*` file system, I/O, OS, signals, TCP/TLS | ✅ |
 | `Deno.Command`, `Deno.serve`, `Deno.test` | ✅ |
 | `alert`, `confirm`, `prompt` | ✅ |
+| `Deno.x`: extensions not in Deno, keyed by symbols in `Deno.x.symbols` (`chmod`, `chmodSync`, `chown`, `chownSync` methods of `Deno.FsFile`, e.g. `await file[Deno.x.symbols.chmod](0o600)`) | ✅ |
 | Web Storage (`localStorage`, `sessionStorage`, `Storage`) | ❌ Just write to a file instead. |
 | Node APIs (`process`, `Buffer`) | ❌ Use Deno or Web APIs instead. |
 | KV, cron, Cache API, Deploy tunnel | ❌ No vendor lock-in. |

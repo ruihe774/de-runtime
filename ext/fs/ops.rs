@@ -445,7 +445,7 @@ pub fn op_fs_fchmod_sync(
     state,
     &*file,
     OpenAccessKind::WriteNoFollow,
-    "Deno.FsFile.prototype.chmodSync()",
+    "Deno.FsFile.prototype[Deno.x.symbols.chmodSync]()",
   )?;
   file.chmod_sync(mode)?;
   Ok(())
@@ -463,7 +463,7 @@ pub async fn op_fs_fchmod_async(
     &state.borrow(),
     &*file,
     OpenAccessKind::WriteNoFollow,
-    "Deno.FsFile.prototype.chmod()",
+    "Deno.FsFile.prototype[Deno.x.symbols.chmod]()",
   )?;
   file.chmod_async(mode).await?;
   Ok(())
@@ -482,7 +482,7 @@ pub fn op_fs_fchown_sync(
     state,
     &*file,
     OpenAccessKind::WriteNoFollow,
-    "Deno.FsFile.prototype.chownSync()",
+    "Deno.FsFile.prototype[Deno.x.symbols.chownSync]()",
   )?;
   file.chown_sync(uid, gid)?;
   Ok(())
@@ -501,7 +501,7 @@ pub async fn op_fs_fchown_async(
     &state.borrow(),
     &*file,
     OpenAccessKind::WriteNoFollow,
-    "Deno.FsFile.prototype.chown()",
+    "Deno.FsFile.prototype[Deno.x.symbols.chown]()",
   )?;
   file.chown_async(uid, gid).await?;
   Ok(())
