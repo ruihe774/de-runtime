@@ -8,7 +8,7 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 
 Maintenance release from a review of the fork's own code, recorded in
 [docs/smell-review.md](docs/smell-review.md). Removed code that only served deleted features, fixed the
-worker configuration gaps the review found, and vendored the registry `deno_*` crates.
+worker configuration gaps the review found, and vendored the registry crates developed in Deno repositories.
 
 ### Fixed
 
@@ -23,6 +23,11 @@ worker configuration gaps the review found, and vendored the registry `deno_*` c
 - `ArenaSharedAtomic` releases its raw mutex on the failure paths of `allocate_if_space` and `reserve_space`
   instead of deadlocking the next caller (upstream issue #37244); both failure paths have capacity-one
   regression tests.
+- `Deno.listenTls` with a certificate resolver no longer stalls the client when the connection is accepted
+  before its ClientHello arrives. Tokio 1.54 starts accepted sockets out as readable, exposing an unhandled
+  `WouldBlock` in the TLS acceptor, which failed the server handshake while leaving the socket open; the
+  vendored `rustls-tokio-stream` now retries acceptor reads and alert writes, so late and fragmented
+  ClientHellos complete and resolver failures reach the client (upstream issue #51).
 
 ### Removed
 
@@ -49,10 +54,14 @@ worker configuration gaps the review found, and vendored the registry `deno_*` c
 
 ### Changed
 
-- The registry `deno_*` crates (`deno_ast`, `deno_error`, `deno_error_macro`, `deno_media_type`,
-  `deno_native_certs`, `deno_path_util`, `deno_terminal`, `deno_unsync`) are vendored under `vendor/` and applied
-  through `[patch.crates-io]`. The only local edits are warning fixes in `deno_terminal` (a `[lints.rust]`
-  block) and `deno_unsync` (an explicit lifetime); `deno_ast/LICENSE` differs only by line endings.
+- The registry crates developed in Deno repositories are vendored under `vendor/` and applied through
+  `[patch.crates-io]`: the `deno_*` crates (`deno_ast`, `deno_error`, `deno_error_macro`, `deno_media_type`,
+  `deno_native_certs`, `deno_path_util`, `deno_terminal`, `deno_unsync`) plus `boxed_error`, `fastwebsockets`,
+  `import_map`, `rustls-tokio-stream`, `urlpattern` and `wasm_dep_analyzer`. `v8` (rusty_v8) is the only such
+  crate still resolved from crates.io. Local edits are warning fixes in `deno_terminal` (a `[lints.rust]`
+  block) and `deno_unsync` (an explicit lifetime), the acceptor fix in `rustls-tokio-stream` described above,
+  removal of `fastwebsockets`' ignored non-root profile tables, and `import_map`'s MIT `LICENSE`, which its
+  published package omitted; `deno_ast/LICENSE` differs only by line endings.
 - Rust toolchain is 1.100.1 (rustfmt and clippy only). CI lints the whole workspace
   (`cargo clippy --workspace -D warnings`), and a non-blocking `docs/old-deps.py` step reports direct
   dependencies whose locked version is over a year old. New dependency versions must be at least 3 days old
