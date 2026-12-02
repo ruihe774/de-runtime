@@ -156,8 +156,14 @@ fn jsx_pragmas() {
 fn jsx_import_source_implies_automatic() {
   let code =
     tsx("/** @jsxImportSource preact */\nexport const el = <div>{1}</div>;\n");
-  assert!(code.contains("\"preact/jsx-runtime\""), "{code}");
+  assert!(code.contains("from \"preact/jsx-runtime\""), "{code}");
+  assert!(!code.contains("require"), "{code}");
   assert!(!code.contains("createElement"), "{code}");
+
+  // Without `import`/`export` the file is still an ES module.
+  let code = tsx("/** @jsxImportSource preact */\nconsole.log(<div />);\n");
+  assert!(code.contains("from \"preact/jsx-runtime\""), "{code}");
+  assert!(!code.contains("require"), "{code}");
 
   let code = tsx(
     "/** @jsxImportSource preact @jsxRuntime classic */\nexport const el = <div />;\n",

@@ -147,10 +147,18 @@ fn source_type(
       });
     }
   };
-  SourceType::from_path(format!("module.{extension}")).map_err(|e| {
-    TranspileError {
+  let source_type = SourceType::from_path(format!("module.{extension}"))
+    .map_err(|e| TranspileError {
       message: format!("{specifier}: {e:?}"),
-    }
+    })?;
+  // The runtime loads ES modules: a file without `import`/`export` is still
+  // one (oxc would otherwise guess "script" for .js/.ts/.tsx and, e.g., emit
+  // `require` for the automatic JSX runtime). .cjs/.cts keep their CommonJS
+  // goal.
+  Ok(if source_type.is_commonjs() {
+    source_type
+  } else {
+    source_type.with_module(true)
   })
 }
 
