@@ -44,6 +44,7 @@ use deno_tls::RootCertStoreProvider;
 use deno_web::Blob;
 use deno_web::BlobStoreTrait;
 use deno_web::InMemoryBroadcastChannel;
+use deno_web::InspectorNetwork;
 use deno_web::MessagePort;
 use deno_web::create_entangled_message_port;
 use log::debug;
@@ -52,6 +53,7 @@ use crate::BootstrapOptions;
 use crate::FeatureChecker;
 use crate::coverage::CoverageCollector;
 use crate::deno_inspector_server::MainInspectorSessionChannel;
+use crate::deno_inspector_server::get_inspector_server;
 use crate::extension_list::RuntimeExtensions;
 use crate::ops;
 use crate::shared::runtime;
@@ -555,6 +557,12 @@ impl WebWorker {
     // The uv loop is auto-created and registered by JsRuntime::new_inner.
 
     if let Some(main_session_tx) = services.main_inspector_session_tx.get() {
+      if get_inspector_server().is_some() {
+        js_runtime
+          .op_state()
+          .borrow_mut()
+          .put(InspectorNetwork(js_runtime.inspector()));
+      }
       let (main_proxy, worker_proxy) =
         deno_core::create_worker_inspector_session_pair(
           options.main_module.to_string(),

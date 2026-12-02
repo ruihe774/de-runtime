@@ -3,6 +3,7 @@
 (function () {
 const { core, internals, primordials } = __bootstrap;
 const {
+  op_encoding_decode_single,
   op_fetch,
   op_fetch_promise_is_settled,
   op_fetch_send,
@@ -14,6 +15,7 @@ const {
   ArrayPrototypeSplice,
   ArrayPrototypeFilter,
   ArrayPrototypeIncludes,
+  ArrayPrototypeSome,
   DateNow,
   Error,
   ObjectPrototypeIsPrototypeOf,
@@ -42,9 +44,13 @@ const {
   getReadableStreamResourceBacking,
   getReadableStreamStoredError,
   readableStreamClose,
+  readableStreamDefaultReaderRead,
   readableStreamDisturb,
   readableStreamError,
   readableStreamForRid,
+  readableStreamReaderGenericCancel,
+  readableStreamReaderGenericRelease,
+  ReadableStream,
   ReadableStreamPrototype,
   resourceForReadableStream,
 } = core.loadExtScript("ext:deno_web/06_streams.js");
@@ -193,26 +199,13 @@ const BAD_PORTS = {
   "10080": true, // amanda
 };
 
-// ============================================================================
-// Inspector Network domain instrumentation (Chrome DevTools Protocol).
-//
-// When `node:inspector` has been loaded and `--inspect` is active, fetch()
-// emits `Network.requestWillBeSent` / `responseReceived` / `dataReceived` /
-// `loadingFinished` / `loadingFailed` events. The actual emitters and a
-// monotonic requestId generator are installed by `ext/node/polyfills/
-// inspector.js` onto `internals.__inspectorNetwork` so this layer doesn't
-// have to depend on ext/node.
-// ============================================================================
-
-function getInspectorNetwork() {
-  const ins = internals.__inspectorNetwork;
-  if (ins && ins.isEnabled()) return ins;
-  return null;
-}
+const { getInspectorNetwork } = core.loadExtScript(
+  "ext:deno_web/19_inspector_network.js",
+);
 
 // Inspector emission is purely observational - if anything goes wrong
 // (inspector detached mid-flight, payload validation in
-// `op_inspector_emit_protocol_event`, etc.) we never want it to surface
+// `op_inspector_emit_network_event`, etc.) we never want it to surface
 // as a fetch error to user code. Centralized so the call sites stay
 // straight-line.
 function safeEmit(fn, params) {
@@ -221,6 +214,36 @@ function safeEmit(fn, params) {
   } catch {
     // swallow
   }
+}
+
+// Redirect hops share this context so failures unwinding through earlier hops
+// cannot emit a second terminal event for the same logical request.
+function failFetchForInspector(ins, ctx, err, canceled = false) {
+  if (ctx === null || ctx.finished) return;
+  ctx.finished = true;
+  let errorText = "Fetch failed";
+  try {
+    errorText = err && err.message ? String(err.message) : String(err);
+  } catch {
+    // An arbitrary cancellation/abort reason may throw when stringified.
+  }
+  safeEmit(ins.loadingFailed, {
+    requestId: ctx.requestId,
+    timestamp: DateNow() / 1000,
+    type: "Fetch",
+    errorText,
+    ...(canceled ? { canceled: true } : {}),
+  });
+}
+
+function finishFetchForInspector(ins, ctx, encodedDataLength) {
+  if (ctx === null || ctx.finished) return;
+  ctx.finished = true;
+  safeEmit(ins.loadingFinished, {
+    requestId: ctx.requestId,
+    timestamp: DateNow() / 1000,
+    encodedDataLength,
+  });
 }
 
 // Join repeated header values according to Chrome DevTools conventions:
@@ -301,53 +324,90 @@ function parseContentTypeForCdp(headerList) {
   return { mimeType, charset };
 }
 
-// Run a background drain of the inspector branch of a tee'd response stream,
-// emitting `Network.dataReceived` per chunk and `Network.loadingFinished` /
-// `loadingFailed` when the stream ends. Errors from this drain are swallowed
-// so they can't surface as unhandled rejections to user code.
-function drainResponseForInspector(inspectorStream, requestId, ins) {
-  const reader = inspectorStream.getReader();
+// Capture only what the caller pulls. An independently drained tee would
+// bypass backpressure and make cancellation wait for the inspector branch.
+function inspectResponseBody(stream, ctx, ins, terminator) {
+  const { requestId } = ctx;
+  const reader = acquireReadableStreamDefaultReader(stream);
   let totalLength = 0;
-  (async () => {
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          const len = TypedArrayPrototypeGetByteLength(value);
-          if (len > 0) {
-            totalLength += len;
-            safeEmit(ins.dataReceived, {
-              requestId,
-              timestamp: DateNow() / 1000,
-              dataLength: len,
-              encodedDataLength: len,
-              data: value,
-            });
-          }
-        }
-      }
-      safeEmit(ins.loadingFinished, {
-        requestId,
-        timestamp: DateNow() / 1000,
-        encodedDataLength: totalLength,
-      });
-    } catch (err) {
-      safeEmit(ins.loadingFailed, {
-        requestId,
-        timestamp: DateNow() / 1000,
-        type: "Fetch",
-        errorText: err && err.message ? String(err.message) : String(err),
-      });
-    } finally {
+  let finished = false;
+  let released = false;
+
+  function releaseReader() {
+    if (released) return;
+    released = true;
+    readableStreamReaderGenericRelease(reader);
+  }
+
+  function fail(err, canceled = false) {
+    if (finished) return;
+    finished = true;
+    terminator[abortSignal.remove](onAbort);
+    failFetchForInspector(ins, ctx, err, canceled);
+  }
+
+  const readable = new ReadableStream({
+    type: "bytes",
+    async pull(controller) {
       try {
-        reader.releaseLock();
-      } catch {
-        // releaseLock can throw if the stream errored mid-read; swallowing
-        // matches what the wrapping `safeEmit` calls do above.
+        let value;
+        // Byte streams reject empty chunks on enqueue, so skip them and keep
+        // reading until there is data or the stream ends.
+        do {
+          value = await new Promise((resolve, reject) => {
+            readableStreamDefaultReaderRead(reader, {
+              chunkSteps: resolve,
+              closeSteps: () => resolve(null),
+              errorSteps: reject,
+            });
+          });
+          if (finished) return;
+        } while (
+          value !== null && TypedArrayPrototypeGetByteLength(value) === 0
+        );
+        if (value === null) {
+          controller.close();
+          controller.byobRequest?.respond(0);
+          finished = true;
+          terminator[abortSignal.remove](onAbort);
+          finishFetchForInspector(ins, ctx, totalLength);
+        } else {
+          const len = TypedArrayPrototypeGetByteLength(value);
+          totalLength += len;
+          // Enqueueing transfers the buffer, so capture it first.
+          safeEmit(ins.dataReceived, {
+            requestId,
+            timestamp: DateNow() / 1000,
+            dataLength: len,
+            encodedDataLength: len,
+            data: value,
+          });
+          controller.enqueue(value);
+        }
+      } catch (err) {
+        fail(err);
+        controller.error(err);
+      } finally {
+        if (finished) releaseReader();
       }
-    }
-  })();
+    },
+    cancel(reason) {
+      fail("Response body canceled", true);
+      return SafePromisePrototypeFinally(
+        readableStreamReaderGenericCancel(reader, reason),
+        releaseReader,
+      );
+    },
+  });
+
+  function onAbort() {
+    fail(terminator.reason);
+    errorReadableStream(readable, terminator.reason);
+    // The resource stream's earlier abort listener settles pending reads.
+    releaseReader();
+  }
+  terminator[abortSignal.add](onAbort);
+  return readable;
 }
 
 /**
@@ -381,6 +441,7 @@ function createResponseBodyStream(responseBodyRid, terminator) {
  * @param {InnerRequest} req
  * @param {boolean} recursive
  * @param {AbortSignal} terminator
+ * @param {?{requestId: string, redirectResponse: object | null, finished: boolean}} inspectorCtx
  * @returns {Promise<InnerResponse>}
  */
 async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
@@ -465,8 +526,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
   );
 
   // ---- Inspector: Network.requestWillBeSent ------------------------------
-  // Only fires when `node:inspector` is loaded AND the inspector is currently
-  // attached, so the cost is one method call (`isEnabled()`) otherwise.
+  // Only fires when a debugger session has enabled Network recording.
   //
   // For redirect chains the recursive call carries an `inspectorCtx` with the
   // original requestId plus the previous hop's response, so DevTools sees:
@@ -475,18 +535,18 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
   //   responseReceived(URL_B)
   // with the same requestId throughout, matching Chrome's contract.
   const inspectorNetwork = getInspectorNetwork();
-  let inspectorRequestId = inspectorCtx?.requestId ?? null;
-  const inspectorRedirectResponse = inspectorCtx?.redirectResponse ?? null;
-  if (
-    inspectorNetwork !== null && inspectorRequestId === null && !recursive
-  ) {
-    inspectorRequestId = inspectorNetwork.nextRequestId();
+  if (inspectorNetwork !== null && inspectorCtx === null && !recursive) {
+    inspectorCtx = {
+      requestId: inspectorNetwork.nextRequestId(),
+      redirectResponse: null,
+      finished: false,
+    };
   }
   // If the inspector detached between the initial request and a redirect
-  // hop, drop the requestId so we stop emitting half-events for it.
-  if (inspectorRequestId !== null && inspectorNetwork === null) {
-    inspectorRequestId = null;
-  }
+  // hop, drop the context so we stop emitting half-events for it.
+  if (inspectorNetwork === null) inspectorCtx = null;
+  const inspectorRequestId = inspectorCtx?.requestId ?? null;
+  const inspectorRedirectResponse = inspectorCtx?.redirectResponse ?? null;
   if (inspectorRequestId !== null) {
     // hasPostData reflects whether the request carries a body at all,
     // including streamed bodies (reqRid !== null). The Rust capture uses
@@ -500,7 +560,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       TypedArrayPrototypeGetSymbolToStringTag(reqBody) === "Uint8Array"
     ) {
       try {
-        postDataText = core.decode(reqBody);
+        postDataText = op_encoding_decode_single(reqBody, "utf-8", true, true);
       } catch {
         postDataText = undefined;
       }
@@ -509,13 +569,13 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       req.headerList,
       /* lowerCaseNames */ true,
     );
-    // The buffer's request_charset gates `Network.getRequestPostData`
-    // (utf-8 only). Prefer an explicit charset from Content-Type; fall
-    // back to utf-8 when we successfully decoded the body as a JS string,
-    // since fetch encodes string bodies as utf-8 over the wire.
+    // Only declare static bodies UTF-8 when strict decoding succeeded, even
+    // if Content-Type claims UTF-8. Keep a leading BOM as part of the payload.
     let requestCharset = parseContentTypeForCdp(req.headerList).charset ||
       undefined;
-    if (requestCharset === undefined && postDataText !== undefined) {
+    if (reqBody !== null && postDataText === undefined) {
+      requestCharset = undefined;
+    } else if (requestCharset === undefined && postDataText !== undefined) {
       requestCharset = "utf-8";
     }
     const requestWillBeSentParams = {
@@ -530,7 +590,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
         hasPostData,
         postData: postDataText,
       },
-      // initiator: filled in by `op_inspector_emit_protocol_event` using
+      // initiator: filled in by `op_inspector_emit_network_event` using
       // V8's current stack trace, so the user-code frame at the fetch()
       // call site is preserved.
       charset: requestCharset,
@@ -539,14 +599,10 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       requestWillBeSentParams.redirectResponse = inspectorRedirectResponse;
     }
     safeEmit(inspectorNetwork.requestWillBeSent, requestWillBeSentParams);
-    // When we supplied the entire request body inline via
-    // `request.postData`, flip the buffer's `is_request_finished` flag
-    // immediately so `Network.getRequestPostData` doesn't reject with
-    // "Request data is not finished yet". Streaming bodies (reqRid !==
-    // null, where postDataText stays undefined) take the chunked
-    // `Network.dataSent` path instead and aren't covered here; keeping
-    // them un-finished is the desired outcome until that lands.
-    if (postDataText !== undefined) {
+    // Static bodies are fully captured (or known to be binary). Mark them
+    // finished so binary bodies reach getRequestPostData's binary error, not
+    // its unfinished-upload error. Streamed upload capture is not implemented.
+    if (reqBody !== null) {
       safeEmit(inspectorNetwork.dataSent, {
         requestId: inspectorRequestId,
         finished: true,
@@ -564,14 +620,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
   try {
     resp = await opFetchSend(requestRid);
   } catch (err) {
-    if (inspectorRequestId !== null) {
-      safeEmit(inspectorNetwork.loadingFailed, {
-        requestId: inspectorRequestId,
-        timestamp: DateNow() / 1000,
-        type: "Fetch",
-        errorText: err && err.message ? String(err.message) : String(err),
-      });
-    }
+    failFetchForInspector(inspectorNetwork, inspectorCtx, err);
     if (terminator.aborted) return abortedNetworkError();
     throw err;
   } finally {
@@ -581,14 +630,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
   }
   // Re-throw any body errors
   if (resp.error !== null) {
-    if (inspectorRequestId !== null) {
-      safeEmit(inspectorNetwork.loadingFailed, {
-        requestId: inspectorRequestId,
-        timestamp: DateNow() / 1000,
-        type: "Fetch",
-        errorText: resp.error[0],
-      });
-    }
+    failFetchForInspector(inspectorNetwork, inspectorCtx, resp.error[0]);
     // `resp.error` is `[detail, cause]`, where `detail` is the full reqwest
     // message and `cause` is the underlying transport error detail. Mirror
     // Node's shape: `TypeError: "fetch failed"` with the detail in `.cause`.
@@ -602,6 +644,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
     // which owns its lifecycle. Only this aborted-after-resolve branch needs to close
     // the rid manually, otherwise it leaks and trips the test sanitizer.
     core.tryClose(resp.responseRid);
+    failFetchForInspector(inspectorNetwork, inspectorCtx, terminator.reason);
     return abortedNetworkError();
   }
 
@@ -627,7 +670,11 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
   // the `redirectResponse` on the next hop's `requestWillBeSent` instead
   // of its own `responseReceived`, matching Chrome DevTools' contract.
   const willFollowRedirect = redirectStatus(resp.status) &&
-    req.redirectMode === "follow";
+    req.redirectMode === "follow" &&
+    ArrayPrototypeSome(
+      resp.headers,
+      (entry) => byteLowerCase(entry[0]) === "location",
+    );
   let cdpResponse = null;
   if (inspectorRequestId !== null) {
     const { mimeType, charset } = parseContentTypeForCdp(resp.headers);
@@ -657,28 +704,37 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
     switch (req.redirectMode) {
       case "error":
         core.close(resp.responseRid);
-        if (inspectorRequestId !== null) {
-          safeEmit(inspectorNetwork.loadingFailed, {
-            requestId: inspectorRequestId,
-            timestamp: DateNow() / 1000,
-            type: "Fetch",
-            errorText:
-              "Encountered redirect while redirect mode is set to 'error'",
-          });
-        }
+        failFetchForInspector(
+          inspectorNetwork,
+          inspectorCtx,
+          "Encountered redirect while redirect mode is set to 'error'",
+        );
         return networkError(
           "Encountered redirect while redirect mode is set to 'error'",
         );
       case "follow":
+        if (!willFollowRedirect) break;
         core.close(resp.responseRid);
-        return httpRedirectFetch(
-          req,
-          response,
-          terminator,
-          inspectorRequestId !== null
-            ? { requestId: inspectorRequestId, redirectResponse: cdpResponse }
-            : null,
-        );
+        if (inspectorCtx !== null) inspectorCtx.redirectResponse = cdpResponse;
+        try {
+          const redirected = await httpRedirectFetch(
+            req,
+            response,
+            terminator,
+            inspectorCtx,
+          );
+          if (redirected.type === "error") {
+            failFetchForInspector(
+              inspectorNetwork,
+              inspectorCtx,
+              redirected.aborted ? terminator.reason : redirected.error,
+            );
+          }
+          return redirected;
+        } catch (err) {
+          failFetchForInspector(inspectorNetwork, inspectorCtx, err);
+          throw err;
+        }
       case "manual":
         break;
     }
@@ -686,41 +742,21 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
 
   if (nullBodyStatus(response.status)) {
     core.close(resp.responseRid);
-    if (inspectorRequestId !== null) {
-      safeEmit(inspectorNetwork.loadingFinished, {
-        requestId: inspectorRequestId,
-        timestamp: DateNow() / 1000,
-        encodedDataLength: 0,
-      });
-    }
+    finishFetchForInspector(inspectorNetwork, inspectorCtx, 0);
   } else {
     if (req.method === "HEAD" || req.method === "CONNECT") {
       response.body = null;
       core.close(resp.responseRid);
-      if (inspectorRequestId !== null) {
-        safeEmit(inspectorNetwork.loadingFinished, {
-          requestId: inspectorRequestId,
-          timestamp: DateNow() / 1000,
-          encodedDataLength: 0,
-        });
-      }
+      finishFetchForInspector(inspectorNetwork, inspectorCtx, 0);
     } else {
       let bodyStream = createResponseBodyStream(resp.responseRid, terminator);
-      // Tee the response body so the inspector can drain a copy in the
-      // background for `Network.dataReceived` + `loadingFinished` /
-      // `getResponseBody`, while the user still consumes the original.
-      if (inspectorRequestId !== null) {
-        try {
-          const tee = bodyStream.tee();
-          bodyStream = tee[0];
-          drainResponseForInspector(
-            tee[1],
-            inspectorRequestId,
-            inspectorNetwork,
-          );
-        } catch {
-          // tee failed; leave bodyStream untouched, no inspector data
-        }
+      if (inspectorRequestId !== null && inspectorNetwork.isEnabled()) {
+        bodyStream = inspectResponseBody(
+          bodyStream,
+          inspectorCtx,
+          inspectorNetwork,
+          terminator,
+        );
       }
       response.body = new InnerBody(bodyStream);
     }
@@ -740,10 +776,9 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
  * @param {InnerRequest} request
  * @param {InnerResponse} response
  * @param {AbortSignal} terminator
- * @param {?{requestId: string, redirectResponse: object}} inspectorCtx
- *   When present, carries the inspector requestId across the redirect so
- *   the next hop's `requestWillBeSent` keeps the same id and gets the
- *   previous response attached as `redirectResponse`.
+ * @param {?{requestId: string, redirectResponse: object | null, finished: boolean}} inspectorCtx
+ *   Shared across redirects for a stable requestId and a single terminal
+ *   event. Each hop carries its response to the next `requestWillBeSent`.
  * @returns {Promise<InnerResponse>}
  */
 function httpRedirectFetch(request, response, terminator, inspectorCtx = null) {

@@ -166,17 +166,10 @@ const _idleTimeoutDuration = Symbol("[[idleTimeout]]");
 const _idleTimeoutTimeout = Symbol("[[idleTimeoutTimeout]]");
 const _serverHandleIdleTimeout = Symbol("[[serverHandleIdleTimeout]]");
 
-// Inspector Network domain instrumentation. The bridge is installed by
-// `ext/node/polyfills/inspector.js` on `internals.__inspectorNetwork` when
-// `node:inspector` is loaded; it stays null in normal runs so the cost is
-// one method call per WebSocket lifecycle.
+const { getInspectorNetwork } = core.loadExtScript(
+  "ext:deno_web/19_inspector_network.js",
+);
 const _inspectorRequestId = Symbol("[[inspectorRequestId]]");
-
-function getInspectorNetwork() {
-  const ins = internals.__inspectorNetwork;
-  if (ins && ins.isEnabled()) return ins;
-  return null;
-}
 
 function emitWebSocketClosed(ws) {
   const ins = getInspectorNetwork();

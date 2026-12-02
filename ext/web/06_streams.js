@@ -8489,6 +8489,7 @@ return {
   kNodeMessagingTransfer,
   // Exposed in global runtime scope
   acquireReadableStreamDefaultReader,
+  bufferSourceAsUint8Array,
   ByteLengthQueuingStrategy,
   CountQueuingStrategy,
   createProxy,
@@ -8547,6 +8548,7 @@ return {
   readableStreamDefaultControllerGetDesiredSize,
   readableStreamDefaultControllerHasBackpressure,
   readableStreamDefaultControllerShouldCallPull,
+  readableStreamDefaultReaderRead,
   ReadableStreamDefaultReader,
   readableStreamDisturb,
   readableStreamError,

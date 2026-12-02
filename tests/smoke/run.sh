@@ -300,6 +300,7 @@ paused in script: true
 evaluated: 43
 child: resumed 42
 exit code: 0" -- run -A inspector.js
+check "inspector: Network profiling" 0 "Network profiling passed" -- run -A inspector_network.js
 check "inspector: --inspect announces the URL" 0 "Debugger listening on ws://127.0.0.1:" -- run --inspect=127.0.0.1:0 hello.js
 check_absent "inspector: --inspect-publish-uid=http keeps it off stderr" "Debugger listening" \
   -- run --inspect=127.0.0.1:0 --inspect-publish-uid=http hello.js
