@@ -38,6 +38,13 @@ no `commandName`, `base`, `variants`, `repeat`; and its directory has no `npm:`/
 of skipping (every spec gets an empty module cache: `DE_RUNTIME_DIR` is a temp dir).
 The summary prints the skip counts per reason; that is the list of what to implement next.
 
+## Skipped permission specs
+
+Of the `permission/` specs, those that need `node:` modules, subcommands (`cache`, `info`, ...), `deno.json` or `jsr:` are skipped.
+The ones with a Deno-API equivalent are ported to `tests/smoke` (`fd_permissions.js`, `internal_ops_hidden.js`,
+`perm_kill_self.js`, `unix_net_perm.js`, `deny_net_bind.js`, `worker_import_perm.js`). `node_fd_ops_fchmod_fchown` and
+`node_dns_getservers_no_perms` have no equivalent: their ops have no JS caller without `node:`.
+
 ## Differences from the Rust runner
 
 `if` conditions are evaluated for the host (`Deno.build`), as upstream does. `WILDCHARS(n)` counts UTF-16 units. Stdin is `/dev/null` unless the step has `input`.

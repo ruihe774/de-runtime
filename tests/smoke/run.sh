@@ -195,6 +195,19 @@ unix_only check "fd ops: stat re-checks the opened path (deny-read on the symlin
 unix_only check "fd ops: stat re-checks the resolved path (deny-read on the target)" 0 "ok" -- run --allow-read --allow-write --deny-read="$DE_RUNTIME_DIR/real/secret.txt" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
 check "fd ops: utime re-checks write (deny-write)" 0 "ok" -- run --allow-read --allow-write --deny-write="$fd_target" fd_permissions.js deny-write "$fd_target"
 check "fd ops: allowed without deny rules" 0 "ok" -- run --allow-read --allow-write fd_permissions.js allow "$fd_target"
+# Native-API ports of upstream's node:-based permission specs (tests/specs/permission, skipped by the specs runner).
+check "perm: kill(self, 0) needs no --allow-run" 0 "ok" -- run perm_kill_self.js
+unix_only check "perm: unix socket needs --allow-net (--deny-net)" 0 "ok" \
+  -- run --allow-read --allow-write --deny-net unix_net_perm.js deny-net "$DE_RUNTIME_DIR"
+unix_only check "perm: unix socket needs fs access (no permissions)" 0 "ok" \
+  -- run --no-prompt unix_net_perm.js no-perms "$DE_RUNTIME_DIR"
+linux_only check "perm: abstract unix socket needs only --allow-net" 0 "ok" \
+  -- run --no-prompt --allow-net unix_net_perm.js abstract "$DE_RUNTIME_DIR"
+check "perm: deny-net applies after name resolution" 0 "ok" \
+  -- run --allow-net --deny-net=127.0.0.1,[::1] deny_net_bind.js
+unix_only check "perm: deny-net applies to numeric address aliases" 0 "ok" \
+  -- run --allow-net --deny-net=127.0.0.1,[::1] deny_net_bind.js numeric
+check "perm: worker import permissions" 0 "ok" -- run -A --unstable-worker-options worker_import_perm.js
 check "command: no ipc stdio" 0 "ok" -- run -A command_no_ipc.js
 unix_only check "signals: listener delivery and removal" 0 "ok" -- run -A signals.js
 check "import map as a file: URL" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
