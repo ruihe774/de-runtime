@@ -184,6 +184,17 @@ unix_only check "heap limit from system memory" 0 "ok"       -- run -A heap_limi
 unix_only check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
 check "command: output/status/spawn/stdio/kill" 0 "ok" -- run -A process.js
 check "command: run permission denied" 0 "ok" -- run command_denied.js
+check "ops: internal ops stay hidden after the fast-op upgrade" 0 "ok" -- run --no-prompt internal_ops_hidden.js
+fd_target="$DE_RUNTIME_DIR/fd_target.txt"; echo content > "$fd_target"
+check "fd ops: stat re-checks read (deny-read)" 0 "ok" -- run --allow-read --allow-write --deny-read="$fd_target" fd_permissions.js deny-read "$fd_target"
+# The file is opened through a symlink; a deny rule naming either the symlink path
+# or its target must still apply to later fd-based calls. Before check_opened_file
+# the re-check used the canonical path only, so a rule naming the symlink was missed.
+mkdir -p "$DE_RUNTIME_DIR/real" && echo content > "$DE_RUNTIME_DIR/real/secret.txt" && ln -s real "$DE_RUNTIME_DIR/link"
+unix_only check "fd ops: stat re-checks the opened path (deny-read on the symlink)" 0 "ok" -- run --allow-read --allow-write --deny-read="$DE_RUNTIME_DIR/link/secret.txt" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
+unix_only check "fd ops: stat re-checks the resolved path (deny-read on the target)" 0 "ok" -- run --allow-read --allow-write --deny-read="$DE_RUNTIME_DIR/real/secret.txt" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
+check "fd ops: utime re-checks write (deny-write)" 0 "ok" -- run --allow-read --allow-write --deny-write="$fd_target" fd_permissions.js deny-write "$fd_target"
+check "fd ops: allowed without deny rules" 0 "ok" -- run --allow-read --allow-write fd_permissions.js allow "$fd_target"
 check "command: no ipc stdio" 0 "ok" -- run -A command_no_ipc.js
 unix_only check "signals: listener delivery and removal" 0 "ok" -- run -A signals.js
 check "import map as a file: URL" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
