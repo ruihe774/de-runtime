@@ -15,8 +15,9 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
 - `runtime/` — `deno_runtime`: worker assembly, bootstrap JS (`runtime/js/`), permissions.
 - `ext/` — extensions (Rust ops + JS). `ext/telemetry` is an inert stub kept for the crate/extension names.
 - `libs/` — `deno_core` (`core`, `ops`, `serde_v8`, `deno_v8`, `maybe_sync`), `http_h1`, `inspector_server`.
-- `vendor/` — registry `deno_*` crates (`deno_ast`, `deno_error`, `deno_media_type`, ...) patched in through
-  `[patch.crates-io]` in `Cargo.toml`; edit them here (the directory is excluded from the workspace).
+- `vendor/` — registry crates that would otherwise come from Deno repositories (`deno_ast`, `deno_error`,
+  `fastwebsockets`, `import_map`, ...) patched in through `[patch.crates-io]` in `Cargo.toml`; edit them here
+  (the directory is excluded from the workspace).
 - `docs/` — historical records of finished work (`go-aws-lc.md`, `no-node.md`, `cli-survey.md`,
   `smell-review.md`), `old-deps.py`, and the `check_extensions.py` invariant checker. They record what was done,
   not rules for current work: verify claims against the current tree, and do not cite a doc as authority for

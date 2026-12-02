@@ -175,7 +175,10 @@ tokio-vsock = "0.7"
 junction = "=1.4.2"
 windows-sys = { version = "0.59.0", features = ["Win32_Foundation", "Win32_Media", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_WindowsProgramming", "Wdk", "Wdk_System", "Wdk_System_SystemInformation", "Win32_Security", "Win32_System_Pipes", "Wdk_Storage_FileSystem", "Win32_System_Registry", "Win32_System_Kernel", "Win32_System_Threading", "Win32_UI", "Win32_UI_Shell"] }
 
+# Registry crates that are developed in Deno repositories are vendored, so the
+# tree does not depend on those external repositories.
 [patch.crates-io]
+boxed_error = { path = "vendor/boxed_error" }
 deno_ast = { path = "vendor/deno_ast" }
 deno_error = { path = "vendor/deno_error" }
 deno_error_macro = { path = "vendor/deno_error_macro" }
@@ -184,7 +187,11 @@ deno_native_certs = { path = "vendor/deno_native_certs" }
 deno_path_util = { path = "vendor/deno_path_util" }
 deno_terminal = { path = "vendor/deno_terminal" }
 deno_unsync = { path = "vendor/deno_unsync" }
+fastwebsockets = { path = "vendor/fastwebsockets" }
+import_map = { path = "vendor/import_map" }
 rustls-tokio-stream = { path = "vendor/rustls-tokio-stream" }
+urlpattern = { path = "vendor/urlpattern" }
+wasm_dep_analyzer = { path = "vendor/wasm_dep_analyzer" }
 
 [profile.release]
 codegen-units = 1
