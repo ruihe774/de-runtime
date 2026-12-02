@@ -4,6 +4,67 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## 2.9.8+post.3 - 2026-12-01
+
+Maintenance release from a review of the fork's own code, recorded in
+[docs/smell-review.md](docs/smell-review.md). Removed code that only served deleted features, fixed the
+worker configuration gaps the review found, and vendored the registry `deno_*` crates.
+
+### Fixed
+
+- `navigator.language`/`navigator.languages` follow V8's locale (the OS/environment locale) in the main worker
+  and Web Workers instead of always being `en`, and `-L/--log-level` now reaches the bootstrap JS debug logger,
+  not just the Rust `log` crate. Both are wired through `WorkerConfig` for every worker.
+- ECDSA signing failures report `OperationError` (`SigningError`) like the RSA paths instead of `TypeError`;
+  WebCrypto requires `OperationError` there.
+- Static-import resolution errors for Wasm modules no longer carry a synthetic source position derived from the
+  generated JS wrapper (a newline-free Wasm module importing a missing bare specifier used to be reported at
+  `2:35`).
+- `ArenaSharedAtomic` releases its raw mutex on the failure paths of `allocate_if_space` and `reserve_space`
+  instead of deadlocking the next caller (upstream issue #37244); both failure paths have capacity-one
+  regression tests.
+
+### Removed
+
+- Dead Node-compat surfaces left after `deno_node`: the `nodeSpawnChild`/`nodeSpawnSyncChild` entry points,
+  `op_node_spawn_child` and its Node-only fields/symbols in `ext/process`; the `node:http` WebSocket upgrade
+  branch and `op_http_ws_create_from_stream_resource` in `ext/http`; and the now-unused npm process-state
+  tempfile/provider, which also drops the `deno_fs` and `tempfile` dependencies from `ext/process`.
+- `Deno.lint` and `Deno.jupyter`, which could only throw "only available in" a subcommand this runtime does not
+  have. The `Deno.test`/`Deno.bench` compatibility no-ops stay. The smoke suite asserts the absence.
+- The unreachable `deno serve` execution surface (mode, serve options/branches, `executionModes`,
+  `--serve-port`-style plumbing), the dead `disable_offscreen_canvas` switch, `origin_storage_dir`, and the
+  orphaned `hmr` Cargo feature.
+- The empty `unstableIds.webgpu` registration left after WebGPU was dropped.
+- Snapshot source minification: `DENO_SNAPSHOT_MINIFY_SOURCES` used to spawn an external `deno` process running
+  rolldown via npm. Snapshot and residual sources now always go through the normal transpile path.
+- Ten unused dependency entries: `filetime`, `log` (ext/net), `rustls-webpki` (ext/fetch), `rustls-pki-types`
+  (ext/tls), `sys_traits` (runtime), `deno_ast` and `unicycle` (libs/core dev), `deno_web`/`deno_webidl`
+  (ext/fetch dev) and `deno_webidl` (ext/web dev), plus the now-unused `num-traits`, `rustls-pki-types` and
+  `tempfile` workspace entries. Six dead crypto error variants and vestigial post-RustCrypto parameters went
+  with them.
+- The four-crate `v8` Cargo feature that selected the only remaining engine backend: `rusty_v8` is now a
+  non-optional dependency of `deno_v8`, and the feature, its `compile_error!` and the passthrough features are
+  gone.
+
+### Changed
+
+- The registry `deno_*` crates (`deno_ast`, `deno_error`, `deno_error_macro`, `deno_media_type`,
+  `deno_native_certs`, `deno_path_util`, `deno_terminal`, `deno_unsync`) are vendored under `vendor/` and applied
+  through `[patch.crates-io]`. The only local edits are warning fixes in `deno_terminal` (a `[lints.rust]`
+  block) and `deno_unsync` (an explicit lifetime); `deno_ast/LICENSE` differs only by line endings.
+- Rust toolchain is 1.100.1 (rustfmt and clippy only). CI lints the whole workspace
+  (`cargo clippy --workspace -D warnings`), and a non-blocking `docs/old-deps.py` step reports direct
+  dependencies whose locked version is over a year old. New dependency versions must be at least 3 days old
+  (`global-min-publish-age`).
+- Release builds use `opt-level = 2` (was size-optimized `opt-level = 'z'`, a negligible size difference here);
+  the unused `release-lite`/`release-with-debug` profiles and per-crate profile overrides are gone.
+- `tests/harness/expectations/unit.json` skips the ML-DSA-only test file as one `files` entry instead of 38
+  per-test expected failures; the `inspector_ws_events` spec's skip reason now correctly names the missing
+  `--watch` flag. The async-stub rebuild test is `#[ignore]`d because it needs the `deno` CLI.
+- The AES-GCM IV/tag-length policy and the import-time hash-name validation are documented at their validation
+  sites; both were already the behavior of the AWS-LC port.
+
 ## 2.9.8+post.2 - 2026-11-30
 
 WebCrypto now runs entirely on AWS-LC. `ext/crypto` and every other first-party crate no longer depend on a

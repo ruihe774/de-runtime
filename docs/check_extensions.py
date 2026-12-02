@@ -6,7 +6,7 @@ The compiler enforces that every construction site fills every field of
 list in `worker.rs`, nor that `shared.rs`'s deps precede their dependent in
 `into_vec`. This script checks those, plus struct/into_vec/site set equality.
 
-Usage: python3 review/smell/check_extensions.py
+Usage: python3 docs/check_extensions.py
 Exit code 0 = all checks pass.
 """
 
@@ -14,7 +14,7 @@ import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 CRATE_FIELD = {
     "deno_telemetry": "telemetry",

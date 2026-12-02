@@ -17,9 +17,10 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
 - `libs/` — `deno_core` (`core`, `ops`, `serde_v8`, `deno_v8`, `maybe_sync`), `http_h1`, `inspector_server`.
 - `vendor/` — registry `deno_*` crates (`deno_ast`, `deno_error`, `deno_media_type`, ...) patched in through
   `[patch.crates-io]` in `Cargo.toml`; edit them here (the directory is excluded from the workspace).
-- `docs/` — historical records of finished work (`go-aws-lc.md`, `no-node.md`, `cli-survey.md`) and
-  `old-deps.py`. They record what was done, not rules for current work: verify claims against the current tree,
-  and do not cite a doc as authority for keeping code.
+- `docs/` — historical records of finished work (`go-aws-lc.md`, `no-node.md`, `cli-survey.md`,
+  `smell-review.md`), `old-deps.py`, and the `check_extensions.py` invariant checker. They record what was done,
+  not rules for current work: verify claims against the current tree, and do not cite a doc as authority for
+  keeping code.
 - `tests/smoke/` — end-to-end tests: `tests/smoke/run.sh [binary]`.
 - `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
   `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).
