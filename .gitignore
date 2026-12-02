@@ -18,3 +18,4 @@
 
 # WPT: generated manifest (tests/wpt/wpt.ts setup)
 /tests/wpt/runner/manifest.json
+tests/wpt/suite/.wptcache/
