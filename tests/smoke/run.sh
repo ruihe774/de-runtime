@@ -210,6 +210,7 @@ check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-ra
 # (oxc-project/oxc#9170). Restore the expectation below before merging:
 #   check "loader: decorators (TC39)" 0 "decorator class Greeter
 #   hello" -- run decorators.ts
+check "loader: auto-accessors rejected for now" 1 "Auto-accessors (\`accessor\` fields of the TC39 decorators proposal) are not supported by this build (waiting for their lowering in oxc, oxc-project/oxc#9170) at $HERE_URL/accessor.ts:5:3" -- run accessor.ts
 check "loader: decorators (TC39) rejected for now" 1 "TC39 decorators are not supported by this build (waiting for standard-decorator lowering in oxc, oxc-project/oxc#9170) at $HERE_URL/decorators.ts:12:1" -- run decorators.ts
 # Transpile behaviour corpus (tests/smoke/transpile): type stripping, enums, JSX, source maps. Output must not depend on the transpiler.
 check "transpile: type annotations, overloads, declare, !:, satisfies" 0 "ok types" -- run transpile/types.ts

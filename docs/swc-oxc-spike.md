@@ -367,8 +367,31 @@ The migration is implemented ahead of the gate on the `oxc` branch, which is
   decorator with "TC39 decorators are not supported by this build …" at the
   first one; `Decorators::Preserve` (extension sources) leaves them.
   `LegacyTypeScript` is left out.
+- Auto-accessors (`accessor x = 1`, same proposal, also not parsed by V8;
+  swc lowered them) are rejected the same way under `Ecma`.
 - `tests/smoke/transpile/` is a behaviour corpus validated against the last
-  swc build; `tests/smoke/run.sh` expects the decorator error for now.
+  swc build; `tests/smoke/run.sh` expects the decorator and auto-accessor
+  errors for now.
+
+Behaviour changes vs the swc pipeline found in review (2026-12-02; for the
+`CHANGES.md` entry at merge time):
+
+- Class fields are initialised before parameter properties are assigned
+  (TypeScript's `useDefineForClassFields` order): `class D { a = this.b;
+  constructor(public b = 5) {} }` gives `a === undefined` (swc: `5`).
+- JSX pragmas: `// @jsx h` line comments are honoured (swc ignored them);
+  `@jsxRuntime classic` overrides `@jsxImportSource`; only pragmas before the
+  first statement count (swc also read later ones). `@jsx`/`@jsxFrag` with
+  the automatic runtime is still an error, as upstream.
+- `export =` in a `.ts` module emits `module.exports` (ESM-only hint) instead
+  of a V8 `SyntaxError`; a leading BOM no longer panics.
+- Diagnostics use oxc's wording (`run/duplicate_parse_error` is a known
+  failure for that); some invalid TS (e.g. `export` inside a namespace) is
+  left to V8 to reject.
+- Emitted code prints arrows as `() => {` (visible through
+  `Function.prototype.toString`); two stack-frame columns moved (an enum
+  member initialiser call, one parameter-property constructor frame), lines
+  unchanged.
 
 Before merging:
 
@@ -376,9 +399,10 @@ Before merging:
    (`decorator.lower`) instead of erroring, and remove the decorator check.
 2. Deliver the decorator helpers without an `@oxc-project/runtime` import
    (inline them or map the specifier to an internal module).
-3. Restore the `loader: decorators (TC39)` smoke expectation
-   (`tests/smoke/run.sh`) and re-run the decorator probes above; record the
-   2022-03 → 2023-11 behaviour change in `CHANGES.md`.
+3. Restore the `loader: decorators (TC39)` smoke expectation and turn the
+   auto-accessor check into a passing one (`tests/smoke/run.sh`), re-run the
+   decorator probes above, and record the 2022-03 → 2023-11 change and the
+   behaviour changes listed above in `CHANGES.md`.
 4. Decide on `LegacyTypeScript` decorators (Blocker 2).
 5. Restore `global-min-publish-age = "3 days"` in `.cargo/config.toml`.
 6. Remove the pioneer-branch note from `CLAUDE.md`.

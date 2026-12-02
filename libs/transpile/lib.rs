@@ -8,6 +8,7 @@
 use std::path::Path;
 
 use oxc_allocator::Allocator;
+use oxc_ast::ast::AccessorProperty;
 use oxc_ast::ast::Decorator;
 use oxc_ast::ast::Expression;
 use oxc_ast::ast::ImportExpression;
@@ -193,17 +194,28 @@ fn parse<'a>(
   Ok(ret.program)
 }
 
-/// Literal dynamic imports and the first decorator of a program.
+/// Literal dynamic imports, and the first decorator and auto-accessor of a
+/// program (lowest offsets).
 #[derive(Default)]
 struct Scan {
   dynamic_imports: Vec<String>,
   first_decorator: Option<u32>,
+  first_accessor: Option<u32>,
+}
+
+fn keep_lowest(slot: &mut Option<u32>, offset: u32) {
+  *slot = Some(slot.map_or(offset, |o| o.min(offset)));
 }
 
 impl<'a> Visit<'a> for Scan {
   fn visit_decorator(&mut self, it: &Decorator<'a>) {
-    self.first_decorator.get_or_insert(it.span.start);
+    keep_lowest(&mut self.first_decorator, it.span.start);
     walk::walk_decorator(self, it);
+  }
+
+  fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
+    keep_lowest(&mut self.first_accessor, it.span.start);
+    walk::walk_accessor_property(self, it);
   }
 
   fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
@@ -299,16 +311,26 @@ pub fn transpile(
 
   let mut scan = Scan::default();
   scan.visit_program(&program);
-  if options.decorators == Decorators::Ecma
-    && let Some(offset) = scan.first_decorator
-  {
-    return Err(TranspileError::at(
-      "TC39 decorators are not supported by this build (waiting for \
-       standard-decorator lowering in oxc, oxc-project/oxc#9170)",
-      specifier,
-      text,
-      Some(offset),
-    ));
+  if options.decorators == Decorators::Ecma {
+    // Auto-accessors (`accessor x = 1`) belong to the same proposal and V8
+    // does not parse them either.
+    let unsupported = match (scan.first_decorator, scan.first_accessor) {
+      (Some(d), a) if a.is_none_or(|a| d <= a) => Some((
+        "TC39 decorators are not supported by this build (waiting for \
+         standard-decorator lowering in oxc, oxc-project/oxc#9170)",
+        d,
+      )),
+      (_, Some(a)) => Some((
+        "Auto-accessors (`accessor` fields of the TC39 decorators proposal) \
+         are not supported by this build (waiting for their lowering in oxc, \
+         oxc-project/oxc#9170)",
+        a,
+      )),
+      _ => None,
+    };
+    if let Some((message, offset)) = unsupported {
+      return Err(TranspileError::at(message, specifier, text, Some(offset)));
+    }
   }
 
   let scoping = SemanticBuilder::new()

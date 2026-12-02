@@ -250,8 +250,48 @@ fn rejects_ecma_decorators_with_position() {
     assert!(error.contains("oxc-project/oxc#9170"), "{error}");
     assert!(error.contains(&at), "{text:?}: expected {at} in {error}");
   }
+  // The first one in the source is reported, whatever the traversal order.
+  let error =
+    ecma("declare const d: any;\n@d class A { @d m(@d x: number) {} }\n")
+      .err()
+      .unwrap()
+      .to_string();
+  assert!(error.contains(&format!("{SPEC}:2:1")), "{error}");
   // No decorators, no error; an `@` elsewhere is no decorator.
   ecma("export const s = '@dec'; /* @dec */ export class A {}\n").unwrap();
+}
+
+#[test]
+fn rejects_ecma_auto_accessors_with_position() {
+  for (text, line, column) in [
+    ("class A {\n  accessor a = 3;\n}", 2, 3),
+    ("class A {\n  static accessor x = 1;\n}", 2, 3),
+    ("class A {\n  x = 1;\n  accessor #p = 2;\n}", 3, 3),
+  ] {
+    let error = ecma(text)
+      .err()
+      .unwrap_or_else(|| panic!("no error for {text:?}"))
+      .to_string();
+    assert!(
+      error.starts_with("Auto-accessors (`accessor` fields"),
+      "{error}"
+    );
+    assert!(
+      error.contains(&format!("{SPEC}:{line}:{column}")),
+      "{error}"
+    );
+  }
+  // A decorated accessor is reported as a decorator.
+  let error = ecma("declare const d: any;\nclass A { @d accessor z = 1 }\n")
+    .err()
+    .unwrap()
+    .to_string();
+  assert!(
+    error.starts_with("TC39 decorators are not supported"),
+    "{error}"
+  );
+  // `accessor` as a plain field name is fine.
+  ecma("export class A { accessor = 1; accessor2() {} }\n").unwrap();
 }
 
 #[test]
