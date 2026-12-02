@@ -29,6 +29,8 @@ pub use webpki;
 pub use webpki_roots;
 
 mod keylog;
+#[cfg(test)]
+mod stream_tests;
 mod tls_key;
 pub use keylog::get_ssl_key_log;
 pub use tls_key::*;

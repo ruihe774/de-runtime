@@ -184,6 +184,7 @@ deno_native_certs = { path = "vendor/deno_native_certs" }
 deno_path_util = { path = "vendor/deno_path_util" }
 deno_terminal = { path = "vendor/deno_terminal" }
 deno_unsync = { path = "vendor/deno_unsync" }
+rustls-tokio-stream = { path = "vendor/rustls-tokio-stream" }
 
 [profile.release]
 codegen-units = 1
