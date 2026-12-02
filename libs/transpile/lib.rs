@@ -8,7 +8,6 @@
 use std::path::Path;
 
 use oxc_allocator::Allocator;
-use oxc_ast::Comment;
 use oxc_ast::ast::Decorator;
 use oxc_ast::ast::Expression;
 use oxc_ast::ast::ImportExpression;
@@ -17,6 +16,7 @@ use oxc_ast_visit::Visit;
 use oxc_ast_visit::walk;
 use oxc_codegen::Codegen;
 use oxc_codegen::CodegenOptions;
+use oxc_codegen::IndentChar;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_diagnostics::Severity;
 use oxc_parser::Parser;
@@ -87,6 +87,19 @@ impl TranspileError {
     }
   }
 
+  /// Like `at`, without the source line (for errors about a whole comment).
+  fn at_position(
+    message: impl std::fmt::Display,
+    specifier: &str,
+    text: &str,
+    offset: u32,
+  ) -> Self {
+    let (line, column, _) = position(text, offset as usize);
+    Self {
+      message: format!("{message} at {specifier}:{line}:{column}"),
+    }
+  }
+
   fn from_diagnostic(
     diagnostic: &OxcDiagnostic,
     specifier: &str,
@@ -97,7 +110,7 @@ impl TranspileError {
       .iter()
       .find(|label| label.primary())
       .or_else(|| labels.first())
-      .map(|label| label.offset() as u32);
+      .map(|label| label.offset());
     let mut message = diagnostic.message.to_string();
     if let Some(help) = &diagnostic.help {
       message = format!("{message} ({help})");
@@ -223,28 +236,54 @@ pub fn dynamic_imports(
   Ok(scan.dynamic_imports)
 }
 
-/// Whether the file-level JSX pragmas ask for the automatic runtime: an
-/// `@jsxImportSource` implies it (as in TypeScript and upstream), unless
-/// `@jsxRuntime classic` says otherwise. Like oxc, only the comments before
-/// the first statement count.
-fn wants_automatic_jsx(program: &Program, text: &str) -> bool {
+/// The JSX runtime the file-level pragmas ask for: classic, unless an
+/// `@jsxImportSource` asks for the automatic runtime (as in TypeScript and
+/// upstream) and no `@jsxRuntime classic` overrides it. `@jsx`/`@jsxFrag`
+/// contradict the automatic runtime and are an error with it, as upstream.
+/// Like oxc, only the comments before the first statement count. On error,
+/// returns the message and the offset of the offending comment.
+fn jsx_runtime(
+  program: &Program,
+  text: &str,
+) -> Result<JsxRuntime, (&'static str, u32)> {
   let end = program
     .body
     .first()
     .map_or(program.span.end, |s| s.span().start);
-  let pragmas = program
-    .comments
-    .iter()
-    .filter(|c: &&Comment| c.span.end <= end)
-    .map(|c| c.content_span().source_text(text));
   let mut import_source = false;
-  for comment in pragmas {
-    if comment.contains("@jsxRuntime classic") {
-      return false;
+  let mut classic = false;
+  let mut factory = None;
+  for comment in program.comments.iter().filter(|c| c.span.end <= end) {
+    let content = comment.content_span().source_text(text);
+    let mut words = content
+      .split(|c: char| c.is_whitespace() || c == '*')
+      .filter(|w| !w.is_empty());
+    while let Some(word) = words.next() {
+      match word {
+        "@jsxImportSource" => import_source = true,
+        "@jsxRuntime" => classic = words.next() == Some("classic"),
+        "@jsx" => {
+          factory.get_or_insert(("pragma", comment.span.start));
+        }
+        "@jsxFrag" => {
+          factory.get_or_insert(("pragmaFrag", comment.span.start));
+        }
+        _ => {}
+      }
     }
-    import_source |= comment.contains("@jsxImportSource");
   }
-  import_source
+  if !import_source || classic {
+    return Ok(JsxRuntime::Classic);
+  }
+  match factory {
+    Some(("pragma", offset)) => {
+      Err(("pragma cannot be set when runtime is automatic", offset))
+    }
+    Some((_, offset)) => {
+      Err(("pragmaFrag cannot be set when runtime is automatic", offset))
+    }
+    None => Ok(JsxRuntime::Automatic),
+  }
 }
 
 /// Transpiles a TypeScript/JSX module to JavaScript. `specifier` names the
@@ -278,11 +317,10 @@ pub fn transpile(
     .semantic
     .into_scoping();
   let mut transform = TransformOptions::default();
-  transform.jsx.runtime = if wants_automatic_jsx(&program, text) {
-    JsxRuntime::Automatic
-  } else {
-    JsxRuntime::Classic
-  };
+  transform.jsx.runtime =
+    jsx_runtime(&program, text).map_err(|(message, offset)| {
+      TranspileError::at_position(message, specifier, text, offset)
+    })?;
   let path = Path::new(specifier);
   let ret = Transformer::new(&allocator, path, &transform)
     .build_with_scoping(scoping, &mut program);
@@ -297,6 +335,9 @@ pub fn transpile(
   let ret = Codegen::new()
     .with_options(CodegenOptions {
       source_map_path: options.source_map.then(|| path.to_path_buf()),
+      // Two spaces, as upstream emits (visible in Function.prototype.toString).
+      indent_char: IndentChar::Space,
+      indent_width: 2,
       ..Default::default()
     })
     .build(&program);

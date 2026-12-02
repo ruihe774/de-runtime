@@ -172,6 +172,37 @@ fn jsx_import_source_implies_automatic() {
 }
 
 #[test]
+fn jsx_factory_pragmas_contradict_import_source() {
+  for (pragma, message) in [
+    (
+      "@jsxFrag null",
+      "pragmaFrag cannot be set when runtime is automatic",
+    ),
+    ("@jsx h", "pragma cannot be set when runtime is automatic"),
+  ] {
+    let error = transpile(
+      "file:///app.tsx",
+      &format!("/** @jsxImportSource preact */\n/** {pragma} */\n"),
+      MediaType::Tsx,
+      &Options::default(),
+    )
+    .unwrap_err()
+    .to_string();
+    assert_eq!(error, format!("{message} at file:///app.tsx:2:1"));
+  }
+  // With the classic runtime they are fine.
+  tsx(
+    "/** @jsxImportSource preact @jsxRuntime classic @jsxFrag F */\n<></>;\n",
+  );
+}
+
+#[test]
+fn indents_with_two_spaces() {
+  let code = ts("function f() {\n\treturn 1;\n}\n").code;
+  assert!(code.contains("\n  return 1;"), "{code:?}");
+}
+
+#[test]
 fn finds_literal_dynamic_imports() {
   let text = "export async function f(x: string) {\n\
        await import('./a.ts');\n\
