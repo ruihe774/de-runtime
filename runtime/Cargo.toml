@@ -15,7 +15,7 @@ docsrs = []
 # A feature that allows excluding `./js/99_main.js` from the exported extension.
 exclude_runtime_main_js = []
 snapshot = ["transpile"]
-transpile = ["deno_ast"]
+transpile = ["de_transpile"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(tokio_unstable)'] }
@@ -27,7 +27,7 @@ path = "lib.rs"
 [dependencies]
 boxed_error.workspace = true
 color-print.workspace = true
-deno_ast = { workspace = true, optional = true }
+de_transpile = { workspace = true, optional = true }
 deno_core.workspace = true
 deno_crypto.workspace = true
 deno_error.workspace = true

@@ -11,10 +11,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use deno_ast::MediaType;
-use deno_ast::ParseParams;
-use deno_ast::ParsedSource;
-use deno_ast::SourceMapOption;
+use de_transpile::MediaType;
 use deno_core::ModuleLoadOptions;
 use deno_core::ModuleLoadReferrer;
 use deno_core::ModuleLoadResponse;
@@ -150,44 +147,21 @@ fn record(
   }
 }
 
-fn parse(
-  specifier: &ModuleSpecifier,
-  text: String,
-  media_type: MediaType,
-) -> Result<ParsedSource, ModuleLoaderError> {
-  deno_ast::parse_module(ParseParams {
-    specifier: specifier.clone(),
-    text: text.into(),
-    media_type,
-    capture_tokens: false,
-    scope_analysis: false,
-    maybe_syntax: None,
-  })
-  .map_err(err)
-}
-
 fn transpile(
-  parsed: ParsedSource,
-) -> Result<(String, Option<String>), ModuleLoaderError> {
-  // Decorators are transpiled with TC39 (`Ecma`) semantics, as upstream does
-  // when no tsconfig asks for the legacy TypeScript ones. `Default` leaves
-  // them as they are, which V8 then rejects.
-  let options = deno_ast::TranspileOptions {
-    decorators: deno_ast::DecoratorsTranspileOption::Ecma,
-    ..Default::default()
+  specifier: &ModuleSpecifier,
+  text: &str,
+  media_type: MediaType,
+) -> Result<de_transpile::Transpiled, ModuleLoaderError> {
+  // Decorators get TC39 (`Ecma`) semantics, as upstream gives them when no
+  // tsconfig asks for the legacy TypeScript ones; left as they are, V8 would
+  // reject them. On this branch `Ecma` is an error until oxc can lower them
+  // (oxc-project/oxc#9170).
+  let options = de_transpile::Options {
+    decorators: de_transpile::Decorators::Ecma,
+    source_map: true,
   };
-  let emitted = parsed
-    .transpile(
-      &options,
-      &Default::default(),
-      &deno_ast::EmitOptions {
-        source_map: SourceMapOption::Separate,
-        ..Default::default()
-      },
-    )
-    .map_err(err)?
-    .into_source();
-  Ok((emitted.text, emitted.source_map))
+  de_transpile::transpile(specifier.as_str(), text, media_type, &options)
+    .map_err(err)
 }
 
 /// Whether `text` may contain a dynamic `import(...)`: the keyword followed
@@ -498,21 +472,28 @@ impl ModuleLoader for Loader {
           | MediaType::Tsx
           | MediaType::Jsx => {
             let original: Arc<str> = text(bytes).into();
-            let parsed = parse(&found, original.to_string(), media_type)?;
-            imports.record_dynamic_imports(&found, &parsed, |s| {
-              resolve_specifier(&import_map, s, found.as_str()).ok()
-            });
-            let (js, source_map) = transpile(parsed)?;
-            record(&sources, &specifier, &found, original, source_map);
-            (ModuleType::JavaScript, ModuleSourceCode::String(js.into()))
+            let emitted = transpile(&found, &original, media_type)?;
+            imports.record_dynamic_imports(
+              &found,
+              &emitted.dynamic_imports,
+              |s| resolve_specifier(&import_map, s, found.as_str()).ok(),
+            );
+            record(&sources, &specifier, &found, original, emitted.source_map);
+            (
+              ModuleType::JavaScript,
+              ModuleSourceCode::String(emitted.code.into()),
+            )
           }
           _ => {
             let code = text(bytes);
             if may_have_dynamic_import(&code)
-              && let Ok(parsed) =
-                parse(&found, code.clone(), MediaType::JavaScript)
+              && let Ok(found_imports) = de_transpile::dynamic_imports(
+                found.as_str(),
+                &code,
+                MediaType::JavaScript,
+              )
             {
-              imports.record_dynamic_imports(&found, &parsed, |s| {
+              imports.record_dynamic_imports(&found, &found_imports, |s| {
                 resolve_specifier(&import_map, s, found.as_str()).ok()
               });
             }
