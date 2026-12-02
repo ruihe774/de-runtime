@@ -14,8 +14,10 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
 - `snapshot/` — build script producing the V8 startup snapshot.
 - `runtime/` — `deno_runtime`: worker assembly, bootstrap JS (`runtime/js/`), permissions.
 - `ext/` — extensions (Rust ops + JS). `ext/telemetry` is an inert stub kept for the crate/extension names.
-- `libs/` — `deno_core` (`core`, `ops`, `serde_v8`, `deno_v8`, `maybe_sync`), `http_h1`, `inspector_server`.
-- `vendor/` — registry crates that would otherwise come from Deno repositories (`deno_ast`, `deno_error`,
+- `libs/` — `deno_core` (`core`, `ops`, `serde_v8`, `deno_v8`, `maybe_sync`), `http_h1`, `inspector_server`, and
+  `transpile` (`de_transpile`: TypeScript/JSX transpilation on oxc, used by `cli/loader.rs` and `runtime/transpile.rs`;
+  oxc's types stay inside it).
+- `vendor/` — registry crates that would otherwise come from Deno repositories (`deno_error`,
   `fastwebsockets`, `import_map`, ...) patched in through `[patch.crates-io]` in `Cargo.toml`; edit them here
   (the directory is excluded from the workspace).
 - `docs/` — historical records of finished work (`go-aws-lc.md`, `no-node.md`, `cli-survey.md`,
@@ -100,3 +102,6 @@ cargo clippy -p de-runtime
   passed to `load` is source-mapped (a module's source map can claim any file) and only gives the position for messages.
 - Add a smoke test in `tests/smoke/` for behaviour changes.
 - Commit messages: imperative, descriptive subject. No force pushes.
+- **`oxc` pioneer branch:** not to be merged until oxc releases standard-decorator lowering (oxc-project/oxc#9170).
+  Until then TC39 decorators in user modules are an error. The merge checklist is in `docs/swc-oxc-spike.md`
+  ("Pioneer branch").

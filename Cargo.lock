@@ -5587,7 +5587,3 @@ dependencies = [
  "resb",
  "serde",
 ]
-
-[[patch.unused]]
-name = "deno_ast"
-version = "0.53.3"

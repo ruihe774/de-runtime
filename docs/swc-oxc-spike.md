@@ -356,6 +356,36 @@ lockfile, 0 `oxc_*`); clean release build time was a wash (18.8 s vs 16.5 s).
    (parser 47 / ast 30 / common 27) is the cheaper variant — untested here;
    expect backtracking transform versions to match `ast 30`.
 
+## Pioneer branch (`oxc`, started 2026-12-02)
+
+The migration is implemented ahead of the gate on the `oxc` branch, which is
+**not to be merged** until oxc releases standard-decorator lowering.
+
+- `libs/transpile` (`de_transpile`, oxc 0.161.0) replaces `deno_ast`;
+  `vendor/deno_ast` and all `swc_*` crates are gone from the tree.
+- `Decorators::Ecma` (the CLI's mode) rejects any module containing a
+  decorator with "TC39 decorators are not supported by this build …" at the
+  first one; `Decorators::Preserve` (extension sources) leaves them.
+  `LegacyTypeScript` is left out.
+- `tests/smoke/transpile/` is a behaviour corpus validated against the last
+  swc build; `tests/smoke/run.sh` expects the decorator error for now.
+
+Before merging:
+
+1. Bump oxc to a release with the #9170 stack; set `Ecma` to lower
+   (`decorator.lower`) instead of erroring, and remove the decorator check.
+2. Deliver the decorator helpers without an `@oxc-project/runtime` import
+   (inline them or map the specifier to an internal module).
+3. Restore the `loader: decorators (TC39)` smoke expectation
+   (`tests/smoke/run.sh`) and re-run the decorator probes above; record the
+   2022-03 → 2023-11 behaviour change in `CHANGES.md`.
+4. Decide on `LegacyTypeScript` decorators (Blocker 2).
+5. Restore `global-min-publish-age = "3 days"` in `.cargo/config.toml`.
+6. Remove the pioneer-branch note from `CLAUDE.md`.
+
+The Spike A/B scripts below build against `vendor/deno_ast`: run them from
+commit `f32b1bf7a7` (or any commit before the branch removed it).
+
 ## Reproduction
 
 - Versions/dates: crates.io API for `deno_ast`, `dprint-swc-ext`, all

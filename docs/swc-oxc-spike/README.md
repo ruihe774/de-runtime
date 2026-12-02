@@ -6,6 +6,10 @@ transpiled outputs, browser profiles) are *not* committed — re-create them
 with the commands below. Everything was run on 2026-12-01 (aarch64 Linux,
 rustc 1.100.1, Node v24.22.3 via fnm, Bun 1.4.6, Chromium 156, Firefox 161).
 
+The swc side (`bump-swc.py`, `compare/`, `only_swc/`) needs
+`vendor/deno_ast`, which the `oxc` branch removed: check out `f32b1bf7a7`
+or earlier to re-run it.
+
 ## Layout
 
 - `bump-swc.py` — Spike A: copies `vendor/deno_ast` to a scratch dir, bumps
