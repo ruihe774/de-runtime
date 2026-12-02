@@ -52,7 +52,7 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 - **Debugging:** `--inspect`, `--inspect-brk` and `--inspect-wait` serve the Chrome DevTools Protocol
   (Chrome's `chrome://inspect`, VS Code), Web Workers included. A debugger can send `Network.enable`
   on a target to record `fetch()` and WebSocket activity, including headers and captured bodies.
-  Remote module downloads are not recorded. There is no SIGUSR1 activation.
+  Request bodies are captured for `fetch()` only when static (not streamed), and remote module downloads are not recorded. There is no SIGUSR1 activation.
 
 ## Deliberately not included
 

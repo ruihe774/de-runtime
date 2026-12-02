@@ -499,12 +499,13 @@ try {
       "Network.responseReceived",
       (e) => e.params.requestId === requestId,
     );
-    await event(
+    const failed = await event(
       "Network.loadingFailed",
       (e) => e.params.requestId === requestId,
     );
     assertNoTerminal(main, requestId);
     takeProgress(main, requestId);
+    return failed;
   };
   for (const path of ["/cancel", "/cancel-pending"]) {
     assert(
@@ -535,7 +536,8 @@ try {
       })()`),
       `Response cancellation stalled for ${path}`,
     );
-    await waitForFailure(path);
+    const failed = await waitForFailure(path);
+    assert(failed.params.canceled === true, `${path} not reported canceled`);
   }
   for (const path of ["/abort", "/abort-pending", "/abort-reason"]) {
     assert(

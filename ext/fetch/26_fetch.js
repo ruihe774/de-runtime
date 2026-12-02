@@ -218,7 +218,7 @@ function safeEmit(fn, params) {
 
 // Redirect hops share this context so failures unwinding through earlier hops
 // cannot emit a second terminal event for the same logical request.
-function failFetchForInspector(ins, ctx, err) {
+function failFetchForInspector(ins, ctx, err, canceled = false) {
   if (ctx === null || ctx.finished) return;
   ctx.finished = true;
   let errorText = "Fetch failed";
@@ -232,6 +232,7 @@ function failFetchForInspector(ins, ctx, err) {
     timestamp: DateNow() / 1000,
     type: "Fetch",
     errorText,
+    ...(canceled ? { canceled: true } : {}),
   });
 }
 
@@ -338,25 +339,32 @@ function inspectResponseBody(stream, ctx, ins, terminator) {
     readableStreamReaderGenericRelease(reader);
   }
 
-  function fail(err) {
+  function fail(err, canceled = false) {
     if (finished) return;
     finished = true;
     terminator[abortSignal.remove](onAbort);
-    failFetchForInspector(ins, ctx, err);
+    failFetchForInspector(ins, ctx, err, canceled);
   }
 
   const readable = new ReadableStream({
     type: "bytes",
     async pull(controller) {
       try {
-        const value = await new Promise((resolve, reject) => {
-          readableStreamDefaultReaderRead(reader, {
-            chunkSteps: resolve,
-            closeSteps: () => resolve(null),
-            errorSteps: reject,
+        let value;
+        // Byte streams reject empty chunks on enqueue, so skip them and keep
+        // reading until there is data or the stream ends.
+        do {
+          value = await new Promise((resolve, reject) => {
+            readableStreamDefaultReaderRead(reader, {
+              chunkSteps: resolve,
+              closeSteps: () => resolve(null),
+              errorSteps: reject,
+            });
           });
-        });
-        if (finished) return;
+          if (finished) return;
+        } while (
+          value !== null && TypedArrayPrototypeGetByteLength(value) === 0
+        );
         if (value === null) {
           controller.close();
           controller.byobRequest?.respond(0);
@@ -384,7 +392,7 @@ function inspectResponseBody(stream, ctx, ins, terminator) {
       }
     },
     cancel(reason) {
-      fail("Response body canceled");
+      fail("Response body canceled", true);
       return SafePromisePrototypeFinally(
         readableStreamReaderGenericCancel(reader, reason),
         releaseReader,

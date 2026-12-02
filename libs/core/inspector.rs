@@ -418,6 +418,8 @@ fn dispatch_custom_domain(
     }
     "Network.disable" => {
       if session.state.network_enabled.replace(false) {
+        // Drop captured bodies; they are only reachable while enabled.
+        *session.state.network_data.borrow_mut() = NetworkDataBuffer::default();
         let current = Rc::downgrade(session);
         session
           .state
