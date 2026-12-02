@@ -192,7 +192,10 @@ check "fd ops: stat re-checks read (deny-read)" 0 "ok" -- run --allow-read --all
 # the re-check used the canonical path only, so a rule naming the symlink was missed.
 mkdir -p "$DE_RUNTIME_DIR/real" && echo content > "$DE_RUNTIME_DIR/real/secret.txt" && ln -s real "$DE_RUNTIME_DIR/link"
 unix_only check "fd ops: stat re-checks the opened path (deny-read on the symlink)" 0 "ok" -- run --allow-read --allow-write --deny-read="$DE_RUNTIME_DIR/link/secret.txt" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
-unix_only check "fd ops: stat re-checks the resolved path (deny-read on the target)" 0 "ok" -- run --allow-read --allow-write --deny-read="$DE_RUNTIME_DIR/real/secret.txt" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
+# The rule must name the canonical target: the resolved path of the open file is canonical,
+# while mktemp's directory can itself sit behind a symlink (/var -> /private/var on macOS).
+fd_real_target="$(cd "$DE_RUNTIME_DIR/real" && pwd -P)/secret.txt"
+unix_only check "fd ops: stat re-checks the resolved path (deny-read on the target)" 0 "ok" -- run --allow-read --allow-write --deny-read="$fd_real_target" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
 check "fd ops: utime re-checks write (deny-write)" 0 "ok" -- run --allow-read --allow-write --deny-write="$fd_target" fd_permissions.js deny-write "$fd_target"
 check "fd ops: allowed without deny rules" 0 "ok" -- run --allow-read --allow-write fd_permissions.js allow "$fd_target"
 # Deno.x.symbols.chmod/chown on a read-only FsFile; "denied" must run first, while the mode is still 644.
