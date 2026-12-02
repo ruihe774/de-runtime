@@ -247,7 +247,6 @@ fn test_snapshot_creator() {
     CreateSnapshotOptions {
       cargo_manifest_dir: "",
       startup_snapshot: None,
-      skip_op_registration: false,
       extension_transpiler: None,
       extensions: vec![],
       with_runtime_cb: Some(Box::new(|runtime| {
@@ -279,7 +278,6 @@ fn test_snapshot_creator_warmup() {
     CreateSnapshotOptions {
       cargo_manifest_dir: "",
       startup_snapshot: None,
-      skip_op_registration: false,
       extensions: vec![],
       extension_transpiler: None,
       with_runtime_cb: Some(Box::new(move |runtime| {

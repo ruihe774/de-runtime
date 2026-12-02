@@ -243,9 +243,6 @@ pub struct WorkerOptions {
   /// consumed during snapshot creation. Emitted by the snapshot build script.
   pub residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
 
-  /// Should op registration be skipped?
-  pub skip_op_registration: bool,
-
   /// Optional isolate creation parameters, such as heap limits.
   pub create_params: Option<v8::CreateParams>,
 
@@ -279,7 +276,6 @@ impl Default for WorkerOptions {
       create_web_worker_cb: Arc::new(|_| {
         unimplemented!("web workers are not supported")
       }),
-      skip_op_registration: false,
       seed: None,
       unsafely_ignore_certificate_errors: Default::default(),
       should_break_on_first_statement: Default::default(),
@@ -439,7 +435,6 @@ impl MainWorker {
         residual_lazy_js_sources: options.residual_lazy_js_sources,
         residual_lazy_esm_sources: options.residual_lazy_esm_sources,
         create_params: options.create_params,
-        skip_op_registration: options.skip_op_registration,
         shared_array_buffer_store: services.shared_array_buffer_store,
         compiled_wasm_module_store: services.compiled_wasm_module_store,
         extensions,
@@ -988,7 +983,6 @@ struct CommonRuntimeOptions {
   residual_lazy_js_sources: &'static [(&'static str, &'static str)],
   residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
   create_params: Option<v8::CreateParams>,
-  skip_op_registration: bool,
   shared_array_buffer_store: Option<SharedArrayBufferStore>,
   compiled_wasm_module_store: Option<CompiledWasmModuleStore>,
   extensions: Vec<Extension>,
@@ -1007,7 +1001,6 @@ fn common_runtime(opts: CommonRuntimeOptions) -> JsRuntime {
     residual_lazy_js_sources: opts.residual_lazy_js_sources,
     residual_lazy_esm_sources: opts.residual_lazy_esm_sources,
     create_params: opts.create_params,
-    skip_op_registration: opts.skip_op_registration,
     shared_array_buffer_store: opts.shared_array_buffer_store,
     compiled_wasm_module_store: opts.compiled_wasm_module_store,
     extensions: opts.extensions,
@@ -1092,7 +1085,6 @@ impl UnconfiguredRuntime {
       residual_lazy_js_sources: options.residual_lazy_js_sources,
       residual_lazy_esm_sources: options.residual_lazy_esm_sources,
       create_params: options.create_params,
-      skip_op_registration: true,
       shared_array_buffer_store: options.shared_array_buffer_store,
       compiled_wasm_module_store: options.compiled_wasm_module_store,
       extensions,

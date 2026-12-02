@@ -445,7 +445,6 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
   );
 
   let prototype_key = v8::String::new(scope, "prototype").unwrap();
-  let undefined = v8::undefined(scope);
   let mut index = 0;
 
   for decl in op_method_decls {
@@ -572,13 +571,70 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
     fn_template_store.insert(id, v8::Global::new(scope, tmpl));
   }
 
-  let op_ctxs = &op_ctxs[index..];
+  bind_ops(
+    scope,
+    deno_core_ops_obj,
+    set_up_async_stub_fn,
+    &op_ctxs[index..],
+    will_snapshot,
+  );
+}
+
+/// Bind the ops registered after the startup snapshot was taken (extensions
+/// appended at runtime, such as the conformance-test ops) onto
+/// `Deno.core.ops`.
+///
+/// The ops baked into the snapshot are not re-bound: they keep the functions
+/// the snapshot holds. Those have no fast-call overloads (V8 cannot serialize
+/// them, see `op_ctx_template`), and the JS baked into the snapshot captured
+/// them at snapshot time anyway, so ops run through the slow callback when
+/// starting from a snapshot. The ops bound here are slow too, for the same
+/// rule everywhere.
+pub(crate) fn initialize_added_ops_bindings<'s, 'i>(
+  scope: &mut v8::PinScope<'s, 'i>,
+  context: v8::Local<'s, v8::Context>,
+  op_ctxs: &[OpCtx],
+) {
+  if op_ctxs.is_empty() {
+    return;
+  }
+  let global = context.global(scope);
+  let deno_obj = get(scope, global, DENO, "Deno");
+  let deno_core_obj = get(scope, deno_obj, CORE, "Deno.core");
+  let deno_core_ops_obj: v8::Local<v8::Object> =
+    get(scope, deno_core_obj, OPS, "Deno.core.ops");
+  let set_up_async_stub_fn: v8::Local<v8::Function> = get(
+    scope,
+    deno_core_obj,
+    SET_UP_ASYNC_STUB,
+    "Deno.core.setUpAsyncStub",
+  );
+  bind_ops(
+    scope,
+    deno_core_ops_obj,
+    set_up_async_stub_fn,
+    op_ctxs,
+    true,
+  );
+}
+
+/// Install a function for each (non-method) op on `Deno.core.ops`. With
+/// `slow_only` (snapshot creation, or ops added on top of a snapshot) the
+/// functions carry no fast-call overloads.
+fn bind_ops<'s, 'i>(
+  scope: &mut v8::PinScope<'s, 'i>,
+  deno_core_ops_obj: v8::Local<'s, v8::Object>,
+  set_up_async_stub_fn: v8::Local<'s, v8::Function>,
+  op_ctxs: &[OpCtx],
+  slow_only: bool,
+) {
+  let undefined = v8::undefined(scope);
   for op_ctx in op_ctxs {
     let constructor_behavior = op_ctx_constructor_behavior(op_ctx);
-    let mut op_fn = if will_snapshot && !op_ctx.decl().constructable {
+    let mut op_fn = if slow_only && !op_ctx.decl().constructable {
       op_ctx_plain_function(scope, op_ctx, constructor_behavior)
     } else {
-      op_ctx_function(scope, op_ctx, constructor_behavior, will_snapshot)
+      op_ctx_function(scope, op_ctx, constructor_behavior, slow_only)
     };
     let key = op_ctx.decl().name_fast.v8_string(scope).unwrap();
 
@@ -593,216 +649,6 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
     }
 
     deno_core_ops_obj.set(scope, key.into(), op_fn.into());
-  }
-}
-
-/// Re-attach fast-call overloads to snapshotted ops after deserialization.
-///
-/// Fast-call setup creates V8 `Managed<CFunctionWithSignature>` resources,
-/// which the V8 14.9 snapshot serializer rejects (see `op_ctx_template`), so
-/// the snapshot bakes the slow version of every op function. This pass builds
-/// fresh fast-call-equipped functions for each op that declares a `fast_fn`
-/// and overwrites:
-///
-/// 1. the top-level entries in `Deno.core.ops`,
-/// 2. instance methods on each cppgc class prototype,
-/// 3. static methods on each cppgc class function itself.
-///
-/// Accessors stay as-is because they're built with plain
-/// `FunctionTemplate::build` (no `Managed`) and survived the snapshot.
-pub(crate) fn upgrade_snapshotted_ops_with_fast_calls<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  // `Deno.core.ops` and `Deno.core.setUpAsyncStub`, passed in directly because
-  // `Deno.core` is scrubbed from the public `Deno` after bootstrap and the
-  // deferred caller can no longer read them from the global (see
-  // `snapshotted_fast_op_refs` / `ensure_fast_ops_upgraded`).
-  deno_core_ops_obj: v8::Local<'s, v8::Object>,
-  // The captured-bootstrap clone of `Deno.core.ops` (`capturedCore.ops` in
-  // 01_core.js) that residual ext modules read ops through. The flat-op `.set`s
-  // below replace slots on the ops object, which the shallow clone doesn't see;
-  // mirror them here so residual ext modules get the fast functions too.
-  // (Method/static-method upgrades mutate the shared class objects that the
-  // clone already references, so they need no mirroring.)
-  clone_ops_obj: Option<v8::Local<'s, v8::Object>>,
-  set_up_async_stub_fn: v8::Local<'s, v8::Function>,
-  op_ctxs: &[OpCtx],
-  op_method_decls: &[OpMethodDecl],
-  methods_ctx_offset: usize,
-) {
-  let prototype_key = v8::String::new(scope, "prototype").unwrap();
-  let undefined = v8::undefined(scope);
-
-  let mut index = 0;
-  for decl in op_method_decls {
-    if index == methods_ctx_offset {
-      break;
-    }
-
-    if decl.constructor.is_some() {
-      index += 1;
-    }
-
-    // Resolve the class function from `Deno.core.ops`; we need it both as the
-    // anchor for prototype methods and to receive static methods.
-    let class_key = decl.name.1.v8_string(scope).unwrap();
-    let class_fn_val = deno_core_ops_obj.get(scope, class_key.into());
-    let class_fn =
-      class_fn_val.and_then(|v| v8::Local::<v8::Function>::try_from(v).ok());
-    let prototype = class_fn.and_then(|f| {
-      let p = f.get(scope, prototype_key.into())?;
-      v8::Local::<v8::Object>::try_from(p).ok()
-    });
-
-    let method_ctxs = &op_ctxs[index..index + decl.methods.len()];
-    for method in method_ctxs {
-      let needs_upgrade =
-        method_needs_fast_call_upgrade(method) && !method.decl().is_accessor();
-      if !needs_upgrade {
-        continue;
-      }
-      let Some(prototype) = prototype else { continue };
-      let method_fn =
-        op_ctx_function(scope, method, v8::ConstructorBehavior::Throw, false);
-      let method_key = name_key(scope, method.decl());
-      if method.decl().is_async {
-        // `setUpAsyncStub` installs the wrapped fn on `class_fn.prototype`
-        // when given the class as the third argument.
-        let Some(class_fn) = class_fn else { continue };
-        let _ = set_up_async_stub_fn.call(
-          scope,
-          undefined.into(),
-          &[method_key.into(), method_fn.into(), class_fn.into()],
-        );
-      } else {
-        prototype.set(scope, method_key.into(), method_fn.into());
-      }
-    }
-    index += decl.methods.len();
-
-    let static_method_ctxs = &op_ctxs[index..index + decl.static_methods.len()];
-    for method in static_method_ctxs {
-      if !method_needs_fast_call_upgrade(method) {
-        continue;
-      }
-      let Some(class_fn) = class_fn else { continue };
-      let method_fn =
-        op_ctx_function(scope, method, v8::ConstructorBehavior::Throw, false);
-      let method_key = name_key(scope, method.decl());
-      class_fn.set(scope, method_key.into(), method_fn.into());
-    }
-    index += decl.static_methods.len();
-  }
-
-  for op_ctx in &op_ctxs[methods_ctx_offset..] {
-    if !method_needs_fast_call_upgrade(op_ctx) {
-      continue;
-    }
-
-    let constructor_behavior = op_ctx_constructor_behavior(op_ctx);
-    let mut op_fn = op_ctx_function(scope, op_ctx, constructor_behavior, false);
-    let key = op_ctx.decl().name_fast.v8_string(scope).unwrap();
-
-    if op_ctx.decl().is_async {
-      let result = set_up_async_stub_fn
-        .call(scope, undefined.into(), &[key.into(), op_fn.into()])
-        .unwrap();
-      op_fn = result.try_into().unwrap();
-    }
-
-    // Only *upgrade* ops that are still present on the user-visible
-    // `Deno.core.ops`; never *add* one back. `removeImportedOps()` (in
-    // `runtime/js/99_main.js`) deletes every op not on its allowlist from this
-    // object as a security boundary, so an unconditional `.set` here would
-    // re-expose the hidden internal ops to untrusted JS. The captured-bootstrap
-    // clone is internal-only and intentionally retains every op, so it is
-    // always mirrored.
-    if deno_core_ops_obj.has(scope, key.into()) == Some(true) {
-      deno_core_ops_obj.set(scope, key.into(), op_fn.into());
-    }
-    if let Some(clone_ops_obj) = clone_ops_obj {
-      clone_ops_obj.set(scope, key.into(), op_fn.into());
-    }
-  }
-}
-
-/// Run the deferred fast-call op upgrade exactly once, lazily. Called from the
-/// residual ext-module loaders (`op_lazy_load_esm` / `op_load_ext_script`)
-/// before the loaded module's body captures its op references, so runtime
-/// modules see the fast-call overloads. Programs that never load a residual
-/// module (e.g. `deno run empty.js`) never trigger it, saving the ~0.9ms pass.
-/// No-op during snapshot build / fresh-bind (flag pre-set in `new_inner`).
-/// Read `Deno.core.ops` + `Deno.core.setUpAsyncStub` from the global. Valid
-/// only while `Deno.core` is still present (during `new_inner`, before the
-/// bootstrap scrubs `Deno.core` from the public `Deno`). The deferred upgrade
-/// stashes the result (`ContextState::deferred_fast_ops`) for later use.
-pub(crate) fn snapshotted_fast_op_refs<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  context: v8::Local<'s, v8::Context>,
-) -> (v8::Local<'s, v8::Object>, v8::Local<'s, v8::Function>) {
-  let global = context.global(scope);
-  let deno_obj = get(scope, global, DENO, "Deno");
-  let deno_core_obj = get(scope, deno_obj, CORE, "Deno.core");
-  let deno_core_ops_obj: v8::Local<v8::Object> =
-    get(scope, deno_core_obj, OPS, "Deno.core.ops");
-  let set_up_async_stub_fn: v8::Local<v8::Function> = get(
-    scope,
-    deno_core_obj,
-    SET_UP_ASYNC_STUB,
-    "Deno.core.setUpAsyncStub",
-  );
-  (deno_core_ops_obj, set_up_async_stub_fn)
-}
-
-pub(crate) fn ensure_fast_ops_upgraded(scope: &mut v8::PinScope) {
-  let context_state = JsRealm::state_from_scope(scope);
-  if context_state.fast_ops_upgraded.get() {
-    return;
-  }
-  // Set the flag BEFORE running the upgrade so any reentrant residual load
-  // during the upgrade (which calls back into JS via setUpAsyncStub) no-ops.
-  context_state.fast_ops_upgraded.set(true);
-  let refs = context_state.deferred_fast_ops.borrow().clone();
-  let Some((ops_global, stub_global)) = refs else {
-    return;
-  };
-  let deno_core_ops_obj = v8::Local::new(scope, &ops_global);
-  let set_up_async_stub_fn = v8::Local::new(scope, &stub_global);
-
-  // Residual ext modules read ops through the captured-bootstrap clone of
-  // `core.ops` (`capturedCore.ops` in 01_core.js), a shallow copy that the
-  // flat-op `.set`s below otherwise wouldn't reach. Resolve `<captured>.core
-  // .ops` so the upgrade can mirror the fast functions onto it.
-  let module_map = JsRealm::module_map_from(scope);
-  let clone_ops_obj = module_map.captured_bootstrap().and_then(|g| {
-    let captured = v8::Local::new(scope, &g);
-    let captured = v8::Local::<v8::Object>::try_from(captured).ok()?;
-    let core_key = CORE.v8_string(scope).unwrap();
-    let core = captured.get(scope, core_key.into())?;
-    let core = v8::Local::<v8::Object>::try_from(core).ok()?;
-    let ops_key = OPS.v8_string(scope).unwrap();
-    let ops = core.get(scope, ops_key.into())?;
-    v8::Local::<v8::Object>::try_from(ops).ok()
-  });
-
-  upgrade_snapshotted_ops_with_fast_calls(
-    scope,
-    deno_core_ops_obj,
-    clone_ops_obj,
-    set_up_async_stub_fn,
-    &context_state.op_ctxs,
-    &context_state.op_method_decls,
-    context_state.methods_ctx_offset,
-  );
-}
-
-fn method_needs_fast_call_upgrade(op_ctx: &OpCtx) -> bool {
-  if op_ctx.decl().constructable {
-    return false;
-  }
-  if op_ctx.metrics_enabled() {
-    op_ctx.decl().fast_fn_with_metrics.is_some()
-  } else {
-    op_ctx.decl().fast_fn.is_some()
   }
 }
 

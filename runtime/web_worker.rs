@@ -530,7 +530,6 @@ impl WebWorker {
         .enable_stack_trace_arg_in_ops
         .then(crate::worker::create_permissions_stack_trace_callback),
       extension_code_cache: None,
-      skip_op_registration: false,
       v8_platform: None,
       is_main: false,
       worker_id: Some(options.worker_id.0),

@@ -127,9 +127,6 @@ pub struct CreateSnapshotOptions {
   /// Passed to: [`RuntimeOptions::startup_snapshot`]
   pub startup_snapshot: Option<&'static [u8]>,
 
-  /// Passed to [`RuntimeOptions::skip_op_registration`] while initializing the snapshot runtime.
-  pub skip_op_registration: bool,
-
   /// Extensions to include within the generated snapshot.
   ///
   /// Passed to [`RuntimeOptions::extensions`]
@@ -218,7 +215,6 @@ pub fn create_snapshot(
     startup_snapshot: create_snapshot_options.startup_snapshot,
     extensions: create_snapshot_options.extensions,
     extension_transpiler: create_snapshot_options.extension_transpiler,
-    skip_op_registration: create_snapshot_options.skip_op_registration,
     ..Default::default()
   });
 
@@ -255,7 +251,6 @@ pub fn create_snapshot(
     let mut js_runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
       startup_snapshot: Some(leaked_snapshot),
       extensions: warmup_exts,
-      skip_op_registration: true,
       ..Default::default()
     });
 

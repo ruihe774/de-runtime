@@ -92,7 +92,6 @@ pub fn create_runtime_snapshot(
         crate::transpile::maybe_transpile_source(specifier, source)
       })),
       with_runtime_cb: None,
-      skip_op_registration: false,
     },
     None,
   )

@@ -339,30 +339,15 @@ pub(crate) enum InitMode {
   /// We have no snapshot -- this is a pristine context.
   New,
   /// We are using a snapshot, thus certain initialization steps are skipped.
-  FromSnapshot {
-    // Can we skip the work of op registration?
-    skip_op_registration: bool,
-  },
+  FromSnapshot,
 }
 
 impl InitMode {
   fn from_options(options: &RuntimeOptions) -> Self {
     match options.startup_snapshot {
       None => Self::New,
-      Some(_) => Self::FromSnapshot {
-        skip_op_registration: options.skip_op_registration,
-      },
+      Some(_) => Self::FromSnapshot,
     }
-  }
-
-  #[inline]
-  pub fn needs_ops_bindings(&self) -> bool {
-    !matches!(
-      self,
-      InitMode::FromSnapshot {
-        skip_op_registration: true
-      }
-    )
   }
 }
 
@@ -611,9 +596,6 @@ pub struct RuntimeOptions {
   /// Source for `lazy_loaded_esm` files that were *not* consumed at snapshot
   /// build time. See [`Self::residual_lazy_js_sources`].
   pub residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
-
-  /// Should op registration be skipped?
-  pub skip_op_registration: bool,
 
   /// Isolate creation parameters.
   pub create_params: Option<v8::CreateParams>,
@@ -1098,9 +1080,7 @@ impl JsRuntime {
         bindings::initialize_deno_core_namespace(scope, context, init_mode);
         bindings::initialize_primordials_and_infra(scope)?;
       }
-      // If we're creating a new runtime or there are new ops to register
-      // set up JavaScript bindings for them.
-      if init_mode.needs_ops_bindings() {
+      if init_mode == InitMode::New {
         bindings::initialize_deno_core_ops_bindings(
           scope,
           context,
@@ -1110,35 +1090,24 @@ impl JsRuntime {
           &mut state_rc.function_templates.borrow_mut(),
           will_snapshot,
         );
-      } else if !will_snapshot {
-        // Snapshots built against V8 14.9+ bake the slow version of each op
-        // function (see `op_ctx_template`); the fast-call overloads must be
-        // re-attached at runtime. That pass (~0.9ms, ~1.6k V8 functions) only
-        // helps ops accessed at runtime — baked modules already captured their
-        // slow refs at snapshot eval — so we DEFER it until the first residual
-        // ext-module load (`ensure_fast_ops_upgraded`). A program that loads no
-        // residual module (e.g. an empty script) never pays for it.
-        //
-        // Capture the refs the deferred upgrade needs NOW, while `Deno.core` is
-        // still on the global — it's scrubbed from the public `Deno` after
-        // bootstrap, so the post-bootstrap deferred caller can't read them.
-        let (ops_obj, stub_fn) =
-          bindings::snapshotted_fast_op_refs(scope, context);
-        *context_state.deferred_fast_ops.borrow_mut() = Some((
-          v8::Global::new(scope, ops_obj),
-          v8::Global::new(scope, stub_fn),
-        ));
+      } else {
+        // The ops baked into the snapshot keep their snapshotted functions
+        // (see `initialize_added_ops_bindings`); bind only the ops added on
+        // top of it. Method (cppgc class) ops are laid out before all regular
+        // ops, so an extension added after the snapshot cannot bring any:
+        // they would shift the op indices the snapshot was taken with.
+        assert!(
+          ops_in_snapshot >= methods_ctx_offset
+            && ops_in_snapshot <= context_state.op_ctxs.len(),
+          "ops added on top of a startup snapshot must not be method ops"
+        );
+        bindings::initialize_added_ops_bindings(
+          scope,
+          context,
+          &context_state.op_ctxs[ops_in_snapshot..],
+        );
       }
-      // The deferred upgrade applies ONLY when loading a snapshot at runtime.
-      // In the fresh-bind path the ops were just bound with fast calls, and in
-      // the snapshot-build path we must keep the slow ops (fast-call functions
-      // can't be serialized) and must NOT upgrade even though `op_load_ext_script`
-      // runs during the build. Mark those paths done so `ensure_fast_ops_upgraded`
-      // is a no-op for them.
-      if init_mode.needs_ops_bindings() || will_snapshot {
-        context_state.fast_ops_upgraded.set(true);
-      }
-      startup_phase_end(_phase, "ops_bindings (fast call upgrade)");
+      startup_phase_end(_phase, "ops_bindings");
 
       // SAFETY: Initialize the context state slot.
       unsafe {
@@ -1273,12 +1242,6 @@ impl JsRuntime {
       // TODO(bartlomieju): this is somewhat duplicated in `bindings::initialize_context`,
       // but for migration period we need to have ops available in both `Deno.core.ops`
       // as well as have them available in "virtual ops module"
-      // if !matches!(
-      //   self.init_mode,
-      //   InitMode::FromSnapshot {
-      //     skip_op_registration: true
-      //   }
-      // ) {
       if init_mode == InitMode::New {
         let _phase = startup_phase_begin();
         js_runtime
