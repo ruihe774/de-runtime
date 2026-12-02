@@ -280,7 +280,8 @@ globalThis.addEventListener(
 );
 globalThis.addEventListener(
   "error",
-  (ev) => onUncaught(ev, (ev as ErrorEvent).error ?? (ev as ErrorEvent).message),
+  (ev) =>
+    onUncaught(ev, (ev as ErrorEvent).error ?? (ev as ErrorEvent).message),
 );
 
 async function runOne(def: TestDef, origin: string) {

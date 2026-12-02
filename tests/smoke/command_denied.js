@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 import { assert, assertEquals } from "./assert.ts";
 
 // Run permission defaults to "prompt"; with no TTY attached a missing

@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Aborting Deno.serve's signal while a WebSocket is open must close the client
 // cleanly: the server's close frame must not carry the reserved code 1005
 // (the client rejected it as "Invalid close code"). Regression test for the
@@ -24,5 +25,7 @@ ws.onopen = () => ws.send("ping");
 const closed = await new Promise<CloseEvent>((resolve) => ws.onclose = resolve);
 await server.finished;
 if (errored !== undefined) throw new Error(`client error: ${errored}`);
-if (closed.code !== 1005) throw new Error(`unexpected close code ${closed.code}`);
+if (closed.code !== 1005) {
+  throw new Error(`unexpected close code ${closed.code}`);
+}
 console.log("ok");

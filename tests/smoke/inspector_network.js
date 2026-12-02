@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Exercise the Network domain over the CLI inspector socket, without a
 // Node API or testing features in the target. Only the fixture host is allowed.
 let chunkController;

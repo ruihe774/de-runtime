@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // Runs test files through tests/harness/runner.ts, one process per file, each
@@ -40,11 +41,11 @@
 // test ran.
 
 import {
+  fileUrlToPath,
   parseJobs,
   probeVsock,
   runWithTimeout,
   startServer,
-  fileUrlToPath,
 } from "./common.js";
 
 const MARKER = "#$#$#";
@@ -138,8 +139,7 @@ for (const arg of Deno.args) {
   else if (key === "profile") opts.profile = value;
   else if (key === "server") {
     opts.server = value ?? `${root}target/debug/test_server`;
-  }
-  else if (key === "flags") opts.flags = value.split(",").filter(Boolean);
+  } else if (key === "flags") opts.flags = value.split(",").filter(Boolean);
   else if (key === "quiet") opts.quiet = true;
   else if (key === "json") opts.json = value;
   else if (key === "expectations") opts.expectations = value;
@@ -161,7 +161,9 @@ if (opts.update && !opts.expectations) {
   Deno.exit(2);
 }
 if (opts.update && (opts.filter || targets.length > 1)) {
-  console.error("--update-expectations needs a full run: no --filter, one target");
+  console.error(
+    "--update-expectations needs a full run: no --filter, one target",
+  );
   Deno.exit(2);
 }
 
@@ -192,7 +194,7 @@ function loadExpectations(): Expectations {
     if (Deno.build.os !== "windows" || !loaded.windows) return loaded;
     if (opts.update) {
       console.error(
-        "--update-expectations would merge the \"windows\" entries into the common ones: run it on Linux",
+        '--update-expectations would merge the "windows" entries into the common ones: run it on Linux',
       );
       Deno.exit(2);
     }
@@ -502,7 +504,9 @@ function report(r: FileResult) {
     parts.push(`${v.unexpectedPasses.length} UNEXPECTED PASSES`);
   }
   parts.push(`${v.ignored} ignored`);
-  console.log(`${bad(v) ? "FAIL" : "ok  "} ${rel(r.file)} (${parts.join(", ")})`);
+  console.log(
+    `${bad(v) ? "FAIL" : "ok  "} ${rel(r.file)} (${parts.join(", ")})`,
+  );
   if (v.incomplete) console.log(indent(v.incomplete));
   for (const f of v.fileFailures) console.log(indent(`FAILED (file) ${f}`));
   for (const w of r.warnings) console.log(indent(`warning: ${w}`));
@@ -606,7 +610,9 @@ if (opts.update) {
     };
   }
   const sorted = (o: Record<string, unknown>) =>
-    Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+    Object.fromEntries(
+      Object.entries(o).sort(([a], [b]) => a.localeCompare(b)),
+    );
   Deno.writeTextFileSync(
     opts.expectations!,
     JSON.stringify(

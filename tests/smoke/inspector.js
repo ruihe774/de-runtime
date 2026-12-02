@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // --inspect-brk: a debugger finds the script on /json, connects over the
 // Chrome DevTools Protocol, is paused at the start of the (TypeScript) script,
 // steps and evaluates in it, and resumes it; the finished program then waits
@@ -71,7 +72,10 @@ const parsed = await event(
 send("Runtime.runIfWaitingForDebugger");
 const paused = await event("Debugger.paused");
 const top = paused.params.callFrames[0];
-console.log("paused in script:", top.location.scriptId === parsed.params.scriptId);
+console.log(
+  "paused in script:",
+  top.location.scriptId === parsed.params.scriptId,
+);
 // Past the first statement, `answer` is set.
 await send("Debugger.stepOver");
 const stepped = await event("Debugger.paused");

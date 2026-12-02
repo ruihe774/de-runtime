@@ -5,7 +5,8 @@
 
 // deno-lint-ignore-file no-explicit-any
 (function () {
-const { internals } = __bootstrap;
+const { internals, primordials } = __bootstrap;
+const { Symbol } = primordials;
 
 const DID_NOT_ENTER = Symbol("DID_NOT_ENTER");
 

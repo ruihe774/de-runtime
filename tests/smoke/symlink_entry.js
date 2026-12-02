@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // A symlinked script keeps its own path (made absolute and normalized, not
 // canonicalized): import.meta.url, Deno.mainModule and relative imports refer
 // to the link, as in upstream.
@@ -21,5 +22,6 @@ const out2 = await new Deno.Command(Deno.execPath(), {
   args: ["run", `${dir}/real/../bin/./tool.js`],
 }).output();
 await Deno.remove(dir, { recursive: true });
-const text = (o) => new TextDecoder().decode(o.code === 0 ? o.stdout : o.stderr);
+const text = (o) =>
+  new TextDecoder().decode(o.code === 0 ? o.stdout : o.stderr);
 console.log(text(out).trim(), "|", text(out2).trim());

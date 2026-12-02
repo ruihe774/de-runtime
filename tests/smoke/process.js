@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 import { assert, assertEquals } from "./assert.ts";
 
 const exe = Deno.execPath();
@@ -70,7 +71,10 @@ async function readAll(stream) {
 // `null` stdio is accepted and discarded; the child exit code is reported.
 {
   const child = new Deno.Command(exe, {
-    args: ["eval", "console.log('discarded'); console.error('discarded'); Deno.exit(5)"],
+    args: [
+      "eval",
+      "console.log('discarded'); console.error('discarded'); Deno.exit(5)",
+    ],
     stdin: "null",
     stdout: "null",
     stderr: "null",
@@ -85,7 +89,10 @@ async function readAll(stream) {
   const dir = await Deno.makeTempDir();
   try {
     const out = await new Deno.Command(exe, {
-      args: ["eval", "console.log(Deno.cwd()); console.log(Deno.env.get('SMOKE_VAR'))"],
+      args: [
+        "eval",
+        "console.log(Deno.cwd()); console.log(Deno.env.get('SMOKE_VAR'))",
+      ],
       cwd: dir,
       clearEnv: true,
       env: { SMOKE_VAR: "value" },

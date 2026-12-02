@@ -18,7 +18,9 @@ const SERVER_READY_LINES = 25;
 export function parseJobs(value) {
   const n = Number(value);
   if (value === undefined || !Number.isInteger(n) || n < 1) {
-    return { error: `--jobs needs an integer >= 1, got ${value ?? "no value"}` };
+    return {
+      error: `--jobs needs an integer >= 1, got ${value ?? "no value"}`,
+    };
   }
   return { jobs: n };
 }
@@ -162,6 +164,8 @@ export async function probeVsock() {
   if (out.code === 0) return { available: true };
   if (out.code === 3) return { available: false, why: text(out.stdout) };
   throw new Error(
-    `the vsock probe failed (exit ${out.code}): ${text(out.stdout)} ${text(out.stderr)}`,
+    `the vsock probe failed (exit ${out.code}): ${text(out.stdout)} ${
+      text(out.stderr)
+    }`,
   );
 }

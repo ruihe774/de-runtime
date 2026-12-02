@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Raw HTTP/1.x exercises for `Deno.serve` (the fork's Rust H1 path).
 //
 // The requests are written as raw bytes over 127.0.0.1 so the test controls
@@ -214,7 +215,10 @@ async function rawRequestWithBody(
 }
 
 function serve(
-  handler: (req: Request, info: Deno.ServeHandlerInfo) => Response | Promise<Response>,
+  handler: (
+    req: Request,
+    info: Deno.ServeHandlerInfo,
+  ) => Response | Promise<Response>,
   options: Partial<Deno.ServeTcpOptions> = {},
 ): Promise<Deno.HttpServer & { port: number }> {
   let resolvePort!: (port: number) => void;
@@ -248,7 +252,6 @@ function serveZeroArg(
         resolvePort(port);
       },
     },
-    // deno-lint-ignore no-unused-vars
     handler as () => Response,
   );
   return portPromise.then((port) =>
@@ -378,7 +381,8 @@ const server = await serve(
 {
   const bytes = new Uint8Array(256);
   for (let i = 0; i < bytes.length; i++) bytes[i] = i;
-  const head = `POST /echo-bytes HTTP/1.1\r\nHost: x\r\nContent-Length: ${bytes.length}\r\nConnection: close\r\n\r\n`;
+  const head =
+    `POST /echo-bytes HTTP/1.1\r\nHost: x\r\nContent-Length: ${bytes.length}\r\nConnection: close\r\n\r\n`;
   const reader = await connect(server.port);
   const out = new Uint8Array(head.length + bytes.length);
   out.set(encoder.encode(head));
@@ -402,16 +406,18 @@ const server = await serve(
 }
 
 // Methods (including an unknown one).
-for (const method of [
-  "GET",
-  "POST",
-  "PUT",
-  "DELETE",
-  "OPTIONS",
-  "TRACE",
-  "PATCH",
-  "PROPFIND",
-]) {
+for (
+  const method of [
+    "GET",
+    "POST",
+    "PUT",
+    "DELETE",
+    "OPTIONS",
+    "TRACE",
+    "PATCH",
+    "PROPFIND",
+  ]
+) {
   const res = await rawRequest(
     server.port,
     `${method} /method HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`,
@@ -493,10 +499,12 @@ for (const [encoding, expected] of [["br", "br"], ["gzip", "gzip"]] as const) {
 }
 
 // Large flat/byte responses cross the internal write buffer boundary.
-for (const [path, first, length] of [
-  ["/big-flat", "q", 200_000],
-  ["/big-bytes", "A", 200_000],
-] as const) {
+for (
+  const [path, first, length] of [
+    ["/big-flat", "q", 200_000],
+    ["/big-bytes", "A", 200_000],
+  ] as const
+) {
   const res = await rawRequest(
     server.port,
     `GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`,

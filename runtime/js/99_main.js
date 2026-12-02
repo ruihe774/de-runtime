@@ -868,7 +868,6 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
     // Setup `Deno` global - we're actually overriding already existing global
     // `Deno` with `Deno` namespace from "./deno.ts".
     ObjectDefineProperty(globalThis, "Deno", core.propReadOnly(finalDenoNs));
-
   } else {
     // Warmup
   }
@@ -977,7 +976,6 @@ function bootstrapWorkerRuntime(
     // Setup `Deno` global - we're actually overriding already existing global
     // `Deno` with `Deno` namespace from "./deno.ts".
     ObjectDefineProperty(globalThis, "Deno", core.propReadOnly(finalDenoNs));
-
   } else {
     // Warmup
     return;

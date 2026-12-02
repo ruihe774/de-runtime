@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 import { assert } from "./assert.ts";
 
 // The Node IPC channel is gone: `stdin: "ipc_for_internal_use"` is rejected

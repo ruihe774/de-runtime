@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // WebCrypto import/export and CryptoKey interop coverage.
 //
 // Exercises SubtleCrypto.importKey/exportKey across key formats (raw, jwk,
@@ -138,9 +139,15 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
   );
   assertEquals(fromJwk.algorithm.name, "HMAC");
   await rejects(
-    subtle.importKey("raw", bytes(16), { name: "HMAC", hash: "SHA-256" }, true, [
-      "encrypt",
-    ]),
+    subtle.importKey(
+      "raw",
+      bytes(16),
+      { name: "HMAC", hash: "SHA-256" },
+      true,
+      [
+        "encrypt",
+      ],
+    ),
     "HMAC bad usage",
   );
   await rejects(
@@ -426,7 +433,14 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
   await rejects(
     subtle.importKey(
       "jwk",
-      { ...priv, p: undefined, q: undefined, dp: undefined, dq: undefined, qi: undefined },
+      {
+        ...priv,
+        p: undefined,
+        q: undefined,
+        dp: undefined,
+        dq: undefined,
+        qi: undefined,
+      },
       alg,
       true,
       ["sign"],
@@ -455,9 +469,15 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
   );
   // Missing hash in the algorithm dictionary.
   await rejects(
-    subtle.importKey("spki", await subtle.exportKey("spki", pair.publicKey), {
-      name: "RSASSA-PKCS1-v1_5",
-    }, true, ["verify"]),
+    subtle.importKey(
+      "spki",
+      await subtle.exportKey("spki", pair.publicKey),
+      {
+        name: "RSASSA-PKCS1-v1_5",
+      },
+      true,
+      ["verify"],
+    ),
     "rsa missing hash",
   );
 }
@@ -467,11 +487,19 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
 // ---------------------------------------------------------------------------
 for (const namedCurve of ["P-256", "P-384", "P-521"]) {
   for (const name of ["ECDSA", "ECDH"]) {
-    const usages = name === "ECDSA" ? ["sign", "verify"] : ["deriveKey", "deriveBits"];
+    const usages = name === "ECDSA"
+      ? ["sign", "verify"]
+      : ["deriveKey", "deriveBits"];
     const pubUsages = name === "ECDSA" ? ["verify"] : [];
-    const privUsages = name === "ECDSA" ? ["sign"] : ["deriveKey", "deriveBits"];
+    const privUsages = name === "ECDSA"
+      ? ["sign"]
+      : ["deriveKey", "deriveBits"];
     const algorithm = { name, namedCurve };
-    const pair = await subtle.generateKey(algorithm, true, usages) as CryptoKeyPair;
+    const pair = await subtle.generateKey(
+      algorithm,
+      true,
+      usages,
+    ) as CryptoKeyPair;
 
     const pubJwk = await subtle.exportKey("jwk", pair.publicKey);
     const privJwk = await subtle.exportKey("jwk", pair.privateKey);
@@ -484,7 +512,8 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
       "public",
     );
     assertEquals(
-      (await subtle.importKey("jwk", privJwk, algorithm, true, privUsages)).type,
+      (await subtle.importKey("jwk", privJwk, algorithm, true, privUsages))
+        .type,
       "private",
     );
     assertEquals(
@@ -492,7 +521,8 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
       "public",
     );
     assertEquals(
-      (await subtle.importKey("pkcs8", pkcs8, algorithm, true, privUsages)).type,
+      (await subtle.importKey("pkcs8", pkcs8, algorithm, true, privUsages))
+        .type,
       "private",
     );
     assertEquals(
@@ -582,7 +612,9 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
     "ec use",
   );
   await rejects(
-    subtle.importKey("jwk", { ...pub, key_ops: ["sign"] }, alg, true, ["verify"]),
+    subtle.importKey("jwk", { ...pub, key_ops: ["sign"] }, alg, true, [
+      "verify",
+    ]),
     "ec key_ops",
   );
   await rejects(
@@ -704,8 +736,14 @@ await rejects(
   "raw with string",
 );
 await rejects(
-  // deno-lint-ignore no-explicit-any
-  subtle.importKey("spki", bytes(8), { name: "NotAnAlgorithm" } as any, true, []),
+  subtle.importKey(
+    "spki",
+    bytes(8),
+    // deno-lint-ignore no-explicit-any
+    { name: "NotAnAlgorithm" } as any,
+    true,
+    [],
+  ),
   "unknown algorithm",
 );
 
@@ -812,7 +850,11 @@ await rejects(
     },
     { keyType: "secret", keyData: { type: "secret", data: bytes(32) } },
     { keyType: "secret", algorithm: { name: "HMAC" } },
-    { keyType: "secret", algorithm: { name: "HMAC" }, keyData: { type: "secret" } },
+    {
+      keyType: "secret",
+      algorithm: { name: "HMAC" },
+      keyData: { type: "secret" },
+    },
     { keyType: "secret", algorithm: { name: "HMAC" }, keyData: "nope" },
   ];
   for (const data of bad) {
@@ -822,7 +864,10 @@ await rejects(
     } catch (caught) {
       error = caught;
     }
-    assert(error instanceof Error, `fromCloneData rejected ${JSON.stringify(data)}`);
+    assert(
+      error instanceof Error,
+      `fromCloneData rejected ${JSON.stringify(data)}`,
+    );
   }
 }
 
@@ -854,7 +899,18 @@ await rejects(
     );
     assertEquals(error.name, "NotSupportedError");
   }
-  for (const name of ["SHA3-256", "SHA3-384", "SHA3-512", "cSHAKE128", "cSHAKE256", "TurboSHAKE128", "KT128", "KangarooTwelve"]) {
+  for (
+    const name of [
+      "SHA3-256",
+      "SHA3-384",
+      "SHA3-512",
+      "cSHAKE128",
+      "cSHAKE256",
+      "TurboSHAKE128",
+      "KT128",
+      "KangarooTwelve",
+    ]
+  ) {
     const error = await rejects(
       // deno-lint-ignore no-explicit-any
       subtle.digest(name as any, bytes(4)),
@@ -862,9 +918,15 @@ await rejects(
     );
     assertEquals(error.name, "NotSupportedError");
   }
-  const kdfKey = await subtle.importKey("raw", bytes(16), { name: "PBKDF2" }, false, [
-    "deriveBits",
-  ]);
+  const kdfKey = await subtle.importKey(
+    "raw",
+    bytes(16),
+    { name: "PBKDF2" },
+    false,
+    [
+      "deriveBits",
+    ],
+  );
   const argonError = await rejects(
     // deno-lint-ignore no-explicit-any
     subtle.deriveBits({ name: "Argon2id" } as any, kdfKey, 128),
@@ -872,9 +934,15 @@ await rejects(
   );
   assertEquals(argonError.name, "NotSupportedError");
   const sha3HashError = await rejects(
-    subtle.importKey("raw", bytes(16), { name: "HMAC", hash: "SHA3-256" }, true, [
-      "sign",
-    ]),
+    subtle.importKey(
+      "raw",
+      bytes(16),
+      { name: "HMAC", hash: "SHA3-256" },
+      true,
+      [
+        "sign",
+      ],
+    ),
     "HMAC with SHA3-256 hash import",
   );
   assertEquals(sha3HashError.name, "NotSupportedError");
@@ -1213,17 +1281,37 @@ await rejects(
     bytes(6),
   );
   const pt = new Uint8Array(
-    await subtle.decrypt({ name: "RSA-OAEP", label: bytes(4) }, oaep.privateKey, ct),
+    await subtle.decrypt(
+      { name: "RSA-OAEP", label: bytes(4) },
+      oaep.privateKey,
+      ct,
+    ),
   );
   assertEquals(Array.from(pt), Array.from(bytes(6)));
 }
 
 // Sanity: generated keys are distinct.
 {
-  const a = await subtle.importKey("raw", bytes(16, 1), { name: "AES-GCM" }, true, ["encrypt"]);
-  const b = await subtle.importKey("raw", bytes(16, 2), { name: "AES-GCM" }, true, ["encrypt"]);
-  const exportedA = Array.from(new Uint8Array(await subtle.exportKey("raw", a)));
-  const exportedB = Array.from(new Uint8Array(await subtle.exportKey("raw", b)));
+  const a = await subtle.importKey(
+    "raw",
+    bytes(16, 1),
+    { name: "AES-GCM" },
+    true,
+    ["encrypt"],
+  );
+  const b = await subtle.importKey(
+    "raw",
+    bytes(16, 2),
+    { name: "AES-GCM" },
+    true,
+    ["encrypt"],
+  );
+  const exportedA = Array.from(
+    new Uint8Array(await subtle.exportKey("raw", a)),
+  );
+  const exportedB = Array.from(
+    new Uint8Array(await subtle.exportKey("raw", b)),
+  );
   assert(
     JSON.stringify(exportedA) !== JSON.stringify(exportedB),
     "distinct keys export distinct bytes",

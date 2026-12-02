@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 import { assert, assertEquals } from "./assert.ts";
 
 // A registered listener receives a signal raised against this process.

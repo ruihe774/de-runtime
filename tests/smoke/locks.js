@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Web Locks API: navigator.locks request/query, sharing, queues, ifAvailable,
 // steal, abort, error paths and lock-name escaping.
 import { assert, assertEquals, assertRejects } from "./assert.ts";
@@ -304,7 +305,11 @@ assertTypeError(() => new Lock(), "new Lock()");
   });
   const ac = new AbortController();
   const reason = new Error("custom reason");
-  const pending = locks.request("abort-reason", { signal: ac.signal }, () => {});
+  const pending = locks.request(
+    "abort-reason",
+    { signal: ac.signal },
+    () => {},
+  );
   await Promise.resolve();
   ac.abort(reason);
   let err;
@@ -453,6 +458,7 @@ assertTypeError(() => new Lock(), "new Lock()");
     if (waiter) waiter(e.data);
     else messages.push(e.data);
   };
+  // deno-lint-ignore no-inner-declarations
   function nextMessage() {
     if (messages.length) return Promise.resolve(messages.shift());
     return new Promise((r) => waiters.push(r));

@@ -171,7 +171,7 @@ check "hint: CommonJS" 1 "de-runtime runs ES modules only: CommonJS" -- run "dat
 check "hint: removed API" 1 "Deno.openKv() is not available: de-runtime does not include Deno KV" \
   -- run "data:text/javascript,await Deno.openKv()"
 check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaught (in promise) Error: boom x 1
-  throw new Error(\`boom \${shape.name} \${id}\`, { cause: new TypeError(\"inner\") });
+  throw new Error(\`boom \${shape.name} \${id}\`, {
         ^
     at fail ($HERE_URL/uncaught.ts:7:9)" -- run uncaught.ts
 check "uncaught error: cause chain" 1 "Caused by: TypeError: inner" -- run uncaught.ts
@@ -253,7 +253,7 @@ again true" y -- run prompt_access.js
 check_pty "prompt: n denies the API call (and remembers)" 1 "read NotCapable" n -- run prompt_access.js
 check_pty "prompt: --allow-read needs none" 0 "read true" "" -- run --allow-read prompt_access.js
 DENO_TRACE_PERMISSIONS=1 check_pty "prompt: DENO_TRACE_PERMISSIONS=1 shows the stack" 0 \
-  "└─ $HERE_URL/prompt_access.js:3:" y -- run prompt_access.js
+  "└─ $HERE_URL/prompt_access.js:4:" y -- run prompt_access.js
 check_absent_pty() {
   local name=$1 unwanted=$2; shift 3
   local out

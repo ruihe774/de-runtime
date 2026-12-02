@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // Self-test of the harness (main.ts + runner.ts): runs main.ts on the fixtures
@@ -10,7 +11,9 @@ const here = (() => {
 })();
 // A path relative to the caller's directory (main.ts runs in tests/harness).
 let bin = Deno.env.get("DE_RUNTIME") ?? `${here}../../target/debug/de-runtime`;
-if (bin.includes("/") && !bin.startsWith("/") && !/^[A-Za-z]:/.test(bin)) bin = `${Deno.cwd()}/${bin}`;
+if (bin.includes("/") && !bin.startsWith("/") && !/^[A-Za-z]:/.test(bin)) {
+  bin = `${Deno.cwd()}/${bin}`;
+}
 
 interface Case {
   name: string;
@@ -67,13 +70,19 @@ const cases: Case[] = [
   },
   {
     name: "listed failures are expected",
-    args: [`--expectations=${fixture("failing.expect.json")}`, fixture("failing.ts")],
+    args: [
+      `--expectations=${fixture("failing.expect.json")}`,
+      fixture("failing.ts"),
+    ],
     code: 0,
     out: ["1 passed, 4 expected failures, 0 unexpected failures"],
   },
   {
     name: "a listed test that passes fails the run",
-    args: [`--expectations=${fixture("stale.expect.json")}`, fixture("failing.ts")],
+    args: [
+      `--expectations=${fixture("stale.expect.json")}`,
+      fixture("failing.ts"),
+    ],
     code: 1,
     out: ["UNEXPECTED PASS passes"],
   },
@@ -191,6 +200,8 @@ for (const c of cases) {
   }
 }
 console.log(
-  `\nharness self-test: ${cases.length - failures - skipped} passed, ${failures} failed, ${skipped} skipped`,
+  `\nharness self-test: ${
+    cases.length - failures - skipped
+  } passed, ${failures} failed, ${skipped} skipped`,
 );
 Deno.exit(failures ? 1 : 0);

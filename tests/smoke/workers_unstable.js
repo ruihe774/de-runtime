@@ -1,1 +1,4 @@
-new Worker("data:text/javascript,", { type: "module", deno: { permissions: { read: true } } });
+new Worker("data:text/javascript,", {
+  type: "module",
+  deno: { permissions: { read: true } },
+});

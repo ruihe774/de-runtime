@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Copyright 2018-2026 the Deno authors. MIT license.
 // Port of the unit tests in upstream tests/util/lib/wildcard.rs.
 // Run: target/debug/de-runtime run -A tests/specs_runner/wildcard_test.js
@@ -8,7 +9,11 @@ function check(pattern, text, expected) {
   const ok = wildcardMatchDetailed(pattern, text) === null;
   if (ok !== expected) {
     failed++;
-    console.error(`FAIL: ${JSON.stringify(pattern)} vs ${JSON.stringify(text)}: expected ${expected}`);
+    console.error(
+      `FAIL: ${JSON.stringify(pattern)} vs ${
+        JSON.stringify(text)
+      }: expected ${expected}`,
+    );
   }
 }
 
@@ -62,7 +67,11 @@ check("foo[WILDCHAR]arbaz", "foobarbaz", true);
 check("[UNORDERED_START]\nB\nA\n[UNORDERED_END]\n", "A\nB\n", true);
 check("[UNORDERED_START]\nBa\nA\n[UNORDERED_END]\n", "A\nB\n", false);
 check("[UNORDERED_START]\nB\nA\nC\n[UNORDERED_END]\n", "A\nB\n", false);
-check("[UNORDERED_START]\nB[WILDLINE]\nA\n[UNORDERED_END]\n", "A\nBxyz\n", true);
+check(
+  "[UNORDERED_START]\nB[WILDLINE]\nA\n[UNORDERED_END]\n",
+  "A\nBxyz\n",
+  true,
+);
 
 check("[# comment]\nfoo\n", "foo\n", true);
 check("foo\n", "foo", false);

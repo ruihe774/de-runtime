@@ -1,36 +1,40 @@
+// deno-lint-ignore-file no-console
 // Import permissions: --allow-import / --deny-import for remote modules (also
 // on redirects), remote main modules, remote -> local imports, and dynamic
 // imports of local files (statically analyzable ones need no --allow-read).
 // Runs de-runtime children with different flags against a local server.
-import { assert, assertEquals } from "./assert.ts";
+import { assert } from "./assert.ts";
 
 const js = { "content-type": "text/javascript" };
-const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen() {} }, (req) => {
-  const url = new URL(req.url);
-  switch (url.pathname) {
-    case "/mod.js":
-      return new Response("export const value = 7;", { headers: js });
-    case "/redirect.js": // another host name (and so another permission)
-      return new Response(null, {
-        status: 302,
-        headers: { location: `http://localhost:${server.addr.port}/mod.js` },
-      });
-    case "/main.js":
-      return new Response(
-        'import { value } from "./mod.js"; console.log("main", value);',
-        { headers: js },
-      );
-    case "/main_other_host.js":
-      return new Response(
-        `import "http://localhost:${server.addr.port}/mod.js";`,
-        { headers: js },
-      );
-    case "/main_local.js":
-      return new Response('import "file:///etc/hostname";', { headers: js });
-    default:
-      return new Response("not found", { status: 404 });
-  }
-});
+const server = Deno.serve(
+  { hostname: "127.0.0.1", port: 0, onListen() {} },
+  (req) => {
+    const url = new URL(req.url);
+    switch (url.pathname) {
+      case "/mod.js":
+        return new Response("export const value = 7;", { headers: js });
+      case "/redirect.js": // another host name (and so another permission)
+        return new Response(null, {
+          status: 302,
+          headers: { location: `http://localhost:${server.addr.port}/mod.js` },
+        });
+      case "/main.js":
+        return new Response(
+          'import { value } from "./mod.js"; console.log("main", value);',
+          { headers: js },
+        );
+      case "/main_other_host.js":
+        return new Response(
+          `import "http://localhost:${server.addr.port}/mod.js";`,
+          { headers: js },
+        );
+      case "/main_local.js":
+        return new Response('import "file:///etc/hostname";', { headers: js });
+      default:
+        return new Response("not found", { status: 404 });
+    }
+  },
+);
 const port = server.addr.port;
 const host = `127.0.0.1:${port}`;
 const base = `http://${host}`;

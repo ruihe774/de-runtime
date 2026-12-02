@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // The SNI acceptor must tolerate false-positive readiness (Tokio 1.54+) and
 // fragmented ClientHello records. A rejected resolver must notify the client.
 import { assert, assertEquals, assertRejects } from "./assert.ts";
@@ -106,9 +107,11 @@ async function checkHandshake(fragment: boolean, reject: boolean) {
       running,
       new Promise<never>((_, rejectTimeout) => {
         timeout = setTimeout(() => {
-          rejectTimeout(new Error(
-            `SNI handshake timed out (fragment=${fragment}, reject=${reject})`,
-          ));
+          rejectTimeout(
+            new Error(
+              `SNI handshake timed out (fragment=${fragment}, reject=${reject})`,
+            ),
+          );
         }, 10000);
       }),
     ]);

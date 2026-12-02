@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // Self-test of main.js: runs it on the specs in fixtures/ (no test server) and
@@ -16,7 +17,10 @@ function running(cmdline) {
     try {
       const cmd = Deno.readTextFileSync(`/proc/${e.name}/cmdline`);
       const stat = Deno.readTextFileSync(`/proc/${e.name}/stat`);
-      const state = stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3);
+      const state = stat.slice(
+        stat.lastIndexOf(")") + 2,
+        stat.lastIndexOf(")") + 3,
+      );
       // argv[0] may be a full path (`sleep` found on PATH).
       const argv = cmd.split("\0").filter(Boolean);
       argv[0] = argv[0]?.slice(argv[0].lastIndexOf("/") + 1);
@@ -84,10 +88,13 @@ for (const c of cases) {
     stderr: "piped",
   }).output();
   const seconds = (performance.now() - start) / 1000;
-  const out = new TextDecoder().decode(stdout) + new TextDecoder().decode(stderr);
+  const out = new TextDecoder().decode(stdout) +
+    new TextDecoder().decode(stderr);
   const problems = [];
   if (code !== c.code) problems.push(`exit code ${code}, want ${c.code}`);
-  for (const s of c.out) if (!out.includes(s)) problems.push(`output lacks: ${s}`);
+  for (const s of c.out) {
+    if (!out.includes(s)) problems.push(`output lacks: ${s}`);
+  }
   if (c.maxSeconds && seconds > c.maxSeconds) {
     problems.push(`took ${seconds.toFixed(1)}s, want at most ${c.maxSeconds}s`);
   }
@@ -109,5 +116,9 @@ for (const c of cases) {
     console.log(`ok   ${c.name} (${seconds.toFixed(1)}s)`);
   }
 }
-console.log(`\nspecs runner self-test: ${cases.length - failures} passed, ${failures} failed`);
+console.log(
+  `\nspecs runner self-test: ${
+    cases.length - failures
+  } passed, ${failures} failed`,
+);
 Deno.exit(failures ? 1 : 0);

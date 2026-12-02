@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // TypeScript decorators are transpiled with TC39 (`Ecma`) semantics, as
 // upstream does without a tsconfig: a class decorator gets the class and a
 // context object (the legacy TypeScript ones get no context).

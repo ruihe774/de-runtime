@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Copyright 2018-2026 the Deno authors. MIT license.
 import { delay } from "@std/async/delay";
 import { join, toFileUrl } from "@std/path";

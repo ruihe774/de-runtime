@@ -4,7 +4,9 @@ interface Shape {
 type Id = number;
 
 function fail(shape: Shape, id: Id): never {
-  throw new Error(`boom ${shape.name} ${id}`, { cause: new TypeError("inner") });
+  throw new Error(`boom ${shape.name} ${id}`, {
+    cause: new TypeError("inner"),
+  });
 }
 
 await Promise.resolve();

@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // `DENO_CERT`: a PEM file of extra CA certificates, used like `--cert` when
 // no `--cert` is given (as upstream, `--cert` replaces it). Serves over https
 // with the test certificate of tests/testdata/tls and runs the runtime with
@@ -7,21 +8,28 @@ import { assert, assertEquals, fromFileUrl } from "./assert.ts";
 
 const tls = new URL("../testdata/tls/", import.meta.url);
 const rootCa = fromFileUrl(new URL("RootCA.pem", tls));
-const server = Deno.serve({
-  port: 0,
-  hostname: "127.0.0.1",
-  cert: Deno.readTextFileSync(new URL("localhost.crt", tls)),
-  key: Deno.readTextFileSync(new URL("localhost.key", tls)),
-  onListen() {},
-}, (req) =>
-  new URL(req.url).pathname === "/mod.js"
-    ? new Response("export default 'import ok';", {
-      headers: { "content-type": "text/javascript" },
-    })
-    : new Response("fetch ok"));
+const server = Deno.serve(
+  {
+    port: 0,
+    hostname: "127.0.0.1",
+    cert: Deno.readTextFileSync(new URL("localhost.crt", tls)),
+    key: Deno.readTextFileSync(new URL("localhost.key", tls)),
+    onListen() {},
+  },
+  (req) =>
+    new URL(req.url).pathname === "/mod.js"
+      ? new Response("export default 'import ok';", {
+        headers: { "content-type": "text/javascript" },
+      })
+      : new Response("fetch ok"),
+);
 const origin = `https://localhost:${server.addr.port}`;
 
-async function run(flags: string[], env: Record<string, string>, source: string) {
+async function run(
+  flags: string[],
+  env: Record<string, string>,
+  source: string,
+) {
   const dir = Deno.makeTempDirSync();
   const file = `${dir}/main.js`;
   Deno.writeTextFileSync(file, source);
