@@ -2,7 +2,7 @@
 
 [workspace]
 resolver = "2"
-members = ["cli", "libs/ops/compile_test_runner", "snapshot", "tests/util/server"]
+members = ["cli", "libs/ops/compile_test_runner", "libs/transpile", "snapshot", "tests/util/server"]
 default-members = ["cli", "snapshot"]
 exclude = ["vendor"]
 
@@ -42,6 +42,7 @@ deno_websocket = { version = "0.265.0", path = "./ext/websocket" }
 deno_core = { version = "0.413.0", path = "./libs/core", default-features = false, features = ["reactor-tokio", "v8_use_custom_libcxx"] }
 deno_features = { version = "0.57.0", path = "./runtime/features" }
 deno_http_h1 = { version = "0.11.0", path = "./libs/http_h1" }
+de_transpile = { version = "0.1.0", path = "./libs/transpile" }
 deno_inspector_server = { version = "0.34.0", path = "./libs/inspector_server" }
 deno_maybe_sync = { version = "0.47.0", path = "./libs/maybe_sync" }
 deno_ops = { version = "0.289.0", path = "./libs/ops" }
@@ -166,6 +167,17 @@ cssparser = "0.36.0"
 # macros
 quote = "1"
 syn = { version = "2", features = ["full", "extra-traits"] }
+
+# oxc (released in lockstep: bump them together)
+oxc_allocator = "=0.161.0"
+oxc_ast = "=0.161.0"
+oxc_ast_visit = "=0.161.0"
+oxc_codegen = "=0.161.0"
+oxc_diagnostics = "=0.161.0"
+oxc_parser = "=0.161.0"
+oxc_semantic = "=0.161.0"
+oxc_span = "=0.161.0"
+oxc_transformer = "=0.161.0"
 
 # unix deps
 nix = "=0.30.1"

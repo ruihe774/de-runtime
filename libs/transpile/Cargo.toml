@@ -1,0 +1,27 @@
+# Copyright 2018-2026 the Deno authors. MIT license.
+
+[package]
+name = "de_transpile"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "TypeScript/JSX transpilation for de-runtime, on oxc"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+deno_error.workspace = true
+deno_media_type.workspace = true
+oxc_allocator.workspace = true
+oxc_ast.workspace = true
+oxc_ast_visit.workspace = true
+oxc_codegen.workspace = true
+oxc_diagnostics.workspace = true
+oxc_parser.workspace = true
+oxc_semantic.workspace = true
+oxc_span.workspace = true
+oxc_transformer.workspace = true
+thiserror.workspace = true
