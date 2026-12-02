@@ -56,6 +56,10 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   with `cargo test` and `report.sh rust [deps-directory]` (default `target/debug/deps`). `codecov.yml` carries `wpt` (PR-only)
   forward. Locally: build with that env var, run a suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
   `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
+- `tools/` — JS/TS dev scripts, run with a plain `deno` (not de-runtime): `deno run -A --no-config tools/format.js [--check]`
+  (dprint via `npm:dprint`, config `.dprint.json`: TypeScript and JSON only, `cargo fmt` owns Rust; excludes vendored/upstream-unchanged trees) and
+  `deno run -A --no-config tools/lint.js` (`deno lint` plus `tools/lint_plugins/prefer_primordials.ts` for `ext/` and `runtime/`). Both are CI lint steps.
+  The extension JS is written as an unindented `(function () { ... })()` (dprint `flatIife`): plain `deno fmt` would reindent it, don't use it.
 - `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
   (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `docs/old-deps.py` report) and the
   `release` job.
@@ -71,6 +75,8 @@ tests/smoke/run.sh              # smoke tests against the debug binary
 cargo build -p test_server      # needed by the harness (not a default workspace member)
 tests/harness/run.sh [--filter=x] [files]   # upstream unit tests
 cargo fmt --all                 # see .rustfmt.toml
+deno run -A --no-config tools/format.js     # format JS/TS (add --check to verify)
+deno run -A --no-config tools/lint.js       # lint JS/TS
 cargo clippy -p de-runtime
 ```
 

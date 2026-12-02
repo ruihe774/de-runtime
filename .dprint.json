@@ -1,0 +1,47 @@
+{
+  "typescript": {
+    "deno": true,
+    "functionExpression.flatIife": true
+  },
+  "json": {
+    "deno": true
+  },
+  "excludes": [
+    ".git",
+    "cli/tsc/*typescript.js",
+    "cli/tsc/dts/lib.decorators*.d.ts",
+    "cli/tsc/dts/lib.dom*.d.ts",
+    "cli/tsc/dts/lib.es*.d.ts",
+    "cli/tsc/dts/lib.webworker*.d.ts",
+    "target",
+    "tests/specs",
+    "tests/specs/run/bytes_and_text_imports",
+    "tests/specs/run/default_ts",
+    "tests/specs/run/error_syntax_empty_trailing_line/error_syntax_empty_trailing_line.mjs",
+    "tests/specs/run/ext_flag_takes_precedence_over_extension",
+    "tests/specs/run/shebang_with_json_imports_swc",
+    "tests/specs/run/shebang_with_json_imports_tsc",
+    "tests/testdata",
+    "tests/testdata/encoding",
+    "tests/testdata/file_extensions/ts_with_js_extension.js",
+    "tests/testdata/fmt/",
+    "tests/testdata/fmt/badly_formatted.ipynb",
+    "tests/testdata/fmt/badly_formatted.json",
+    "tests/testdata/fmt/badly_formatted.md",
+    "tests/testdata/import_attributes/json_with_shebang.json",
+    "tests/testdata/malformed_config/",
+    "tests/testdata/run/inline_js_source_map*",
+    "tests/testdata/run/invalid_utf8.ts",
+    "tests/unit",
+    "tests/util/deno_dom",
+    "tests/util/std",
+    "tests/wpt/runner/expectations/",
+    "tests/wpt/runner/manifest.json",
+    "tests/wpt/suite",
+    "vendor"
+  ],
+  "plugins": [
+    "https://plugins.dprint.dev/typescript-0.96.0.wasm",
+    "https://plugins.dprint.dev/json-0.21.3.wasm"
+  ]
+}

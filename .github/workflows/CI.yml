@@ -68,13 +68,25 @@ jobs:
           else echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]' >> "$GITHUB_OUTPUT"
           fi
 
-      # CI only runs for main and pull requests: only a commit of main is released. Checked in
-      # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-        if: ${{ github.ref_type == 'tag' }}
 
+      # JS/TS formatting (dprint, as upstream) and lint (deno lint + the
+      # primordials plugin); run with a plain deno, not de-runtime.
+      # Run in triage job because the parallel lint job takes long.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.8
+
+      - name: Format JS/TS
+        run: deno run -A --no-config tools/format.js --check
+
+      - name: Lint JS/TS
+        run: deno run -A --no-config tools/lint.js
+
+      # CI only runs for main and pull requests: only a commit of main is released. Checked in
+      # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
       - name: Check that the tag is on main
         run: |
           git fetch --no-tags origin main
