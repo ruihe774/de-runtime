@@ -168,7 +168,6 @@ Following ops are provided, which can be accessed through `Deno.ops`:
 - op_now
 - op_time_origin
 - op_defer
-- op_geometry_get_enable_css_parser_features
 - op_geometry_matrix_set_matrix_value
 - op_geometry_matrix_to_string
 - op_readable_stream_resource_allocate

@@ -790,6 +790,9 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
     performance.setTimeOrigin();
     globalThis_ = globalThis;
 
+    // `DOMMatrix` CSS <transform-list> parsing is exposed on Window only.
+    core.loadExtScript("ext:deno_web/17_geometry.js").installCssParserFeatures();
+
     // Remove bootstrapping data from the global scope. Lazy-loaded IIFE
     // scripts (`ext:.../*.js`) and the synthetic_esm backing-script path
     // both read `globalThis.__bootstrap.core.ops` at module body; the

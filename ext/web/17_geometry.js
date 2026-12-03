@@ -10,7 +10,6 @@ const {
   DOMQuad,
   DOMRect,
   DOMRectReadOnly,
-  op_geometry_get_enable_css_parser_features,
   op_geometry_matrix_set_matrix_value,
   op_geometry_matrix_to_string,
 } = core.ops;
@@ -151,7 +150,8 @@ ObjectDefineProperty(
   },
 );
 
-if (op_geometry_get_enable_css_parser_features()) {
+// Window-only: not exposed in Workers. Called from the main runtime bootstrap.
+function installCssParserFeatures() {
   // https://drafts.csswg.org/geometry/#dommatrixreadonly-stringification-behavior
   ObjectDefineProperty(DOMMatrixReadOnlyPrototype, "toString", {
     __proto__: null,
@@ -182,6 +182,7 @@ webidl.configureInterface(DOMMatrix);
 webidl.configureInterface(DOMMatrixReadOnly);
 
 return {
+  installCssParserFeatures,
   DOMMatrix,
   DOMMatrixPrototype,
   DOMMatrixReadOnly,
