@@ -663,7 +663,7 @@ mod tests {
 
     // Vectored writes go through the BiPipe implementation.
     let bufs = [std::io::IoSlice::new(b"he"), std::io::IoSlice::new(b"y")];
-    a.write_vectored(&bufs).await.unwrap();
+    assert_eq!(a.write_vectored(&bufs).await.unwrap(), 3);
     a.flush().await.unwrap();
     let mut buf = [0u8; 3];
     b.read_exact(&mut buf).await.unwrap();
@@ -680,10 +680,13 @@ mod tests {
     // The vectored-write helpers on the split half, then shutdown.
     let (_, mut write_half) = b.split();
     let _ = write_half.is_write_vectored();
-    write_half
-      .write_vectored(&[std::io::IoSlice::new(b"x")])
-      .await
-      .unwrap();
+    assert_eq!(
+      write_half
+        .write_vectored(&[std::io::IoSlice::new(b"x")])
+        .await
+        .unwrap(),
+      1
+    );
     write_half.flush().await.unwrap();
     write_half.shutdown().await.unwrap();
   }
@@ -701,6 +704,7 @@ mod tests {
     assert!(BiPipeResource::from_raw_handle(borrowed).is_err());
     // `from_raw` did not take ownership, so release it here.
     let raw = read.into_raw_fd();
+    // SAFETY: `raw` is a valid descriptor that we own.
     unsafe { libc::close(raw) };
 
     // A closed/invalid descriptor is rejected as well.

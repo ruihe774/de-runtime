@@ -1706,10 +1706,30 @@ pub fn stat_extra(file: &std::fs::File, fsstat: &mut FsStat) -> FsResult<()> {
   }
 }
 
+fn unix_time_to_system_time(secs: i64, nanos: u32) -> std::time::SystemTime {
+  let nanos = std::time::Duration::from_nanos(nanos as u64);
+  if secs >= 0 {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64) + nanos
+  } else {
+    std::time::UNIX_EPOCH - std::time::Duration::from_secs(secs.unsigned_abs())
+      + nanos
+  }
+}
+
+pub fn file_times(
+  atime_secs: i64,
+  atime_nanos: u32,
+  mtime_secs: i64,
+  mtime_nanos: u32,
+) -> std::fs::FileTimes {
+  std::fs::FileTimes::new()
+    .set_accessed(unix_time_to_system_time(atime_secs, atime_nanos))
+    .set_modified(unix_time_to_system_time(mtime_secs, mtime_nanos))
+}
+
 #[cfg(test)]
 mod tests {
-  #[cfg(unix)]
-  use std::io::Write as _;
+  #![allow(clippy::disallowed_methods, reason = "tests use the real fs")]
   use std::path::PathBuf;
   use std::rc::Rc;
   use std::sync::atomic::AtomicU64;
@@ -1755,6 +1775,7 @@ mod tests {
       .read(true)
       .write(true)
       .create(true)
+      .truncate(false)
       .open(path)
       .unwrap()
   }
@@ -2248,7 +2269,7 @@ mod tests {
     let (write_side, mut read_side) = tokio::io::duplex(64);
     let writer: Rc<WriteOnlyResource<_>> =
       Rc::new(WriteOnlyResource::from(write_side));
-    let _ = writer.borrow_mut();
+    drop(writer.borrow_mut());
     assert_eq!(writer.clone().write(b"hello").await.unwrap(), 5);
     writer.clone().shutdown().await.unwrap();
     let mut buf = [0u8; 5];
@@ -2373,25 +2394,4 @@ mod tests {
     let mut inner = Rc::try_unwrap(reader).ok().unwrap().into_inner();
     inner.write_all(b"x").await.unwrap();
   }
-}
-
-fn unix_time_to_system_time(secs: i64, nanos: u32) -> std::time::SystemTime {
-  let nanos = std::time::Duration::from_nanos(nanos as u64);
-  if secs >= 0 {
-    std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64) + nanos
-  } else {
-    std::time::UNIX_EPOCH - std::time::Duration::from_secs(secs.unsigned_abs())
-      + nanos
-  }
-}
-
-pub fn file_times(
-  atime_secs: i64,
-  atime_nanos: u32,
-  mtime_secs: i64,
-  mtime_nanos: u32,
-) -> std::fs::FileTimes {
-  std::fs::FileTimes::new()
-    .set_accessed(unix_time_to_system_time(atime_secs, atime_nanos))
-    .set_modified(unix_time_to_system_time(mtime_secs, mtime_nanos))
 }

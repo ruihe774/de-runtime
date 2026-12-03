@@ -523,6 +523,7 @@ impl deno_core::Resource for FileResource {
 
 #[cfg(test)]
 mod tests {
+  #![allow(clippy::disallowed_methods, reason = "tests use the real fs")]
   use super::*;
   use std::path::PathBuf;
 
@@ -557,8 +558,7 @@ mod tests {
     assert_eq!(err.kind(), io::ErrorKind::Interrupted);
 
     // From<PermissionCheckError>
-    let permission =
-      PermissionCheckError::Io(io::Error::new(io::ErrorKind::Other, "denied"));
+    let permission = PermissionCheckError::Io(io::Error::other("denied"));
     let err = FsError::from(permission);
     assert!(matches!(err, FsError::PermissionCheck(_)));
     assert_eq!(err.to_string(), "denied");
@@ -668,8 +668,17 @@ mod tests {
     let tmp = TempDir::new();
     let file_path = tmp.0.join("old");
     std::fs::write(&file_path, b"x").unwrap();
-    let past = filetime::FileTime::from_unix_time(-10, 0);
-    filetime::set_file_times(&file_path, past, past).unwrap();
+    let past = std::time::UNIX_EPOCH - std::time::Duration::from_secs(10);
+    std::fs::File::options()
+      .write(true)
+      .open(&file_path)
+      .unwrap()
+      .set_times(
+        std::fs::FileTimes::new()
+          .set_accessed(past)
+          .set_modified(past),
+      )
+      .unwrap();
     let stat = FsStat::from_std(std::fs::metadata(&file_path).unwrap());
     assert_eq!(stat.mtime, Some(-10_000));
     assert_eq!(stat.atime, Some(-10_000));

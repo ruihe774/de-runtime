@@ -2038,6 +2038,7 @@ mod deprecated {
 
 #[cfg(all(test, unix))]
 mod tests {
+  #![allow(clippy::disallowed_methods, reason = "tests use the real fs")]
   use std::ffi::CString;
   use std::path::Path;
   use std::path::PathBuf;
@@ -2203,10 +2204,9 @@ mod tests {
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
     assert_ne!(flags, -1);
     // SAFETY: same descriptor, setting O_NONBLOCK.
-    assert_ne!(
-      unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) },
-      -1
-    );
+    let set =
+      unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) };
+    assert_ne!(set, -1);
     super::clear_nonblocking(fd).unwrap();
     // SAFETY: valid descriptor.
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
