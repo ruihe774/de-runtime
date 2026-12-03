@@ -249,8 +249,8 @@ class URLPattern {
       const c = parsed[key];
       try {
         c.regexp = new SafeRegExp(c.regexpString, flags);
-      } catch (e) {
-        // @ts-expect-error: dynamic property or missing declaration
+        // deno-lint-ignore no-explicit-any
+      } catch (e: any) {
         throw new TypeError(`${prefix}: ${key} is invalid; ${e.message}`);
       }
       components[i] = c;

@@ -2,8 +2,6 @@
 
 // deno-lint-ignore-file no-explicit-any
 
-declare const URL: any;
-
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_encoding_decode_single,
@@ -36,7 +34,7 @@ const {
   TypeError,
   TypedArrayPrototypeGetByteLength,
   TypedArrayPrototypeGetSymbolToStringTag,
-} = primordials as any;
+} = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { byteLowerCase } from "ext:deno_web/00_infra.js";
@@ -400,7 +398,6 @@ function opFetchSend(rid) {
  * @returns {ReadableStream<Uint8Array>}
  */
 function createResponseBodyStream(responseBodyRid, terminator) {
-  // @ts-expect-error: the remaining parameters are optional
   const readable = readableStreamForRid(responseBodyRid);
 
   function onAbort() {
@@ -485,7 +482,6 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       if (resourceBacking) {
         reqRid = resourceBacking.rid;
       } else {
-        // @ts-expect-error: `onError` is optional
         reqRid = resourceForReadableStream(stream, req.body.length);
       }
     } else {
@@ -1021,7 +1017,6 @@ function handleWasmStreaming(source, rid) {
         closeStreamRid = resourceBacking.autoClose;
       } else {
         // We allocated the resource, so we own it and must close it.
-        // @ts-expect-error: `length` and `onError` are optional
         streamRid = resourceForReadableStream(stream);
         closeStreamRid = true;
       }

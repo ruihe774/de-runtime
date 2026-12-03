@@ -47,8 +47,7 @@ function checkThis(thisArg) {
 /**
  * Call a callback function after a delay.
  */
-function setTimeout(callback, timeout = 0, ...args) {
-  // @ts-expect-error: untyped this
+function setTimeout(this: unknown, callback, timeout = 0, ...args) {
   checkThis(this);
   if (typeof callback !== "function") {
     const unboundCallback = webidl.converters.DOMString(callback);
@@ -81,8 +80,7 @@ function setTimeout(callback, timeout = 0, ...args) {
 /**
  * Call a callback function repeatedly at a given interval.
  */
-function setInterval(callback, timeout = 0, ...args) {
-  // @ts-expect-error: untyped this
+function setInterval(this: unknown, callback, timeout = 0, ...args) {
   checkThis(this);
   if (typeof callback !== "function") {
     const unboundCallback = webidl.converters.DOMString(callback);
@@ -113,8 +111,7 @@ function setInterval(callback, timeout = 0, ...args) {
 /**
  * Clear a timeout or interval.
  */
-function clearTimeout(id = 0) {
-  // @ts-expect-error: untyped this
+function clearTimeout(this: unknown, id = 0) {
   checkThis(this);
   id = webidl.converters.long(id);
   const timer = MapPrototypeGet(activeTimers, id);
@@ -127,8 +124,7 @@ function clearTimeout(id = 0) {
 /**
  * Clear a timeout or interval.
  */
-function clearInterval(id = 0) {
-  // @ts-expect-error: untyped this
+function clearInterval(this: unknown, id = 0) {
   checkThis(this);
   id = webidl.converters.long(id);
   const timer = MapPrototypeGet(activeTimers, id);

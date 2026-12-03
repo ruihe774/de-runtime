@@ -21,7 +21,6 @@ const {
   ArrayPrototypePush,
   ArrayPrototypeSlice,
   ArrayPrototypeSort,
-  // @ts-expect-error: missing from the primordials types
   ArrayIteratorPrototype,
   BigInt,
   BigIntAsIntN,
@@ -80,7 +79,6 @@ const {
   SetPrototypeAdd,
   String,
   StringPrototypeCharCodeAt,
-  // @ts-expect-error: missing from the primordials types
   StringPrototypeToWellFormed,
   Symbol,
   SymbolIterator,
@@ -1277,7 +1275,10 @@ function invokeCallbackFunction(
   }
 }
 
-const brand = Symbol("[[webidl.brand]]");
+// `Symbol` comes from primordials, so TypeScript does not make the result a
+// unique symbol by itself; the brand is used as a computed property key.
+declare const brandSymbol: unique symbol;
+const brand = Symbol("[[webidl.brand]]") as typeof brandSymbol;
 
 function createInterfaceConverter(name, prototype) {
   return (V, prefix, context, _opts) => {

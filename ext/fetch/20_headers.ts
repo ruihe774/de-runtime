@@ -20,7 +20,7 @@ const {
   StringPrototypeReplaceAll,
   StringPrototypeCharCodeAt,
   TypeError,
-} = primordials as any;
+} = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
@@ -631,7 +631,7 @@ class Headers {
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     if (ObjectPrototypeIsPrototypeOf(HeadersPrototype, this)) {
       const headers = {};
-      for (const entry of new SafeArrayIterator(ArrayFrom(this))) {
+      for (const entry of new SafeArrayIterator(ArrayFrom(this as any))) {
         const name = entry[0];
         let value = entry[1];
         if (ObjectHasOwn(headers, name)) {

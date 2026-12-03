@@ -4,11 +4,6 @@
 
 import { core, primordials } from "ext:core/mod.js";
 
-declare const URL: any;
-declare const WritableStream: any;
-declare const ReadableStream: any;
-declare const setTimeout: any;
-declare const TextEncoder: any;
 import {
   op_ws_check_permission_and_cancel_handle,
   op_ws_close,

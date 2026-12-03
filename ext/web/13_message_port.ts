@@ -244,7 +244,7 @@ class _MessagePortBase extends EventTarget {
         this[refMessagePort](false);
       }
     }
-    // @ts-expect-error: spread of an iterator into fixed parameters
+    // @ts-expect-error: a spread of an iterator cannot satisfy the three required parameters; lint requires SafeArrayIterator
     super.removeEventListener(...new SafeArrayIterator(args));
   }
 
@@ -254,7 +254,7 @@ class _MessagePortBase extends EventTarget {
         this[refMessagePort](true);
       }
     }
-    // @ts-expect-error: spread of an iterator into fixed parameters
+    // @ts-expect-error: a spread of an iterator cannot satisfy the three required parameters; lint requires SafeArrayIterator
     super.addEventListener(...new SafeArrayIterator(args));
   }
 }

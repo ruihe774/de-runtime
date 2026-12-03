@@ -138,15 +138,11 @@ function processBlobParts(parts, endings) {
       size += ArrayBufferPrototypeGetByteLength(element);
     } else if (isTypedArray(element)) {
       const chunk = new Uint8Array(
-        // @ts-expect-error: typing of view types
         TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (element)),
-        // @ts-expect-error: typing of view types
         TypedArrayPrototypeGetByteOffset(/** @type {Uint8Array} */ (element)),
-        // @ts-expect-error: typing of view types
         TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ (element)),
       );
       size += TypedArrayPrototypeGetByteLength(
-        // @ts-expect-error: typing of view types
         /** @type {Uint8Array} */ (element),
       );
       ArrayPrototypePush(processedParts, BlobReference.fromUint8Array(chunk));
@@ -622,15 +618,15 @@ const registry = new SafeFinalizationRegistry((uuid) => {
  * in memory storage, or something else.
  */
 class BlobReference {
+  declare _id: string;
+  declare size: number;
   /**
    * Don't use directly. Use `BlobReference.fromUint8Array`.
    * @param {string} id
    * @param {number} size
    */
   constructor(id, size) {
-    // @ts-expect-error: dynamic property or missing declaration
     this._id = id;
-    // @ts-expect-error: dynamic property or missing declaration
     this.size = size;
     registry.register(this, id);
   }
@@ -657,7 +653,6 @@ class BlobReference {
    */
   slice(start, end) {
     const size = end - start;
-    // @ts-expect-error: dynamic property or missing declaration
     const id = op_blob_slice_part(this._id, {
       start,
       len: size,
@@ -670,7 +665,6 @@ class BlobReference {
    * @returns {AsyncGenerator<Uint8Array>}
    */
   async *stream() {
-    // @ts-expect-error: dynamic property or missing declaration
     yield op_blob_read_part(this._id);
 
     // let position = 0;
@@ -839,10 +833,9 @@ function createObjectURL(blob) {
   if (!isBlob(blob)) {
     // Node.js throws ERR_INVALID_ARG_TYPE for non-Blob arguments; preserve
     // that `code` while still throwing a TypeError as the web platform does.
-    const err = new TypeError(
+    const err: TypeError & { code?: string } = new TypeError(
       `${prefix}: The "blob" argument must be an instance of Blob`,
     );
-    // @ts-expect-error: dynamic property or missing declaration
     err.code = "ERR_INVALID_ARG_TYPE";
     throw err;
   }
@@ -858,10 +851,9 @@ function createObjectURL(blob) {
 function revokeObjectURL(url) {
   const prefix = "Failed to execute 'revokeObjectURL' on 'URL'";
   if (arguments.length < 1) {
-    const err = new TypeError(
+    const err: TypeError & { code?: string } = new TypeError(
       `${prefix}: 1 argument required, but only 0 present`,
     );
-    // @ts-expect-error: dynamic property or missing declaration
     err.code = "ERR_MISSING_ARGS";
     throw err;
   }
@@ -870,10 +862,8 @@ function revokeObjectURL(url) {
   op_blob_revoke_object_url(url);
 }
 
-// @ts-expect-error: dynamic property or missing declaration
-URL.createObjectURL = createObjectURL;
-// @ts-expect-error: dynamic property or missing declaration
-URL.revokeObjectURL = revokeObjectURL;
+(URL as unknown as Record<string, unknown>).createObjectURL = createObjectURL;
+(URL as unknown as Record<string, unknown>).revokeObjectURL = revokeObjectURL;
 
 function isBlob(obj) {
   return ObjectPrototypeIsPrototypeOf(BlobPrototype, obj);

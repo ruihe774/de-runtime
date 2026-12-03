@@ -17,7 +17,6 @@ const {
   StringPrototypeEndsWith,
   Uint8Array,
   TypedArrayPrototypeGetLength,
-  // @ts-expect-error: dynamic property or missing declaration
   TypedArrayPrototypeIncludes,
 } = primordials;
 
@@ -200,12 +199,9 @@ function serializeMimeType(mimeType) {
   let serialization = essence(mimeType);
   for (const param of new SafeMapIterator(mimeType.parameters)) {
     serialization += `;${param[0]}=`;
-    let value = param[1];
-    // @ts-expect-error: typing of view types
+    let value = param[1] as string;
     if (RegExpPrototypeExec(HTTP_TOKEN_CODE_POINT_RE, value) === null) {
-      // @ts-expect-error: overload typing
       value = StringPrototypeReplaceAll(value, "\\", "\\\\");
-      // @ts-expect-error: overload typing
       value = StringPrototypeReplaceAll(value, '"', '\\"');
       value = `"${value}"`;
     }

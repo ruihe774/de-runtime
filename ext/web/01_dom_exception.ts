@@ -97,11 +97,15 @@ class DOMException {
   [_message];
   [_name];
   [_code];
+  declare stack: string | undefined;
 
   // https://webidl.spec.whatwg.org/#dom-domexception-domexception
   // Since Node.js allows the second argument to accept an options object, we need to support that
   // https://github.com/nodejs/node/blob/9e201e61fd8e4b8bfb74409151cbcbbc7377ca67/lib/internal/per_context/domexception.js#L82-L96
-  constructor(message = "", options = "Error") {
+  constructor(
+    message = "",
+    options: string | { name?: string; cause?: unknown } | null = "Error",
+  ) {
     message = webidl.converters.DOMString(
       message,
       "Failed to construct 'DOMException'",
@@ -114,7 +118,6 @@ class DOMException {
     let name;
     if (options !== null && typeof options === "object") {
       name = webidl.converters.DOMString(
-        // @ts-expect-error: nullable options
         options.name,
         "Failed to construct 'DOMException'",
         "Argument 2",
@@ -122,7 +125,6 @@ class DOMException {
       if (ReflectHas(options, "cause")) {
         ObjectDefineProperty(error, "cause", {
           __proto__: null,
-          // @ts-expect-error: nullable options
           value: options.cause,
           configurable: true,
           writable: true,
@@ -155,8 +157,7 @@ class DOMException {
       writable: false,
     });
 
-    // @ts-expect-error: constructor returns a different object
-    return error;
+    return error as unknown as DOMException;
   }
 
   get message() {
@@ -176,7 +177,6 @@ class DOMException {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     if (ObjectHasOwn(this, "stack")) {
-      // @ts-expect-error: dynamic property or missing declaration
       const stack = this.stack;
       if (typeof stack === "string") {
         return stack;

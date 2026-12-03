@@ -40,6 +40,9 @@ const aborted = Symbol("[[aborted]]");
 const handlerSymbol = Symbol("eventHandlers");
 
 class FileReader extends EventTarget {
+  declare static EMPTY: number;
+  declare static LOADING: number;
+  declare static DONE: number;
   /** @type {"empty" | "loading" | "done"} */
   [state] = "empty";
   /** @type {null | string | ArrayBuffer} */
@@ -130,10 +133,9 @@ class FileReader extends EventTarget {
             {
               const size = ArrayPrototypeReduce(
                 chunks,
-                // @ts-expect-error: untyped reduce accumulator
-                (p, i) => p + TypedArrayPrototypeGetByteLength(i),
+                (p: number, i) => p + TypedArrayPrototypeGetByteLength(i),
                 0,
-              );
+              ) as number;
               const ev = new ProgressEvent("progress", {
                 loaded: size,
               });
@@ -153,11 +155,9 @@ class FileReader extends EventTarget {
               // 2. Let result be the result of package data given bytes, type, blob's type, and encodingName.
               const size = ArrayPrototypeReduce(
                 chunks,
-                // @ts-expect-error: untyped reduce accumulator
-                (p, i) => p + TypedArrayPrototypeGetByteLength(i),
+                (p: number, i) => p + TypedArrayPrototypeGetByteLength(i),
                 0,
-              );
-              // @ts-expect-error: overload typing
+              ) as number;
               const bytes = new Uint8Array(size);
               let offs = 0;
               for (let i = 0; i < chunks.length; ++i) {
@@ -293,8 +293,9 @@ class FileReader extends EventTarget {
       handlerWrapper.handler = value;
     } else {
       handlerWrapper = makeWrappedHandler(value);
-      // @ts-expect-error: primordials/call typing arity
-      this.addEventListener(name, handlerWrapper);
+      (this as unknown as {
+        addEventListener(type: string, listener: unknown): void;
+      }).addEventListener(name, handlerWrapper);
     }
 
     MapPrototypeSet(this[handlerSymbol], name, handlerWrapper);
@@ -310,13 +311,10 @@ class FileReader extends EventTarget {
     webidl.assertBranded(this, FileReaderPrototype);
     switch (this[state]) {
       case "empty":
-        // @ts-expect-error: dynamic property or missing declaration
         return FileReader.EMPTY;
       case "loading":
-        // @ts-expect-error: dynamic property or missing declaration
         return FileReader.LOADING;
       case "done":
-        // @ts-expect-error: dynamic property or missing declaration
         return FileReader.DONE;
       default:
         throw new TypeError("Invalid state");
@@ -511,13 +509,12 @@ ObjectDefineProperty(FileReader.prototype, "DONE", {
 });
 
 function makeWrappedHandler(handler) {
-  function wrappedHandler(...args) {
+  function wrappedHandler(this: unknown, ...args) {
     if (typeof wrappedHandler.handler !== "function") {
       return;
     }
     return FunctionPrototypeCall(
       wrappedHandler.handler,
-      // @ts-expect-error: untyped this
       this,
       ...new SafeArrayIterator(args),
     );

@@ -17,13 +17,10 @@
 
 import { core, primordials } from "ext:core/mod.js";
 import {
-  // @ts-expect-error: ops.d.ts lacks the cppgc classes
   Crypto,
-  // @ts-expect-error: ops.d.ts lacks the cppgc classes
   CryptoKey,
   op_crypto_is_seeded,
   op_crypto_random_uuid_batch,
-  // @ts-expect-error: ops.d.ts lacks the cppgc classes
   SubtleCrypto,
 } from "ext:core/ops";
 const {

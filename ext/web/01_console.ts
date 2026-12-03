@@ -6,7 +6,6 @@
 
 import { internals, primordials } from "ext:core/mod.js";
 import {
-  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   Console as ConsoleWrap,
   op_console_css_to_ansi,
   op_console_format_value,
@@ -73,9 +72,7 @@ const {
   SymbolHasInstance,
   SymbolPrototypeValueOf,
   SymbolToStringTag,
-  // @ts-expect-error: dynamic property or missing declaration
   TypedArray,
-  // @ts-expect-error: dynamic property or missing declaration
   TypedArrayPrototype,
   TypeError,
   TypeErrorPrototype,
@@ -247,7 +244,6 @@ function createStylizeWithColor(styles, colors) {
 
 function getCwd() {
   try {
-    // @ts-expect-error: dynamic property or missing declaration
     return Deno.cwd();
   } catch {
     return undefined;
@@ -280,8 +276,7 @@ const intrinsics = {
     // real RegExp from the internal slots first (matches the old console).
     const re = ObjectPrototypeIsPrototypeOf(RegExpPrototype, this)
       ? this
-      // @ts-expect-error: overload typing
-      : new SafeRegExp(this);
+      : new SafeRegExp(this as unknown as RegExp);
     return RegExpPrototypeToString(re);
   },
   numberValueOf: function numberValueOf() {
@@ -647,13 +642,12 @@ class Console {
         indentLevel: 0,
       },
     );
-    const err = {
+    const err: { name: string; message: unknown; stack?: string } = {
       name: "Trace",
       message,
     };
     ErrorCaptureStackTrace(err, this.trace);
-    // @ts-expect-error: dynamic property or missing declaration
-    this.#printFunc(err.stack, 4);
+    this.#printFunc(err.stack!, 4);
     this.#printFunc("\n", 4);
   };
 

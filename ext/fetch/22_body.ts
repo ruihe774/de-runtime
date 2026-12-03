@@ -2,9 +2,6 @@
 
 // deno-lint-ignore-file no-explicit-any
 
-declare const ReadableStream: any;
-declare const Blob: any;
-
 import { core, primordials } from "ext:core/mod.js";
 const {
   BadResourcePrototype,
@@ -32,7 +29,7 @@ const {
   Uint8Array,
   WeakMapPrototypeGet,
   WeakMapPrototypeSet,
-} = primordials as any;
+} = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {

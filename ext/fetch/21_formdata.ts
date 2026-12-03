@@ -2,8 +2,6 @@
 
 // deno-lint-ignore-file no-explicit-any
 
-declare const Headers: any;
-
 import { core, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
@@ -41,9 +39,9 @@ const {
   TypeError,
   TypedArrayPrototypeSubarray,
   Uint8Array,
-} = primordials as any;
+} = primordials;
 
-const entryList = Symbol("entry list");
+const entryList: unique symbol = Symbol("entry list") as any;
 
 /**
  * @param {string} name
@@ -265,11 +263,10 @@ class FormData {
     }
   }
 
-  // @ts-expect-error: the entry list symbol makes TS infer an index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     if (ObjectPrototypeIsPrototypeOf(FormDataPrototype, this)) {
       return `${this.constructor.name} ${
-        inspect(ObjectFromEntries(this), inspectOptions)
+        inspect(ObjectFromEntries(this as any), inspectOptions)
       }`;
     } else {
       return `${this.constructor.name} ${inspect({}, inspectOptions)}`;

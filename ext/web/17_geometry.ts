@@ -2,19 +2,12 @@
 
 import { primordials } from "ext:core/mod.js";
 import {
-  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   DOMMatrix,
-  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   DOMMatrixReadOnly,
-  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   DOMPoint,
-  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   DOMPointReadOnly,
-  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   DOMQuad,
-  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   DOMRect,
-  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   DOMRectReadOnly,
   op_geometry_matrix_set_matrix_value,
   op_geometry_matrix_to_string,

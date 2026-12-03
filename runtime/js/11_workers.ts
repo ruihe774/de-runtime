@@ -28,6 +28,12 @@ const {
   SymbolToStringTag,
 } = primordials;
 
+// A destructured primordial is a plain `symbol`, so a member named by it would
+// be a symbol index signature; this key is a unique symbol.
+declare const toStringTagSym: unique symbol;
+const ToStringTagKey: typeof toStringTagSym =
+  SymbolToStringTag as unknown as typeof toStringTagSym;
+
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
 // `node:worker_threads` options that web workers ignore.
@@ -101,7 +107,9 @@ function hostRecvMessage(id) {
   return op_host_recv_message(id);
 }
 
-const privateWorkerRef = Symbol();
+declare const privateWorkerRefSym: unique symbol;
+const privateWorkerRef: typeof privateWorkerRefSym =
+  Symbol() as unknown as typeof privateWorkerRefSym;
 
 class Worker extends EventTarget {
   #id = 0;
@@ -372,7 +380,6 @@ class Worker extends EventTarget {
     }
   }
 
-  // @ts-expect-error: EventTarget index signature conflicts with the symbol method
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -388,7 +395,7 @@ class Worker extends EventTarget {
     );
   }
 
-  [SymbolToStringTag] = "Worker";
+  [ToStringTagKey] = "Worker";
 }
 
 const WorkerPrototype = Worker.prototype;

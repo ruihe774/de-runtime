@@ -48,7 +48,6 @@ import {
 } from "ext:deno_fetch/23_request.js";
 import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
 
-declare const clearTimeout: any;
 import {
   getReadableStreamResourceBacking,
   readableStreamClose,

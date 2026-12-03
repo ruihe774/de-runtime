@@ -149,8 +149,8 @@ function convertMarkToTimestamp(mark) {
 }
 
 function filterByNameType(
-  name,
-  type,
+  name?,
+  type?,
 ) {
   return ArrayPrototypeFilter(
     performanceEntries,
@@ -160,10 +160,20 @@ function filterByNameType(
   );
 }
 
-const _name = Symbol("[[name]]");
-const _entryType = Symbol("[[entryType]]");
-const _startTime = Symbol("[[startTime]]");
-const _duration = Symbol("[[duration]]");
+declare const _nameSym: unique symbol;
+const _name: typeof _nameSym = Symbol("[[name]]") as unknown as typeof _nameSym;
+declare const _entryTypeSym: unique symbol;
+const _entryType: typeof _entryTypeSym = Symbol(
+  "[[entryType]]",
+) as unknown as typeof _entryTypeSym;
+declare const _startTimeSym: unique symbol;
+const _startTime: typeof _startTimeSym = Symbol(
+  "[[startTime]]",
+) as unknown as typeof _startTimeSym;
+declare const _durationSym: unique symbol;
+const _duration: typeof _durationSym = Symbol(
+  "[[duration]]",
+) as unknown as typeof _durationSym;
 class PerformanceEntry {
   [_name] = "";
   [_entryType] = "";
@@ -200,7 +210,6 @@ class PerformanceEntry {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
-    // @ts-expect-error: dynamic pattern
     this[webidl.brand] = webidl.brand;
 
     this[_name] = name;
@@ -219,7 +228,6 @@ class PerformanceEntry {
     };
   }
 
-  // @ts-expect-error: symbol-keyed member vs index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -405,7 +413,10 @@ function queuePerformanceEntry(entry) {
   }
 }
 
-const _entries = Symbol("[[entries]]");
+declare const _entriesSym: unique symbol;
+const _entries: typeof _entriesSym = Symbol(
+  "[[entries]]",
+) as unknown as typeof _entriesSym;
 
 class PerformanceObserverEntryList {
   [_entries] = [];
@@ -414,7 +425,6 @@ class PerformanceObserverEntryList {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
-    // @ts-expect-error: dynamic pattern
     this[webidl.brand] = webidl.brand;
     this[_entries] = entries;
   }
@@ -652,7 +662,6 @@ class Performance extends EventTarget {
 
   getEntries() {
     webidl.assertBranded(this, PerformancePrototype);
-    // @ts-expect-error: primordials/call typing arity
     return filterByNameType();
   }
 

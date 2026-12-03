@@ -76,11 +76,8 @@ function structuredClone(value) {
     // DataView
     if (tag === undefined) {
       return new DataView(
-        // @ts-expect-error: typing of view types
         structuredClone(DataViewPrototypeGetBuffer(value)),
-        // @ts-expect-error: typing of view types
         DataViewPrototypeGetByteOffset(value),
-        // @ts-expect-error: typing of view types
         DataViewPrototypeGetByteLength(value),
       );
     }
@@ -126,11 +123,8 @@ function structuredClone(value) {
         break;
     }
     return new Constructor(
-      // @ts-expect-error: typing of view types
       structuredClone(TypedArrayPrototypeGetBuffer(value)),
-      // @ts-expect-error: typing of view types
       TypedArrayPrototypeGetByteOffset(value),
-      // @ts-expect-error: typing of view types
       TypedArrayPrototypeGetLength(value),
     );
   }
@@ -139,8 +133,7 @@ function structuredClone(value) {
     return core.structuredClone(value);
   } catch (e) {
     if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e)) {
-      // @ts-expect-error: dynamic property or missing declaration
-      throw new DOMException(e.message, "DataCloneError");
+      throw new DOMException((e as Error).message, "DataCloneError");
     }
     throw e;
   }

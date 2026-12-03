@@ -29,10 +29,6 @@ import { setEventTargetData } from "ext:deno_web/02_event.js";
 
 import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
 
-declare const clearTimeout: any;
-declare const Event: any;
-declare const ErrorEvent: any;
-
 const _ws = Symbol("[[associated_ws]]");
 
 const websocketCvf = buildCaseInsensitiveCommaValueFinder("websocket");

@@ -36,16 +36,16 @@ webidl.converters.CompressionFormat = webidl.createEnumConverter(
 // conversion and is tagged `ERR_INVALID_ARG_TYPE`.
 function convertChunk(chunk, prefix) {
   if (chunk === null) {
-    const err = new TypeError("May not write null values to stream");
-    // @ts-expect-error: dynamic property or missing declaration
+    // deno-lint-ignore no-explicit-any
+    const err: any = new TypeError("May not write null values to stream");
     err.code = "ERR_STREAM_NULL_VALUES";
     throw err;
   }
   try {
     return webidl.converters.BufferSource(chunk, prefix, "chunk");
-  } catch (err) {
+    // deno-lint-ignore no-explicit-any
+  } catch (err: any) {
     if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, err)) {
-      // @ts-expect-error: dynamic property or missing declaration
       err.code = "ERR_INVALID_ARG_TYPE";
     }
     throw err;

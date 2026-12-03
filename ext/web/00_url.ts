@@ -38,8 +38,10 @@ import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 
-const _list = Symbol("list");
-const _urlObject = Symbol("url object");
+declare const _listSym: unique symbol;
+const _list = Symbol("list") as typeof _listSym;
+declare const _urlObjectSym: unique symbol;
+const _urlObject = Symbol("url object") as typeof _urlObjectSym;
 
 // Pre-frozen argument-name arrays used to produce Node-compatible
 // `ERR_MISSING_ARGS` messages from `webidl.requiredArguments`.
@@ -71,7 +73,6 @@ function opUrlReparse(href, setter, value) {
     value,
     componentsBuf,
   );
-  // @ts-expect-error: primordials/call typing arity
   return getSerialization(status, href);
 }
 
@@ -80,7 +81,7 @@ function opUrlReparse(href, setter, value) {
  * @param {string} [maybeBase]
  * @returns {number}
  */
-function opUrlParse(href, maybeBase) {
+function opUrlParse(href, maybeBase?) {
   if (maybeBase === undefined) {
     return op_url_parse(href, componentsBuf);
   }
@@ -97,7 +98,7 @@ function opUrlParse(href, maybeBase) {
  * @param {string} [maybeBase]
  * @returns {string}
  */
-function getSerialization(status, href, maybeBase) {
+function getSerialization(status, href, maybeBase?) {
   if (status === 0) {
     return href;
   } else if (status === 1) {
@@ -134,8 +135,8 @@ class URLSearchParams {
       const method = init[SymbolIterator];
       if (method !== undefined && method !== null) {
         if (typeof method !== "function") {
-          const err = new TypeError("Query pairs must be iterable");
-          // @ts-expect-error: dynamic property or missing declaration
+          // deno-lint-ignore no-explicit-any
+          const err: any = new TypeError("Query pairs must be iterable");
           err.code = "ERR_ARG_NOT_ITERABLE";
           throw err;
         }
@@ -144,10 +145,10 @@ class URLSearchParams {
         // deno-lint-ignore deno-internal/prefer-primordials
         const iter = method.call(init);
         if (iter == null || typeof iter.next !== "function") {
-          const err = new TypeError(
+          // deno-lint-ignore no-explicit-any
+          const err: any = new TypeError(
             "Each query pair must be an iterable [name, value] tuple",
           );
-          // @ts-expect-error: dynamic property or missing declaration
           err.code = "ERR_INVALID_TUPLE";
           throw err;
         }
@@ -155,10 +156,10 @@ class URLSearchParams {
           // deno-lint-ignore deno-internal/prefer-primordials
           const res = iter.next();
           if (res == null) {
-            const err = new TypeError(
+            // deno-lint-ignore no-explicit-any
+            const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
-            // @ts-expect-error: dynamic property or missing declaration
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
@@ -169,10 +170,10 @@ class URLSearchParams {
             pair === null ||
             typeof pair[SymbolIterator] !== "function"
           ) {
-            const err = new TypeError(
+            // deno-lint-ignore no-explicit-any
+            const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
-            // @ts-expect-error: dynamic property or missing declaration
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
@@ -184,10 +185,10 @@ class URLSearchParams {
             );
           }
           if (entry.length !== 2) {
-            const err = new TypeError(
+            // deno-lint-ignore no-explicit-any
+            const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
-            // @ts-expect-error: dynamic property or missing declaration
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
@@ -287,7 +288,6 @@ class URLSearchParams {
       }
     }
     if (writeIdx !== list.length) {
-      // @ts-expect-error: primordials/call typing arity
       ArrayPrototypeSplice(list, writeIdx);
     }
     this.#updateUrlSearch();
@@ -388,7 +388,6 @@ class URLSearchParams {
     if (!found) {
       ArrayPrototypePush(list, [name, value]);
     } else if (writeIdx !== list.length) {
-      // @ts-expect-error: primordials/call typing arity
       ArrayPrototypeSplice(list, writeIdx);
     }
 
@@ -465,7 +464,8 @@ webidl.converters["URLSearchParams"] = webidl.createInterfaceConverter(
   URLSearchParamsPrototype,
 );
 
-const _updateUrlSearch = Symbol("updateUrlSearch");
+// deno-lint-ignore no-explicit-any
+const _updateUrlSearch: unique symbol = Symbol("updateUrlSearch") as any;
 
 function trim(s) {
   if (s.length === 1) return "";
@@ -736,7 +736,6 @@ class URL {
     if (base !== undefined) {
       base = webidl.converters.DOMString(base, prefix, "Argument 2");
     }
-    // @ts-expect-error: dynamic pattern
     this[webidl.brand] = webidl.brand;
     if (base === undefined && parseSimpleSpecialUrl(url)) {
       this.#serialization = url;
@@ -765,7 +764,6 @@ class URL {
     // If initialized with webidl.createBranded, private properties are not be accessible,
     // so it is passed through the constructor
     const self = new this(skipInit);
-    // @ts-expect-error: dynamic pattern
     self[webidl.brand] = webidl.brand;
     self.#serialization = getSerialization(status, url, base);
     self.#updateComponents();
@@ -800,7 +798,6 @@ class URL {
     } = componentsBuf);
   }
 
-  // @ts-expect-error: symbol-keyed member vs index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -827,11 +824,9 @@ class URL {
   // See URLSearchParams: Node exposes this as a method so that the descriptor
   // lookup is not undefined. Deno's own inspector still prefers
   // Deno.privateCustomInspect, so this is effectively the same code path.
-  // @ts-expect-error: symbol-keyed member vs index signature
   [SymbolFor("nodejs.util.inspect.custom")](_depth, inspectOptions, inspect) {
     return this[SymbolFor("Deno.privateCustomInspect")](
       inspect,
-      // @ts-expect-error: primordials/call typing arity
       inspectOptions,
     );
   }
@@ -956,9 +951,7 @@ class URL {
     const prefix = "Failed to set 'href' on 'URL'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     value = webidl.converters.DOMString(value, prefix, "Argument 1");
-    // @ts-expect-error: primordials/call typing arity
     const status = opUrlParse(value);
-    // @ts-expect-error: primordials/call typing arity
     this.#serialization = getSerialization(status, value);
     this.#updateComponents();
     this.#updateSearchParams();

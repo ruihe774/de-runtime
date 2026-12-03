@@ -42,6 +42,12 @@ const {
   TypeError,
 } = primordials;
 
+// A destructured primordial is a plain `symbol`, so a member named by it would
+// be a symbol index signature; this key is a unique symbol.
+declare const toStringTagSym: unique symbol;
+const ToStringTagKey: typeof toStringTagSym =
+  SymbolToStringTag as unknown as typeof toStringTagSym;
+
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
@@ -996,7 +1002,7 @@ class EventTarget {
   addEventListener(
     type,
     callback,
-    options,
+    options?,
   ) {
     const self = this ?? globalThis_;
     webidl.assertBranded(self, EventTargetPrototype);
@@ -1061,7 +1067,7 @@ class EventTarget {
   removeEventListener(
     type,
     callback,
-    options,
+    options?,
   ) {
     const self = this ?? globalThis_;
     webidl.assertBranded(self, EventTargetPrototype);
@@ -1200,7 +1206,6 @@ class ErrorEvent extends Event {
     this.#error = error;
   }
 
-  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1220,7 +1225,7 @@ class ErrorEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [SymbolToStringTag] = "ErrorEvent";
+  [ToStringTagKey] = "ErrorEvent";
 }
 
 const ErrorEventPrototype = ErrorEvent.prototype;
@@ -1421,7 +1426,6 @@ class MessageEvent extends Event {
     }
   }
 
-  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1439,7 +1443,7 @@ class MessageEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [SymbolToStringTag] = "MessageEvent";
+  [ToStringTagKey] = "MessageEvent";
 }
 
 const MessageEventPrototype = MessageEvent.prototype;
@@ -1462,7 +1466,6 @@ class CustomEvent extends Event {
     return this.#detail;
   }
 
-  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1478,7 +1481,7 @@ class CustomEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [SymbolToStringTag] = "CustomEvent";
+  [ToStringTagKey] = "CustomEvent";
 }
 
 const CustomEventPrototype = CustomEvent.prototype;
@@ -1503,7 +1506,6 @@ class ProgressEvent extends Event {
     this.total = eventInitDict?.total ?? 0;
   }
 
-  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1521,7 +1523,7 @@ class ProgressEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [SymbolToStringTag] = "ProgressEvent";
+  [ToStringTagKey] = "ProgressEvent";
 }
 
 const ProgressEventPrototype = ProgressEvent.prototype;
@@ -1557,7 +1559,6 @@ class PromiseRejectionEvent extends Event {
     this.#reason = reason;
   }
 
-  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1577,7 +1578,7 @@ class PromiseRejectionEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [SymbolToStringTag] = "PromiseRejectionEvent";
+  [ToStringTagKey] = "PromiseRejectionEvent";
 }
 
 const PromiseRejectionEventPrototype = PromiseRejectionEvent.prototype;

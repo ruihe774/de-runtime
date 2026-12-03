@@ -15,7 +15,6 @@ import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 const {
   PromisePrototypeThen,
-  // @ts-expect-error: dynamic property or missing declaration
   SafePromiseRace,
   StringFromCharCode,
   StringPrototypeCharCodeAt,

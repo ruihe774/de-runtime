@@ -5,7 +5,7 @@
 
 // Generates `libs/core/ops.d.ts` (the types of `ext:core/ops`) from the
 // `#[op2]` functions of the Rust sources. The signatures are loose
-// (`(...args: any[]) => any`); precise ones can replace them by hand in
+// (`(...args: any[]) => any`); the cppgc classes (`impl GarbageCollected`) are `any`; precise ones can replace them by hand in
 // `libs/core/ops_types.d.ts`, which this file's declarations defer to.
 //
 //   deno run -A --no-config tools/gen_ops_dts.js [--check]
@@ -27,11 +27,16 @@ async function* walk(dir) {
 }
 
 const names = new Set();
+const classes = new Set();
 for (const root of ROOTS) {
   for await (const path of walk(join(ROOT_PATH, root))) {
     const lines = (await Deno.readTextFile(path)).split("\n");
     let pending = false;
     for (const line of lines) {
+      const impl = line.match(
+        /^unsafe impl (?:deno_core::)?GarbageCollected for (\w+)/,
+      );
+      if (impl) classes.add(impl[1]);
       const trimmed = line.trim();
       if (trimmed.startsWith("#[op2")) pending = true;
       if (!pending) continue;
@@ -57,6 +62,7 @@ const text = [
   ...[...names].sort().map(
     (name) => `export declare function ${name}(...args: any[]): any;`,
   ),
+  ...[...classes].sort().map((name) => `export declare const ${name}: any;`),
   "",
 ].join("\n");
 

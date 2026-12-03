@@ -132,8 +132,7 @@ async function readVarint(reader) {
     new Uint8Array(TypedArrayPrototypeGetBuffer(b1), 1, size - 1),
   );
   return decodeVarint(
-    // @ts-expect-error: primordials/call typing arity
-    new Uint8Array(TypedArrayPrototypeGetBuffer(bn, 0, size)),
+    new Uint8Array(TypedArrayPrototypeGetBuffer(bn), 0, size),
   );
 }
 
@@ -159,8 +158,8 @@ class WebTransport {
   #conn;
   #promise;
   #ready;
-  // deno-lint-ignore deno-internal/prefer-primordials
-  #closed = Promise.withResolvers();
+  // deno-lint-ignore deno-internal/prefer-primordials no-explicit-any
+  #closed = Promise.withResolvers<any>();
   #settingsTx;
   #settingsRx;
   #connect;
@@ -198,10 +197,9 @@ class WebTransport {
 
       let parsedURL;
       try {
-        // @ts-expect-error: missing declaration
         parsedURL = new URL(url, getLocationHref());
-      } catch (e) {
-        // @ts-expect-error: dynamic property or missing declaration
+        // deno-lint-ignore no-explicit-any
+      } catch (e: any) {
         throw new DOMException(e.message, "SyntaxError");
       }
 
@@ -246,8 +244,7 @@ class WebTransport {
       );
     }
 
-    // @ts-expect-error: primordials/call typing arity
-    PromisePrototypeCatch(promise, () => this.#closed.resolve());
+    PromisePrototypeCatch(promise, () => this.#closed.resolve(undefined));
 
     promise = PromisePrototypeThen(
       promise,
@@ -383,7 +380,8 @@ class WebTransport {
   get incomingBidirectionalStreams() {
     webidl.assertBranded(this, WebTransportPrototype);
     if (!this.#incomingBidirectionalStreams) {
-      const readerPromise = PromisePrototypeThen(
+      // deno-lint-ignore no-explicit-any
+      const readerPromise: Promise<any> = PromisePrototypeThen(
         this.#promise,
         ({ conn, sessionId }) => ({
           sessionId,
@@ -392,7 +390,6 @@ class WebTransport {
       );
       this.#incomingBidirectionalStreams = new ReadableStream({
         pull: async (controller) => {
-          // @ts-expect-error: dynamic property or missing declaration
           const { sessionId, reader } = await readerPromise;
           const { value: bidi, done } = await reader.read();
           if (done) {
@@ -451,7 +448,8 @@ class WebTransport {
     webidl.assertBranded(this, WebTransportPrototype);
 
     if (!this.#incomingUnidirectionalStreams) {
-      const readerPromise = PromisePrototypeThen(
+      // deno-lint-ignore no-explicit-any
+      const readerPromise: Promise<any> = PromisePrototypeThen(
         this.#promise,
         ({ conn, sessionId }) => ({
           sessionId,
@@ -460,7 +458,6 @@ class WebTransport {
       );
       this.#incomingUnidirectionalStreams = new ReadableStream({
         pull: async (controller) => {
-          // @ts-expect-error: dynamic property or missing declaration
           const { reader, sessionId } = await readerPromise;
           const { value: stream, done } = await reader.read();
           if (done) {
@@ -522,13 +519,12 @@ async function upgradeWebTransport(conn) {
     settingsTx,
     settingsRx,
   });
-  // @ts-expect-error: dynamic property or missing declaration
-  wt.url = url;
+  // deno-lint-ignore no-explicit-any
+  (wt as any).url = url;
   return wt;
 }
 
 function readableStream(stream) {
-  // @ts-expect-error: primordials/call typing arity
   return readableStreamForRid(
     getReadableStreamResourceBacking(stream).rid,
     false, // input stream already has cleanup
@@ -541,7 +537,6 @@ function readableStream(stream) {
 }
 
 function writableStream(stream) {
-  // @ts-expect-error: primordials/call typing arity
   return writableStreamForRid(
     getWritableStreamResourceBacking(stream).rid,
     false, // input stream already has cleanup

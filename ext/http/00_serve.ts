@@ -102,8 +102,6 @@ import {
 import { listen, listenOptionApiName } from "ext:deno_net/01_net.js";
 import { hasTlsKeyPairOptions, listenTls } from "ext:deno_net/02_tls.js";
 
-declare const console: any;
-declare const Deno: any;
 type Request = any;
 type Response = any;
 type AbortSignal = any;
@@ -201,6 +199,7 @@ class InnerRequest {
     if (this.#context.legacyAbort) {
       if (success && this.#signalAccessed && !legacyAbortWarned) {
         legacyAbortWarned = true;
+        // deno-lint-ignore no-console
         console.warn(
           "Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort",
         );

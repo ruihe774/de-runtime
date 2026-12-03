@@ -89,7 +89,7 @@ const {
   ArrayBufferPrototypeTransferToFixedLength,
   AsyncGeneratorPrototype,
   PromiseWithResolvers,
-} = primordials as any;
+} = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { structuredClone } from "ext:deno_web/02_structured_clone.js";
@@ -1105,7 +1105,7 @@ async function readableStreamReadFn(reader, sink, onError) {
  *   error before it is flattened to a string for the transport.
  * @returns {number}
  */
-function resourceForReadableStream(stream, length, onError) {
+function resourceForReadableStream(stream, length?, onError?) {
   const reader = acquireReadableStreamDefaultReader(stream);
 
   // Allocate the resource
@@ -1195,9 +1195,9 @@ function annotateResourceStreamError(e) {
 function readableStreamForRid(
   rid,
   autoClose = true,
-  cfn,
-  onError,
-  onClose,
+  cfn?,
+  onError?,
+  onClose?,
 ) {
   const stream = cfn ? cfn(_brand) : new ReadableStream(_brand);
   stream[_resourceBacking] = { rid, autoClose };
@@ -1476,7 +1476,7 @@ async function readableStreamCollectIntoUint8Array(stream) {
  * @param {{ bufferSize?: number, onClose?: function() }=} options Additional stream options.
  * @returns {ReadableStream<Uint8Array>}
  */
-function writableStreamForRid(rid, autoClose = true, cfn, options) {
+function writableStreamForRid(rid, autoClose = true, cfn?, options?) {
   const stream = cfn ? cfn(_brand) : new WritableStream(_brand);
   stream[_resourceBacking] = { rid, autoClose };
   let onClose = options?.onClose;
@@ -7802,7 +7802,9 @@ function setUpCrossRealmTransformReadable(stream, port) {
 function setUpCrossRealmTransformWritable(stream, port) {
   initializeWritableStream(stream);
   const controller = new WritableStreamDefaultController(_brand);
-  let backpressurePromise = PromiseWithResolvers();
+  let backpressurePromise:
+    | ReturnType<typeof PromiseWithResolvers<void>>
+    | undefined = PromiseWithResolvers<void>();
   port.addEventListener("message", (event) => {
     if (event.data.type === "pull") {
       if (backpressurePromise) {
@@ -7964,8 +7966,6 @@ function transformStreamTransferReceivingSteps(portR, portW) {
   setUpCrossRealmTransformWritable(stream[_writable], portW);
   return stream;
 }
-
-declare const MessageChannel: any;
 
 core.registerTransferableResource(
   "ReadableStream",

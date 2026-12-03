@@ -2,9 +2,6 @@
 
 // deno-lint-ignore-file no-explicit-any
 
-declare const TextEncoder: any;
-declare const TextEncoderStream: any;
-
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_fs_chdir,

@@ -43,7 +43,7 @@ const {
   SymbolIterator,
   TypeError,
   TypedArrayPrototypeGetSymbolToStringTag,
-} = primordials as any;
+} = primordials;
 
 const VCHAR = ["\x21-\x7E"];
 const OBS_TEXT = ["\x80-\xFF"];
@@ -482,8 +482,7 @@ function tryInitializeStaticResponseFast(response, init, bodyWithType) {
 function networkError(error) {
   const resp = newInnerResponse(0);
   resp.type = "error";
-  // @ts-expect-error: `error` is only set on network error responses
-  resp.error = error;
+  (resp as any).error = error;
   return resp;
 }
 

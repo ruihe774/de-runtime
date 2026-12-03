@@ -2,9 +2,6 @@
 
 // deno-lint-ignore-file no-explicit-any
 
-declare const AbortController: any;
-declare const Event: any;
-
 import { core, primordials } from "ext:core/mod.js";
 import { op_utf8_to_byte_string } from "ext:core/ops";
 const {
@@ -23,7 +20,7 @@ const {
   StringPrototypeStartsWith,
   StringPrototypeToLowerCase,
   SymbolFor,
-} = primordials as any;
+} = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";

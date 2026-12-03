@@ -2,9 +2,6 @@
 
 // deno-lint-ignore-file no-explicit-any
 
-declare const Window: any;
-declare const DedicatedWorkerGlobalScope: any;
-
 // Remove Intl.v8BreakIterator because it is a non-standard API.
 delete (Intl as any).v8BreakIterator;
 

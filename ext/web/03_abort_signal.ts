@@ -43,7 +43,10 @@ const abortAlgos = Symbol("[[abortAlgos]]");
 const dependent = Symbol("[[dependent]]");
 const sourceSignals = Symbol("[[sourceSignals]]");
 const dependentSignals = Symbol("[[dependentSignals]]");
-const signal = Symbol("[[signal]]");
+declare const signalSym: unique symbol;
+const signal: typeof signalSym = Symbol(
+  "[[signal]]",
+) as unknown as typeof signalSym;
 const timerId = Symbol("[[timerId]]");
 const activeDependents = Symbol("[[activeDependents]]");
 
@@ -341,7 +344,6 @@ class AbortController {
   [signal] = new AbortSignal(illegalConstructorKey);
 
   constructor() {
-    // @ts-expect-error: webidl.brand is typed as a plain symbol
     this[webidl.brand] = webidl.brand;
   }
 
@@ -355,14 +357,12 @@ class AbortController {
     this[signal][signalAbort](reason);
   }
 
-  // @ts-expect-error: the brand assignment gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
         evaluate:
           ObjectPrototypeIsPrototypeOf(AbortControllerPrototype, this) &&
-          // @ts-expect-error: webidl.brand is typed as a plain symbol
           this[webidl.brand] === webidl.brand,
         keys: [
           "signal",

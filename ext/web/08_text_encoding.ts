@@ -79,10 +79,11 @@ class TextDecoder {
       } catch (err) {
         // The op only rejects unknown encoding labels; Node attaches
         // ERR_ENCODING_NOT_SUPPORTED to that error.
-        // @ts-expect-error: dynamic property or missing declaration
-        if (err !== null && typeof err === "object" && err.code === undefined) {
-          // @ts-expect-error: dynamic property or missing declaration
-          err.code = "ERR_ENCODING_NOT_SUPPORTED";
+        if (
+          err !== null && typeof err === "object" &&
+          (err as { code?: string }).code === undefined
+        ) {
+          (err as { code?: string }).code = "ERR_ENCODING_NOT_SUPPORTED";
         }
         throw err;
       }
@@ -160,14 +161,12 @@ class TextDecoder {
 
     try {
       /** @type {ArrayBufferLike} */
-      let buffer = input;
+      let buffer: ArrayBufferLike = input as unknown as ArrayBufferLike;
       if (isTypedArray(input)) {
-        // @ts-expect-error: dynamic pattern
         buffer = TypedArrayPrototypeGetBuffer(
           /** @type {Uint8Array} */ (input),
         );
       } else if (isDataView(input)) {
-        // @ts-expect-error: dynamic pattern
         buffer = DataViewPrototypeGetBuffer(/** @type {DataView} */ (input));
       }
 
@@ -384,7 +383,6 @@ class TextDecoderStream {
       "Argument 2",
     );
     this.#decoder = new TextDecoder(label, options);
-    // @ts-expect-error: missing declaration
     this.#transform = new TransformStream({
       // The transform and flush functions need access to TextDecoderStream's
       // `this`, so they are defined as functions rather than methods.
@@ -484,7 +482,6 @@ class TextEncoderStream {
   #transform;
 
   constructor() {
-    // @ts-expect-error: missing declaration
     this.#transform = new TransformStream({
       // The transform and flush functions need access to TextEncoderStream's
       // `this`, so they are defined as functions rather than methods.
