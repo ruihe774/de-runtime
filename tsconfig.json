@@ -34,7 +34,6 @@
       "ext:deno_fs/*": ["./ext/fs/*"],
       "ext:deno_os/*": ["./ext/os/*"],
       "ext:deno_process/*": ["./ext/process/*"],
-      "ext:deno_telemetry/*": ["./ext/telemetry/*"],
       "ext:runtime/*": ["./runtime/js/*"]
     }
   },

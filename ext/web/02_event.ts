@@ -44,17 +44,7 @@ const {
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
-// Lazy-load createFilteredInspectProxy from console to avoid
-// circular dependency at load time. Only needed for custom inspect.
-let _createFilteredInspectProxy;
-function getCreateFilteredInspectProxy() {
-  if (!_createFilteredInspectProxy) {
-    _createFilteredInspectProxy = core.loadExtScript(
-      "ext:deno_web/01_console.js",
-    ).createFilteredInspectProxy;
-  }
-  return _createFilteredInspectProxy;
-}
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
 // This should be set via setGlobalThis this is required so that if even
 // user deletes globalThis it is still usable
@@ -177,7 +167,7 @@ class Event {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(EventPrototype, this),
         keys: EVENT_PROPS,
@@ -1206,7 +1196,7 @@ class ErrorEvent extends Event {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(ErrorEventPrototype, this),
         keys: [
@@ -1272,7 +1262,7 @@ class CloseEvent extends Event {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(CloseEventPrototype, this),
         keys: [
@@ -1289,17 +1279,11 @@ class CloseEvent extends Event {
 
 const CloseEventPrototype = CloseEvent.prototype;
 
-// Lazy reference to MessagePort.prototype - 13_message_port.js depends on
-// this module, so the script can't be loaded at definition time without
-// causing a load cycle. Cached on first access.
-let _MessagePortPrototype;
-function getMessagePortPrototype() {
-  if (_MessagePortPrototype === undefined) {
-    _MessagePortPrototype =
-      core.loadExtScript("ext:deno_web/13_message_port.js")
-        .MessagePortPrototype;
-  }
-  return _MessagePortPrototype;
+// 13_message_port imports this module, so it registers its prototype here
+// (used to validate `MessageEvent#ports`) instead of being imported.
+let messagePortPrototype;
+function setMessagePortPrototype(prototype) {
+  messagePortPrototype = prototype;
 }
 
 // Format an arbitrary JS value for inclusion in a MessageEvent constructor
@@ -1360,7 +1344,6 @@ class MessageEvent extends Event {
           }) is not iterable.`,
         );
       }
-      const MessagePortProto = getMessagePortPrototype();
       const arr = [];
       let i = 0;
       // Iterate using the user's own iterator so values that aren't real
@@ -1372,7 +1355,7 @@ class MessageEvent extends Event {
       for (const p of ports) {
         if (
           p === null || typeof p !== "object" ||
-          !ObjectPrototypeIsPrototypeOf(MessagePortProto, p)
+          !ObjectPrototypeIsPrototypeOf(messagePortPrototype, p)
         ) {
           throw new TypeError(
             `MessageEvent constructor: Expected eventInitDict.ports[${i}] (${
@@ -1429,7 +1412,7 @@ class MessageEvent extends Event {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(MessageEventPrototype, this),
         keys: [
@@ -1469,7 +1452,7 @@ class CustomEvent extends Event {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(CustomEventPrototype, this),
         keys: [
@@ -1505,7 +1488,7 @@ class ProgressEvent extends Event {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(ProgressEventPrototype, this),
         keys: [
@@ -1558,7 +1541,7 @@ class PromiseRejectionEvent extends Event {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(
           PromiseRejectionEventPrototype,
@@ -1751,5 +1734,6 @@ export {
   saveGlobalThisReference,
   setEventTargetData,
   setIsTrusted,
+  setMessagePortPrototype,
   setTarget,
 };

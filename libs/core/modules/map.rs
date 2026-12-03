@@ -64,14 +64,13 @@ use crate::source_map::SourceMapper;
 
 mod dynamic;
 mod evaluation;
-mod ext_script;
 mod tracked;
 mod wasm;
+mod with_code;
 
 use dynamic::DynImportModEvaluate;
 use dynamic::DynImportState;
 use dynamic::PrepareLoadFuture;
-pub use ext_script::wrap_lazy_ext_script;
 use tracked::TrackedFutures;
 use tracked::TrackedVec;
 
@@ -590,112 +589,6 @@ impl ModuleMap {
     Ok(NewModuleResult::Ready(module_id))
   }
 
-  /// Creates a synthetic module whose exports mirror the own string-keyed
-  /// properties of `exports_obj`, plus a `default` export pointing at
-  /// `exports_obj` itself. Matches the shape of Node's
-  /// `BuiltinModule.getESMFacade` so a CJS-style polyfill module can be
-  /// imported as ESM without a hand-written wrapper.
-  ///
-  /// Property values are read once at creation time — synthetic exports
-  /// are static snapshots, not live references back to the object.
-  pub fn new_synthetic_module_from_exports_object<'s, 'i>(
-    &self,
-    scope: &mut v8::PinScope<'s, 'i>,
-    name: impl IntoModuleName,
-    exports_obj: v8::Local<'s, v8::Object>,
-  ) -> ModuleId {
-    let name = name.into_module_name();
-    let name_str = name.v8_string(scope).unwrap();
-
-    // Enumerate own string-keyed properties of the exports object.
-    let property_names = exports_obj
-      .get_own_property_names(
-        scope,
-        v8::GetPropertyNamesArgsBuilder::new()
-          .mode(v8::KeyCollectionMode::OwnOnly)
-          .property_filter(v8::PropertyFilter::SKIP_SYMBOLS)
-          .key_conversion(v8::KeyConversionMode::ConvertToString)
-          .build(),
-      )
-      .unwrap();
-    let len = property_names.length();
-
-    let mut export_names: Vec<v8::Local<v8::String>> =
-      Vec::with_capacity(len as usize + 1);
-    let mut export_values: Vec<v8::Local<v8::Value>> =
-      Vec::with_capacity(len as usize + 1);
-    // If the IIFE returns `{ default: <ns>, ...named }`, treat the inner
-    // `default` as the ESM default export. This mirrors the manual
-    // `export default mod.default` pattern used by the old `*_esm.ts`
-    // wrappers and Node's behavior for builtins whose `module.exports`
-    // includes a `default` property. Otherwise fall back to the entire
-    // exports object as the default (matches `module.exports = { ... }`
-    // shape).
-    let mut default_value: v8::Local<v8::Value> = exports_obj.into();
-    for i in 0..len {
-      let key_val = property_names.get_index(scope, i).unwrap();
-      let key_str = key_val.to_string(scope).unwrap();
-      let value = exports_obj.get(scope, key_val).unwrap();
-      if key_str.to_rust_string_lossy(scope) == "default" {
-        default_value = value;
-        continue;
-      }
-      export_names.push(key_str);
-      export_values.push(value);
-    }
-    let default_str = v8::String::new(scope, "default").unwrap();
-    export_names.push(default_str);
-    export_values.push(default_value);
-
-    let module = v8::Module::create_synthetic_module(
-      scope,
-      name_str,
-      &export_names,
-      synthetic_module_evaluation_steps,
-    );
-
-    let handle = v8::Global::<v8::Module>::new(scope, module);
-    let mut exports_global = Vec::with_capacity(export_names.len());
-    for i in 0..export_names.len() {
-      exports_global.push((
-        v8::Global::new(scope, export_names[i]),
-        v8::Global::new(scope, export_values[i]),
-      ));
-    }
-
-    self
-      .data
-      .borrow_mut()
-      .synthetic_module_exports_store
-      .insert(handle.clone(), exports_global);
-
-    let id = self.data.borrow_mut().create_module_info(
-      name,
-      ModuleType::JavaScript,
-      handle,
-      false,
-      vec![],
-    );
-
-    // Synthetic modules have no imports so their instantation must never fail.
-    self.instantiate_module(scope, id).unwrap();
-    // Eagerly evaluate so the `synthetic_module_evaluation_steps` callback
-    // fires now (which sets the exports from the staged store) instead of
-    // at first read. Important during snapshot creation: V8 needs the
-    // module in `Evaluated` state with its exports populated before the
-    // snapshot is serialized; otherwise consumers that look up the
-    // module's namespace at snapshot-finalize time hit
-    // "GetModuleNamespace must be used on an instantiated module" or get
-    // unbound exports. Evaluation is synchronous for synthetic modules.
-    {
-      let handle = self.get_handle(id).unwrap();
-      let local = v8::Local::new(scope, handle);
-      let _ = local.evaluate(scope);
-    }
-
-    id
-  }
-
   /// Creates a "synthetic module", that contains only a single, "default" export.
   ///
   /// The module gets instantiated and its ID is returned.
@@ -1024,35 +917,25 @@ impl ModuleMap {
       ) {
         Ok(s) => s,
         Err(e) => {
-          // Fall back to lazy ESM sources for bare internal specifiers (e.g.
-          // `node:_http_common` from `node:_http_outgoing`) that the
-          // user-facing loader doesn't know about. If the specifier matches
-          // a registered lazy ESM entry, use it verbatim.
-          if self.has_lazy_esm_source(&import_specifier)
-            && let Ok(parsed) = ModuleSpecifier::parse(&import_specifier)
-          {
-            parsed
+          // Say where the import is, as the loader does for load errors.
+          // Wasm sources are rendered to synthetic JS modules, so V8's
+          // offsets there are not user positions; omit the location.
+          use deno_error::JsErrorClass;
+          let message = if matches!(&module_type, ModuleType::Wasm) {
+            e.get_message().to_string()
           } else {
-            // Say where the import is, as the loader does for load errors.
-            // Wasm sources are rendered to synthetic JS modules, so V8's
-            // offsets there are not user positions; omit the location.
-            use deno_error::JsErrorClass;
-            let message = if matches!(&module_type, ModuleType::Wasm) {
-              e.get_message().to_string()
-            } else {
-              let location = module
-                .source_offset_to_location(module_request.get_source_offset());
-              format!(
-                "{}\n    at {}:{}:{}",
-                e.get_message(),
-                name.as_str(),
-                location.get_line_number() + 1,
-                location.get_column_number() + 1,
-              )
-            };
-            let e = JsErrorBox::new(e.get_class(), message);
-            return Err(ModuleError::Core(e.into()));
-          }
+            let location = module
+              .source_offset_to_location(module_request.get_source_offset());
+            format!(
+              "{}\n    at {}:{}:{}",
+              e.get_message(),
+              name.as_str(),
+              location.get_line_number() + 1,
+              location.get_column_number() + 1,
+            )
+          };
+          let e = JsErrorBox::new(e.get_class(), message);
+          return Err(ModuleError::Core(e.into()));
         }
       };
       let requested_module_type =
@@ -1582,23 +1465,6 @@ impl ModuleMap {
     import_attributes: HashMap<String, String>,
     pre_resolved_specifier: Option<ModuleSpecifier>,
   ) -> Option<v8::Local<'s, v8::Module>> {
-    // Synthetic ESM dispatch first, by raw specifier. The active loader
-    // may not know about the spec (e.g. `LazyEsmModuleLoader` only
-    // resolves `lazy_loaded_esm` entries), so checking before
-    // `resolve_sync` ensures the synthetic dispatch wins over a loader
-    // "cannot resolve" error. `node:foo` specifiers are their own
-    // canonical form, so no further resolution is needed.
-    if self.has_synthetic_esm_module(specifier) {
-      if let Some(id) = self.get_id(specifier, &RequestedModuleType::None)
-        && let Some(handle) = self.get_handle(id)
-      {
-        return Some(v8::Local::new(scope, handle));
-      }
-      if let Some(module) = self.try_resolve_synthetic_esm(scope, specifier) {
-        return Some(module);
-      }
-    }
-
     let module_type =
       get_requested_module_type_from_attributes(&import_attributes);
     let resolved_specifier = match pre_resolved_specifier {
@@ -1612,20 +1478,8 @@ impl ModuleMap {
       ) {
         Ok(s) => s,
         Err(e) => {
-          // Fall back to lazy ESM sources for bare internal specifiers like
-          // `node:_http_common` that the runtime's user-facing loader
-          // doesn't know how to resolve (only public `node:` modules go
-          // through the normal path). The lazy_esm registry has them by
-          // exact specifier, so if the specifier is a registered lazy ESM
-          // entry, use it verbatim instead of erroring.
-          if self.has_lazy_esm_source(specifier)
-            && let Ok(parsed) = ModuleSpecifier::parse(specifier)
-          {
-            parsed
-          } else {
-            crate::error::throw_js_error_class(scope, &e);
-            return None;
-          }
+          crate::error::throw_js_error_class(scope, &e);
+          return None;
         }
       },
     };
@@ -1634,40 +1488,6 @@ impl ModuleMap {
       && let Some(handle) = self.get_handle(id)
     {
       return Some(v8::Local::new(scope, handle));
-    }
-
-    // Synthetic ESM dispatch (post-resolve): in case the loader returned
-    // a redirected/normalized form, also check here. Most callers hit
-    // the pre-resolve branch above.
-    if let Some(module) =
-      self.try_resolve_synthetic_esm(scope, resolved_specifier.as_str())
-    {
-      return Some(module);
-    }
-
-    // Fallback: check lazy-loaded ESM sources (modules embedded in the
-    // binary but not included in the snapshot).
-    let maybe_source = self.take_lazy_esm_source(resolved_specifier.as_str());
-    if let Some(source_code) = maybe_source {
-      match self.new_es_module(
-        scope,
-        false,
-        resolved_specifier.into(),
-        source_code,
-        false,
-        None,
-      ) {
-        Ok(mod_id) => {
-          if let Some(handle) = self.get_handle(mod_id) {
-            return Some(v8::Local::new(scope, handle));
-          }
-        }
-        Err(e) => {
-          let err = e.into_error(scope, false, true);
-          crate::error::throw_js_error_class(scope, &err);
-          return None;
-        }
-      }
     }
 
     None

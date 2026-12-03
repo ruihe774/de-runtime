@@ -113,7 +113,7 @@ deno_core::extension!(
     ops::signal::op_signal_unbind,
     ops::signal::op_signal_poll,
   ],
-  lazy_loaded_js = ["30_os.ts" with_specifier "ext:deno_os/30_os.js", "40_signals.ts" with_specifier "ext:deno_os/40_signals.js"],
+  esm = ["ext:deno_os/30_os.js" = "30_os.ts", "ext:deno_os/40_signals.js" = "40_signals.ts"],
   options = {
     exit_code: Option<ExitCode>,
   },

@@ -196,7 +196,7 @@ deno_core::extension!(deno_net,
     quic::webtransport::op_webtransport_accept,
     quic::webtransport::op_webtransport_connect,
   ],
-  lazy_loaded_js = [ "01_net.ts" with_specifier "ext:deno_net/01_net.js", "02_tls.ts" with_specifier "ext:deno_net/02_tls.js", "03_quic.ts" with_specifier "ext:deno_net/03_quic.js" ],
+  esm = [ "ext:deno_net/01_net.js" = "01_net.ts", "ext:deno_net/02_tls.js" = "02_tls.ts", "ext:deno_net/03_quic.js" = "03_quic.ts" ],
   options = {
     root_cert_store_provider: Option<Arc<dyn RootCertStoreProvider>>,
     unsafely_ignore_certificate_errors: Option<Vec<String>>,

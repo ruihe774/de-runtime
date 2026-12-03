@@ -5,7 +5,7 @@
 // inspect ops into the historical JS export surface.
 
 // @ts-nocheck: not type checked yet
-import { core, internals, primordials } from "ext:core/mod.js";
+import { internals, primordials } from "ext:core/mod.js";
 import {
   Console as ConsoleWrap,
   op_console_css_to_ansi,
@@ -18,6 +18,7 @@ import {
   op_console_quote_string,
   op_console_strip_vt,
 } from "ext:core/ops";
+import { URLPrototype } from "ext:deno_web/00_url.js";
 const {
   AggregateError,
   AggregateErrorPrototype,
@@ -57,8 +58,6 @@ const {
   PromisePrototype,
   RangeError,
   RangeErrorPrototype,
-  ReflectGetOwnPropertyDescriptor,
-  ReflectGetPrototypeOf,
   RegExp,
   RegExpPrototype,
   RegExpPrototypeToString,
@@ -244,14 +243,6 @@ function createStylizeWithColor(styles, colors) {
 // intrinsics handed to the Rust engine on every call (captured here at
 // module initialization so they are primordial-safe and snapshot-safe)
 
-let _URLPrototype;
-function getURLPrototype() {
-  if (!_URLPrototype) {
-    _URLPrototype = core.loadExtScript("ext:deno_web/00_url.js").URLPrototype;
-  }
-  return _URLPrototype;
-}
-
 function getCwd() {
   try {
     return Deno.cwd();
@@ -375,7 +366,7 @@ const intrinsics = {
     "WeakSet",
     WeakSet,
   ],
-  getURLPrototype,
+  getURLPrototype: () => URLPrototype,
   getCwd,
   makeCrossContextStylize,
 };
@@ -674,51 +665,6 @@ class Console {
 
 const customInspect = SymbolFor("Deno.customInspect");
 
-/** Creates an object that represents a subset of the properties of the
- * original object, suitable for handing to `inspect()`. The returned value
- * carries the original object's class name and the listed keys as own
- * enumerable data properties. */
-function createFilteredInspectProxy({ object, keys, evaluate }) {
-  const cls = class {};
-  if (object.constructor?.name) {
-    ObjectDefineProperty(cls, "name", {
-      __proto__: null,
-      value: object.constructor.name,
-    });
-  }
-
-  const result = new cls();
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const descriptor = evaluate
-      ? getEvaluatedDescriptor(object, key)
-      : (getDescendantPropertyDescriptor(object, key) ??
-        getEvaluatedDescriptor(object, key));
-    ObjectDefineProperty(result, key, { __proto__: null, ...descriptor });
-  }
-  return result;
-
-  function getDescendantPropertyDescriptor(object, key) {
-    let propertyDescriptor = ReflectGetOwnPropertyDescriptor(object, key);
-    if (!propertyDescriptor) {
-      const prototype = ReflectGetPrototypeOf(object);
-      if (prototype) {
-        propertyDescriptor = getDescendantPropertyDescriptor(prototype, key);
-      }
-    }
-    return propertyDescriptor;
-  }
-
-  function getEvaluatedDescriptor(object, key) {
-    return {
-      __proto__: null,
-      configurable: true,
-      enumerable: true,
-      value: object[key],
-    };
-  }
-}
-
 // Expose these fields to internalObject for tests.
 internals.Console = Console;
 internals.cssToAnsi = cssToAnsi;
@@ -729,7 +675,6 @@ internals.parseCssColor = parseCssColor;
 export {
   colors,
   Console,
-  createFilteredInspectProxy,
   createStylizeWithColor,
   CSI,
   customInspect,

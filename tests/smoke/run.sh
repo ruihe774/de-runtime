@@ -95,6 +95,7 @@ LC_ALL=C LANG=C unix_only check "web apis: locale propagation" 0 "ok" \
 check "web locks"                0 "ok"            -- run locks.js
 check "geometry"                 0 "ok"            -- run geometry.js
 check "globals are data properties" 0 "ok"         -- run global_properties.js
+check "runtime modules: clone opt-outs, hooks" 0 "ok" -- run -A runtime_modules.ts
 check "cppgc constructors require new" 0 "ok"      -- run constructor_requires_new.js
 check "console: inspect and formatting" 0 'plain 1 { a: 1 }
 s|1|1|1.9

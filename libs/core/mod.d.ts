@@ -1,7 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// `ext:core/mod.js`: what a runtime module imports for the runtime itself. In
-// a script this is `__bootstrap` (see `de_transpile::transpile_ext_script`).
+// `ext:core/mod.js`: what a runtime module imports for the runtime itself.
 
 // deno-lint-ignore-file no-explicit-any
 

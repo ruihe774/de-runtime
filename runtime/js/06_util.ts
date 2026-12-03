@@ -2,7 +2,7 @@
 
 // @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
-const { op_bootstrap_log_level } = __bootstrap.core.ops;
+import { op_bootstrap_log_level } from "ext:core/ops";
 const { SafeArrayIterator } = primordials;
 
 // WARNING: Keep this in sync with Rust (search for LogLevel)

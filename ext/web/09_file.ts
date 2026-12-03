@@ -36,7 +36,6 @@ const {
   ObjectDefineProperty,
   ObjectPrototypeIsPrototypeOf,
   RegExpPrototypeTest,
-  SafeArrayIterator,
   SafeFinalizationRegistry,
   SafeRegExp,
   StringPrototypeCharAt,
@@ -53,30 +52,10 @@ const {
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
-// Defer loading the 208 KB `06_streams.js` polyfill: ReadableStream is
-// only constructed inside `Blob.stream()` (see usage below), so we don't
-// need to pay the parse cost at module body time.
-let _readableStream;
-function ReadableStream(...args) {
-  return new (_readableStream ??
-    (_readableStream =
-      core.loadExtScript("ext:deno_web/06_streams.js").ReadableStream))(
-    ...new SafeArrayIterator(args),
-  );
-}
-// Defer loading `08_text_encoding.js` for the same reason: `TextDecoderStream`
-// pulls in the 06_streams.js polyfill, and is only constructed inside
-// `Blob.textStream()` (see usage below).
-let _textDecoderStream;
-function TextDecoderStream(...args) {
-  return new (_textDecoderStream ??
-    (_textDecoderStream = core.loadExtScript("ext:deno_web/08_text_encoding.js")
-      .TextDecoderStream))(
-    ...new SafeArrayIterator(args),
-  );
-}
+import { ReadableStream } from "ext:deno_web/06_streams.js";
+import { TextDecoderStream } from "ext:deno_web/08_text_encoding.js";
 import { URL } from "ext:deno_web/00_url.js";
-import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
 // TODO(lucacasonato): this needs to not be hardcoded and instead depend on
 // host os.

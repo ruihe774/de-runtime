@@ -22,7 +22,7 @@ const {
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
-import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { HTTP_TOKEN_CODE_POINT_RE } from "ext:deno_web/00_infra.js";
 import { URL } from "ext:deno_web/00_url.js";
 import { extractBody, mixinBody } from "ext:deno_fetch/22_body.js";
@@ -44,7 +44,7 @@ import {
   signalAbort,
 } from "ext:deno_web/03_abort_signal.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
-import { markNotSerializable } from "ext:deno_web/13_message_port.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 const { internalRidSymbol } = core;
 
 const _request = Symbol("request");

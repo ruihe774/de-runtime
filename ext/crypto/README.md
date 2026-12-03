@@ -6,13 +6,11 @@ Spec: https://www.w3.org/TR/WebCryptoAPI/
 
 ## Usage Example
 
-From javascript, include the extension's source, and assign `CryptoKey`,
+From javascript, import the extension's modules, and assign `CryptoKey`,
 `crypto`, `Crypto`, and `SubtleCrypto` to the global scope:
 
 ```javascript
-import { core } from "ext:core/mod.js";
-
-const crypto = core.loadExtScript("ext:deno_crypto/00_crypto.js");
+import * as crypto from "ext:deno_crypto/00_crypto.js";
 
 Object.defineProperty(globalThis, "CryptoKey", {
   value: crypto.CryptoKey,

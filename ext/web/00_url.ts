@@ -36,8 +36,8 @@ const {
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
-import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
-import { markNotSerializable } from "ext:deno_web/13_message_port.js";
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 
 const _list = Symbol("list");
 const _urlObject = Symbol("url object");

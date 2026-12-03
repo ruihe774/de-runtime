@@ -52,11 +52,12 @@ const {
 
 import { URL } from "ext:deno_web/00_url.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
-import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
-const { HTTP_TOKEN_CODE_POINT_RE, byteLowerCase, forgivingBase64Encode } = core
-  .loadExtScript(
-    "ext:deno_web/00_infra.js",
-  );
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import {
+  byteLowerCase,
+  forgivingBase64Encode,
+  HTTP_TOKEN_CODE_POINT_RE,
+} from "ext:deno_web/00_infra.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 import {
   CloseEvent,

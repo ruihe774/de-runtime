@@ -23,9 +23,6 @@ declare global {
 }
 
 export namespace core {
-  /** Loads a lazily loaded extension script (once) and returns its exports. */
-  function loadExtScript<T = any>(specifier: string): T;
-
   /** Mark following promise as "ref", ie. event loop won't exit
    * until all "ref" promises are resolved. All async ops are "ref" by default. */
   function refOpPromise<T>(promise: Promise<T>): void;

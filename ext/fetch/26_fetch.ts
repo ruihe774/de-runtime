@@ -1,11 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-nocheck: not type checked yet
-import { core, internals, primordials } from "ext:core/mod.js";
+import { core, primordials } from "ext:core/mod.js";
 import {
   op_encoding_decode_single,
   op_fetch,
-  op_fetch_promise_is_settled,
   op_fetch_send,
   op_pipe,
   op_wasm_streaming_set_url,
@@ -69,30 +68,6 @@ import {
   toInnerResponse,
 } from "ext:deno_fetch/23_response.js";
 import * as abortSignal from "ext:deno_web/03_abort_signal.js";
-// Make sure both telemetry modules are loaded before destructuring their
-// `internals` slots. 99_main.js / 90_deno_ns.js used to load `telemetry.ts`
-// unconditionally at snapshot time, but now defer it to actual telemetry
-// use. Fetch is the one always-on caller that depends on `__telemetry` and
-// `__telemetryUtil`, so it loads both modules on first use.
-if (!internals.__telemetry) {
-  core.loadExtScript("ext:deno_telemetry/telemetry.ts");
-}
-if (!internals.__telemetryUtil) {
-  core.loadExtScript("ext:deno_telemetry/util.ts");
-}
-const {
-  builtinTracer,
-  ContextManager,
-  DID_NOT_ENTER,
-  enterSpan,
-  exitSpan,
-} = internals.__telemetry;
-const __telemetry = internals.__telemetry;
-const {
-  updateSpanFromClientResponse,
-  updateSpanFromError,
-  updateSpanFromRequest,
-} = internals.__telemetryUtil;
 
 const REQUEST_BODY_HEADER_NAMES = [
   "content-encoding",
@@ -862,155 +837,97 @@ function httpRedirectFetch(request, response, terminator, inspectorCtx = null) {
  * @param {RequestInit} init
  */
 function fetch(input, init = undefined) {
-  let span;
-  let snapshot = DID_NOT_ENTER;
-  try {
-    if (__telemetry.TRACING_ENABLED) {
-      span = builtinTracer().startSpan("fetch", { kind: 2 });
-      snapshot = enterSpan(span);
+  // There is an async dispatch later that causes a stack trace disconnect.
+  // We reconnect it by assigning the result of that dispatch to `opPromise`,
+  // awaiting `opPromise` in an inner function also named `fetch()` and
+  // returning the result from that.
+  let opPromise = undefined;
+  // 1.
+  const result = new Promise((resolve, reject) => {
+    const prefix = "Failed to execute 'fetch'";
+    webidl.requiredArguments(arguments.length, 1, prefix);
+    // 2.
+    const requestObject = new Request(input, init);
+
+    // 3.
+    const request = toInnerRequest(requestObject);
+    // 4.
+    if (requestObject.signal.aborted) {
+      reject(abortFetch(request, null, requestObject.signal.reason));
+      return;
+    }
+    // 7.
+    let responseObject = null;
+    // 9.
+    let locallyAborted = false;
+    // 10.
+    function onabort() {
+      locallyAborted = true;
+      reject(
+        abortFetch(request, responseObject, requestObject.signal.reason),
+      );
+    }
+    requestObject.signal[abortSignal.add](onabort);
+
+    if (!requestObject.headers.has("Accept")) {
+      ArrayPrototypePush(request.headerList, ["Accept", "*/*"]);
     }
 
-    // There is an async dispatch later that causes a stack trace disconnect.
-    // We reconnect it by assigning the result of that dispatch to `opPromise`,
-    // awaiting `opPromise` in an inner function also named `fetch()` and
-    // returning the result from that.
-    let opPromise = undefined;
-    // 1.
-    const result = new Promise((resolve, reject) => {
-      const prefix = "Failed to execute 'fetch'";
-      webidl.requiredArguments(arguments.length, 1, prefix);
-      // 2.
-      const requestObject = new Request(input, init);
+    if (!requestObject.headers.has("Accept-Language")) {
+      ArrayPrototypePush(request.headerList, ["Accept-Language", "*"]);
+    }
 
-      if (span) {
-        const context = ContextManager.active();
-        for (
-          const propagator of new SafeArrayIterator(__telemetry.PROPAGATORS)
-        ) {
-          propagator.inject(context, requestObject.headers, {
-            set(carrier, key, value) {
-              carrier.append(key, value);
-            },
-          });
-        }
-
-        updateSpanFromRequest(span, requestObject);
-      }
-
-      // 3.
-      const request = toInnerRequest(requestObject);
-      // 4.
-      if (requestObject.signal.aborted) {
-        if (span) {
-          // Handles this case here as this is the only case where `result` promise
-          // is settled immediately.
-          updateSpanFromError(span, requestObject.signal.reason);
-        }
-        reject(abortFetch(request, null, requestObject.signal.reason));
-        return;
-      }
-      // 7.
-      let responseObject = null;
-      // 9.
-      let locallyAborted = false;
-      // 10.
-      function onabort() {
-        locallyAborted = true;
-        reject(
-          abortFetch(request, responseObject, requestObject.signal.reason),
-        );
-      }
-      requestObject.signal[abortSignal.add](onabort);
-
-      if (!requestObject.headers.has("Accept")) {
-        ArrayPrototypePush(request.headerList, ["Accept", "*/*"]);
-      }
-
-      if (!requestObject.headers.has("Accept-Language")) {
-        ArrayPrototypePush(request.headerList, ["Accept-Language", "*"]);
-      }
-
-      // 12.
-      opPromise = PromisePrototypeCatch(
-        PromisePrototypeThen(
-          mainFetch(request, false, requestObject.signal),
-          (response) => {
-            // 12.1.
-            if (locallyAborted) return;
-            // 12.2.
-            if (response.aborted) {
-              reject(
-                abortFetch(
-                  request,
-                  responseObject,
-                  requestObject.signal.reason,
-                ),
-              );
-              requestObject.signal[abortSignal.remove](onabort);
-              return;
-            }
-            // 12.3.
-            if (response.type === "error") {
-              const err = new TypeError(
-                "Fetch failed: " + (response.error ?? "unknown error"),
-              );
-              reject(err);
-              requestObject.signal[abortSignal.remove](onabort);
-              return;
-            }
-            responseObject = fromInnerResponse(response, "immutable");
-
-            if (span) {
-              updateSpanFromClientResponse(span, responseObject);
-            }
-
-            resolve(responseObject);
+    // 12.
+    opPromise = PromisePrototypeCatch(
+      PromisePrototypeThen(
+        mainFetch(request, false, requestObject.signal),
+        (response) => {
+          // 12.1.
+          if (locallyAborted) return;
+          // 12.2.
+          if (response.aborted) {
+            reject(
+              abortFetch(
+                request,
+                responseObject,
+                requestObject.signal.reason,
+              ),
+            );
             requestObject.signal[abortSignal.remove](onabort);
-          },
-        ),
-        (err) => {
-          reject(err);
+            return;
+          }
+          // 12.3.
+          if (response.type === "error") {
+            const err = new TypeError(
+              "Fetch failed: " + (response.error ?? "unknown error"),
+            );
+            reject(err);
+            requestObject.signal[abortSignal.remove](onabort);
+            return;
+          }
+          responseObject = fromInnerResponse(response, "immutable");
+
+          resolve(responseObject);
           requestObject.signal[abortSignal.remove](onabort);
         },
-      );
-    });
+      ),
+      (err) => {
+        reject(err);
+        requestObject.signal[abortSignal.remove](onabort);
+      },
+    );
+  });
 
-    if (opPromise) {
-      PromisePrototypeCatch(result, (e) => {
-        if (span) {
-          updateSpanFromError(span, e);
-        }
-      });
-      return (async function fetch() {
-      try {
-        await opPromise;
-        return result;
-      } finally {
-        span?.end();
-      }
-      })();
-    }
-    // We need to end the span when the promise settles.
-    // WPT has a test that aborted fetch is settled in the same tick.
-    // This means we cannot wrap the promise if it is already settled.
-    // But this is OK, because we can just immediately end the span
-    // in that case.
-    if (span) {
-      // XXX: This should always be true, otherwise `opPromise` would be present.
-      if (op_fetch_promise_is_settled(result)) {
-        // It's already settled.
-        span?.end();
-      } else {
-        // Not settled yet, we can return a new wrapper promise.
-        return SafePromisePrototypeFinally(result, () => {
-          span?.end();
-        });
-      }
-    }
+  if (opPromise) {
+    // `result` can reject before `opPromise` settles (an abort): mark it as
+    // handled, the wrapper below reports it to the caller.
+    PromisePrototypeCatch(result, () => {});
+    return (async function fetch() {
+    await opPromise;
     return result;
-  } finally {
-    exitSpan(snapshot);
+    })();
   }
+  return result;
 }
 
 function abortFetch(request, responseObject, error) {

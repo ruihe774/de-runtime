@@ -26,7 +26,7 @@ const {
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
-import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { forgivingBase64Encode } from "ext:deno_web/00_infra.js";
 import { EventTarget, ProgressEvent } from "ext:deno_web/02_event.js";
 import { decode, TextDecoder } from "ext:deno_web/08_text_encoding.js";

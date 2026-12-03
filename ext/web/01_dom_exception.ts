@@ -22,17 +22,7 @@ const {
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 
-// Lazy-load createFilteredInspectProxy from console to avoid
-// circular dependency at load time. Only needed for custom inspect.
-let _createFilteredInspectProxy;
-function getCreateFilteredInspectProxy() {
-  if (!_createFilteredInspectProxy) {
-    _createFilteredInspectProxy = core.loadExtScript(
-      "ext:deno_web/01_console.js",
-    ).createFilteredInspectProxy;
-  }
-  return _createFilteredInspectProxy;
-}
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
 const _name = Symbol("name");
 const _message = Symbol("message");
@@ -190,7 +180,7 @@ class DOMException {
       }
     }
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(DOMExceptionPrototype, this),
         keys: [

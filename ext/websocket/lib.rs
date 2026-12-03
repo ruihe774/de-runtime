@@ -1105,7 +1105,10 @@ deno_core::extension!(
     op_ws_send_ping,
     op_ws_get_buffered_amount,
   ],
-  lazy_loaded_js = ["01_websocket.ts" with_specifier "ext:deno_websocket/01_websocket.js", "02_websocketstream.ts" with_specifier "ext:deno_websocket/02_websocketstream.js"],
+  esm = [
+    "ext:deno_websocket/01_websocket.js" = "01_websocket.ts",
+    "ext:deno_websocket/02_websocketstream.js" = "02_websocketstream.ts"
+  ],
 );
 
 // Needed so hyper can use non Send futures

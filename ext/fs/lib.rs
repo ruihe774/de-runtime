@@ -100,7 +100,7 @@ deno_core::extension!(deno_fs,
     op_fs_futime_async,
 
   ],
-  lazy_loaded_js = [ "30_fs.ts" with_specifier "ext:deno_fs/30_fs.js" ],
+  esm = [ "ext:deno_fs/30_fs.js" = "30_fs.ts" ],
   options = {
     fs: FileSystemRc,
   },

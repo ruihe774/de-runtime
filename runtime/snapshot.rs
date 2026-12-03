@@ -5,8 +5,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use deno_core::Extension;
-use deno_core::ExtensionFileSource;
-use deno_core::ExtensionFileSourceCode;
 use deno_core::snapshot::*;
 
 use crate::extension_list::RuntimeExtensions;
@@ -14,42 +12,14 @@ use crate::ops;
 use crate::ops::bootstrap::SnapshotOptions;
 use crate::shared::runtime;
 
-/// A single lazy_loaded_* entry declared by an extension, in
-/// `(specifier, absolute source path)` form. The build script uses this to
-/// decide which sources still need to be embedded in the final binary.
-#[derive(Clone, Debug)]
-pub struct LazyExtensionFile {
-  pub specifier: String,
-  pub path: PathBuf,
-  pub kind: LazyExtensionFileKind,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LazyExtensionFileKind {
-  /// `lazy_loaded_js` — loaded on demand via `core.loadExtScript()`.
-  Js,
-  /// `lazy_loaded_esm` — loaded on demand when first imported.
-  Esm,
-}
-
-pub struct CreateRuntimeSnapshotOutput {
-  /// Paths the snapshot read from disk; emit as `cargo:rerun-if-changed`.
-  pub files_loaded_during_snapshot: Vec<PathBuf>,
-  /// Specifiers of `lazy_loaded_*` files compiled into the snapshot blob.
-  /// Their source already lives in the snapshot; no `include_str!` is needed.
-  pub consumed_lazy_specifiers: Vec<String>,
-  /// Every `lazy_loaded_*` file declared by any extension fed to the snapshot.
-  /// The residual set the binary needs at runtime is
-  /// `lazy_extension_files \ consumed_lazy_specifiers`.
-  pub lazy_extension_files: Vec<LazyExtensionFile>,
-}
-
+/// Builds the startup snapshot at `snapshot_path` and returns the paths that
+/// were read from disk (also emitted as `cargo:rerun-if-changed`).
 pub fn create_runtime_snapshot(
   snapshot_path: PathBuf,
   snapshot_options: SnapshotOptions,
   // NOTE: For embedders that wish to add additional extensions to the snapshot
   custom_extensions: Vec<Extension>,
-) -> CreateRuntimeSnapshotOutput {
+) -> Vec<PathBuf> {
   let mut extensions: Vec<Extension> = RuntimeExtensions {
     telemetry: deno_telemetry::deno_telemetry::lazy_init(),
     webidl: deno_webidl::deno_webidl::lazy_init(),
@@ -80,17 +50,14 @@ pub fn create_runtime_snapshot(
   .into_vec();
   extensions.extend(custom_extensions);
 
-  let lazy_extension_files = collect_lazy_extension_files(&extensions);
-  let ext_sources = crate::transpile::ExtSources::from_extensions(&extensions);
-
   let output = create_snapshot(
     CreateSnapshotOptions {
       cargo_manifest_dir: env!("CARGO_MANIFEST_DIR"),
       startup_snapshot: None,
       extensions,
-      extension_transpiler: Some(Rc::new(move |specifier, source| {
-        ext_sources.transpile(specifier, source)
-      })),
+      extension_transpiler: Some(Rc::new(
+        crate::transpile::maybe_transpile_source,
+      )),
       with_runtime_cb: None,
     },
     None,
@@ -104,52 +71,5 @@ pub fn create_runtime_snapshot(
     println!("cargo:rerun-if-changed={}", path.display());
   }
 
-  CreateRuntimeSnapshotOutput {
-    files_loaded_during_snapshot: output.files_loaded_during_snapshot,
-    consumed_lazy_specifiers: output.consumed_lazy_specifiers,
-    lazy_extension_files,
-  }
-}
-
-fn collect_lazy_extension_files(
-  extensions: &[Extension],
-) -> Vec<LazyExtensionFile> {
-  let mut out = Vec::new();
-  for ext in extensions {
-    for file in &*ext.lazy_loaded_js_files {
-      if let Some(entry) = lazy_file_entry(file, LazyExtensionFileKind::Js) {
-        out.push(entry);
-      }
-    }
-    for file in &*ext.lazy_loaded_esm_files {
-      if let Some(entry) = lazy_file_entry(file, LazyExtensionFileKind::Esm) {
-        out.push(entry);
-      }
-    }
-  }
-  out.sort_by(|a, b| a.specifier.cmp(&b.specifier));
-  out.dedup_by(|a, b| a.specifier == b.specifier);
-  out
-}
-
-fn lazy_file_entry(
-  file: &ExtensionFileSource,
-  kind: LazyExtensionFileKind,
-) -> Option<LazyExtensionFile> {
-  #[allow(deprecated, reason = "matching deprecated variant we still inspect")]
-  let path = match &file.code {
-    ExtensionFileSourceCode::LoadedFromFsDuringSnapshot(p) => PathBuf::from(p),
-    // After the macro change every lazy entry is LoadedFromFsDuringSnapshot;
-    // the other variants only appear for ad-hoc entries pushed by customizers
-    // (e.g. inline sources) that have no on-disk path and therefore can't be
-    // re-embedded by the build script.
-    ExtensionFileSourceCode::IncludedInBinary(_)
-    | ExtensionFileSourceCode::LoadedFromMemoryDuringSnapshot(_)
-    | ExtensionFileSourceCode::Computed(_) => return None,
-  };
-  Some(LazyExtensionFile {
-    specifier: file.specifier.to_string(),
-    path,
-    kind,
-  })
+  output.files_loaded_during_snapshot
 }

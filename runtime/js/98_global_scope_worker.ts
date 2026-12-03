@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-nocheck: not type checked yet
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_bootstrap_language,
@@ -16,7 +17,6 @@ const {
 } = primordials;
 
 import * as location from "ext:deno_web/12_location.js";
-import * as console from "ext:deno_web/01_console.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import * as globalInterfaces from "ext:deno_web/04_global_interfaces.js";
 import * as locksMod from "ext:deno_web/locks.js";
@@ -87,7 +87,7 @@ class WorkerNavigator {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      console.createFilteredInspectProxy({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(WorkerNavigatorPrototype, this),
         keys: [

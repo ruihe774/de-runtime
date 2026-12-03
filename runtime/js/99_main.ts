@@ -112,30 +112,6 @@ import {
   workerRuntimeGlobalProperties,
 } from "ext:runtime/98_global_scope_worker.js";
 import { SymbolMetadata } from "ext:deno_web/00_infra.js";
-// Telemetry (~2000 LOC, ~70 KB of bytecode + V8 heap) is only needed when an
-// OTEL config flag is set, but it was being loaded unconditionally at snapshot
-// build time. Skip the load on the cold-start path; only enter the module
-// when the bootstrap config actually asks for telemetry.
-//
-// Layout of `otelConfig` (see OtelConfig::as_v8 in ext/telemetry/lib.rs):
-//   [0]  tracing_enabled (0/1)
-//   [1]  metrics_enabled (0/1)
-//   [2]  console mode (OtelConsoleConfig: 0 = Ignore, 1 = Capture, 2 = Replace)
-//   [3..] zero or more propagator ids; if no propagator is configured the
-//         array ends at length 3.
-function bootstrapOtel(otelConfig) {
-  if (
-    otelConfig[0] === 0 &&
-    otelConfig[1] === 0 &&
-    otelConfig[2] === 0 &&
-    otelConfig.length <= 3
-  ) {
-    return;
-  }
-  const { bootstrap } = core.loadExtScript("ext:deno_telemetry/telemetry.ts");
-  bootstrap(otelConfig);
-}
-
 // deno-lint-ignore deno-internal/prefer-primordials
 if (Symbol.metadata) {
   throw "V8 supports Symbol.metadata now, no need to shim it";
@@ -634,11 +610,9 @@ function removeImportedOps() {
   }
 }
 
-// `Deno[Deno.internal]` is reachable from user code. Preserve its existing
-// internal compatibility surface, but keep extension-loading capabilities on
+// `Deno[Deno.internal]` is reachable from user code: hand it a frozen copy of
 // the core object imported through `ext:core/mod.js`.
 const userVisibleCoreDescriptors = getSafeOwnPropertyDescriptors(core);
-delete userVisibleCoreDescriptors.loadExtScript;
 const userVisibleCore = ObjectFreeze(ObjectDefineProperties(
   { __proto__: null },
   userVisibleCoreDescriptors,
@@ -769,7 +743,6 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
       0: denoVersion,
       1: location_,
       2: unstableFeatures,
-      6: otelConfig,
       8: standalone,
     } = runtimeOptions;
 
@@ -783,12 +756,7 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
     // `DOMMatrix` CSS <transform-list> parsing is exposed on Window only.
     geometry.installCssParserFeatures();
 
-    // Remove bootstrapping data from the global scope. Lazy-loaded IIFE
-    // scripts (`ext:.../*.js`) and the synthetic_esm backing-script path
-    // both read `globalThis.__bootstrap.core.ops` at module body; the
-    // Rust `load_ext_script` reinstalls a captured snapshot view of
-    // `__bootstrap` for the duration of each script's evaluation (see
-    // `BootstrapInstallGuard` in `libs/core/modules/map.rs`).
+    // Remove bootstrapping data from the global scope.
     delete globalThis.__bootstrap;
     delete globalThis.bootstrap;
     hasBootstrapped = true;
@@ -816,8 +784,6 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
     });
     exposeUnstableFeaturesForWindowOrWorkerGlobalScope(unstableFeatures);
     ObjectSetPrototypeOf(globalThis, Window.prototype);
-
-    bootstrapOtel(otelConfig);
 
     // Wrap the console unconditionally (like the worker bootstrap does)
     // rather than only under --inspect*: the inspector can also be
@@ -877,7 +843,6 @@ function bootstrapWorkerRuntime(
       1: location_,
       2: unstableFeatures,
       4: enableTestingFeaturesFlag,
-      6: otelConfig,
       8: standalone,
     } = runtimeOptions;
 
@@ -890,12 +855,7 @@ function bootstrapWorkerRuntime(
     performance.setTimeOrigin();
     globalThis_ = globalThis;
 
-    // Remove bootstrapping data from the global scope. Lazy-loaded IIFE
-    // scripts (`ext:.../*.js`) and the synthetic_esm backing-script path
-    // both read `globalThis.__bootstrap.core.ops` at module body; the
-    // Rust `load_ext_script` reinstalls a captured snapshot view of
-    // `__bootstrap` for the duration of each script's evaluation (see
-    // `BootstrapInstallGuard` in `libs/core/modules/map.rs`).
+    // Remove bootstrapping data from the global scope.
     delete globalThis.__bootstrap;
     delete globalThis.bootstrap;
     hasBootstrapped = true;
@@ -916,8 +876,6 @@ function bootstrapWorkerRuntime(
     }
     exposeUnstableFeaturesForWindowOrWorkerGlobalScope(unstableFeatures);
     ObjectSetPrototypeOf(globalThis, DedicatedWorkerGlobalScope.prototype);
-
-    bootstrapOtel(otelConfig);
 
     core.wrapConsole(globalThis.console, core.v8Console);
 

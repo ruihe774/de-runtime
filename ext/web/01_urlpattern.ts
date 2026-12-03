@@ -3,7 +3,7 @@
 // @ts-check
 
 // @ts-nocheck: not type checked yet
-import { core, primordials } from "ext:core/mod.js";
+import { primordials } from "ext:core/mod.js";
 import {
   op_urlpattern_parse,
   op_urlpattern_process_match_input,
@@ -27,16 +27,7 @@ const {
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 
-// Lazy-load createFilteredInspectProxy from console
-let _createFilteredInspectProxy;
-function getCreateFilteredInspectProxy() {
-  if (!_createFilteredInspectProxy) {
-    _createFilteredInspectProxy = core.loadExtScript(
-      "ext:deno_web/01_console.js",
-    ).createFilteredInspectProxy;
-  }
-  return _createFilteredInspectProxy;
-}
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
 const _components = Symbol("components");
 const urlPatternSettings = { groupStringFallback: false };
@@ -427,7 +418,7 @@ class URLPattern {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(URLPatternPrototype, this),
         keys: [

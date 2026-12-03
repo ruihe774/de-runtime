@@ -2,9 +2,8 @@
 
 // @ts-nocheck: not type checked yet
 
-(function () {
-const { core, internals, primordials } = __bootstrap;
-const { op_http_websocket_accept_header } = core.ops;
+import { internals, primordials } from "ext:core/mod.js";
+import { op_http_websocket_accept_header } from "ext:core/ops";
 const {
   ArrayPrototypeIncludes,
   ArrayPrototypeMap,
@@ -21,14 +20,14 @@ const {
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
-const { toInnerRequest } = core.loadExtScript("ext:deno_fetch/23_request.js");
-const {
+import { toInnerRequest } from "ext:deno_fetch/23_request.js";
+import {
   fromInnerResponse,
   newInnerResponse,
-} = core.loadExtScript("ext:deno_fetch/23_response.js");
-const { setEventTargetData } = core.loadExtScript("ext:deno_web/02_event.js");
+} from "ext:deno_fetch/23_response.js";
+import { setEventTargetData } from "ext:deno_web/02_event.js";
 
-const webSocketMod = core.loadExtScript("ext:deno_websocket/01_websocket.js");
+import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
 
 const _ws = Symbol("[[associated_ws]]");
 
@@ -223,5 +222,4 @@ function buildCaseInsensitiveCommaValueFinder(checkText) {
 internals.buildCaseInsensitiveCommaValueFinder =
   buildCaseInsensitiveCommaValueFinder;
 
-return { _ws, upgradeWebSocket };
-})();
+export { _ws, upgradeWebSocket };

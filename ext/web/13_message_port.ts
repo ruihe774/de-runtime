@@ -50,17 +50,7 @@ const {
 } = core;
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 
-// Lazy-load createFilteredInspectProxy from console to avoid
-// circular dependency at load time. Only needed for custom inspect.
-let _createFilteredInspectProxy;
-function getCreateFilteredInspectProxy() {
-  if (!_createFilteredInspectProxy) {
-    _createFilteredInspectProxy = core.loadExtScript(
-      "ext:deno_web/01_console.js",
-    ).createFilteredInspectProxy;
-  }
-  return _createFilteredInspectProxy;
-}
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
 import {
   defineEventHandler,
@@ -68,9 +58,20 @@ import {
   MessageEvent,
   setEventTargetData,
   setIsTrusted,
+  setMessagePortPrototype,
 } from "ext:deno_web/02_event.js";
 
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
+import {
+  kNotSerializable,
+  markNotSerializable,
+} from "ext:deno_web/00_not_serializable.js";
+import {
+  isDetachedBuffer,
+  ReadableStream,
+  TransformStream,
+  WritableStream,
+} from "ext:deno_web/06_streams.js";
 
 // counter of how many message ports are actively refed
 // either due to the existence of "message" event listeners or
@@ -104,7 +105,7 @@ class MessageChannel {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(MessageChannelPrototype, this),
         keys: [
@@ -521,7 +522,7 @@ class MessagePort extends _MessagePortBase {
     // (which produces the WHATWG-style `{ onmessage, onmessageerror }`
     // shape) for the actual rendering.
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: {
           active: getMessagePortId(this) !== null,
           refed: this[_refed],
@@ -558,6 +559,7 @@ defineEventHandler(MessagePort.prototype, "messageerror");
 
 webidl.configureInterface(MessagePort);
 const MessagePortPrototype = MessagePort.prototype;
+setMessagePortPrototype(MessagePortPrototype);
 
 core.registerTransferableResource("MessagePort", (port) => {
   const id = takeMessagePortId(port);
@@ -582,20 +584,6 @@ function opCreateEntangledMessagePort() {
  * @returns {[any, object[]]}
  */
 const emptyTransferables = ObjectFreeze([]);
-
-// The web-streams transferable resources (ReadableStream/WritableStream/
-// TransformStream) are registered as a side effect of evaluating
-// ext:deno_web/06_streams.js, which is lazy. A realm (e.g. a worker) that
-// receives a transferred stream may not have loaded that module yet, so on a
-// miss force-load it (loadExtScript is idempotent) before resolving.
-function resolveTransferableResource(type) {
-  let resource = core.getTransferableResource(type);
-  if (resource === undefined) {
-    core.loadExtScript("ext:deno_web/06_streams.js");
-    resource = core.getTransferableResource(type);
-  }
-  return resource;
-}
 
 function deserializeJsMessageData(messageData) {
   // Raw fast path: the receive op handed us the serialized buffer directly
@@ -623,14 +611,14 @@ function deserializeJsMessageData(messageData) {
       switch (transferable.kind) {
         case "resource": {
           const { 0: type, 1: rid } = transferable.data;
-          const hostObj = resolveTransferableResource(type).receive(rid);
+          const hostObj = core.getTransferableResource(type).receive(rid);
           ArrayPrototypePush(transferables, hostObj);
           ArrayPrototypePush(hostObjects, hostObj);
           break;
         }
         case "multiResource": {
           const { 0: type, 1: rids } = transferable.data;
-          const hostObj = resolveTransferableResource(type).receive(rids);
+          const hostObj = core.getTransferableResource(type).receive(rids);
           ArrayPrototypePush(transferables, hostObj);
           ArrayPrototypePush(hostObjects, hostObj);
           break;
@@ -892,8 +880,6 @@ function deserializeMessageData(buffer, useDeserializers = true) {
 }
 
 function serializeJsMessageData(data, transferables) {
-  const { isDetachedBuffer } = core.loadExtScript("ext:deno_web/06_streams.js");
-
   // Honor markAsUncloneable at the top level. V8's ValueSerializer
   // can't see the JS-only symbol, so check here before invoking it.
   if (isUncloneable(data) && !ArrayPrototypeIncludes(transferables, data)) {
@@ -990,30 +976,6 @@ webidl.converters.StructuredSerializeOptions = webidl
     ],
   );
 
-// Marker symbol for Web API types whose specs explicitly mark them as
-// non-serializable. V8's structured clone serialiser doesn't know about Web
-// API "platform" types (they're plain JS objects from V8's perspective with
-// no enumerable own properties), so without this opt-out the fast
-// `core.structuredClone` path silently round-trips them as `{}`, matching
-// neither the Web Platform spec nor Node's behaviour, which both raise
-// `DataCloneError`.
-//
-// Each non-serializable class installs this symbol on its prototype via
-// `markNotSerializable()`. The descriptor is non-enumerable and
-// non-configurable so it can't be hidden, deleted, or overridden on the
-// instance.
-const kNotSerializable = Symbol("[[NotSerializable]]");
-
-function markNotSerializable(target) {
-  ObjectDefineProperty(target, kNotSerializable, {
-    __proto__: null,
-    value: true,
-    enumerable: false,
-    writable: false,
-    configurable: false,
-  });
-}
-
 // Per-instance "uncloneable" marker used by `worker_threads.markAsUncloneable`.
 // Unlike `kNotSerializable`, this is settable on individual objects (not just
 // prototypes) and must be ignorable for ArrayBuffer (Node spec). When set on
@@ -1083,9 +1045,13 @@ function isOwnPrototypeObject(value, sym) {
   }
 }
 
-// Streams self-register their prototypes at the bottom of 06_streams.js.
-// Fetch types (Headers / Request / Response) call `markNotSerializable`
-// themselves at the bottom of their respective modules.
+// Fetch types (Headers / Request / Response) and URL call
+// `markNotSerializable` themselves at the bottom of their respective modules;
+// the stream classes are marked here because 06_streams.js is a dependency of
+// this module and not the other way around.
+markNotSerializable(ReadableStream.prototype);
+markNotSerializable(WritableStream.prototype);
+markNotSerializable(TransformStream.prototype);
 
 function structuredClone(value, options) {
   // Fast path for primitives that StructuredSerialize returns by reference:
@@ -1161,7 +1127,6 @@ export {
   getRefedMessagePortsCount,
   isUncloneable,
   markAsUncloneable,
-  markNotSerializable,
   MessageChannel,
   MessagePort,
   MessagePortPrototype,

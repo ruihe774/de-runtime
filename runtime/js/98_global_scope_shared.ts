@@ -1,8 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-nocheck: not type checked yet
-import { core, internals, primordials } from "ext:core/mod.js";
-const { Symbol } = primordials;
+import { core } from "ext:core/mod.js";
 
 import * as event from "ext:deno_web/02_event.js";
 import * as base64Mod from "ext:deno_web/05_base64.js";
@@ -14,21 +13,12 @@ import * as encodingMod from "ext:deno_web/08_text_encoding.js";
 import * as console from "ext:deno_web/01_console.js";
 import * as worker from "ext:runtime/11_workers.js";
 import * as performance from "ext:deno_web/15_performance.js";
-// `internals.kKeyObject` brands WebCrypto CryptoKeys (`00_crypto.js` below
-// reads it for `Crypto.registerSymbols`). It used to be defined by
-// ext:deno_node/internal/crypto/constants.ts; without deno_node just mint it
-// here.
-internals.kKeyObject = Symbol("kKeyObject");
 // crypto is installed eagerly: evaluating 00_crypto.js at startup runs its
 // `registerCloneableResource("CryptoKey", ...)` side effect, which workers need
 // to deserialize a CryptoKey transferred via postMessage/workerData. The impl
 // is a thin cppgc port, so eager eval is cheap. `crypto.getCryptoSingleton()` itself is a
 // getter that mints the cppgc Crypto instance lazily (see propGetterOnly below).
-const crypto = core.loadExtScript<
-  typeof import("ext:deno_crypto/00_crypto.js")
->(
-  "ext:deno_crypto/00_crypto.js",
-);
+import * as crypto from "ext:deno_crypto/00_crypto.js";
 import * as url from "ext:deno_web/00_url.js";
 import * as urlPatternMod from "ext:deno_web/01_urlpattern.js";
 import * as headersMod from "ext:deno_fetch/20_headers.js";

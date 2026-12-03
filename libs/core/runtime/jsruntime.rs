@@ -164,14 +164,6 @@ pub type ExtensionTranspiler =
 pub(crate) struct IsolateAllocations {
   pub(crate) externalized_sources: Box<[v8::OneByteConst]>,
   pub(crate) original_sources: Box<[FastString]>,
-  /// Specifiers of the externalized `lazy_loaded_*` sources, parallel to the
-  /// trailing entries of `original_sources` (only populated when building a
-  /// snapshot). Used at serialize time to drop the bytes of *non-consumed*
-  /// lazy sources from the snapshot sidecar — their external-reference slots
-  /// must stay (for index alignment) but nothing references them, so storing
-  /// empty bytes avoids duplicating residual sources (which the binary already
-  /// ships via the residual table).
-  pub(crate) lazy_source_specifiers: Box<[ModuleName]>,
   pub(crate) near_heap_limit_callback_data:
     Option<(Box<RefCell<dyn Any>>, v8::NearHeapLimitCallback)>,
 }
@@ -587,16 +579,6 @@ pub struct RuntimeOptions {
   // a static slice.
   pub startup_snapshot: Option<&'static [u8]>,
 
-  /// Source for `lazy_loaded_js` files that were *not* consumed at snapshot
-  /// build time and therefore aren't reachable via the snapshot blob. The
-  /// build script that produced `startup_snapshot` emits this table.
-  /// Each entry is `(specifier, source)`.
-  pub residual_lazy_js_sources: &'static [(&'static str, &'static str)],
-
-  /// Source for `lazy_loaded_esm` files that were *not* consumed at snapshot
-  /// build time. See [`Self::residual_lazy_js_sources`].
-  pub residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
-
   /// Isolate creation parameters.
   pub create_params: Option<v8::CreateParams>,
 
@@ -803,11 +785,6 @@ impl JsRuntime {
     let mut extensions = std::mem::take(&mut options.extensions);
     let mut isolate_allocations = IsolateAllocations::default();
 
-    // `lazy_loaded_js` sources are externalized (and pre-wrapped) only when
-    // building the snapshot, so consumed scripts bake in as clean external
-    // sources. At runtime they stay as static registrations.
-    let externalize_lazy_js = will_snapshot;
-
     let enable_stack_trace_in_ops =
       options.maybe_op_stack_trace_callback.is_some();
 
@@ -841,7 +818,6 @@ impl JsRuntime {
       options.extension_transpiler.as_deref(),
       &extensions,
       sidecar_data.as_ref().map(|s| &*s.snapshot_data.extensions),
-      externalize_lazy_js,
       |source| {
         mark_as_loaded_from_fs_during_snapshot(&mut files_loaded, &source.code)
       },
@@ -852,7 +828,6 @@ impl JsRuntime {
       .js
       .iter()
       .chain(sources.esm.iter())
-      .chain(sources.lazy_esm.iter())
       .filter(|s| s.maybe_source_map.is_some())
     {
       source_mapper.add_ext_source_map(
@@ -927,21 +902,10 @@ impl JsRuntime {
 
     // Capture the extension, op and source counts. `source_count` MUST mirror
     // the number of `v8::OneByteConst` external strings produced by
-    // [`bindings::externalize_sources`] for the same `will_snapshot` value:
-    // `js + esm + lazy_esm`, plus `lazy_loaded_js` only when building the
-    // snapshot (where those scripts are externalized so consumed ones bake into
-    // the snapshot as clean external sources). At runtime `lazy_loaded_js` is
-    // not externalized here.
+    // [`bindings::externalize_sources`]: `js + esm`.
     let extensions = extensions.iter().map(|e| e.name).collect();
     let op_count = op_ctxs.len();
-    let source_count = sources.js.len()
-      + sources.esm.len()
-      + sources.lazy_esm.len()
-      + if externalize_lazy_js {
-        sources.lazy_js.len()
-      } else {
-        0
-      };
+    let source_count = sources.js.len() + sources.esm.len();
     let addl_refs_count = additional_references.len();
 
     let ops_in_snapshot = sidecar_data
@@ -960,12 +924,7 @@ impl JsRuntime {
     (
       isolate_allocations.externalized_sources,
       isolate_allocations.original_sources,
-      isolate_allocations.lazy_source_specifiers,
-    ) = bindings::externalize_sources(
-      &mut sources,
-      snapshot_sources,
-      externalize_lazy_js,
-    );
+    ) = bindings::externalize_sources(&mut sources, snapshot_sources);
 
     let external_references = bindings::create_external_references(
       &op_ctxs,
@@ -1263,17 +1222,6 @@ impl JsRuntime {
       js_runtime.store_js_callbacks(&realm, will_snapshot);
       startup_phase_end(_phase, "store_js_callbacks");
 
-      // Register residual `lazy_loaded_*` sources from the snapshot bundle.
-      // These are the files that were declared on extensions but were not
-      // consumed at snapshot build time, so the snapshot blob doesn't carry
-      // them and `core.loadExtScript()` / lazy ESM imports need to find them
-      // here. (When there is no snapshot, the same sources are loaded from
-      // disk through `Extension.lazy_loaded_*_files` instead.)
-      module_map.add_residual_lazy_loaded_sources(
-        options.residual_lazy_js_sources,
-        options.residual_lazy_esm_sources,
-      );
-
       let _phase = startup_phase_begin();
       js_runtime.init_extension_js(
         &realm,
@@ -1437,21 +1385,6 @@ impl JsRuntime {
     &self.files_loaded_from_fs_during_snapshot
   }
 
-  /// Returns the specifiers of every `lazy_loaded_esm` / `lazy_loaded_js` file
-  /// whose source was compiled into the V8 snapshot during snapshot creation.
-  pub(crate) fn consumed_lazy_specifiers(&self) -> Vec<String> {
-    let module_map = self.inner.main_realm.0.module_map();
-    let data = module_map.get_data().borrow();
-    let mut set: Vec<String> = data
-      .consumed_lazy_specifiers
-      .borrow()
-      .iter()
-      .cloned()
-      .collect();
-    set.sort();
-    set
-  }
-
   /// Create a synthetic module - `ext:core/ops` - that exports all ops registered
   /// with the runtime.
   fn execute_virtual_ops_module(
@@ -1526,23 +1459,6 @@ impl JsRuntime {
     loaded_sources: LoadedSources,
     ext_code_cache: Option<Rc<dyn ExtCodeCache>>,
   ) -> Result<(), CoreError> {
-    // First, add all the lazy ESM
-    for source in loaded_sources.lazy_esm {
-      module_map.add_lazy_loaded_esm_source(source.specifier, source.code);
-    }
-
-    // Add lazy-loaded scripts (loaded on demand via loadExtScript())
-    for source in loaded_sources.lazy_js {
-      module_map.add_lazy_loaded_script_source(source.specifier, source.code);
-    }
-
-    // Register `synthetic_esm` mappings so imports of the declared module
-    // specifiers resolve via the synthetic-module dispatch in
-    // `resolve_callback` instead of going through normal ESM loading.
-    for (module_spec, backing_spec) in loaded_sources.synthetic_esm {
-      module_map.add_synthetic_esm_module(module_spec, backing_spec);
-    }
-
     // Temporarily override the loader of the `ModuleMap` so we can load
     // extension code.
 
@@ -2884,31 +2800,9 @@ impl JsRuntimeForSnapshot {
     self.inner.prepare_for_cleanup();
     let original_sources =
       std::mem::take(&mut self.0.allocations.original_sources);
-    let lazy_source_specifiers =
-      std::mem::take(&mut self.0.allocations.lazy_source_specifiers);
-    // `lazy_loaded_*` sources are externalized for the snapshot (so consumed
-    // sources bake in as clean external strings), but only the *consumed* ones
-    // are actually referenced by snapshotted code. Non-consumed (residual)
-    // sources are already shipped via the residual table, so persisting their
-    // bytes here would duplicate them. Store empty bytes for those slots — the
-    // external-reference index is preserved (nothing references it), avoiding
-    // the duplication.
-    let consumed: std::collections::HashSet<String> =
-      self.consumed_lazy_specifiers().into_iter().collect();
-    let lazy_source_start =
-      original_sources.len() - lazy_source_specifiers.len();
     let external_strings = original_sources
       .iter()
-      .enumerate()
-      .map(|(i, s)| {
-        if i >= lazy_source_start
-          && !consumed
-            .contains(lazy_source_specifiers[i - lazy_source_start].as_str())
-        {
-          return &[][..];
-        }
-        s.as_str().as_bytes()
-      })
+      .map(|s| s.as_str().as_bytes())
       .collect();
     let realm = JsRealm::clone(&self.inner.main_realm);
 

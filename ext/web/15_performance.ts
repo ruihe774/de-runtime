@@ -1,7 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-nocheck: not type checked yet
-import { core, primordials } from "ext:core/mod.js";
+import { primordials } from "ext:core/mod.js";
 import { op_now, op_time_origin } from "ext:core/ops";
 const {
   ArrayIsArray,
@@ -29,27 +29,8 @@ const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 
-// Lazy-load structuredClone from 02_structured_clone
-let _structuredClone;
-function getStructuredClone() {
-  if (!_structuredClone) {
-    _structuredClone = core.loadExtScript(
-      "ext:deno_web/02_structured_clone.js",
-    ).structuredClone;
-  }
-  return _structuredClone;
-}
-
-// Lazy-load createFilteredInspectProxy from console
-let _createFilteredInspectProxy;
-function getCreateFilteredInspectProxy() {
-  if (!_createFilteredInspectProxy) {
-    _createFilteredInspectProxy = core.loadExtScript(
-      "ext:deno_web/01_console.js",
-    ).createFilteredInspectProxy;
-  }
-  return _createFilteredInspectProxy;
-}
+import { structuredClone } from "ext:deno_web/02_structured_clone.js";
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
 import { EventTarget } from "ext:deno_web/02_event.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
@@ -240,7 +221,7 @@ class PerformanceEntry {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(
           PerformanceEntryPrototype,
@@ -298,7 +279,7 @@ class PerformanceMark extends PerformanceEntry {
         `Cannot construct PerformanceMark: startTime cannot be negative, received ${startTime}`,
       );
     }
-    this[_detail] = getStructuredClone()(detail);
+    this[_detail] = structuredClone(detail);
   }
 
   toJSON() {
@@ -314,7 +295,7 @@ class PerformanceMark extends PerformanceEntry {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(PerformanceMarkPrototype, this),
         keys: [
@@ -357,7 +338,7 @@ class PerformanceMeasure extends PerformanceEntry {
 
     super(name, "measure", startTime, duration, key);
     this[webidl.brand] = webidl.brand;
-    this[_detail] = getStructuredClone()(detail);
+    this[_detail] = structuredClone(detail);
   }
 
   toJSON() {
@@ -373,7 +354,7 @@ class PerformanceMeasure extends PerformanceEntry {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(
           PerformanceMeasurePrototype,
@@ -833,7 +814,7 @@ class Performance extends EventTarget {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      getCreateFilteredInspectProxy()({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(PerformancePrototype, this),
         keys: ["timeOrigin"],

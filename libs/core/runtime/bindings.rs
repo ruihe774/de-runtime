@@ -29,12 +29,10 @@ use crate::error::JsStackFrame;
 use crate::error::callsite_fns;
 use crate::error::has_call_site;
 use crate::error::is_instance_of_error;
-use crate::extension_set::LoadedSource;
 use crate::extension_set::LoadedSources;
 use crate::modules::ImportAttributesKind;
 use crate::modules::ModuleImportPhase;
 use crate::modules::ModuleMap;
-use crate::modules::ModuleName;
 use crate::modules::get_requested_module_type_from_attributes;
 use crate::modules::parse_import_attributes;
 use crate::modules::synthetic_module_evaluation_steps;
@@ -181,15 +179,10 @@ pub(crate) fn create_external_references(
   references
 }
 
-/// Result of [`externalize_sources`]: the `v8::OneByteConst` backings, the
-/// original source strings they borrow from (kept alive), and the specifiers of
-/// the externalized `lazy_loaded_*` sources (parallel to the trailing
-/// `original_sources` entries).
-pub(crate) type ExternalizedSources = (
-  Box<[v8::OneByteConst]>,
-  Box<[FastString]>,
-  Box<[ModuleName]>,
-);
+/// Result of [`externalize_sources`]: the `v8::OneByteConst` backings and the
+/// original source strings they borrow from (kept alive).
+pub(crate) type ExternalizedSources =
+  (Box<[v8::OneByteConst]>, Box<[FastString]>);
 
 /// Combine the snapshotted sources (which may be empty) with the loaded sources, and ensure that
 /// each of the loaded source files passed to this function has a correct `v8::OneByteConst` backing
@@ -197,7 +190,6 @@ pub(crate) type ExternalizedSources = (
 pub(crate) fn externalize_sources(
   sources: &mut LoadedSources,
   snapshot_sources: Vec<&'static [u8]>,
-  externalize_lazy_js: bool,
 ) -> ExternalizedSources {
   // This is a complex method partly because we're still waiting on the `Copy` trait on v8::OneByteConst
   // to land.
@@ -211,30 +203,8 @@ pub(crate) fn externalize_sources(
   // snapshot sidecar in `jsruntime`): a mismatch leaves trailing uninitialized
   // slots that flow into V8's external_references list and shift snapshot
   // indices, causing miscompilation of JIT'd code that references those
-  // entries. `lazy_loaded_js` is only externalized when building the snapshot
-  // (`externalize_lazy_js`); at runtime those scripts stay as static
-  // registrations and consumed ones re-link via `snapshot_sources`.
-  let sources_count = sources.js.len()
-    + sources.esm.len()
-    + sources.lazy_esm.len()
-    + if externalize_lazy_js {
-      sources.lazy_js.len()
-    } else {
-      0
-    };
-  // Record the externalized `lazy_loaded_*` specifiers in iteration order
-  // (these become the trailing entries of `original_sources`). `snapshot()`
-  // uses them to drop non-consumed sources' bytes from the sidecar.
-  let lazy_source_specifiers: Box<[ModuleName]> = if externalize_lazy_js {
-    sources
-      .lazy_esm
-      .iter()
-      .chain(sources.lazy_js.iter())
-      .map(|s| s.specifier.try_clone().unwrap())
-      .collect()
-  } else {
-    Box::default()
-  };
+  // entries.
+  let sources_count = sources.js.len() + sources.esm.len();
   let externals =
     vec![INIT_VALUE; sources_count + snapshot_sources.len()].into_boxed_slice();
 
@@ -263,20 +233,7 @@ pub(crate) fn externalize_sources(
     // Next, add the non-snapshot sources. For each source file, we swap its `code`
     // member to use this new external string. Note that this is only safe because
     // we keep the original source alive.
-    //
-    // Iterate `js + esm + lazy_esm` always, plus `lazy_js` only when building the
-    // snapshot. The empty slice keeps the iterator type identical in both arms.
-    let lazy_js: &mut [LoadedSource] = if externalize_lazy_js {
-      &mut sources.lazy_js
-    } else {
-      &mut []
-    };
-    let source_iter = sources
-      .js
-      .iter_mut()
-      .chain(sources.esm.iter_mut())
-      .chain(sources.lazy_esm.iter_mut())
-      .chain(lazy_js.iter_mut());
+    let source_iter = sources.js.iter_mut().chain(sources.esm.iter_mut());
     let offset = snapshot_sources.len();
     for (index, source) in source_iter.enumerate() {
       externals[index + offset] =
@@ -291,11 +248,7 @@ pub(crate) fn externalize_sources(
       original_sources.push(original_source)
     }
 
-    (
-      externals,
-      original_sources.into_boxed_slice(),
-      lazy_source_specifiers,
-    )
+    (externals, original_sources.into_boxed_slice())
   }
 }
 

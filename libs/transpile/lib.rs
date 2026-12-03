@@ -306,10 +306,5 @@ pub fn transpile(
   })
 }
 
-mod ext_script;
-pub use ext_script::ExtKind;
-pub use ext_script::ExtScriptOptions;
-pub use ext_script::transpile_ext_script;
-
 #[cfg(test)]
 mod tests;

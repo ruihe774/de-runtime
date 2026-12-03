@@ -374,8 +374,6 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
       },
       extensions: vec![],
       startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
-      residual_lazy_js_sources: deno_snapshots::RESIDUAL_LAZY_JS,
-      residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
       unsafely_ignore_certificate_errors: config
         .unsafely_ignore_certificate_errors
         .clone(),
@@ -480,8 +478,6 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
         .unsafely_ignore_certificate_errors
         .clone(),
       startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
-      residual_lazy_js_sources: deno_snapshots::RESIDUAL_LAZY_JS,
-      residual_lazy_esm_sources: deno_snapshots::RESIDUAL_LAZY_ESM,
       create_params: create_params(config.heap_memory_limit),
       create_web_worker_cb: create_web_worker_callback(config.clone()),
       // The conformance tests' per-test permissions (see `test_ops.rs`).

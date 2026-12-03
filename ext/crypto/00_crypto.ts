@@ -14,7 +14,7 @@
 // forwarder that gives the spec-mandated `Function.length === 2`.
 
 // @ts-nocheck: not type checked yet
-import { core, internals, primordials } from "ext:core/mod.js";
+import { core, primordials } from "ext:core/mod.js";
 import {
   Crypto,
   CryptoKey,
@@ -29,12 +29,14 @@ const {
   ObjectPrototypeIsPrototypeOf,
   SafeArrayIterator,
   StringPrototypeSlice,
+  Symbol,
   SymbolFor,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
-import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
-const { kKeyObject } = internals;
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+// Brands WebCrypto CryptoKeys; handed to Rust by `Crypto.registerSymbols`.
+const kKeyObject = Symbol("kKeyObject");
 
 // op2-generated interface constructors expose the macro's internal
 // new-target signal (`_: bool`) as a formal parameter, giving the

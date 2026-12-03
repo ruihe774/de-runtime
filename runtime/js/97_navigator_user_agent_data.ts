@@ -7,6 +7,7 @@
 //
 // https://wicg.github.io/ua-client-hints/
 
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { core, primordials } from "ext:core/mod.js";
 import { op_bootstrap_user_agent } from "ext:core/ops";
 const {
@@ -22,7 +23,6 @@ const {
   SymbolFor,
 } = primordials;
 
-import * as console from "ext:deno_web/01_console.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 
 /**
@@ -186,7 +186,7 @@ class NavigatorUAData {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
-      console.createFilteredInspectProxy({
+      createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(NavigatorUADataPrototype, this),
         keys: [

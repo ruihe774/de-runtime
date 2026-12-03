@@ -2,23 +2,22 @@
 
 // @ts-nocheck: not type checked yet
 
-(function () {
-const { core, internals, primordials } = __bootstrap;
+import { core, internals, primordials } from "ext:core/mod.js";
 const {
   BadResourcePrototype,
   InterruptedPrototype,
   Interrupted,
   internalRidSymbol,
 } = core;
-const {
+import {
   op_http_cancel,
   op_http_close,
   op_http_close_after_finish,
   op_http_get_request_header,
   op_http_get_request_headers,
   op_http_get_request_method,
-  op_http_get_request_url,
   op_http_get_request_remote_addr,
+  op_http_get_request_url,
   op_http_is_raw_request,
   op_http_notify_serving,
   op_http_read_request_body,
@@ -28,7 +27,6 @@ const {
   op_http_serve_default_compression,
   op_http_serve_on,
   op_http_set_promise_complete,
-  op_http_set_response_native,
   op_http_set_response_body_bytes,
   op_http_set_response_body_bytes_with_headers,
   op_http_set_response_body_resource,
@@ -39,30 +37,26 @@ const {
   op_http_set_response_body_text_with_headers,
   op_http_set_response_header,
   op_http_set_response_headers,
+  op_http_set_response_native,
   op_http_set_response_trailers,
   op_http_try_take_full_request_body,
   op_http_try_take_full_request_body_text,
   op_http_upgrade_websocket_next,
   op_http_wait,
-} = core.ops;
+} from "ext:core/ops";
 
 const {
-  ArrayPrototypeFind,
-  ArrayPrototypeMap,
   ArrayPrototypePush,
   ObjectHasOwn,
   ObjectPrototypeIsPrototypeOf,
   PromisePrototype,
   PromisePrototypeCatch,
   PromiseResolve,
-  SafeArrayIterator,
-  SafePromisePrototypeFinally,
   SafePromiseAll,
   PromisePrototypeThen,
   StringPrototypeIncludes,
   StringPrototypeSlice,
   StringPrototypeStartsWith,
-  StringPrototypeToLowerCase,
   Symbol,
   SymbolAsyncDispose,
   TypeError,
@@ -73,60 +67,40 @@ const {
   Number,
 } = primordials;
 
-const { InnerBody } = core.loadExtScript("ext:deno_fetch/22_body.js");
-const {
+import { InnerBody } from "ext:deno_fetch/22_body.js";
+import {
   dropServeNativeResponse,
   getInnerResponse,
   responseBodyUsed,
   ResponsePrototype,
-  serveNativeResponseKey,
+  SERVE_FAST_HEADER_CONTENT_TYPE,
+  SERVE_FAST_HEADER_DEFAULT_TEXT,
+  SERVE_FAST_HEADER_NONE,
   serveFastBodyKey,
   serveFastConsumedKey,
   serveFastContentTypeKey,
   serveFastHeaderKindKey,
   serveFastStatusKey,
-  SERVE_FAST_HEADER_CONTENT_TYPE,
-  SERVE_FAST_HEADER_DEFAULT_TEXT,
-  SERVE_FAST_HEADER_NONE,
+  serveNativeResponseKey,
   toInnerResponse,
   wireHeaderList,
-} = core.loadExtScript("ext:deno_fetch/23_response.js");
-const {
+} from "ext:deno_fetch/23_response.js";
+import {
   abortRequest,
   cacheRequestHeaders,
   fromInnerRequest,
   requestHeadersExposed,
-} = core.loadExtScript("ext:deno_fetch/23_request.js");
-const { AbortController } = core.loadExtScript(
-  "ext:deno_web/03_abort_signal.js",
-);
-const {
+} from "ext:deno_fetch/23_request.js";
+import { AbortController } from "ext:deno_web/03_abort_signal.js";
+import {
   getReadableStreamResourceBacking,
   isReadableStreamDisturbed,
   readableStreamForRid,
   ReadableStreamPrototype,
   resourceForReadableStream,
-} = core.loadExtScript("ext:deno_web/06_streams.js");
-const {
-  listen,
-  listenOptionApiName,
-} = core.loadExtScript("ext:deno_net/01_net.js");
-const { hasTlsKeyPairOptions, listenTls } = core.loadExtScript(
-  "ext:deno_net/02_tls.js",
-);
-const {
-  otelState,
-  builtinTracer,
-  ContextManager,
-  currentSnapshot,
-  enterSpan,
-  restoreSnapshot,
-} = core.loadExtScript("ext:deno_telemetry/telemetry.ts");
-const {
-  updateSpanFromRequest,
-  updateSpanFromServerResponse,
-} = core.loadExtScript("ext:deno_telemetry/util.ts");
-
+} from "ext:deno_web/06_streams.js";
+import { listen, listenOptionApiName } from "ext:deno_net/01_net.js";
+import { hasTlsKeyPairOptions, listenTls } from "ext:deno_net/02_tls.js";
 const _upgraded = Symbol("_upgraded");
 
 let legacyAbortWarned = false;
@@ -447,11 +421,9 @@ class CallbackContext {
   /** @type {Promise<void> | undefined} */
   closing;
   listener;
-  asyncContextSnapshot;
   legacyAbort;
 
   constructor(signal, args, listener) {
-    this.asyncContextSnapshot = currentSnapshot();
     // The abort signal triggers a non-graceful shutdown
     signal?.addEventListener(
       "abort",
@@ -712,9 +684,8 @@ function fastSyncResponseOrStream(
  * This function returns a promise that will only reject in the case of abnormal exit.
  */
 function mapToCallback(context, callback, onError) {
-  const zeroArgCallback = callback.length === 0 &&
-    !otelState.TRACING_ENABLED;
-  let mapped = async function (req, span) {
+  const zeroArgCallback = callback.length === 0;
+  const mapped = async function (req) {
     // Get the response from the user-provided callback. If that fails, use onError. If that fails, return a fallback
     // 500 error.
     let innerRequest;
@@ -727,10 +698,6 @@ function mapToCallback(context, callback, onError) {
         innerRequest = new InnerRequest(req, context);
         const request = fromInnerRequest(innerRequest, "immutable");
         innerRequest.request = request;
-
-        if (span) {
-          updateSpanFromRequest(span, request);
-        }
 
         response = await callback(
           request,
@@ -792,12 +759,6 @@ function mapToCallback(context, callback, onError) {
       }
     }
 
-    if (span) {
-      updateSpanFromServerResponse(span, response);
-      // Copy span attributes (like http.route) to OtelInfo for HTTP metrics.
-      // Must be done here, before the request external is invalidated.
-    }
-
     if (innerRequest?.[_upgraded]) {
       if (response.status !== 101) {
         internals.log(
@@ -845,78 +806,14 @@ function mapToCallback(context, callback, onError) {
     );
   };
 
-  if (otelState.TRACING_ENABLED) {
-    const origMapped = mapped;
-    mapped = function (req, _span) {
-      const snapshot = currentSnapshot();
-      restoreSnapshot(context.asyncContext);
-
-      const reqHeaders = op_http_get_request_headers(req);
-      const headers: [key: string, value: string][] = [];
-      for (let i = 0; i < reqHeaders.length; i += 2) {
-        // HTTP/1 header names arrive as sent; propagators expect lowercase.
-        ArrayPrototypePush(headers, [
-          StringPrototypeToLowerCase(reqHeaders[i]),
-          reqHeaders[i + 1],
-        ]);
-      }
-      let activeContext = ContextManager.active();
-      for (const propagator of new SafeArrayIterator(otelState.PROPAGATORS)) {
-        activeContext = propagator.extract(activeContext, headers, {
-          get(carrier: [key: string, value: string][], key: string) {
-            return ArrayPrototypeFind(
-              carrier,
-              (carrierEntry) => carrierEntry[0] === key,
-            )?.[1];
-          },
-          keys(carrier: [key: string, value: string][]) {
-            return ArrayPrototypeMap(
-              carrier,
-              (carrierEntry) => carrierEntry[0],
-            );
-          },
-        });
-      }
-
-      const span = builtinTracer().startSpan(
-        "deno.serve",
-        { kind: 1 },
-        activeContext,
-      );
-      enterSpan(span, activeContext);
-      try {
-        return SafePromisePrototypeFinally(
-          origMapped(req, span),
-          () => span.end(),
-        );
-      } finally {
-        restoreSnapshot(snapshot);
-      }
-    };
-  } else {
-    const origMapped = mapped;
-    mapped = function (req, span) {
-      const snapshot = currentSnapshot();
-      restoreSnapshot(context.asyncContext);
-      try {
-        return origMapped(req, span);
-      } finally {
-        restoreSnapshot(snapshot);
-      }
-    };
-  }
-
   return mapped;
 }
 
 function mapToNativeResponseCallback(context, callback, onError) {
-  const zeroArgCallback = callback.length === 0 &&
-    !otelState.TRACING_ENABLED &&
-    !otelState.METRICS_ENABLED;
+  const zeroArgCallback = callback.length === 0;
 
   function finishOrReturnNative(
     req,
-    span,
     innerRequest,
     response,
     fromPromise = false,
@@ -948,10 +845,6 @@ function mapToNativeResponseCallback(context, callback, onError) {
       requestHeadersExposed(innerRequest.request)
     ) {
       cacheRequestHeaders(innerRequest.request);
-    }
-
-    if (span) {
-      updateSpanFromServerResponse(span, response);
     }
 
     if (context.closed) {
@@ -1009,7 +902,7 @@ function mapToNativeResponseCallback(context, callback, onError) {
     return undefined;
   }
 
-  function handleOnErrorError(req, span, innerRequest, error) {
+  function handleOnErrorError(req, innerRequest, error) {
     internals.log(
       "error",
       "Exception in onError while handling exception",
@@ -1017,35 +910,32 @@ function mapToNativeResponseCallback(context, callback, onError) {
     );
     return finishOrReturnNative(
       req,
-      span,
       innerRequest,
       internalServerError(),
     );
   }
 
-  function handleError(req, span, innerRequest, error) {
+  function handleError(req, innerRequest, error) {
     let response;
     try {
       response = onError(error);
     } catch (error) {
-      return handleOnErrorError(req, span, innerRequest, error);
+      return handleOnErrorError(req, innerRequest, error);
     }
     try {
       return finishOrReturnMaybePromise(
         req,
-        span,
         innerRequest,
         response,
         true,
       );
     } catch (error) {
-      return handleOnErrorError(req, span, innerRequest, error);
+      return handleOnErrorError(req, innerRequest, error);
     }
   }
 
   function finishOrReturnMaybePromise(
     req,
-    span,
     innerRequest,
     response,
     isOnErrorResponse = false,
@@ -1063,22 +953,21 @@ function mapToNativeResponseCallback(context, callback, onError) {
     ) {
       const finished = PromisePrototypeThen(
         PromiseResolve(response),
-        (response) =>
-          finishOrReturnNative(req, span, innerRequest, response, true),
+        (response) => finishOrReturnNative(req, innerRequest, response, true),
       );
       return PromisePrototypeThen(
         finished,
         undefined,
         (error) =>
           isOnErrorResponse
-            ? handleOnErrorError(req, span, innerRequest, error)
-            : handleError(req, span, innerRequest, error),
+            ? handleOnErrorError(req, innerRequest, error)
+            : handleError(req, innerRequest, error),
       );
     }
-    return finishOrReturnNative(req, span, innerRequest, response);
+    return finishOrReturnNative(req, innerRequest, response);
   }
 
-  return function nativeMapped(req, span) {
+  return function nativeMapped(req) {
     let innerRequest;
     let response;
     try {
@@ -1088,18 +977,15 @@ function mapToNativeResponseCallback(context, callback, onError) {
         innerRequest = new InnerRequest(req, context);
         const request = fromInnerRequest(innerRequest, "immutable");
         innerRequest.request = request;
-        if (span) {
-          updateSpanFromRequest(span, request);
-        }
         response = callback(request, new ServeHandlerInfo(innerRequest));
       }
     } catch (error) {
-      return handleError(req, span, innerRequest, error);
+      return handleError(req, innerRequest, error);
     }
     try {
-      return finishOrReturnMaybePromise(req, span, innerRequest, response);
+      return finishOrReturnMaybePromise(req, innerRequest, response);
     } catch (error) {
-      return handleError(req, span, innerRequest, error);
+      return handleError(req, innerRequest, error);
     }
   };
 }
@@ -1412,18 +1298,10 @@ function serveHttpOnListener(
     serverContext?.close();
   };
   const dispatch = (req) => {
-    PromisePrototypeCatch(callback(req, undefined), promiseErrorHandler);
+    PromisePrototypeCatch(callback(req), promiseErrorHandler);
   };
-  const nativeFastPath = !otelState.TRACING_ENABLED &&
-    !otelState.METRICS_ENABLED;
-  const nativeDispatch = (req) => {
-    if (!nativeFastPath) {
-      PromisePrototypeCatch(callback(req, undefined), promiseErrorHandler);
-      return undefined;
-    }
-    return nativeCallback(req, undefined);
-  };
-  const rawNoRequest = handler.length === 0 && nativeFastPath;
+  const nativeDispatch = (req) => nativeCallback(req);
+  const rawNoRequest = handler.length === 0;
   serverContext = new CallbackContext(
     signal,
     op_http_serve(
@@ -1465,18 +1343,10 @@ function serveHttpOnConnection(connection, signal, handler, onError, onListen) {
     serverContext?.close();
   };
   const dispatch = (req) => {
-    PromisePrototypeCatch(callback(req, undefined), promiseErrorHandler);
+    PromisePrototypeCatch(callback(req), promiseErrorHandler);
   };
-  const nativeFastPath = !otelState.TRACING_ENABLED &&
-    !otelState.METRICS_ENABLED;
-  const nativeDispatch = (req) => {
-    if (!nativeFastPath) {
-      PromisePrototypeCatch(callback(req, undefined), promiseErrorHandler);
-      return undefined;
-    }
-    return nativeCallback(req, undefined);
-  };
-  const rawNoRequest = handler.length === 0 && nativeFastPath;
+  const nativeDispatch = (req) => nativeCallback(req);
+  const rawNoRequest = handler.length === 0;
   const automaticCompression = op_http_serve_default_compression();
   serverContext = new CallbackContext(
     signal,
@@ -1690,11 +1560,10 @@ function registerDeclarativeServer(exports) {
   };
 }
 
-return {
+export {
   addTrailers,
   registerDeclarativeServer,
   serve,
   serveHttpOnConnection,
   serveHttpOnListener,
 };
-})();

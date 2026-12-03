@@ -7,7 +7,7 @@ import {
   op_http_new_response_native_headers as opHttpNewResponseNativeHeaders,
 } from "ext:core/ops";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
-import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import {
   byteLowerCase,
   HTTP_TAB_OR_SPACE,
@@ -24,7 +24,7 @@ import {
   guardFromHeaders,
   headersFromHeaderList,
 } from "ext:deno_fetch/20_headers.js";
-import { markNotSerializable } from "ext:deno_web/13_message_port.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 const {
   ArrayPrototypeFilter,
   ArrayPrototypeMap,

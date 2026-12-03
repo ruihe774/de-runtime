@@ -54,7 +54,6 @@ use deno_core::futures::stream::Peekable;
 use deno_core::op2;
 use deno_core::url;
 use deno_core::url::Url;
-use deno_core::v8;
 use deno_error::JsErrorBox;
 pub use deno_fs::FsError;
 use deno_path_util::PathToUrlError;
@@ -163,17 +162,16 @@ deno_core::extension!(deno_fetch,
     op_fetch_send,
     op_utf8_to_byte_string,
     op_fetch_custom_client,
-    op_fetch_promise_is_settled,
   ],
-  lazy_loaded_js = [
-    "20_headers.ts" with_specifier "ext:deno_fetch/20_headers.js",
-    "21_formdata.ts" with_specifier "ext:deno_fetch/21_formdata.js",
-    "22_body.ts" with_specifier "ext:deno_fetch/22_body.js",
-    "22_http_client.ts" with_specifier "ext:deno_fetch/22_http_client.js",
-    "23_request.ts" with_specifier "ext:deno_fetch/23_request.js",
-    "23_response.ts" with_specifier "ext:deno_fetch/23_response.js",
-    "26_fetch.ts" with_specifier "ext:deno_fetch/26_fetch.js",
-    "27_eventsource.ts" with_specifier "ext:deno_fetch/27_eventsource.js"
+  esm = [
+    "ext:deno_fetch/20_headers.js" = "20_headers.ts",
+    "ext:deno_fetch/21_formdata.js" = "21_formdata.ts",
+    "ext:deno_fetch/22_body.js" = "22_body.ts",
+    "ext:deno_fetch/22_http_client.js" = "22_http_client.ts",
+    "ext:deno_fetch/23_request.js" = "23_request.ts",
+    "ext:deno_fetch/23_response.js" = "23_response.ts",
+    "ext:deno_fetch/26_fetch.js" = "26_fetch.ts",
+    "ext:deno_fetch/27_eventsource.js" = "27_eventsource.ts"
   ],
   options = {
     options: Options,
@@ -1692,11 +1690,6 @@ pub fn extract_authority(url: &mut Url) -> Option<(String, Option<String>)> {
   }
 
   None
-}
-
-#[op2(fast)]
-fn op_fetch_promise_is_settled(promise: v8::Local<v8::Promise>) -> bool {
-  promise.state() != v8::PromiseState::Pending
 }
 
 /// Number of requests that have been dispatched on a single connection.

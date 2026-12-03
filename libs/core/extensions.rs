@@ -58,8 +58,6 @@ impl std::fmt::Debug for ExtensionFileSourceCode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExtensionSourceType {
-  LazyEsm,
-  LazyJs,
   Js,
   Esm,
 }
@@ -111,23 +109,6 @@ impl ExtensionFileSource {
       specifier,
       code: ExtensionFileSourceCode::LoadedFromMemoryDuringSnapshot(code),
       _unconstructable_use_new: PhantomData,
-    }
-  }
-
-  /// Whether this source's bytes are reachable at runtime without an external
-  /// table (e.g. from a snapshot build's residual sources). True for inline
-  /// or compile-time embedded sources, false for paths that were only valid
-  /// on the build machine.
-  pub fn is_runtime_loadable(&self) -> bool {
-    #[allow(
-      deprecated,
-      reason = "matching deprecated variant we still inspect"
-    )]
-    match &self.code {
-      ExtensionFileSourceCode::IncludedInBinary(_)
-      | ExtensionFileSourceCode::LoadedFromMemoryDuringSnapshot(_)
-      | ExtensionFileSourceCode::Computed(_) => true,
-      ExtensionFileSourceCode::LoadedFromFsDuringSnapshot(_) => false,
     }
   }
 
@@ -436,15 +417,6 @@ macro_rules! or {
 ///  * bounds: a comma-separated list of additional type bounds, eg: `bounds = [ P::MyAssociatedType: MyTrait ]`
 ///  * ops: a comma-separated list of [`OpDecl`]s to provide, eg: `ops = [ op_foo, op_bar ]`
 ///  * esm: a comma-separated list of ESM module filenames (see [`include_js_files`]), eg: `esm = [ dir "dir", "my_file.js" ]`
-///  * lazy_loaded_esm: a comma-separated list of ESM module filenames (see [`include_js_files`]), that will be included in
-///    the produced binary, but not automatically evaluated. Eg: `lazy_loaded_esm = [ dir "dir", "my_file.js" ]`
-///  * lazy_loaded_js: a comma-separated list of JS script filenames that will be included in
-///    the produced binary, but not automatically evaluated. Loaded on demand via `Deno.core.loadExtScript()`.
-///    Eg: `lazy_loaded_js = [ dir "dir", "my_file.js" ]`
-///  * synthetic_esm: a comma-separated list of `"module_specifier" = "backing_script_specifier"` pairs.
-///    Imports of `module_specifier` resolve to a synthetic ESM module whose exports are derived from
-///    the exports object returned by the IIFE in `backing_script_specifier` (which must be declared
-///    in `lazy_loaded_js`). Eg: `synthetic_esm = [ "node:zlib" = "ext:deno_node/zlib.js" ]`
 ///  * js: a comma-separated list of JS filenames (see [`include_js_files`]), eg: `js = [ dir "dir", "my_file.js" ]`
 ///  * config: a structure-like definition for configuration parameters which will be required when initializing this extension, eg: `config = { my_param: Option<usize> }`
 ///  * middleware: an [`OpDecl`] middleware function with the signature `fn (OpDecl) -> OpDecl`
@@ -464,9 +436,6 @@ macro_rules! extension {
     $(, objects = [ $( $(#[$masd:meta])* $( $object:ident )::+ ),+ $(,)? ] )?
     $(, esm_entry_point = $esm_entry_point:expr_2021 )?
     $(, esm = [ $($esm:tt)* ] )?
-    $(, lazy_loaded_esm = [ $($lazy_loaded_esm:tt)* ] )?
-    $(, lazy_loaded_js = [ $($lazy_loaded_js:tt)* ] )?
-    $(, synthetic_esm = [ $( $synthetic_esm_module:literal = $synthetic_esm_backing:literal ),* $(,)? ] )?
     $(, js = [ $($js:tt)* ] )?
     $(, options = { $( $options_id:ident : $options_type:ty ),* $(,)? } )?
     $(, middleware = $middleware_fn:expr_2021 )?
@@ -514,20 +483,6 @@ macro_rules! extension {
           esm_files: {
             const JS: &'static [$crate::ExtensionFileSource] = &$crate::include_js_files!( $name $($($esm)*)? );
             ::std::borrow::Cow::Borrowed(JS)
-          },
-          lazy_loaded_esm_files: {
-            const JS: &'static [$crate::ExtensionFileSource] = &$crate::include_lazy_loaded_js_files!( $name $($($lazy_loaded_esm)*)? );
-            ::std::borrow::Cow::Borrowed(JS)
-          },
-          lazy_loaded_js_files: {
-            const JS: &'static [$crate::ExtensionFileSource] = &$crate::include_lazy_loaded_js_files!( $name $($($lazy_loaded_js)*)? );
-            ::std::borrow::Cow::Borrowed(JS)
-          },
-          synthetic_esm_modules: {
-            const MAPPINGS: &'static [(&'static str, &'static str)] = &[
-              $($(($synthetic_esm_module, $synthetic_esm_backing)),*)?
-            ];
-            ::std::borrow::Cow::Borrowed(MAPPINGS)
           },
           esm_entry_point: {
             const V: ::std::option::Option<&'static ::std::primitive::str> = $crate::or!($(::std::option::Option::Some($esm_entry_point))?, ::std::option::Option::None);
@@ -724,14 +679,6 @@ pub struct Extension {
   pub deps: &'static [&'static str],
   pub js_files: Cow<'static, [ExtensionFileSource]>,
   pub esm_files: Cow<'static, [ExtensionFileSource]>,
-  pub lazy_loaded_esm_files: Cow<'static, [ExtensionFileSource]>,
-  pub lazy_loaded_js_files: Cow<'static, [ExtensionFileSource]>,
-  /// `(module_specifier, backing_script_specifier)` pairs. At extension
-  /// init, each pair is registered so that imports of `module_specifier`
-  /// resolve to a synthetic ESM module built from the exports object
-  /// returned by the IIFE in `backing_script_specifier` (which must be
-  /// declared in `lazy_loaded_js_files`).
-  pub synthetic_esm_modules: Cow<'static, [(&'static str, &'static str)]>,
   pub esm_entry_point: Option<&'static str>,
   pub ops: Cow<'static, [OpDecl]>,
   pub objects: Cow<'static, [OpMethodDecl]>,
@@ -757,9 +704,6 @@ impl Extension {
       deps: self.deps,
       js_files: Cow::Borrowed(&[]),
       esm_files: Cow::Borrowed(&[]),
-      lazy_loaded_esm_files: Cow::Borrowed(&[]),
-      lazy_loaded_js_files: Cow::Borrowed(&[]),
-      synthetic_esm_modules: Cow::Borrowed(&[]),
       esm_entry_point: None,
       ops: self.ops.clone(),
       objects: self.objects.clone(),
@@ -778,9 +722,6 @@ impl Default for Extension {
       deps: &[],
       js_files: Cow::Borrowed(&[]),
       esm_files: Cow::Borrowed(&[]),
-      lazy_loaded_esm_files: Cow::Borrowed(&[]),
-      lazy_loaded_js_files: Cow::Borrowed(&[]),
-      synthetic_esm_modules: Cow::Borrowed(&[]),
       esm_entry_point: None,
       ops: Cow::Borrowed(&[]),
       objects: Cow::Borrowed(&[]),
@@ -828,10 +769,6 @@ impl Extension {
 
   pub fn get_esm_sources(&self) -> &[ExtensionFileSource] {
     &self.esm_files
-  }
-
-  pub fn get_lazy_loaded_esm_sources(&self) -> &[ExtensionFileSource] {
-    &self.lazy_loaded_esm_files
   }
 
   pub fn get_esm_entry_point(&self) -> Option<&'static str> {
@@ -982,28 +919,6 @@ macro_rules! include_js_files {
   };
 }
 
-/// Helps embed JS files in an extension. Returns a vector of
-/// `ExtensionFileSource`, that represent the filename and source code. All
-/// specified files are rewritten into "ext:<extension_name>/<file_name>".
-///
-/// An optional "dir" option can be specified to prefix all files with a
-/// directory name.
-///
-/// See [`include_js_files!`] for details on available options.
-#[macro_export]
-macro_rules! include_lazy_loaded_js_files {
-  ($name:ident $( dir $dir:literal, )? $(
-    $s1:literal
-    $(with_specifier $s2:literal)?
-    $(= $config:tt)?
-  ),* $(,)?) => {
-    $crate::__extension_include_js_files_inner!(mode=loaded, name=$name, dir=$crate::__extension_root_dir!($($dir)?), $([
-      // These entries will be parsed in __extension_include_js_files_inner
-      $s1 $(with_specifier $s2)? $(= $config)?
-    ]),*)
-  };
-}
-
 /// Used for doctests only. Won't try to load anything from disk.
 #[doc(hidden)]
 #[macro_export]
@@ -1022,15 +937,14 @@ macro_rules! include_js_files_doctest {
 /// Source files declared on an extension are recorded by absolute path; their
 /// bytes are read from disk during snapshot creation and never embedded in the
 /// final binary. With a startup snapshot, the source is reachable via the
-/// snapshot bytes (for `esm`/`js`) or the residual lazy table emitted by the
-/// snapshot build (for `lazy_loaded_*`).
+/// snapshot bytes.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __extension_include_js_files_detect {
   ($($rest:tt)*) => { $crate::__extension_include_js_files_inner!(mode=loaded, $($rest)*) };
 }
 
-/// This is the core of the [`include_js_files!`] and [`include_lazy_loaded_js_files`] macros. The first
+/// This is the core of the [`include_js_files!`] macro. The first
 /// rule is the entry point that receives a list of unparsed file entries. Each entry is extracted and
 /// then parsed with the `@parse_item` rules.
 #[doc(hidden)]

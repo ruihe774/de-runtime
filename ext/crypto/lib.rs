@@ -84,7 +84,7 @@ deno_core::extension!(deno_crypto,
     subtle_crypto::SubtleCrypto,
     crypto_key::CryptoKey,
   ],
-  lazy_loaded_js = [ "00_crypto.ts" with_specifier "ext:deno_crypto/00_crypto.js" ],
+  esm = [ "ext:deno_crypto/00_crypto.js" = "00_crypto.ts" ],
   options = {
     maybe_seed: Option<u64>,
   },
