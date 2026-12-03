@@ -2,7 +2,6 @@
 
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 import {
   op_compression_finish,
@@ -38,6 +37,7 @@ webidl.converters.CompressionFormat = webidl.createEnumConverter(
 function convertChunk(chunk, prefix) {
   if (chunk === null) {
     const err = new TypeError("May not write null values to stream");
+    // @ts-expect-error: dynamic property or missing declaration
     err.code = "ERR_STREAM_NULL_VALUES";
     throw err;
   }
@@ -45,6 +45,7 @@ function convertChunk(chunk, prefix) {
     return webidl.converters.BufferSource(chunk, prefix, "chunk");
   } catch (err) {
     if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, err)) {
+      // @ts-expect-error: dynamic property or missing declaration
       err.code = "ERR_INVALID_ARG_TYPE";
     }
     throw err;

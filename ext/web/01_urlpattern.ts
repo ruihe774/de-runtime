@@ -2,7 +2,6 @@
 
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 import {
   op_urlpattern_parse,
@@ -251,6 +250,7 @@ class URLPattern {
       try {
         c.regexp = new SafeRegExp(c.regexpString, flags);
       } catch (e) {
+        // @ts-expect-error: dynamic property or missing declaration
         throw new TypeError(`${prefix}: ${key} is invalid; ${e.message}`);
       }
       components[i] = c;

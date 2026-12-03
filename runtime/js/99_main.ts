@@ -1,8 +1,12 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
+declare const Window: any;
+declare const DedicatedWorkerGlobalScope: any;
+
 // Remove Intl.v8BreakIterator because it is a non-standard API.
-delete Intl.v8BreakIterator;
+delete (Intl as any).v8BreakIterator;
 
 import { core, internals, primordials } from "ext:core/mod.js";
 const ops = core.ops;
@@ -59,8 +63,8 @@ const {
 } = primordials;
 
 function getSafeOwnPropertyDescriptors(object) {
-  const descriptors = ObjectGetOwnPropertyDescriptors(object);
-  const safeDescriptors = { __proto__: null };
+  const descriptors: any = ObjectGetOwnPropertyDescriptors(object);
+  const safeDescriptors: any = { __proto__: null };
   const keys = ReflectOwnKeys(descriptors);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
@@ -284,7 +288,7 @@ function dispatchWorkerMessage(data) {
 
   try {
     globalDispatchEvent(msgEvent);
-  } catch (e) {
+  } catch (e: any) {
     const errorEvent = new event.ErrorEvent("error", {
       cancelable: true,
       message: e.message,
@@ -335,7 +339,7 @@ async function pollForMessages() {
       // message reaches the stale handler and is lost. A synchronous
       // checkpoint can't help: V8 won't run microtasks reentrantly while we
       // are already inside one.
-      await new Promise((resolve) => queueMicrotask(() => resolve()));
+      await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
       if (isClosing) break;
       op_worker_maybe_wait_for_debugger();
       dispatchWorkerMessage(syncData);
@@ -585,7 +589,8 @@ function exposeUnstableFeaturesForWindowOrWorkerGlobalScope(unstableFeatures) {
   for (let i = 0; i <= featureIds.length; i++) {
     const featureId = featureIds[i];
     if (ArrayPrototypeIncludes(unstableFeatures, featureId)) {
-      const props = unstableForWindowOrWorkerGlobalScope[featureId];
+      const props =
+        (unstableForWindowOrWorkerGlobalScope as any)[featureId as any];
       core.defineGlobalProperties(globalThis, { ...props });
     }
   }
@@ -632,8 +637,8 @@ noopTest.afterAll = () => {};
 noopTest.sanitizer = () => {};
 const noopTestEach = () => () => {};
 noopTest.each = noopTestEach;
-noopTest.only.each = noopTestEach;
-noopTest.ignore.each = noopTestEach;
+(noopTest.only as any).each = noopTestEach;
+(noopTest.ignore as any).each = noopTestEach;
 // Build finalDenoNs without spreading denoNs: spread invokes every getter.
 // Use ObjectDefineProperties + getOwnPropertyDescriptors to preserve the
 // descriptors.
@@ -746,7 +751,7 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
       8: standalone,
     } = runtimeOptions;
 
-    denoNs.build.standalone = standalone;
+    (denoNs.build as any).standalone = standalone;
 
     removeImportedOps();
 
@@ -757,7 +762,7 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
     geometry.installCssParserFeatures();
 
     // Remove bootstrapping data from the global scope.
-    delete globalThis.__bootstrap;
+    delete (globalThis as any).__bootstrap;
     delete globalThis.bootstrap;
     hasBootstrapped = true;
 
@@ -765,7 +770,7 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
     // writable, so that they can mock it themselves if they like. If the flag was
     // set, define `globalThis.location`, using the provided value.
     if (location_ == null) {
-      mainRuntimeGlobalProperties.location = {
+      (mainRuntimeGlobalProperties as any).location = {
         writable: true,
         configurable: true,
       };
@@ -846,7 +851,7 @@ function bootstrapWorkerRuntime(
       8: standalone,
     } = runtimeOptions;
 
-    denoNs.build.standalone = standalone;
+    (denoNs.build as any).standalone = standalone;
 
     closeOnIdle = runtimeOptions[7];
 
@@ -856,7 +861,7 @@ function bootstrapWorkerRuntime(
     globalThis_ = globalThis;
 
     // Remove bootstrapping data from the global scope.
-    delete globalThis.__bootstrap;
+    delete (globalThis as any).__bootstrap;
     delete globalThis.bootstrap;
     hasBootstrapped = true;
 
@@ -888,7 +893,7 @@ function bootstrapWorkerRuntime(
       workerClose();
     });
 
-    runtimeStart(
+    (runtimeStart as any)(
       denoVersion,
       v8Version,
       tsVersion,
@@ -913,7 +918,7 @@ function bootstrapWorkerRuntime(
     }
 
     // Not available in workers
-    delete finalDenoNs.mainModule;
+    delete (finalDenoNs as any).mainModule;
 
     if (!ArrayPrototypeIncludes(unstableFeatures, unstableIds.unsafeProto)) {
       disableProtoAccessor();

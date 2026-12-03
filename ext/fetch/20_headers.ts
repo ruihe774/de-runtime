@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, primordials } from "ext:core/mod.js";
 const {
   ArrayFrom,
@@ -19,7 +20,7 @@ const {
   StringPrototypeReplaceAll,
   StringPrototypeCharCodeAt,
   TypeError,
-} = primordials;
+} = primordials as any;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
@@ -216,7 +217,7 @@ function appendHeaderToList(list, name, value) {
 
 // Used by constructors to initialize a fresh list. This intentionally appends
 // directly to `list`; callers must not use it to mutate guarded Headers.
-function fillHeaderList(list, object, prefix, context, opts) {
+function fillHeaderList(list, object, prefix, context, opts?) {
   // Fast path: initializing from an existing `Headers` object, e.g.
   // `new Response(body, otherResponse)` / `new Request(input, { headers })` /
   // `new Headers(headers)`. This is extremely common (frameworks reconstruct

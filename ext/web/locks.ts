@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 import {
   op_lock_manager_await_lock,
@@ -16,6 +15,7 @@ import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 const {
   PromisePrototypeThen,
+  // @ts-expect-error: dynamic property or missing declaration
   SafePromiseRace,
   StringFromCharCode,
   StringPrototypeCharCodeAt,

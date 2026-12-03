@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
   op_ws_check_permission_and_cancel_handle,
@@ -237,6 +238,8 @@ function emitWebSocketFrameError(ws, errorMessage) {
 }
 
 class WebSocket extends EventTarget {
+  [key: symbol]: any;
+
   constructor(url, initOrProtocols) {
     super();
     this[webidl.brand] = webidl.brand;
@@ -266,7 +269,7 @@ class WebSocket extends EventTarget {
 
     try {
       wsURL = new URL(url, getLocationHref());
-    } catch (e) {
+    } catch (e: any) {
       throw new DOMException(e.message, "SyntaxError");
     }
 

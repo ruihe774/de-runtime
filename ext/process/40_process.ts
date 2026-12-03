@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_kill,
@@ -89,6 +90,12 @@ async function runStatus(rid) {
 }
 
 class Process {
+  declare rid: any;
+  declare pid: any;
+  declare stdin: any;
+  declare stdout: any;
+  declare stderr: any;
+
   constructor(res) {
     this.rid = res.rid;
     this.pid = res.pid;
@@ -319,7 +326,7 @@ class ChildProcess {
     this[_stderrRid] = stderrRid;
 
     if (stdinRid !== null) {
-      this.#stdin = writableStreamForRid(stdinRid);
+      this.#stdin = (writableStreamForRid as any)(stdinRid);
     }
 
     if (stdoutRid !== null) {
@@ -564,7 +571,7 @@ function spawnSyncInner(command, {
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
     );
   }
-  const spawnArgs = {
+  const spawnArgs: any = {
     cmd: pathFromURL(command),
     args: ArrayPrototypeMap(args, String),
     cwd: pathFromURL(cwd),

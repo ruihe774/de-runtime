@@ -3,7 +3,6 @@
 // Shared by fetch and WebSocket. Keep the bridge in extension scope rather
 // than on Deno[Deno.internal], which user scripts can access.
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_base64_encode_from_buffer,

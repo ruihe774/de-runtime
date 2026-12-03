@@ -2,7 +2,6 @@
 
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 import { op_encode_binary_string } from "ext:core/ops";
 const {
@@ -131,6 +130,7 @@ class FileReader extends EventTarget {
             {
               const size = ArrayPrototypeReduce(
                 chunks,
+                // @ts-expect-error: untyped reduce accumulator
                 (p, i) => p + TypedArrayPrototypeGetByteLength(i),
                 0,
               );
@@ -153,9 +153,11 @@ class FileReader extends EventTarget {
               // 2. Let result be the result of package data given bytes, type, blob's type, and encodingName.
               const size = ArrayPrototypeReduce(
                 chunks,
+                // @ts-expect-error: untyped reduce accumulator
                 (p, i) => p + TypedArrayPrototypeGetByteLength(i),
                 0,
               );
+              // @ts-expect-error: overload typing
               const bytes = new Uint8Array(size);
               let offs = 0;
               for (let i = 0; i < chunks.length; ++i) {
@@ -291,6 +293,7 @@ class FileReader extends EventTarget {
       handlerWrapper.handler = value;
     } else {
       handlerWrapper = makeWrappedHandler(value);
+      // @ts-expect-error: primordials/call typing arity
       this.addEventListener(name, handlerWrapper);
     }
 
@@ -307,10 +310,13 @@ class FileReader extends EventTarget {
     webidl.assertBranded(this, FileReaderPrototype);
     switch (this[state]) {
       case "empty":
+        // @ts-expect-error: dynamic property or missing declaration
         return FileReader.EMPTY;
       case "loading":
+        // @ts-expect-error: dynamic property or missing declaration
         return FileReader.LOADING;
       case "done":
+        // @ts-expect-error: dynamic property or missing declaration
         return FileReader.DONE;
       default:
         throw new TypeError("Invalid state");
@@ -511,6 +517,7 @@ function makeWrappedHandler(handler) {
     }
     return FunctionPrototypeCall(
       wrappedHandler.handler,
+      // @ts-expect-error: untyped this
       this,
       ...new SafeArrayIterator(args),
     );

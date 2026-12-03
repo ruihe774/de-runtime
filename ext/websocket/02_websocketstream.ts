@@ -1,7 +1,14 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, primordials } from "ext:core/mod.js";
+
+declare const URL: any;
+declare const WritableStream: any;
+declare const ReadableStream: any;
+declare const setTimeout: any;
+declare const TextEncoder: any;
 import {
   op_ws_check_permission_and_cancel_handle,
   op_ws_close,
@@ -222,7 +229,7 @@ class WebSocketStream {
                 }
               },
               close: async () => {
-                this.close();
+                (this as any).close();
                 await this.closed;
               },
               abort: async (reason) => {
@@ -242,7 +249,7 @@ class WebSocketStream {
                     reason: reasonString,
                   });
                 } catch (_) {
-                  this.close();
+                  (this as any).close();
                 }
                 await this.closed;
               },
@@ -349,7 +356,7 @@ class WebSocketStream {
                     reason: reasonString,
                   });
                 } catch (_) {
-                  this.close();
+                  (this as any).close();
                 }
                 await this.closed;
               },

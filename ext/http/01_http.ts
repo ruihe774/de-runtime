@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_http_accept,
@@ -46,6 +47,8 @@ import {
   newInnerRequest,
 } from "ext:deno_fetch/23_request.js";
 import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
+
+declare const clearTimeout: any;
 import {
   getReadableStreamResourceBacking,
   readableStreamClose,
@@ -91,12 +94,12 @@ class HttpConn {
     let nextRequest;
     try {
       nextRequest = await op_http_accept(this.#rid);
-    } catch (error) {
+    } catch (error: any) {
       this.close();
       // A connection error seen here would cause disrupted responses to throw
       // a generic `BadResource` error. Instead store this error and replace
       // those with it.
-      this[connErrorSymbol] = error;
+      (this as any)[connErrorSymbol] = error;
       if (
         ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) ||
         ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error) ||
@@ -127,17 +130,17 @@ class HttpConn {
     // It will be closed automatically once the request has been handled and
     // the response has been sent.
     if (method !== "GET" && method !== "HEAD") {
-      body = readableStreamForRid(readStreamRid, false);
+      body = (readableStreamForRid as any)(readStreamRid, false);
     }
 
-    const innerRequest = newInnerRequest(
+    const innerRequest = (newInnerRequest as any)(
       method,
       url,
       () => op_http_headers(readStreamRid),
       body !== null ? new InnerBody(body) : null,
       false,
     );
-    const request = fromInnerRequest(
+    const request = (fromInnerRequest as any)(
       innerRequest,
       "immutable",
       false,
@@ -160,7 +163,7 @@ class HttpConn {
       core.tryClose(this.#rid);
       for (const rid of new SafeSetIterator(this.#managedResources)) {
         SetPrototypeDelete(this.#managedResources, rid);
-        core.tryClose(rid);
+        core.tryClose(rid as number);
       }
     }
   }
@@ -169,7 +172,7 @@ class HttpConn {
     core.tryClose(this.#rid);
     for (const rid of new SafeSetIterator(this.#managedResources)) {
       SetPrototypeDelete(this.#managedResources, rid);
-      core.tryClose(rid);
+      core.tryClose(rid as number);
     }
   }
 

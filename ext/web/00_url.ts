@@ -2,7 +2,6 @@
 
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 import {
   op_url_get_serialization,
@@ -72,6 +71,7 @@ function opUrlReparse(href, setter, value) {
     value,
     componentsBuf,
   );
+  // @ts-expect-error: primordials/call typing arity
   return getSerialization(status, href);
 }
 
@@ -135,6 +135,7 @@ class URLSearchParams {
       if (method !== undefined && method !== null) {
         if (typeof method !== "function") {
           const err = new TypeError("Query pairs must be iterable");
+          // @ts-expect-error: dynamic property or missing declaration
           err.code = "ERR_ARG_NOT_ITERABLE";
           throw err;
         }
@@ -146,6 +147,7 @@ class URLSearchParams {
           const err = new TypeError(
             "Each query pair must be an iterable [name, value] tuple",
           );
+          // @ts-expect-error: dynamic property or missing declaration
           err.code = "ERR_INVALID_TUPLE";
           throw err;
         }
@@ -156,6 +158,7 @@ class URLSearchParams {
             const err = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
+            // @ts-expect-error: dynamic property or missing declaration
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
@@ -169,6 +172,7 @@ class URLSearchParams {
             const err = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
+            // @ts-expect-error: dynamic property or missing declaration
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
@@ -183,6 +187,7 @@ class URLSearchParams {
             const err = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
+            // @ts-expect-error: dynamic property or missing declaration
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
@@ -282,6 +287,7 @@ class URLSearchParams {
       }
     }
     if (writeIdx !== list.length) {
+      // @ts-expect-error: primordials/call typing arity
       ArrayPrototypeSplice(list, writeIdx);
     }
     this.#updateUrlSearch();
@@ -382,6 +388,7 @@ class URLSearchParams {
     if (!found) {
       ArrayPrototypePush(list, [name, value]);
     } else if (writeIdx !== list.length) {
+      // @ts-expect-error: primordials/call typing arity
       ArrayPrototypeSplice(list, writeIdx);
     }
 
@@ -729,6 +736,7 @@ class URL {
     if (base !== undefined) {
       base = webidl.converters.DOMString(base, prefix, "Argument 2");
     }
+    // @ts-expect-error: dynamic pattern
     this[webidl.brand] = webidl.brand;
     if (base === undefined && parseSimpleSpecialUrl(url)) {
       this.#serialization = url;
@@ -757,6 +765,7 @@ class URL {
     // If initialized with webidl.createBranded, private properties are not be accessible,
     // so it is passed through the constructor
     const self = new this(skipInit);
+    // @ts-expect-error: dynamic pattern
     self[webidl.brand] = webidl.brand;
     self.#serialization = getSerialization(status, url, base);
     self.#updateComponents();
@@ -791,6 +800,7 @@ class URL {
     } = componentsBuf);
   }
 
+  // @ts-expect-error: symbol-keyed member vs index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -817,9 +827,11 @@ class URL {
   // See URLSearchParams: Node exposes this as a method so that the descriptor
   // lookup is not undefined. Deno's own inspector still prefers
   // Deno.privateCustomInspect, so this is effectively the same code path.
+  // @ts-expect-error: symbol-keyed member vs index signature
   [SymbolFor("nodejs.util.inspect.custom")](_depth, inspectOptions, inspect) {
     return this[SymbolFor("Deno.privateCustomInspect")](
       inspect,
+      // @ts-expect-error: primordials/call typing arity
       inspectOptions,
     );
   }
@@ -944,7 +956,9 @@ class URL {
     const prefix = "Failed to set 'href' on 'URL'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     value = webidl.converters.DOMString(value, prefix, "Argument 1");
+    // @ts-expect-error: primordials/call typing arity
     const status = opUrlParse(value);
+    // @ts-expect-error: primordials/call typing arity
     this.#serialization = getSerialization(status, value);
     this.#updateComponents();
     this.#updateSearchParams();

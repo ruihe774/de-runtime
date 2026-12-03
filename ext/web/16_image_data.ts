@@ -1,7 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
+// @ts-expect-error: op registered at runtime, not in ops.d.ts
 import { ImageData } from "ext:core/ops";
 const {
   ObjectDefineProperty,

@@ -1,6 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
+declare const TextEncoder: any;
+declare const TextEncoderStream: any;
+
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_fs_chdir,
@@ -499,7 +503,7 @@ async function lstat(path) {
 
 function lstatSync(path) {
   op_fs_lstat_sync(pathFromURL(path), statBuf);
-  return statStruct(statBuf);
+  return (statStruct as any)(statBuf);
 }
 
 async function stat(path) {
@@ -509,7 +513,7 @@ async function stat(path) {
 
 function statSync(path) {
   op_fs_stat_sync(pathFromURL(path), statBuf);
-  return statStruct(statBuf);
+  return (statStruct as any)(statBuf);
 }
 
 function coerceLen(len) {
@@ -722,7 +726,7 @@ class FsFile {
 
   statSync() {
     op_fs_file_stat_sync(this.#rid, statBuf);
-    return statStruct(statBuf);
+    return (statStruct as any)(statBuf);
   }
 
   async syncData() {
@@ -739,7 +743,7 @@ class FsFile {
 
   get readable() {
     if (this.#readable === undefined) {
-      this.#readable = streams.readableStreamForRid(this.#rid);
+      this.#readable = (streams as any).readableStreamForRid(this.#rid);
     }
     return this.#readable;
   }

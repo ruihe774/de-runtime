@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
 
 // Adapted from https://github.com/jsdom/webidl-conversions.
 // Copyright Domenic Denicola. Licensed under BSD-2-Clause License.
@@ -21,6 +21,7 @@ const {
   ArrayPrototypePush,
   ArrayPrototypeSlice,
   ArrayPrototypeSort,
+  // @ts-expect-error: missing from the primordials types
   ArrayIteratorPrototype,
   BigInt,
   BigIntAsIntN,
@@ -79,6 +80,7 @@ const {
   SetPrototypeAdd,
   String,
   StringPrototypeCharCodeAt,
+  // @ts-expect-error: missing from the primordials types
   StringPrototypeToWellFormed,
   Symbol,
   SymbolIterator,
@@ -100,7 +102,13 @@ const {
 // from `opts` -- never mutate -- so a shared frozen object is safe.
 const EMPTY_OPTS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
-function makeException(ErrorType, message, prefix, context, code = undefined) {
+function makeException(
+  ErrorType,
+  message,
+  prefix?,
+  context?,
+  code = undefined,
+) {
   const err = new ErrorType(
     `${prefix ? prefix + ": " : ""}${context ? context : "Value"} ${message}`,
   );
@@ -314,7 +322,7 @@ function createLongLongConversion(bitLength, { unsigned }) {
   };
 }
 
-const converters = [];
+const converters: any = [];
 
 converters.any = (V) => {
   return V;
@@ -531,7 +539,7 @@ converters.DataView = (
 
   if (
     !opts.allowShared &&
-    isSharedArrayBuffer(DataViewPrototypeGetBuffer(V))
+    isSharedArrayBuffer(DataViewPrototypeGetBuffer(V as any))
   ) {
     throw makeException(
       TypeError,
@@ -611,11 +619,11 @@ converters.ArrayBufferView = (
       "ERR_INVALID_ARG_TYPE",
     );
   }
-  let buffer;
+  let buffer: any;
   if (isTypedArray(V)) {
-    buffer = TypedArrayPrototypeGetBuffer(V);
+    buffer = TypedArrayPrototypeGetBuffer(V as any);
   } else {
-    buffer = DataViewPrototypeGetBuffer(V);
+    buffer = DataViewPrototypeGetBuffer(V as any);
   }
   if (!opts.allowShared && isSharedArrayBuffer(buffer)) {
     throw makeException(
@@ -636,11 +644,11 @@ converters.BufferSource = (
   opts = EMPTY_OPTS,
 ) => {
   if (ArrayBufferIsView(V)) {
-    let buffer;
+    let buffer: any;
     if (isTypedArray(V)) {
-      buffer = TypedArrayPrototypeGetBuffer(V);
+      buffer = TypedArrayPrototypeGetBuffer(V as any);
     } else {
-      buffer = DataViewPrototypeGetBuffer(V);
+      buffer = DataViewPrototypeGetBuffer(V as any);
     }
     if (!opts.allowShared && isSharedArrayBuffer(buffer)) {
       throw makeException(
@@ -727,7 +735,7 @@ converters["sequence<DOMString>"] = createSequenceConverter(
   converters.DOMString,
 );
 
-function requiredArguments(length, required, prefix, argNames) {
+function requiredArguments(length, required, prefix, argNames?) {
   if (length < required) {
     if (argNames !== undefined) {
       // Node-compatible error: ERR_MISSING_ARGS with a message that names the
@@ -746,7 +754,7 @@ function requiredArguments(length, required, prefix, argNames) {
         }
         formatted = `${joined}and "${argNames[n - 1]}"`;
       }
-      const err = new TypeError(
+      const err: any = new TypeError(
         `The ${formatted} argument${n === 1 ? "" : "s"} must be specified`,
       );
       err.code = "ERR_MISSING_ARGS";
@@ -755,7 +763,7 @@ function requiredArguments(length, required, prefix, argNames) {
     const errMsg = `${prefix ? prefix + ": " : ""}${required} argument${
       required === 1 ? "" : "s"
     } required, but only ${length} present`;
-    const err = new TypeError(errMsg);
+    const err: any = new TypeError(errMsg);
     err.code = "ERR_MISSING_ARGS";
     throw err;
   }
@@ -915,7 +923,7 @@ function createEnumConverter(name, values) {
     const S = String(V);
 
     if (!E.has(S)) {
-      const err = new TypeError(
+      const err: any = new TypeError(
         `${
           prefix ? prefix + ": " : ""
         }The provided value '${S}' is not a valid enum value of type ${name}`,
@@ -1256,7 +1264,7 @@ function invokeCallbackFunction(
   thisArg,
   returnValueConverter,
   prefix,
-  returnsPromise,
+  returnsPromise?,
 ) {
   try {
     const rv = ReflectApply(callable, thisArg, args);
@@ -1292,21 +1300,21 @@ function createBranded(Type) {
   return t;
 }
 
-function assertBranded(self, prototype, interfaceName) {
+function assertBranded(self, prototype, interfaceName?) {
   if (
     !ObjectPrototypeIsPrototypeOf(prototype, self) || self[brand] !== brand
   ) {
     const message = interfaceName === undefined
       ? "Illegal invocation"
       : `Value of "this" must be of type ${interfaceName}`;
-    const err = new TypeError(message);
+    const err: any = new TypeError(message);
     err.code = "ERR_INVALID_THIS";
     throw err;
   }
 }
 
 function illegalConstructor() {
-  const err = new TypeError("Illegal constructor");
+  const err: any = new TypeError("Illegal constructor");
   // Match Node's convention of attaching `code: 'ERR_ILLEGAL_CONSTRUCTOR'`
   // to TypeErrors thrown when end-user code attempts to construct a Web
   // Platform interface that disallows direct construction (parallel to
@@ -1347,7 +1355,7 @@ function mixinPairIterable(name, prototype, dataSymbol, keyKey, valueKey) {
     next() {
       const internal = this == null ? undefined : this[_iteratorInternal];
       if (!internal) {
-        const err = new TypeError(
+        const err: any = new TypeError(
           `Value of "this" must be of type ${name}Iterator`,
         );
         err.code = "ERR_INVALID_THIS";
@@ -1434,7 +1442,7 @@ function mixinPairIterable(name, prototype, dataSymbol, keyKey, valueKey) {
       // `TypeError [ERR_INVALID_ARG_TYPE]` rather than a generic
       // `ERR_MISSING_ARGS` / "Function failed to convert" error.
       if (typeof idlCallback !== "function") {
-        const err = new TypeError(
+        const err: any = new TypeError(
           `The "callback" argument must be of type function. Received ${
             idlCallback === null
               ? "null"

@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_http_drop_response_native as opHttpDropResponseNative,
@@ -42,7 +43,7 @@ const {
   SymbolIterator,
   TypeError,
   TypedArrayPrototypeGetSymbolToStringTag,
-} = primordials;
+} = primordials as any;
 
 const VCHAR = ["\x21-\x7E"];
 const OBS_TEXT = ["\x80-\xFF"];
@@ -481,6 +482,7 @@ function tryInitializeStaticResponseFast(response, init, bodyWithType) {
 function networkError(error) {
   const resp = newInnerResponse(0);
   resp.type = "error";
+  // @ts-expect-error: `error` is only set on network error responses
   resp.error = error;
   return resp;
 }
@@ -896,7 +898,7 @@ const webidlConvertersResponseInitFast = webidl
     init,
     prefix,
     context,
-    opts,
+    opts?,
   ) {
     if (init === undefined || init === null) {
       return { status: 200, statusText: "", headers: undefined };

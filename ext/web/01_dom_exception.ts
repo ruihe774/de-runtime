@@ -2,7 +2,6 @@
 
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 const {
   Error,
@@ -115,6 +114,7 @@ class DOMException {
     let name;
     if (options !== null && typeof options === "object") {
       name = webidl.converters.DOMString(
+        // @ts-expect-error: nullable options
         options.name,
         "Failed to construct 'DOMException'",
         "Argument 2",
@@ -122,6 +122,7 @@ class DOMException {
       if (ReflectHas(options, "cause")) {
         ObjectDefineProperty(error, "cause", {
           __proto__: null,
+          // @ts-expect-error: nullable options
           value: options.cause,
           configurable: true,
           writable: true,
@@ -154,6 +155,7 @@ class DOMException {
       writable: false,
     });
 
+    // @ts-expect-error: constructor returns a different object
     return error;
   }
 
@@ -174,6 +176,7 @@ class DOMException {
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     if (ObjectHasOwn(this, "stack")) {
+      // @ts-expect-error: dynamic property or missing declaration
       const stack = this.stack;
       if (typeof stack === "string") {
         return stack;

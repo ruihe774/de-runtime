@@ -1,6 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
+declare const AbortController: any;
+declare const Event: any;
+
 import { core, primordials } from "ext:core/mod.js";
 import { op_utf8_to_byte_string } from "ext:core/ops";
 const {
@@ -19,7 +23,7 @@ const {
   StringPrototypeStartsWith,
   StringPrototypeToLowerCase,
   SymbolFor,
-} = primordials;
+} = primordials as any;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
@@ -204,7 +208,7 @@ class EventSource extends EventTarget {
 
     try {
       url = new URL(url, getLocationHref()).href;
-    } catch (e) {
+    } catch (e: any) {
       throw new DOMException(e.message, "SyntaxError");
     }
 

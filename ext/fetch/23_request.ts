@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, internals, primordials } from "ext:core/mod.js";
 const {
   ArrayPrototypeMap,
@@ -19,7 +20,7 @@ const {
   Symbol,
   SymbolFor,
   TypeError,
-} = primordials;
+} = primordials as any;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
@@ -189,7 +190,7 @@ function cloneInnerRequest(request, skipBody = false) {
     body = request.body.clone();
   }
 
-  const cloned = {
+  const cloned: any = {
     method: request.method,
     headerList,
     body,
@@ -701,7 +702,7 @@ webidl.configureInterface(Request);
 const RequestPrototype = Request.prototype;
 markNotSerializable(RequestPrototype);
 mixinBody(RequestPrototype, _body, _mimeType);
-const requestJson = RequestPrototype.json;
+const requestJson = (RequestPrototype as any).json;
 ObjectDefineProperty(RequestPrototype, "json", {
   __proto__: null,
   value: function json() {

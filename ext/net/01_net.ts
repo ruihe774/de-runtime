@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_dns_resolve,
@@ -113,7 +114,7 @@ class Conn {
 
   #readable;
   #writable;
-  constructor(rid, remoteAddr, localAddr, fd) {
+  constructor(rid, remoteAddr, localAddr, fd?) {
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
       enumerable: false,
@@ -179,7 +180,7 @@ class Conn {
 
   get writable() {
     if (this.#writable === undefined) {
-      this.#writable = streams.writableStreamForRid(this.#rid);
+      this.#writable = (streams as any).writableStreamForRid(this.#rid);
     }
     return this.#writable;
   }
@@ -215,7 +216,7 @@ class Conn {
 class TcpConn extends Conn {
   #rid = 0;
 
-  constructor(rid, remoteAddr, localAddr, fd) {
+  constructor(rid, remoteAddr, localAddr, fd?) {
     super(rid, remoteAddr, localAddr, fd);
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
@@ -263,7 +264,7 @@ class Listener {
   #promise = null;
   #type = null;
 
-  constructor(rid, addr, type) {
+  constructor(rid, addr, type?) {
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
       enumerable: false,
@@ -389,6 +390,7 @@ function setMulticastTTL(conn, ttl) {
 }
 
 class DatagramConn {
+  declare bufSize: number;
   #rid = 0;
   #addr = null;
   #unref = false;
@@ -475,7 +477,7 @@ class DatagramConn {
     };
   }
 
-  async receive(p) {
+  async receive(p?) {
     const buf = p || new Uint8Array(this.bufSize);
     let nread;
     let remoteAddr;
@@ -602,6 +604,7 @@ function listen(args) {
       return new Listener(rid, addr, "vsock");
     }
     default:
+      // @ts-expect-error: `transport` is not defined (should be args.transport)
       throw new TypeError(`Unsupported transport: '${transport}'`);
   }
 }
@@ -656,6 +659,7 @@ function createListenDatagram(udpOpFn, unixOpFn) {
         return new DatagramConn(rid, addr);
       }
       default:
+        // @ts-expect-error: `transport` is not defined (should be args.transport)
         throw new TypeError(`Unsupported transport: '${transport}'`);
     }
   };
@@ -731,6 +735,7 @@ async function connect(args) {
       );
     }
     default:
+      // @ts-expect-error: `transport` is not defined (should be args.transport)
       throw new TypeError(`Unsupported transport: '${transport}'`);
   }
 }

@@ -2,7 +2,6 @@
 
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_blob_clone_part,
@@ -139,11 +138,15 @@ function processBlobParts(parts, endings) {
       size += ArrayBufferPrototypeGetByteLength(element);
     } else if (isTypedArray(element)) {
       const chunk = new Uint8Array(
+        // @ts-expect-error: typing of view types
         TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (element)),
+        // @ts-expect-error: typing of view types
         TypedArrayPrototypeGetByteOffset(/** @type {Uint8Array} */ (element)),
+        // @ts-expect-error: typing of view types
         TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ (element)),
       );
       size += TypedArrayPrototypeGetByteLength(
+        // @ts-expect-error: typing of view types
         /** @type {Uint8Array} */ (element),
       );
       ArrayPrototypePush(processedParts, BlobReference.fromUint8Array(chunk));
@@ -625,7 +628,9 @@ class BlobReference {
    * @param {number} size
    */
   constructor(id, size) {
+    // @ts-expect-error: dynamic property or missing declaration
     this._id = id;
+    // @ts-expect-error: dynamic property or missing declaration
     this.size = size;
     registry.register(this, id);
   }
@@ -652,6 +657,7 @@ class BlobReference {
    */
   slice(start, end) {
     const size = end - start;
+    // @ts-expect-error: dynamic property or missing declaration
     const id = op_blob_slice_part(this._id, {
       start,
       len: size,
@@ -664,6 +670,7 @@ class BlobReference {
    * @returns {AsyncGenerator<Uint8Array>}
    */
   async *stream() {
+    // @ts-expect-error: dynamic property or missing declaration
     yield op_blob_read_part(this._id);
 
     // let position = 0;
@@ -835,6 +842,7 @@ function createObjectURL(blob) {
     const err = new TypeError(
       `${prefix}: The "blob" argument must be an instance of Blob`,
     );
+    // @ts-expect-error: dynamic property or missing declaration
     err.code = "ERR_INVALID_ARG_TYPE";
     throw err;
   }
@@ -853,6 +861,7 @@ function revokeObjectURL(url) {
     const err = new TypeError(
       `${prefix}: 1 argument required, but only 0 present`,
     );
+    // @ts-expect-error: dynamic property or missing declaration
     err.code = "ERR_MISSING_ARGS";
     throw err;
   }
@@ -861,7 +870,9 @@ function revokeObjectURL(url) {
   op_blob_revoke_object_url(url);
 }
 
+// @ts-expect-error: dynamic property or missing declaration
 URL.createObjectURL = createObjectURL;
+// @ts-expect-error: dynamic property or missing declaration
 URL.revokeObjectURL = revokeObjectURL;
 
 function isBlob(obj) {

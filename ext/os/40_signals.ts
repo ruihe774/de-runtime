@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, primordials } from "ext:core/mod.js";
 import { op_signal_bind, op_signal_poll, op_signal_unbind } from "ext:core/ops";
 const {
@@ -75,7 +76,7 @@ async function loop(sigData) {
       return;
     }
     for (const listener of new SafeSetIterator(sigData.listeners)) {
-      listener();
+      (listener as any)();
     }
   }
 }

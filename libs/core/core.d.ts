@@ -23,6 +23,33 @@ declare global {
 }
 
 export namespace core {
+  // Members registered by `libs/core/*.js` and the extensions, not typed yet.
+  const registerCloneableResource: any;
+  const internalRidSymbol: any;
+  const abortWasmStreaming: any;
+  const cancelTimer: any;
+  const createSystemTimer: any;
+  const buildCustomError: any;
+  const internalFdSymbol: any;
+  const getCloneableDeserializers: any;
+  const hostObjectBrand: any;
+  const destructureError: any;
+  const createTimer: any;
+  const refTimer: any;
+  const unrefTimer: any;
+  const getAsyncContext: any;
+  const setAsyncContext: any;
+  const cancelRead: any;
+  const readAll: any;
+  const registerTransferableResource: any;
+  const getTransferableResource: any;
+  const evalContext: any;
+  const registerErrorClass: any;
+  const registerErrorBuilder: any;
+  const setReportExceptionCallback: any;
+  const setBuildInfo: any;
+  const wrapConsole: any;
+  const v8Console: any;
   /** Mark following promise as "ref", ie. event loop won't exit
    * until all "ref" promises are resolved. All async ops are "ref" by default. */
   function refOpPromise<T>(promise: Promise<T>): void;

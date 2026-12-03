@@ -8,7 +8,6 @@
 // - numeric timer IDs
 // - AsyncContext propagation across the callback boundary
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import { op_defer } from "ext:core/ops";
 const {
@@ -49,6 +48,7 @@ function checkThis(thisArg) {
  * Call a callback function after a delay.
  */
 function setTimeout(callback, timeout = 0, ...args) {
+  // @ts-expect-error: untyped this
   checkThis(this);
   if (typeof callback !== "function") {
     const unboundCallback = webidl.converters.DOMString(callback);
@@ -82,6 +82,7 @@ function setTimeout(callback, timeout = 0, ...args) {
  * Call a callback function repeatedly at a given interval.
  */
 function setInterval(callback, timeout = 0, ...args) {
+  // @ts-expect-error: untyped this
   checkThis(this);
   if (typeof callback !== "function") {
     const unboundCallback = webidl.converters.DOMString(callback);
@@ -113,6 +114,7 @@ function setInterval(callback, timeout = 0, ...args) {
  * Clear a timeout or interval.
  */
 function clearTimeout(id = 0) {
+  // @ts-expect-error: untyped this
   checkThis(this);
   id = webidl.converters.long(id);
   const timer = MapPrototypeGet(activeTimers, id);
@@ -126,6 +128,7 @@ function clearTimeout(id = 0) {
  * Clear a timeout or interval.
  */
 function clearInterval(id = 0) {
+  // @ts-expect-error: untyped this
   checkThis(this);
   id = webidl.converters.long(id);
   const timer = MapPrototypeGet(activeTimers, id);

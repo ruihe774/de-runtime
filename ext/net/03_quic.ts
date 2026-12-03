@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
   op_quic_connecting_0rtt,
@@ -239,7 +238,7 @@ class QuicIncoming {
     return op_quic_incoming_remote_addr_validated(this.#incoming);
   }
 
-  accept(options) {
+  accept(options?) {
     const tOptions = options ? transportOptions(options) : null;
     if (options?.zeroRtt) {
       const conn = op_quic_incoming_accept_0rtt(

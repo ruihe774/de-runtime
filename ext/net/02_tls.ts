@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
   op_net_accept_tls,
@@ -125,7 +126,7 @@ function loadTlsKeyPair(api, {
   keyFormat,
   cert,
   key,
-}) {
+}: any) {
   // TODO(mmastrac): remove this temporary symbol when the API lands
   if (arguments[1][resolverSymbol] !== undefined) {
     return createTlsKeyResolver(arguments[1][resolverSymbol]);
@@ -211,7 +212,7 @@ function startTlsInternal(
     keyPair = null,
     rejectUnauthorized,
     unsafelyDisableHostnameVerification,
-  },
+  }: any,
 ) {
   const { 0: rid, 1: localAddr, 2: remoteAddr } = op_tls_start({
     rid: conn[internalRidSymbol],
@@ -244,7 +245,7 @@ function createTlsKeyResolver(callback) {
             const resolved = loadTlsKeyPair("Deno.listenTls", key);
             op_tls_cert_resolver_resolve(lookup, sni, resolved);
           }
-        } catch (e) {
+        } catch (e: any) {
           op_tls_cert_resolver_resolve_error(lookup, sni, e.message);
         }
       })();

@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 import { op_now, op_time_origin } from "ext:core/ops";
 const {
@@ -201,6 +200,7 @@ class PerformanceEntry {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
+    // @ts-expect-error: dynamic pattern
     this[webidl.brand] = webidl.brand;
 
     this[_name] = name;
@@ -219,6 +219,7 @@ class PerformanceEntry {
     };
   }
 
+  // @ts-expect-error: symbol-keyed member vs index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -413,6 +414,7 @@ class PerformanceObserverEntryList {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
+    // @ts-expect-error: dynamic pattern
     this[webidl.brand] = webidl.brand;
     this[_entries] = entries;
   }
@@ -650,6 +652,7 @@ class Performance extends EventTarget {
 
   getEntries() {
     webidl.assertBranded(this, PerformancePrototype);
+    // @ts-expect-error: primordials/call typing arity
     return filterByNameType();
   }
 

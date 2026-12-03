@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import { op_fetch_custom_client } from "ext:core/ops";
 import { loadTlsKeyPair } from "ext:deno_net/02_tls.js";

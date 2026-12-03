@@ -4,9 +4,9 @@
 // file is a thin shim that wires the cppgc-wrapped `Console` class and the
 // inspect ops into the historical JS export surface.
 
-// @ts-nocheck: not type checked yet
 import { internals, primordials } from "ext:core/mod.js";
 import {
+  // @ts-expect-error: op registered at runtime, not in ops.d.ts
   Console as ConsoleWrap,
   op_console_css_to_ansi,
   op_console_format_value,
@@ -73,7 +73,9 @@ const {
   SymbolHasInstance,
   SymbolPrototypeValueOf,
   SymbolToStringTag,
+  // @ts-expect-error: dynamic property or missing declaration
   TypedArray,
+  // @ts-expect-error: dynamic property or missing declaration
   TypedArrayPrototype,
   TypeError,
   TypeErrorPrototype,
@@ -245,6 +247,7 @@ function createStylizeWithColor(styles, colors) {
 
 function getCwd() {
   try {
+    // @ts-expect-error: dynamic property or missing declaration
     return Deno.cwd();
   } catch {
     return undefined;
@@ -277,6 +280,7 @@ const intrinsics = {
     // real RegExp from the internal slots first (matches the old console).
     const re = ObjectPrototypeIsPrototypeOf(RegExpPrototype, this)
       ? this
+      // @ts-expect-error: overload typing
       : new SafeRegExp(this);
     return RegExpPrototypeToString(re);
   },
@@ -648,6 +652,7 @@ class Console {
       message,
     };
     ErrorCaptureStackTrace(err, this.trace);
+    // @ts-expect-error: dynamic property or missing declaration
     this.#printFunc(err.stack, 4);
     this.#printFunc("\n", 4);
   };

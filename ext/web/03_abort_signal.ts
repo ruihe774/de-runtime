@@ -1,8 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 const {
   ArrayIsArray,
@@ -52,7 +53,7 @@ const illegalConstructorKey = Symbol("illegalConstructorKey");
 // its WeakRef from each source signal's dependentSignals set.
 // This prevents unbounded growth of the set when .any() is called in a loop.
 const dependentSignalCleanupRegistry = new SafeFinalizationRegistry(
-  (prevent) => {
+  (prevent: any) => {
     const sourceSignal = WeakRefPrototypeDeref(prevent.ref);
     if (sourceSignal === undefined) return;
     const deps = sourceSignal[dependentSignals];
@@ -76,7 +77,7 @@ class AbortSignal extends EventTarget {
     // WebIDL machinery otherwise throws plain (code-less) TypeErrors.
     try {
       webidl.requiredArguments(arguments.length, 1, prefix);
-    } catch (e) {
+    } catch (e: any) {
       e.code = "ERR_INVALID_ARG_TYPE";
       throw e;
     }
@@ -86,7 +87,7 @@ class AbortSignal extends EventTarget {
     if (ArrayIsArray(signals)) {
       for (let i = 0; i < signals.length; i++) {
         if (!ObjectPrototypeIsPrototypeOf(AbortSignalPrototype, signals[i])) {
-          const err = new TypeError(
+          const err: any = new TypeError(
             `signals[${i}] is not of type AbortSignal.`,
           );
           err.code = "ERR_INVALID_ARG_TYPE";
@@ -96,7 +97,7 @@ class AbortSignal extends EventTarget {
     }
     try {
       return createDependentAbortSignal(signals, prefix);
-    } catch (e) {
+    } catch (e: any) {
       if (
         ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e) &&
         e.code === undefined
@@ -192,7 +193,7 @@ class AbortSignal extends EventTarget {
 
     if (algos !== null) {
       for (const algorithm of new SafeSetIterator(algos)) {
-        algorithm();
+        (algorithm as any)();
       }
     }
 
@@ -340,6 +341,7 @@ class AbortController {
   [signal] = new AbortSignal(illegalConstructorKey);
 
   constructor() {
+    // @ts-expect-error: webidl.brand is typed as a plain symbol
     this[webidl.brand] = webidl.brand;
   }
 
@@ -353,12 +355,14 @@ class AbortController {
     this[signal][signalAbort](reason);
   }
 
+  // @ts-expect-error: the brand assignment gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
         evaluate:
           ObjectPrototypeIsPrototypeOf(AbortControllerPrototype, this) &&
+          // @ts-expect-error: webidl.brand is typed as a plain symbol
           this[webidl.brand] === webidl.brand,
         keys: [
           "signal",

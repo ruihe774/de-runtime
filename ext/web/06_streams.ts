@@ -1,8 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
   op_pipe,
@@ -26,12 +27,9 @@ const {
   ArrayBuffer,
   ArrayBufferIsView,
   ArrayBufferPrototypeGetByteLength,
-  ArrayBufferPrototypeGetDetached,
   ArrayBufferPrototypeSlice,
-  ArrayBufferPrototypeTransferToFixedLength,
   ArrayPrototypeMap,
   ArrayPrototypePush,
-  AsyncGeneratorPrototype,
   BigInt64Array,
   BigUint64Array,
   DataView,
@@ -56,7 +54,6 @@ const {
   PromisePrototypeThen,
   PromiseReject,
   PromiseResolve,
-  PromiseWithResolvers,
   RangeError,
   ReflectApply,
   ReflectHas,
@@ -86,6 +83,13 @@ const {
   WeakMapPrototypeSet,
   queueMicrotask,
 } = primordials;
+// Not yet in the primordials type declarations.
+const {
+  ArrayBufferPrototypeGetDetached,
+  ArrayBufferPrototypeTransferToFixedLength,
+  AsyncGeneratorPrototype,
+  PromiseWithResolvers,
+} = primordials as any;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { structuredClone } from "ext:deno_web/02_structured_clone.js";
@@ -233,7 +237,7 @@ function setPromiseIsHandledToTrue(promise) {
  * @param {(reason: any) => TResult2 | PromiseLike<TResult2>=} rejectionHandler
  * @returns {Promise<TResult1 | TResult2>}
  */
-function transformPromiseWith(promise, fulfillmentHandler, rejectionHandler) {
+function transformPromiseWith(promise, fulfillmentHandler, rejectionHandler?) {
   return PromisePrototypeThen(promise, fulfillmentHandler, rejectionHandler);
 }
 
@@ -268,7 +272,7 @@ function uponRejection(promise, onRejected) {
  * @param {(reason: any) => TResult2 | PromiseLike<TResult2>=} onRejected
  * @returns {void}
  */
-function uponPromise(promise, onFulfilled, onRejected) {
+function uponPromise(promise, onFulfilled, onRejected?) {
   // Optimized: single .then() instead of double promise chain.
   // The original code was:
   //   PromisePrototypeThen(
@@ -401,17 +405,17 @@ function cloneAsUint8Array(O) {
   if (isTypedArray(O)) {
     return TypedArrayPrototypeSlice(
       new Uint8Array(
-        TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (O)),
-        TypedArrayPrototypeGetByteOffset(/** @type {Uint8Array} */ (O)),
-        TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ (O)),
+        TypedArrayPrototypeGetBuffer(O as any),
+        TypedArrayPrototypeGetByteOffset(O as any),
+        TypedArrayPrototypeGetByteLength(O as any),
       ),
     );
   } else {
     return TypedArrayPrototypeSlice(
       new Uint8Array(
-        DataViewPrototypeGetBuffer(/** @type {DataView} */ (O)),
-        DataViewPrototypeGetByteOffset(/** @type {DataView} */ (O)),
-        DataViewPrototypeGetByteLength(/** @type {DataView} */ (O)),
+        DataViewPrototypeGetBuffer(O as any),
+        DataViewPrototypeGetByteOffset(O as any),
+        DataViewPrototypeGetByteLength(O as any),
       ),
     );
   }
@@ -428,20 +432,20 @@ function cloneAsUint8Array(O) {
 function bufferSourceAsUint8Array(O) {
   if (isTypedArray(O)) {
     return new Uint8Array(
-      TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (O)),
-      TypedArrayPrototypeGetByteOffset(/** @type {Uint8Array} */ (O)),
-      TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ (O)),
+      TypedArrayPrototypeGetBuffer(O as any),
+      TypedArrayPrototypeGetByteOffset(O as any),
+      TypedArrayPrototypeGetByteLength(O as any),
     );
   }
   if (ArrayBufferIsView(O)) {
     return new Uint8Array(
-      DataViewPrototypeGetBuffer(/** @type {DataView} */ (O)),
-      DataViewPrototypeGetByteOffset(/** @type {DataView} */ (O)),
-      DataViewPrototypeGetByteLength(/** @type {DataView} */ (O)),
+      DataViewPrototypeGetBuffer(O as any),
+      DataViewPrototypeGetByteOffset(O as any),
+      DataViewPrototypeGetByteLength(O as any),
     );
   }
   if (isAnyArrayBuffer(O)) {
-    return new Uint8Array(/** @type {ArrayBuffer} */ (O));
+    return new Uint8Array(O as any);
   }
   throw new TypeError(
     "Expected ArrayBuffer or ArrayBufferView for write chunk",
@@ -455,13 +459,13 @@ function bufferSourceAsUint8Array(O) {
  */
 function bufferSourceByteLength(O) {
   if (isTypedArray(O)) {
-    return TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ (O));
+    return TypedArrayPrototypeGetByteLength(O as any);
   }
   if (ArrayBufferIsView(O)) {
-    return DataViewPrototypeGetByteLength(/** @type {DataView} */ (O));
+    return DataViewPrototypeGetByteLength(O as any);
   }
   if (isAnyArrayBuffer(O)) {
-    return ArrayBufferPrototypeGetByteLength(/** @type {ArrayBuffer} */ (O));
+    return ArrayBufferPrototypeGetByteLength(O as any);
   }
   throw new TypeError(
     "Expected ArrayBuffer or ArrayBufferView for write chunk",
@@ -1146,7 +1150,7 @@ function resourceForReadableStream(stream, length, onError) {
 const DEFAULT_CHUNK_SIZE = 64 * 1024; // 64 KiB
 
 // A finalization registry to clean up underlying resources that are GC'ed.
-const RESOURCE_REGISTRY = new SafeFinalizationRegistry((resource) => {
+const RESOURCE_REGISTRY = new SafeFinalizationRegistry((resource: any) => {
   if (typeof resource === "number") {
     core.tryClose(resource);
   } else {
@@ -1770,20 +1774,20 @@ function readableByteStreamControllerEnqueue(controller, chunk) {
 
   let buffer, byteLength, byteOffset;
   if (isTypedArray(chunk)) {
-    buffer = TypedArrayPrototypeGetBuffer(/** @type {Uint8Array}} */ (chunk));
+    buffer = TypedArrayPrototypeGetBuffer(chunk as any);
     byteLength = TypedArrayPrototypeGetByteLength(
-      /** @type {Uint8Array} */ (chunk),
+      chunk as any,
     );
     byteOffset = TypedArrayPrototypeGetByteOffset(
-      /** @type {Uint8Array} */ (chunk),
+      chunk as any,
     );
   } else {
-    buffer = DataViewPrototypeGetBuffer(/** @type {DataView} */ (chunk));
+    buffer = DataViewPrototypeGetBuffer(chunk as any);
     byteLength = DataViewPrototypeGetByteLength(
-      /** @type {DataView} */ (chunk),
+      chunk as any,
     );
     byteOffset = DataViewPrototypeGetByteOffset(
-      /** @type {DataView} */ (chunk),
+      chunk as any,
     );
   }
 
@@ -2445,9 +2449,9 @@ function readableByteStreamControllerPullInto(
   if (tag === undefined) {
     ctor = DataView;
     elementSize = 1;
-    buffer = DataViewPrototypeGetBuffer(/** @type {DataView} */ (view));
-    byteLength = DataViewPrototypeGetByteLength(/** @type {DataView} */ (view));
-    byteOffset = DataViewPrototypeGetByteOffset(/** @type {DataView} */ (view));
+    buffer = DataViewPrototypeGetBuffer(view as any);
+    byteLength = DataViewPrototypeGetByteLength(view as any);
+    byteOffset = DataViewPrototypeGetByteOffset(view as any);
   } else {
     switch (tag) {
       case "Int8Array":
@@ -2491,12 +2495,12 @@ function readableByteStreamControllerPullInto(
         throw new TypeError("unreachable");
     }
     elementSize = ctor.BYTES_PER_ELEMENT;
-    buffer = TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (view));
+    buffer = TypedArrayPrototypeGetBuffer(view as any);
     byteLength = TypedArrayPrototypeGetByteLength(
-      /** @type {Uint8Array} */ (view),
+      view as any,
     );
     byteOffset = TypedArrayPrototypeGetByteOffset(
-      /** @type {Uint8Array} */ (view),
+      view as any,
     );
   }
 
@@ -2771,17 +2775,17 @@ function readableByteStreamControllerRespondWithNewView(controller, view) {
 
   let buffer, byteLength, byteOffset;
   if (isTypedArray(view)) {
-    buffer = TypedArrayPrototypeGetBuffer(/** @type {Uint8Array}} */ (view));
+    buffer = TypedArrayPrototypeGetBuffer(view as any);
     byteLength = TypedArrayPrototypeGetByteLength(
-      /** @type {Uint8Array} */ (view),
+      view as any,
     );
     byteOffset = TypedArrayPrototypeGetByteOffset(
-      /** @type {Uint8Array} */ (view),
+      view as any,
     );
   } else {
-    buffer = DataViewPrototypeGetBuffer(/** @type {DataView} */ (view));
-    byteLength = DataViewPrototypeGetByteLength(/** @type {DataView} */ (view));
-    byteOffset = DataViewPrototypeGetByteOffset(/** @type {DataView} */ (view));
+    buffer = DataViewPrototypeGetBuffer(view as any);
+    byteLength = DataViewPrototypeGetByteLength(view as any);
+    byteOffset = DataViewPrototypeGetByteOffset(view as any);
   }
 
   assert(!isDetachedBuffer(buffer));
@@ -3239,7 +3243,7 @@ function readableStreamPipeTo(
   preventClose,
   preventAbort,
   preventCancel,
-  signal,
+  signal?,
 ) {
   assert(isReadableStream(source));
   assert(isWritableStream(dest));
@@ -3551,7 +3555,7 @@ function readableStreamPipeTo(
    * @param {boolean=} originalIsError
    * @param {any=} originalError
    */
-  function shutdownWithAction(action, originalIsError, originalError) {
+  function shutdownWithAction(action, originalIsError?, originalError?) {
     function doTheRest() {
       uponPromise(
         action(),
@@ -3579,7 +3583,7 @@ function readableStreamPipeTo(
    * @param {boolean=} isError
    * @param {any=} error
    */
-  function shutdown(isError, error) {
+  function shutdown(isError?, error?) {
     if (shuttingDown) {
       return;
     }
@@ -3718,7 +3722,7 @@ function readableStreamDefaultTee(stream, cloneForBranch2) {
   assert(typeof cloneForBranch2 === "boolean");
   const reader = acquireReadableStreamDefaultReader(stream);
   let reading = false;
-  let readAgain = false;
+  let readAgain: boolean = false;
   let canceled1 = false;
   let canceled2 = false;
   /** @type {any} */
@@ -3782,7 +3786,7 @@ function readableStreamDefaultTee(stream, cloneForBranch2) {
     }
 
     reading = false;
-    if (readAgain === true) {
+    if ((readAgain as boolean) === true) {
       pullAlgorithm();
     }
   }
@@ -3907,7 +3911,7 @@ function readableByteStreamTee(stream) {
       stream[_controller],
     ),
   );
-  let reader = acquireReadableStreamDefaultReader(stream);
+  let reader: any = acquireReadableStreamDefaultReader(stream);
   let reading = false;
   let readAgainForBranch1 = false;
   let readAgainForBranch2 = false;
@@ -4111,11 +4115,11 @@ function readableByteStreamTee(stream) {
         let byteLength;
         if (isTypedArray(chunk)) {
           byteLength = TypedArrayPrototypeGetByteLength(
-            /** @type {Uint8Array} */ (chunk),
+            chunk as any,
           );
         } else {
           byteLength = DataViewPrototypeGetByteLength(
-            /** @type {DataView} */ (chunk),
+            chunk as any,
           );
         }
         assert(byteLength === 0);
@@ -4368,11 +4372,11 @@ function setUpReadableByteStreamControllerFromUnderlyingSource(
 ) {
   const controller = new ReadableByteStreamController(_brand);
   /** @type {() => void} */
-  let startAlgorithm = _defaultStartAlgorithm;
+  let startAlgorithm: any = _defaultStartAlgorithm;
   /** @type {() => Promise<void>} */
-  let pullAlgorithm = _defaultPullAlgorithm;
+  let pullAlgorithm: any = _defaultPullAlgorithm;
   /** @type {(reason: any) => Promise<void>} */
-  let cancelAlgorithm = _defaultCancelAlgorithm;
+  let cancelAlgorithm: any = _defaultCancelAlgorithm;
   controller[_underlyingSource] = underlyingSource;
   controller[_underlyingSourceDict] = underlyingSourceDict;
   if (underlyingSourceDict.start !== undefined) {
@@ -4462,11 +4466,11 @@ function setUpReadableStreamDefaultControllerFromUnderlyingSource(
 ) {
   const controller = new ReadableStreamDefaultController(_brand);
   /** @type {() => Promise<void>} */
-  let startAlgorithm = _defaultStartAlgorithm;
+  let startAlgorithm: any = _defaultStartAlgorithm;
   /** @type {() => Promise<void>} */
-  let pullAlgorithm = _defaultPullAlgorithm;
+  let pullAlgorithm: any = _defaultPullAlgorithm;
   /** @type {(reason?: any) => Promise<void>} */
-  let cancelAlgorithm = _defaultCancelAlgorithm;
+  let cancelAlgorithm: any = _defaultCancelAlgorithm;
   controller[_underlyingSource] = underlyingSource;
   controller[_underlyingSourceDict] = underlyingSourceDict;
   if (underlyingSourceDict.start !== undefined) {
@@ -4569,7 +4573,7 @@ function setUpTransformStreamDefaultControllerFromTransformer(
   /** @type {TransformStreamDefaultController<O>} */
   const controller = new TransformStreamDefaultController(_brand);
   /** @type {(chunk: O, controller: TransformStreamDefaultController<O>) => Promise<void>} */
-  let transformAlgorithm = (chunk) => {
+  let transformAlgorithm: any = (chunk) => {
     try {
       transformStreamDefaultControllerEnqueue(controller, chunk);
     } catch (e) {
@@ -4578,8 +4582,8 @@ function setUpTransformStreamDefaultControllerFromTransformer(
     return PromiseResolve(undefined);
   };
   /** @type {(controller: TransformStreamDefaultController<O>) => Promise<void>} */
-  let flushAlgorithm = _defaultFlushAlgorithm;
-  let cancelAlgorithm = _defaultCancelAlgorithm;
+  let flushAlgorithm: any = _defaultFlushAlgorithm;
+  let cancelAlgorithm: any = _defaultCancelAlgorithm;
   if (transformerDict.transform !== undefined) {
     const transformCallback = transformerDict.transform;
     // Synchronous-transform fast path: a transform() that enqueues and returns
@@ -4707,12 +4711,12 @@ function setUpWritableStreamDefaultControllerFromUnderlyingSink(
 ) {
   const controller = new WritableStreamDefaultController(_brand);
   /** @type {(controller: WritableStreamDefaultController<W>) => any} */
-  let startAlgorithm = _defaultStartAlgorithm;
+  let startAlgorithm: any = _defaultStartAlgorithm;
   /** @type {(chunk: W, controller: WritableStreamDefaultController<W>) => Promise<void>} */
-  let writeAlgorithm = _defaultWriteAlgorithm;
-  let closeAlgorithm = _defaultCloseAlgorithm;
+  let writeAlgorithm: any = _defaultWriteAlgorithm;
+  let closeAlgorithm: any = _defaultCloseAlgorithm;
   /** @type {(reason?: any) => Promise<void>} */
-  let abortAlgorithm = _defaultAbortAlgorithm;
+  let abortAlgorithm: any = _defaultAbortAlgorithm;
 
   if (underlyingSinkDict.start !== undefined) {
     startAlgorithm = () =>
@@ -6559,14 +6563,14 @@ class ReadableStreamBYOBReader {
 
     let buffer, byteLength;
     if (isTypedArray(view)) {
-      buffer = TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (view));
+      buffer = TypedArrayPrototypeGetBuffer(view as any);
       byteLength = TypedArrayPrototypeGetByteLength(
-        /** @type {Uint8Array} */ (view),
+        view as any,
       );
     } else {
-      buffer = DataViewPrototypeGetBuffer(/** @type {DataView} */ (view));
+      buffer = DataViewPrototypeGetBuffer(view as any);
       byteLength = DataViewPrototypeGetByteLength(
-        /** @type {DataView} */ (view),
+        view as any,
       );
     }
     if (byteLength === 0) {
@@ -6591,7 +6595,7 @@ class ReadableStreamBYOBReader {
       return PromiseReject(new TypeError("options.min must be non-zero"));
     }
     if (isTypedArray(view)) {
-      if (options.min > TypedArrayPrototypeGetLength(view)) {
+      if (options.min > TypedArrayPrototypeGetLength(view as any)) {
         return PromiseReject(
           new RangeError("options.min must be smaller or equal to view's size"),
         );
@@ -6716,8 +6720,8 @@ class ReadableStreamBYOBRequest {
 
     let buffer, byteLength;
     if (isTypedArray(this[_view])) {
-      buffer = TypedArrayPrototypeGetBuffer(this[_view]);
-      byteLength = TypedArrayPrototypeGetByteLength(this[_view]);
+      buffer = TypedArrayPrototypeGetBuffer(this[_view] as any);
+      byteLength = TypedArrayPrototypeGetByteLength(this[_view] as any);
     } else {
       buffer = DataViewPrototypeGetBuffer(this[_view]);
       byteLength = DataViewPrototypeGetByteLength(this[_view]);
@@ -6745,7 +6749,7 @@ class ReadableStreamBYOBRequest {
 
     let buffer;
     if (isTypedArray(view)) {
-      buffer = TypedArrayPrototypeGetBuffer(view);
+      buffer = TypedArrayPrototypeGetBuffer(view as any);
     } else {
       buffer = DataViewPrototypeGetBuffer(view);
     }
@@ -6843,14 +6847,14 @@ class ReadableByteStreamController {
     chunk = webidl.converters.ArrayBufferView(chunk, prefix, arg1);
     let buffer, byteLength;
     if (isTypedArray(chunk)) {
-      buffer = TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (chunk));
+      buffer = TypedArrayPrototypeGetBuffer(chunk as any);
       byteLength = TypedArrayPrototypeGetByteLength(
-        /** @type {Uint8Array} */ (chunk),
+        chunk as any,
       );
     } else {
-      buffer = DataViewPrototypeGetBuffer(/** @type {DataView} */ (chunk));
+      buffer = DataViewPrototypeGetBuffer(chunk as any);
       byteLength = DataViewPrototypeGetByteLength(
-        /** @type {DataView} */ (chunk),
+        chunk as any,
       );
     }
     if (byteLength === 0) {
@@ -7171,14 +7175,14 @@ class TransformStream {
       "transformer",
     );
     if (transformerDict.readableType !== undefined) {
-      const err = new RangeError(
+      const err: any = new RangeError(
         `${prefix}: readableType transformers not supported`,
       );
       err.code = "ERR_INVALID_ARG_VALUE";
       throw err;
     }
     if (transformerDict.writableType !== undefined) {
-      const err = new RangeError(
+      const err: any = new RangeError(
         `${prefix}: writableType transformers not supported`,
       );
       err.code = "ERR_INVALID_ARG_VALUE";
@@ -7961,6 +7965,8 @@ function transformStreamTransferReceivingSteps(portR, portW) {
   return stream;
 }
 
+declare const MessageChannel: any;
+
 core.registerTransferableResource(
   "ReadableStream",
   (value) => {
@@ -8370,7 +8376,7 @@ ObjectDefineProperty(ReadableStreamPrototype, kNodeMessagingTransfer, {
   configurable: true,
   value() {
     if (!isReadableStream(this)) {
-      const error = new TypeError(
+      const error: any = new TypeError(
         'Value of "this" must be of type ReadableStream',
       );
       error.code = "ERR_INVALID_THIS";

@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
 
 import { internals, primordials } from "ext:core/mod.js";
 import { op_http_websocket_accept_header } from "ext:core/ops";
@@ -28,6 +28,10 @@ import {
 import { setEventTargetData } from "ext:deno_web/02_event.js";
 
 import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
+
+declare const clearTimeout: any;
+declare const Event: any;
+declare const ErrorEvent: any;
 
 const _ws = Symbol("[[associated_ws]]");
 
@@ -74,7 +78,7 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
   ];
 
   const protocolsStr = request.headers.get("sec-websocket-protocol") || "";
-  const protocols = StringPrototypeSplit(protocolsStr, ", ");
+  const protocols = (StringPrototypeSplit as any)(protocolsStr, ", ");
   if (protocols && options.protocol) {
     if (ArrayPrototypeIncludes(protocols, options.protocol)) {
       ArrayPrototypePush(r.headerList, [
@@ -102,7 +106,7 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
     WebSocket,
   } = webSocketMod;
 
-  const socket = createWebSocketBranded(WebSocket);
+  const socket = (createWebSocketBranded as any)(WebSocket);
   setEventTargetData(socket);
   socket[_role] = SERVER;
   // Nginx timeout is 60s, so default to a lower number: https://github.com/denoland/deno/pull/23985
@@ -118,7 +122,7 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
         const wsRid = await wsPromise;
 
         socket[_rid] = wsRid;
-        socket[_readyState] = WebSocket.OPEN;
+        socket[_readyState] = (WebSocket as any).OPEN;
         installServerInspector(socket, request.url);
         const event = new Event("open");
         socket.dispatchEvent(event);
@@ -157,7 +161,7 @@ const commaCharCode = StringPrototypeCharCodeAt(",", 0);
  */
 function buildCaseInsensitiveCommaValueFinder(checkText) {
   const charCodes = ArrayPrototypeMap(
-    StringPrototypeSplit(
+    (StringPrototypeSplit as any)(
       StringPrototypeToLowerCase(checkText),
       "",
     ),
@@ -193,7 +197,7 @@ function buildCaseInsensitiveCommaValueFinder(checkText) {
   /** @param value {string} */
   function hasWord(value) {
     for (let j = 0; j < charCodes.length; ++j) {
-      const { 0: cLower, 1: cUpper } = charCodes[j];
+      const { 0: cLower, 1: cUpper } = charCodes[j] as any;
       if (cLower === char || cUpper === char) {
         char = StringPrototypeCharCodeAt(value, ++i);
       } else {

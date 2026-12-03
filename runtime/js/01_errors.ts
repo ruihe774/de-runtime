@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 const { BadResource, Interrupted, NotCapable } = core;
 const { Error } = primordials;

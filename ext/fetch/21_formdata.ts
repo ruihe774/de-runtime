@@ -1,6 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
+declare const Headers: any;
+
 import { core, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
@@ -38,7 +41,7 @@ const {
   TypeError,
   TypedArrayPrototypeSubarray,
   Uint8Array,
-} = primordials;
+} = primordials as any;
 
 const entryList = Symbol("entry list");
 
@@ -66,7 +69,6 @@ function createEntry(name, value, filename) {
   }
   return {
     name,
-    // @ts-expect-error because TS is not smart enough
     value,
   };
 }
@@ -82,7 +84,7 @@ class FormData {
   [entryList] = [];
 
   /** @param {void} form */
-  constructor(form) {
+  constructor(form?) {
     if (form !== undefined) {
       webidl.illegalConstructor();
     }
@@ -95,7 +97,7 @@ class FormData {
    * @param {string} [filename]
    * @returns {void}
    */
-  append(name, valueOrBlobValue, filename) {
+  append(name, valueOrBlobValue, filename?) {
     webidl.assertBranded(this, FormDataPrototype);
     const prefix = "Failed to execute 'append' on 'FormData'";
     webidl.requiredArguments(arguments.length, 2, prefix);
@@ -263,6 +265,7 @@ class FormData {
     }
   }
 
+  // @ts-expect-error: the entry list symbol makes TS infer an index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     if (ObjectPrototypeIsPrototypeOf(FormDataPrototype, this)) {
       return `${this.constructor.name} ${
@@ -287,7 +290,7 @@ const ESCAPE_MAP = ObjectFreeze({
   '"': "%22",
 });
 
-function escape(str, isFilename) {
+function escape(str, isFilename?) {
   return StringPrototypeReplace(
     isFilename
       ? str
@@ -402,6 +405,9 @@ function decodeLatin1Bytes(bytes) {
 }
 
 class MultipartParser {
+  declare body: Uint8Array;
+  declare boundaryChars: Uint8Array;
+
   /**
    * @param {Uint8Array} body
    * @param {string | undefined} boundary

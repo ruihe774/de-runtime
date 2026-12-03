@@ -2,7 +2,6 @@
 
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 const {
   Symbol,

@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_net_listen_udp,
@@ -27,6 +26,7 @@ import * as fsEvents from "ext:runtime/40_fs_events.js";
 import * as processMod from "ext:deno_process/40_process.js";
 import * as signals from "ext:deno_os/40_signals.js";
 import * as tty from "ext:runtime/40_tty.js";
+// @ts-expect-error: module is registered at build time
 import { unstableIds } from "ext:deno_features/flags.js";
 
 const { ObjectFreeze, Float64Array } = primordials;

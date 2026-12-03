@@ -1,10 +1,11 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 // Interfaces 100% copied from Go.
 // Documentation liberally lifted from them too.
 // Thank you! We love Go! <3
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import { op_set_raw } from "ext:core/ops";
 const {
@@ -146,7 +147,7 @@ class Stdin {
 
   get readable() {
     if (this.#readable === undefined) {
-      this.#readable = streams.readableStreamForRid(this.#rid, false);
+      this.#readable = (streams as any).readableStreamForRid(this.#rid, false);
     }
     return this.#readable;
   }
@@ -200,7 +201,7 @@ class Stdout {
 
   get writable() {
     if (this.#writable === undefined) {
-      this.#writable = streams.writableStreamForRid(this.#rid);
+      this.#writable = (streams as any).writableStreamForRid(this.#rid);
     }
     return this.#writable;
   }
@@ -235,7 +236,7 @@ class Stderr {
 
   get writable() {
     if (this.#writable === undefined) {
-      this.#writable = streams.writableStreamForRid(this.#rid);
+      this.#writable = (streams as any).writableStreamForRid(this.#rid);
     }
     return this.#writable;
   }

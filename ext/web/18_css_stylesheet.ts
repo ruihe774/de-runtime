@@ -5,8 +5,8 @@
 // themselves are implemented in Rust as cppgc objects; this file only wires
 // up custom inspect output and WebIDL interface conventions.
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
+// @ts-expect-error: op registered at runtime, not in ops.d.ts
 import { CSSRule, CSSStyleSheet } from "ext:core/ops";
 const {
   ObjectDefineProperty,

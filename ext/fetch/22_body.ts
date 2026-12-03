@@ -1,6 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
+declare const ReadableStream: any;
+declare const Blob: any;
+
 import { core, primordials } from "ext:core/mod.js";
 const {
   BadResourcePrototype,
@@ -28,7 +32,7 @@ const {
   Uint8Array,
   WeakMapPrototypeGet,
   WeakMapPrototypeSet,
-} = primordials;
+} = primordials as any;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
@@ -88,6 +92,10 @@ function chunkToString(chunk) {
 }
 
 class InnerBody {
+  declare streamOrStatic: any;
+  declare source: any;
+  declare length: any;
+
   /**
    * @param {ReadableStream<Uint8Array> | { body: Uint8Array | string, consumed: boolean }} stream
    */

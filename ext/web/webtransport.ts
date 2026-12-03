@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
@@ -131,6 +130,7 @@ async function readVarint(reader) {
     new Uint8Array(TypedArrayPrototypeGetBuffer(b1), 1, size - 1),
   );
   return decodeVarint(
+    // @ts-expect-error: primordials/call typing arity
     new Uint8Array(TypedArrayPrototypeGetBuffer(bn, 0, size)),
   );
 }
@@ -196,8 +196,10 @@ class WebTransport {
 
       let parsedURL;
       try {
+        // @ts-expect-error: missing declaration
         parsedURL = new URL(url, getLocationHref());
       } catch (e) {
+        // @ts-expect-error: dynamic property or missing declaration
         throw new DOMException(e.message, "SyntaxError");
       }
 
@@ -242,6 +244,7 @@ class WebTransport {
       );
     }
 
+    // @ts-expect-error: primordials/call typing arity
     PromisePrototypeCatch(promise, () => this.#closed.resolve());
 
     promise = PromisePrototypeThen(
@@ -387,6 +390,7 @@ class WebTransport {
       );
       this.#incomingBidirectionalStreams = new ReadableStream({
         pull: async (controller) => {
+          // @ts-expect-error: dynamic property or missing declaration
           const { sessionId, reader } = await readerPromise;
           const { value: bidi, done } = await reader.read();
           if (done) {
@@ -454,6 +458,7 @@ class WebTransport {
       );
       this.#incomingUnidirectionalStreams = new ReadableStream({
         pull: async (controller) => {
+          // @ts-expect-error: dynamic property or missing declaration
           const { reader, sessionId } = await readerPromise;
           const { value: stream, done } = await reader.read();
           if (done) {
@@ -515,11 +520,13 @@ async function upgradeWebTransport(conn) {
     settingsTx,
     settingsRx,
   });
+  // @ts-expect-error: dynamic property or missing declaration
   wt.url = url;
   return wt;
 }
 
 function readableStream(stream) {
+  // @ts-expect-error: primordials/call typing arity
   return readableStreamForRid(
     getReadableStreamResourceBacking(stream).rid,
     false, // input stream already has cleanup
@@ -532,6 +539,7 @@ function readableStream(stream) {
 }
 
 function writableStream(stream) {
+  // @ts-expect-error: primordials/call typing arity
   return writableStreamForRid(
     getWritableStreamResourceBacking(stream).rid,
     false, // input stream already has cleanup
@@ -800,6 +808,7 @@ class WebTransportDatagramDuplexStream {
       value,
       "Failed to execute 'incomingMaxAge' on 'WebTransportDatagramDuplexStream'",
     );
+    // @ts-expect-error: missing declaration
     if (value < 0 || NumberIsNaN(value)) {
       throw new RangeError("incomingMaxAge cannot be negative");
     }
@@ -818,6 +827,7 @@ class WebTransportDatagramDuplexStream {
       value,
       "Failed to execute 'outgoingMaxAge' on 'WebTransportDatagramDuplexStream'",
     );
+    // @ts-expect-error: missing declaration
     if (value < 0 || NumberIsNaN(value)) {
       throw new RangeError("outgoingMaxAge cannot be negative");
     }
@@ -836,6 +846,7 @@ class WebTransportDatagramDuplexStream {
       value,
       "Failed to execute 'incomingHighWaterMark' on 'WebTransportDatagramDuplexStream'",
     );
+    // @ts-expect-error: missing declaration
     if (value < 0 || NumberIsNaN(value)) {
       throw new RangeError("incomingHighWaterMark cannot be negative");
     }
@@ -854,6 +865,7 @@ class WebTransportDatagramDuplexStream {
       value,
       "Failed to execute 'outgoingHighWaterMark' on 'WebTransportDatagramDuplexStream'",
     );
+    // @ts-expect-error: missing declaration
     if (value < 0 || NumberIsNaN(value)) {
       throw new RangeError("outgoingHighWaterMark cannot be negative");
     }
@@ -907,6 +919,7 @@ class WebTransportDatagramDuplexStream {
             const view = controller.byobRequest.view;
             if (
               ObjectPrototypeIsPrototypeOf(DataViewPrototype, view) ||
+              // @ts-expect-error: missing declaration
               TypedArrayPrototypeGetLength(view) < datagram.length
             ) {
               return PromiseReject(

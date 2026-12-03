@@ -1,11 +1,12 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 // This module follows most of the WHATWG Living Standard for the DOM logic.
 // Many parts of the DOM are not implemented in Deno, but the logic for those
 // parts still exists.  This means you will observe a lot of strange structures
 // and impossible logic branches based on what Deno currently supports.
 
-// @ts-nocheck: not type checked yet
 import { core, internals, primordials } from "ext:core/mod.js";
 const {
   ArrayPrototypeIncludes,
@@ -133,6 +134,11 @@ const _path = Symbol("[[path]]");
 const EMPTY_EVENT_INIT = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
 class Event {
+  declare static NONE: number;
+  declare static CAPTURING_PHASE: number;
+  declare static AT_TARGET: number;
+  declare static BUBBLING_PHASE: number;
+
   constructor(type, eventInitDict = EMPTY_EVENT_INIT) {
     this[_canceledFlag] = false;
     this[_stopPropagationFlag] = false;
@@ -516,7 +522,7 @@ function isShadowRoot(nodeImpl) {
 }
 
 function isSlottable(
-  /* nodeImpl, */
+  _nodeImpl?: any, /* nodeImpl, */
 ) {
   // TODO(marcosc90) currently there aren't any slottables nodes
   // https://dom.spec.whatwg.org/#concept-slotable
@@ -556,7 +562,7 @@ function appendToEventPath(
 function dispatch(
   targetImpl,
   eventImpl,
-  targetOverride,
+  targetOverride?,
 ) {
   let clearTargets = false;
   let activationTarget = null;
@@ -955,7 +961,7 @@ function addEventListenerOptionsConverter(V, prefix) {
     return { capture: !!V, once: false, passive: false };
   }
 
-  const options = {
+  const options: any = {
     capture: !!V.capture,
     once: !!V.once,
     passive: !!V.passive,
@@ -1194,6 +1200,7 @@ class ErrorEvent extends Event {
     this.#error = error;
   }
 
+  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1311,6 +1318,10 @@ function formatForRaw(value) {
 }
 
 class MessageEvent extends Event {
+  declare data: any;
+  declare ports: any;
+  declare origin: string;
+  declare lastEventId: string;
   #source = null;
 
   get source() {
@@ -1410,6 +1421,7 @@ class MessageEvent extends Event {
     }
   }
 
+  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1450,6 +1462,7 @@ class CustomEvent extends Event {
     return this.#detail;
   }
 
+  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1478,6 +1491,10 @@ ReflectDefineProperty(CustomEvent.prototype, "detail", {
 // ProgressEvent could also be used in other DOM progress event emits.
 // Current use is for FileReader.
 class ProgressEvent extends Event {
+  declare lengthComputable: boolean;
+  declare loaded: number;
+  declare total: number;
+
   constructor(type, eventInitDict = EMPTY_EVENT_INIT) {
     super(type, eventInitDict);
 
@@ -1486,6 +1503,7 @@ class ProgressEvent extends Event {
     this.total = eventInitDict?.total ?? 0;
   }
 
+  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1539,6 +1557,7 @@ class PromiseRejectionEvent extends Event {
     this.#reason = reason;
   }
 
+  // @ts-expect-error: SymbolToStringTag field gives the class a symbol index signature
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({
@@ -1571,7 +1590,7 @@ defineEnumerableProps(PromiseRejectionEvent, [
 const _eventHandlers = Symbol("eventHandlers");
 
 function makeWrappedHandler(handler, isSpecialErrorEventHandler) {
-  function wrappedHandler(evt) {
+  function wrappedHandler(this: any, evt) {
     if (typeof wrappedHandler.handler !== "function") {
       return;
     }
@@ -1704,7 +1723,7 @@ function checkThis(thisArg) {
 }
 
 // https://html.spec.whatwg.org/#dom-reporterror
-function reportError(error) {
+function reportError(this: any, error) {
   checkThis(this);
   const prefix = "Failed to execute 'reportError'";
   webidl.requiredArguments(arguments.length, 1, prefix);

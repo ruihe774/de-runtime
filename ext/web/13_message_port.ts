@@ -1,8 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_message_port_create_entangled,
@@ -243,6 +244,7 @@ class _MessagePortBase extends EventTarget {
         this[refMessagePort](false);
       }
     }
+    // @ts-expect-error: spread of an iterator into fixed parameters
     super.removeEventListener(...new SafeArrayIterator(args));
   }
 
@@ -252,6 +254,7 @@ class _MessagePortBase extends EventTarget {
         this[refMessagePort](true);
       }
     }
+    // @ts-expect-error: spread of an iterator into fixed parameters
     super.addEventListener(...new SafeArrayIterator(args));
   }
 }
@@ -428,7 +431,7 @@ class MessagePort extends _MessagePortBase {
         // through `queueMicrotask` to put the recv-loop continuation
         // strictly behind any user `once()` re-arm in the microtask
         // queue.
-        await new Promise((resolve) => queueMicrotask(() => resolve()));
+        await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
       }
       this[_enabled] = false;
     })();
@@ -483,7 +486,7 @@ class MessagePort extends _MessagePortBase {
     // down. Web MessagePort.close has no `cb` arg, so this is a strict
     // superset.
     if (typeof cb === "function") {
-      this.addEventListener("close", function once() {
+      this.addEventListener("close", function once(this: any) {
         this.removeEventListener("close", once);
         cb();
       });
@@ -526,8 +529,8 @@ class MessagePort extends _MessagePortBase {
         object: {
           active: getMessagePortId(this) !== null,
           refed: this[_refed],
-          onmessage: this.onmessage,
-          onmessageerror: this.onmessageerror,
+          onmessage: (this as any).onmessage,
+          onmessageerror: (this as any).onmessageerror,
         },
         evaluate: ObjectPrototypeIsPrototypeOf(MessagePortPrototype, this),
         keys: [
@@ -719,7 +722,9 @@ const FAST_STRING_MAX = 128;
 // is fully synchronous (no `await` between write and read), so a single shared
 // instance is safe.
 const fastF64 = new Float64Array(1);
-const fastF64Bytes = new Uint8Array(TypedArrayPrototypeGetBuffer(fastF64));
+const fastF64Bytes = new Uint8Array(
+  TypedArrayPrototypeGetBuffer(fastF64 as any),
+);
 
 function fastTag(tag) {
   const b = new Uint8Array(2);
@@ -1101,7 +1106,7 @@ function structuredClone(value, options) {
   if (options.transfer.length === 0) {
     try {
       return core.structuredClone(value);
-    } catch (e) {
+    } catch (e: any) {
       if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e)) {
         throw new DOMException(e.message, "DataCloneError");
       }

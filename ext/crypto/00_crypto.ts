@@ -1,5 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 // This module is intentionally thin: every WebCrypto algorithm body
 // (`SubtleCrypto.{digest,encrypt,decrypt,sign,verify,deriveBits,deriveKey,
 // importKey,exportKey,wrapKey,unwrapKey,generateKey,supports}`,
@@ -13,13 +15,15 @@
 // structured-clone resurrection callback, and the small `deriveBits`
 // forwarder that gives the spec-mandated `Function.length === 2`.
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import {
+  // @ts-expect-error: ops.d.ts lacks the cppgc classes
   Crypto,
+  // @ts-expect-error: ops.d.ts lacks the cppgc classes
   CryptoKey,
   op_crypto_is_seeded,
   op_crypto_random_uuid_batch,
+  // @ts-expect-error: ops.d.ts lacks the cppgc classes
   SubtleCrypto,
 } from "ext:core/ops";
 const {
@@ -248,7 +252,7 @@ const UUID_BATCH_SIZE = 128;
 let uuidBatchData;
 let uuidBatch = UUID_BATCH_SIZE;
 
-function randomUUID() {
+function randomUUID(this: any) {
   if (this !== cryptoSingleton || usesSeededRng) {
     return FunctionPrototypeCall(cppgcRandomUUID, this);
   }

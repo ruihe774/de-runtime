@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_create_worker,
@@ -116,7 +115,7 @@ class Worker extends EventTarget {
   // discarded. "CLOSED" means that we have received a control
   // indicating that the worker is no longer running, but there might
   // still be messages left to receive.
-  #status = "RUNNING";
+  #status: string = "RUNNING";
 
   constructor(specifier, options = EMPTY_OPTIONS) {
     super();
@@ -231,7 +230,7 @@ class Worker extends EventTarget {
       const { 0: type, 1: data } = await this.#controlPromise;
 
       // If terminate was called then we ignore all messages
-      if (this.#status === "TERMINATED") {
+      if ((this.#status as string) === "TERMINATED") {
         return;
       }
 
@@ -316,7 +315,7 @@ class Worker extends EventTarget {
         // otherwise the message reaches the stale handler and is lost. A
         // synchronous checkpoint can't help here: V8 won't run microtasks
         // reentrantly while we are already inside one.
-        await new Promise((resolve) => queueMicrotask(() => resolve()));
+        await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
         if (this.#status === "TERMINATED") return;
         if (!this.#dispatchWorkerMessage(syncData)) return;
       }
@@ -373,6 +372,7 @@ class Worker extends EventTarget {
     }
   }
 
+  // @ts-expect-error: EventTarget index signature conflicts with the symbol method
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
     return inspect(
       createFilteredInspectProxy({

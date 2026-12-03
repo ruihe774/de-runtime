@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { core } from "ext:core/mod.js";
 
 import * as event from "ext:deno_web/02_event.js";

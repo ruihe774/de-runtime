@@ -1,6 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 const { ObjectDefineProperty, Symbol } = primordials;
 

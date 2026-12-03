@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
+
 import { primordials } from "ext:core/mod.js";
 import {
   op_query_permission,
@@ -117,7 +118,7 @@ class PermissionStatus extends EventTarget {
   }
 
   [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
-    const object = { state: this.state, onchange: this.onchange };
+    const object: any = { state: this.state, onchange: this.onchange };
     if (this.partial) object.partial = this.partial;
     return `${this.constructor.name} ${inspect(object, inspectOptions)}`;
   }

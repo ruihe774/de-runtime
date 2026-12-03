@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-nocheck: not type checked yet
+// deno-lint-ignore-file no-explicit-any
 
 import { core, internals, primordials } from "ext:core/mod.js";
 const {
@@ -101,6 +101,13 @@ import {
 } from "ext:deno_web/06_streams.js";
 import { listen, listenOptionApiName } from "ext:deno_net/01_net.js";
 import { hasTlsKeyPairOptions, listenTls } from "ext:deno_net/02_tls.js";
+
+declare const console: any;
+declare const Deno: any;
+type Request = any;
+type Response = any;
+type AbortSignal = any;
+
 const _upgraded = Symbol("_upgraded");
 
 let legacyAbortWarned = false;
@@ -194,7 +201,6 @@ class InnerRequest {
     if (this.#context.legacyAbort) {
       if (success && this.#signalAccessed && !legacyAbortWarned) {
         legacyAbortWarned = true;
-        // deno-lint-ignore no-console
         console.warn(
           "Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort",
         );
@@ -337,7 +343,7 @@ class InnerRequest {
       // end-of-stream, is cancelled, or errors -- this keeps a background reader
       // that outlives the response working, since `InnerRequest.close()` no
       // longer force-closes a body that is still being read.
-      readableStreamForRid(
+      (readableStreamForRid as any)(
         this.#streamRid,
         true,
         undefined,
@@ -1054,7 +1060,7 @@ function serve(arg1, arg2) {
     );
   }
   if (options === undefined) {
-    options = { __proto__: null };
+    options = { __proto__: null } as any;
   }
 
   if (serveAddressOverrideConsumed) {
@@ -1070,7 +1076,7 @@ function serve(arg1, arg2) {
   if (overrideKind) {
     serveAddressOverrideConsumed = true;
 
-    let envOptions = duplicateListener
+    let envOptions: any = duplicateListener
       ? {
         __proto__: null,
         signal: options.signal,
@@ -1211,7 +1217,7 @@ function serveInner(options, handler) {
     );
   }
 
-  const listenOpts = {
+  const listenOpts: any = {
     hostname: options.hostname ?? "0.0.0.0",
     port: options.port ?? 8000,
     reusePort: options.reusePort ?? false,

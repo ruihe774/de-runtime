@@ -2,7 +2,6 @@
 
 // @ts-check
 
-// @ts-nocheck: not type checked yet
 import { primordials } from "ext:core/mod.js";
 const {
   ArrayPrototypeIncludes,
@@ -18,6 +17,7 @@ const {
   StringPrototypeEndsWith,
   Uint8Array,
   TypedArrayPrototypeGetLength,
+  // @ts-expect-error: dynamic property or missing declaration
   TypedArrayPrototypeIncludes,
 } = primordials;
 
@@ -201,8 +201,11 @@ function serializeMimeType(mimeType) {
   for (const param of new SafeMapIterator(mimeType.parameters)) {
     serialization += `;${param[0]}=`;
     let value = param[1];
+    // @ts-expect-error: typing of view types
     if (RegExpPrototypeExec(HTTP_TOKEN_CODE_POINT_RE, value) === null) {
+      // @ts-expect-error: overload typing
       value = StringPrototypeReplaceAll(value, "\\", "\\\\");
+      // @ts-expect-error: overload typing
       value = StringPrototypeReplaceAll(value, '"', '\\"');
       value = `"${value}"`;
     }
