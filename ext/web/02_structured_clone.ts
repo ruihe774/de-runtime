@@ -1,13 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../../core/lib.deno_core.d.ts" />
-/// <reference path="../../core/internal.d.ts" />
-/// <reference path="../web/internal.d.ts" />
-/// <reference path="../../cli/tsc/dts/lib.deno_web.d.ts" />
 
-(function () {
-const { core, primordials } = __bootstrap;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
 const {
   isArrayBuffer,
 } = core;
@@ -41,7 +37,7 @@ const {
   Float64Array,
 } = primordials;
 
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 const objectCloneMemo = new SafeWeakMap();
 
@@ -144,5 +140,4 @@ function structuredClone(value) {
   }
 }
 
-return { structuredClone };
-})();
+export { structuredClone };

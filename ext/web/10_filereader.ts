@@ -1,18 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference no-default-lib="true" />
-/// <reference path="../../core/lib.deno_core.d.ts" />
-/// <reference path="../../core/internal.d.ts" />
-/// <reference path="../webidl/internal.d.ts" />
-/// <reference path="../web/internal.d.ts" />
-/// <reference path="../../cli/tsc/dts/lib.deno_web.d.ts" />
-/// <reference path="./internal.d.ts" />
-/// <reference lib="esnext" />
 
-(function () {
-const { core, primordials } = __bootstrap;
-const { op_encode_binary_string } = core.ops;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import { op_encode_binary_string } from "ext:core/ops";
 const {
   ArrayPrototypePush,
   ArrayPrototypeReduce,
@@ -33,22 +25,14 @@ const {
   Uint8Array,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
-const { forgivingBase64Encode } = core.loadExtScript(
-  "ext:deno_web/00_infra.js",
-);
-const { EventTarget, ProgressEvent } = core.loadExtScript(
-  "ext:deno_web/02_event.js",
-);
-const { decode, TextDecoder } = core.loadExtScript(
-  "ext:deno_web/08_text_encoding.js",
-);
-const { parseMimeType } = core.loadExtScript("ext:deno_web/01_mimesniff.js");
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
-const { setTimeout } = core.loadExtScript("ext:deno_web/02_timers.js");
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import { forgivingBase64Encode } from "ext:deno_web/00_infra.js";
+import { EventTarget, ProgressEvent } from "ext:deno_web/02_event.js";
+import { decode, TextDecoder } from "ext:deno_web/08_text_encoding.js";
+import { parseMimeType } from "ext:deno_web/01_mimesniff.js";
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
+import { setTimeout } from "ext:deno_web/02_timers.js";
 
 const state = Symbol("[[state]]");
 const result = Symbol("[[result]]");
@@ -535,5 +519,4 @@ function makeWrappedHandler(handler) {
   return wrappedHandler;
 }
 
-return { FileReader };
-})();
+export { FileReader };

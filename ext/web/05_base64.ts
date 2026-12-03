@@ -1,21 +1,17 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../../core/internal.d.ts" />
-/// <reference path="../webidl/internal.d.ts" />
-/// <reference path="../web/internal.d.ts" />
-/// <reference lib="esnext" />
 
-(function () {
-const { core, primordials } = __bootstrap;
-const { op_base64_atob, op_base64_btoa } = core.ops;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import { op_base64_atob, op_base64_btoa } from "ext:core/ops";
 const {
   ObjectPrototypeIsPrototypeOf,
   TypeErrorPrototype,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 /**
  * @param {string} data
@@ -59,5 +55,4 @@ function btoa(data) {
   }
 }
 
-return { atob, btoa };
-})();
+export { atob, btoa };

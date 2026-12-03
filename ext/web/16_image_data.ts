@@ -1,18 +1,16 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-(function () {
-const { core, primordials } = __bootstrap;
-const { ImageData } = core.ops;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import { ImageData } from "ext:core/ops";
 const {
   ObjectDefineProperty,
   ObjectPrototypeIsPrototypeOf,
   SymbolFor,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
 
 const ImageDataPrototype = ImageData.prototype;
 
@@ -44,5 +42,4 @@ ObjectDefineProperty(
 );
 webidl.configureInterface(ImageData);
 
-return { ImageData, ImageDataPrototype };
-})();
+export { ImageData, ImageDataPrototype };

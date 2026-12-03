@@ -5,8 +5,8 @@
 // parts still exists.  This means you will observe a lot of strange structures
 // and impossible logic branches based on what Deno currently supports.
 
-(function () {
-const { core, internals, primordials } = __bootstrap;
+// @ts-nocheck: not type checked yet
+import { core, internals, primordials } from "ext:core/mod.js";
 const {
   ArrayPrototypeIncludes,
   ArrayPrototypeIndexOf,
@@ -41,8 +41,8 @@ const {
   TypeError,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 // Lazy-load createFilteredInspectProxy from console to avoid
 // circular dependency at load time. Only needed for custom inspect.
@@ -1731,15 +1731,15 @@ function reportError(error) {
 internals.defineEventHandler = defineEventHandler;
 internals.setEventTargetData = setEventTargetData;
 
-return {
+export {
   CloseEvent,
   CustomEvent,
   defineEventHandler,
   dispatch,
   ErrorEvent,
   Event,
-  eventTargetData,
   EventTarget,
+  eventTargetData,
   EventTargetPrototype,
   kResistStopImmediatePropagation,
   listenerCount,
@@ -1753,4 +1753,3 @@ return {
   setIsTrusted,
   setTarget,
 };
-})();

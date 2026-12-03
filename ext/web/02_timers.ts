@@ -8,9 +8,9 @@
 // - numeric timer IDs
 // - AsyncContext propagation across the callback boundary
 
-(function () {
-const { core, primordials } = __bootstrap;
-const { op_defer } = core.ops;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import { op_defer } from "ext:core/ops";
 const {
   createTimer,
   cancelTimer,
@@ -30,7 +30,7 @@ const {
   indirectEval,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
+import * as webidl from "ext:deno_webidl/00_webidl.js";
 
 // Map numeric timer IDs to internal core timer objects so clearTimeout /
 // clearInterval / refTimer / unrefTimer can look them up by id.
@@ -171,7 +171,7 @@ function defer(go) {
   PromisePrototypeThen(op_defer(), () => go());
 }
 
-return {
+export {
   clearInterval,
   clearTimeout,
   defer,
@@ -180,4 +180,3 @@ return {
   setTimeout,
   unrefTimer,
 };
-})();

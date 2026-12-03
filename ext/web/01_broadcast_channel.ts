@@ -1,10 +1,8 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/// <reference path="../../core/internal.d.ts" />
-
-(function () {
-const { core, primordials } = __bootstrap;
-const {
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import {
   op_broadcast_deserialize,
   op_broadcast_free,
   op_broadcast_recv,
@@ -12,7 +10,7 @@ const {
   op_broadcast_serialize,
   op_broadcast_subscribe,
   op_broadcast_unsubscribe,
-} = core.ops;
+} from "ext:core/ops";
 const {
   ArrayPrototypeIndexOf,
   ArrayPrototypePush,
@@ -23,18 +21,16 @@ const {
   Uint8Array,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
-const {
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import {
   defineEventHandler,
   EventTarget,
   setIsTrusted,
   setTarget,
-} = core.loadExtScript("ext:deno_web/02_event.js");
-const { defer } = core.loadExtScript("ext:deno_web/02_timers.js");
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
+} from "ext:deno_web/02_event.js";
+import { defer } from "ext:deno_web/02_timers.js";
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 const _name = Symbol("[[name]]");
 const _closed = Symbol("[[closed]]");
@@ -224,5 +220,4 @@ defineEventHandler(BroadcastChannel.prototype, "message");
 defineEventHandler(BroadcastChannel.prototype, "messageerror");
 const BroadcastChannelPrototype = BroadcastChannel.prototype;
 
-return { BroadcastChannel, refBroadcastChannel };
-})();
+export { BroadcastChannel, refBroadcastChannel };

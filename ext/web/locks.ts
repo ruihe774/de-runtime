@@ -1,8 +1,8 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-(function () {
-const { core, primordials } = __bootstrap;
-const {
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import {
   op_lock_manager_await_lock,
   op_lock_manager_await_steal,
   op_lock_manager_cancel,
@@ -10,10 +10,9 @@ const {
   op_lock_manager_query,
   op_lock_manager_release,
   op_lock_manager_request,
-} = core.ops;
-
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
+} from "ext:core/ops";
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 const {
   PromisePrototypeThen,
@@ -312,5 +311,4 @@ webidl.converters.LockOptions = webidl
 
 const locks = webidl.createBranded(LockManager);
 
-return { Lock, LockManager, locks };
-})();
+export { Lock, LockManager, locks };

@@ -1,17 +1,17 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-(function () {
-const { core, primordials } = __bootstrap;
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const {
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import {
   connectQuic,
   webtransportAccept,
   webtransportConnect,
-} = core.loadExtScript("ext:deno_net/03_quic.js");
-const { assert } = core.loadExtScript("ext:deno_web/00_infra.js");
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
-const { URLPrototype } = core.loadExtScript("ext:deno_web/00_url.js");
-const {
+} from "ext:deno_net/03_quic.js";
+import { assert } from "ext:deno_web/00_infra.js";
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
+import { URLPrototype } from "ext:deno_web/00_url.js";
+import {
   getReadableStreamResourceBacking,
   getWritableStreamResourceBacking,
   ReadableStream,
@@ -19,8 +19,8 @@ const {
   WritableStream,
   WritableStreamDefaultWriter,
   writableStreamForRid,
-} = core.loadExtScript("ext:deno_web/06_streams.js");
-const { getLocationHref } = core.loadExtScript("ext:deno_web/12_location.js");
+} from "ext:deno_web/06_streams.js";
+import { getLocationHref } from "ext:deno_web/12_location.js";
 
 const {
   ArrayBuffer,
@@ -1144,7 +1144,7 @@ webidl.converters.WebTransportErrorOptions = webidl.createDictionaryConverter(
   ],
 );
 
-return {
+export {
   upgradeWebTransport,
   WebTransport,
   WebTransportBidirectionalStream,
@@ -1154,4 +1154,3 @@ return {
   WebTransportSendGroup,
   WebTransportSendStream,
 };
-})();

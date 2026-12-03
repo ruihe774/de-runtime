@@ -5,19 +5,17 @@
 // themselves are implemented in Rust as cppgc objects; this file only wires
 // up custom inspect output and WebIDL interface conventions.
 
-(function () {
-const { core, primordials } = __bootstrap;
-const { CSSRule, CSSStyleSheet } = core.ops;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import { CSSRule, CSSStyleSheet } from "ext:core/ops";
 const {
   ObjectDefineProperty,
   ObjectPrototypeIsPrototypeOf,
   SymbolFor,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
 
 const CSSRulePrototype = CSSRule.prototype;
 const CSSStyleSheetPrototype = CSSStyleSheet.prototype;
@@ -51,10 +49,4 @@ defineCustomInspect(CSSStyleSheetPrototype, ["cssRules"]);
 webidl.configureInterface(CSSRule);
 webidl.configureInterface(CSSStyleSheet);
 
-return {
-  CSSRule,
-  CSSRulePrototype,
-  CSSStyleSheet,
-  CSSStyleSheetPrototype,
-};
-})();
+export { CSSRule, CSSRulePrototype, CSSStyleSheet, CSSStyleSheetPrototype };

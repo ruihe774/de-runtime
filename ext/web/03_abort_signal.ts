@@ -1,10 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../../core/internal.d.ts" />
 
-(function () {
-const { core, primordials } = __bootstrap;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
 const {
   ArrayIsArray,
   ArrayPrototypePush,
@@ -23,18 +22,16 @@ const {
   WeakRefPrototypeDeref,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { assert } = core.loadExtScript("ext:deno_web/00_infra.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
-const {
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { assert } from "ext:deno_web/00_infra.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import {
   defineEventHandler,
   Event,
   EventTarget,
   listenerCount,
   setIsTrusted,
-} = core.loadExtScript("ext:deno_web/02_event.js");
+} from "ext:deno_web/02_event.js";
 
 const add = Symbol("[[add]]");
 const signalAbort = Symbol("[[signalAbort]]");
@@ -459,7 +456,7 @@ function createDependentAbortSignal(signals, prefix) {
   return resultSignal;
 }
 
-return {
+export {
   AbortController,
   AbortSignal,
   AbortSignalPrototype,
@@ -470,4 +467,3 @@ return {
   signalAbort,
   timerId,
 };
-})();

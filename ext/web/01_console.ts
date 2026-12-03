@@ -1,14 +1,13 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/// <reference path="../../core/internal.d.ts" />
-
 // The console/inspect implementation lives in Rust (ext/web/console/); this
 // file is a thin shim that wires the cppgc-wrapped `Console` class and the
 // inspect ops into the historical JS export surface.
 
-(function () {
-const { core, internals, primordials } = __bootstrap;
-const {
+// @ts-nocheck: not type checked yet
+import { core, internals, primordials } from "ext:core/mod.js";
+import {
+  Console as ConsoleWrap,
   op_console_css_to_ansi,
   op_console_format_value,
   op_console_get_string_width,
@@ -18,8 +17,7 @@ const {
   op_console_parse_css_color,
   op_console_quote_string,
   op_console_strip_vt,
-  Console: ConsoleWrap,
-} = core.ops;
+} from "ext:core/ops";
 const {
   AggregateError,
   AggregateErrorPrototype,
@@ -728,7 +726,7 @@ internals.inspectArgs = inspectArgs;
 internals.parseCss = parseCss;
 internals.parseCssColor = parseCssColor;
 
-return {
+export {
   colors,
   Console,
   createFilteredInspectProxy,
@@ -741,8 +739,8 @@ return {
   getConsoleInspectOptions,
   getDefaultInspectOptions,
   getStderrNoColor,
-  getStringWidth,
   getStdoutNoColor,
+  getStringWidth,
   inspect,
   inspectArgs,
   quoteString,
@@ -750,4 +748,3 @@ return {
   stripVTControlCharacters,
   styles,
 };
-})();

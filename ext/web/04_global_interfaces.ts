@@ -1,16 +1,15 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../../core/internal.d.ts" />
 
-(function () {
-const { core, primordials } = __bootstrap;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
 const {
   Symbol,
   SymbolToStringTag,
   TypeError,
 } = primordials;
-const { EventTarget } = core.loadExtScript("ext:deno_web/02_event.js");
+import { EventTarget } from "ext:deno_web/02_event.js";
 
 const illegalConstructorKey = Symbol("illegalConstructorKey");
 
@@ -77,7 +76,7 @@ const workerGlobalScopeConstructorDescriptor = {
   writable: true,
 };
 
-return {
+export {
   DedicatedWorkerGlobalScope,
   dedicatedWorkerGlobalScopeConstructorDescriptor,
   Window,
@@ -85,4 +84,3 @@ return {
   WorkerGlobalScope,
   workerGlobalScopeConstructorDescriptor,
 };
-})();

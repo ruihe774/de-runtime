@@ -1,13 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../../core/internal.d.ts" />
-/// <reference path="../../core/lib.deno_core.d.ts" />
-/// <reference path="../web/internal.d.ts" />
-/// <reference path="../../cli/tsc/dts/lib.deno_web.d.ts" />
 
-(function () {
-const { core, primordials } = __bootstrap;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
 const {
   ArrayPrototypeIncludes,
   MapPrototypeGet,
@@ -25,7 +21,7 @@ const {
   TypedArrayPrototypeIncludes,
 } = primordials;
 
-const {
+import {
   assert,
   collectHttpQuotedString,
   collectSequenceOfCodepoints,
@@ -34,7 +30,7 @@ const {
   HTTP_WHITESPACE,
   HTTP_WHITESPACE_PREFIX_RE,
   HTTP_WHITESPACE_SUFFIX_RE,
-} = core.loadExtScript("ext:deno_web/00_infra.js");
+} from "ext:deno_web/00_infra.js";
 
 /**
  * @typedef MimeType
@@ -442,11 +438,10 @@ function sniffImage(mimeTypeString, byteSequence) {
   return mimeTypeString;
 }
 
-return {
+export {
   essence,
   extractMimeType,
   parseMimeType,
   serializeMimeType,
   sniffImage,
 };
-})();

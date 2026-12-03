@@ -1,9 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/// <reference path="../../core/internal.d.ts" />
-
-(function () {
-const { core, primordials } = __bootstrap;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
 const {
   Error,
   ObjectDefineProperties,
@@ -16,8 +14,8 @@ const {
   WeakMapPrototypeSet,
 } = primordials;
 
-const { URL } = core.loadExtScript("ext:deno_web/00_url.js");
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
+import { URL } from "ext:deno_web/00_url.js";
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 const locationConstructorKey = Symbol("locationConstructorKey");
 
@@ -436,7 +434,7 @@ const workerLocationDescriptor = {
   enumerable: true,
 };
 
-return {
+export {
   getLocationHref,
   locationConstructorDescriptor,
   locationDescriptor,
@@ -444,4 +442,3 @@ return {
   workerLocationConstructorDescriptor,
   workerLocationDescriptor,
 };
-})();

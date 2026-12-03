@@ -1,23 +1,12 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../webidl/internal.d.ts" />
-/// <reference path="./06_streams_types.d.ts" />
-/// <reference path="../../cli/tsc/dts/lib.deno_web.d.ts" />
-/// <reference lib="esnext" />
 
-(function () {
-const { core, internals, primordials } = __bootstrap;
-const {
-  isAnyArrayBuffer,
-  isArrayBuffer,
-  isSharedArrayBuffer,
-  isTypedArray,
-} = core;
-const {
-  // TODO(mmastrac): use readAll
-  op_read_all,
+// @ts-nocheck: not type checked yet
+import { core, internals, primordials } from "ext:core/mod.js";
+import {
   op_pipe,
+  op_read_all,
   op_readable_stream_resource_allocate,
   op_readable_stream_resource_allocate_sized,
   op_readable_stream_resource_await_close,
@@ -26,7 +15,13 @@ const {
   op_readable_stream_resource_write_buf,
   op_readable_stream_resource_write_error,
   op_readable_stream_resource_write_sync,
-} = core.ops;
+} from "ext:core/ops";
+const {
+  isAnyArrayBuffer,
+  isArrayBuffer,
+  isSharedArrayBuffer,
+  isTypedArray,
+} = core;
 const {
   ArrayBuffer,
   ArrayBufferIsView,
@@ -92,24 +87,18 @@ const {
   queueMicrotask,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { structuredClone } = core.loadExtScript(
-  "ext:deno_web/02_structured_clone.js",
-);
-const {
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { structuredClone } from "ext:deno_web/02_structured_clone.js";
+import {
   AbortSignalPrototype,
   add,
   newSignal,
   remove,
   signalAbort,
-} = core.loadExtScript("ext:deno_web/03_abort_signal.js");
+} from "ext:deno_web/03_abort_signal.js";
 
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
-const { assert, AssertionError } = core.loadExtScript(
-  "ext:deno_web/00_infra.js",
-);
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import { assert, AssertionError } from "ext:deno_web/00_infra.js";
 
 /** @template T */
 class Deferred {
@@ -8480,13 +8469,10 @@ ObjectDefineProperty(ReadableStreamBYOBRequestPrototype, kNodeWebStreamsType, {
   value: "ReadableStreamBYOBRequest",
 });
 
-return {
+export {
   _isClosedPromise,
   // Non-Public
   _state,
-  kNodeWebStreamsState,
-  kNodeWebStreamsType,
-  kNodeMessagingTransfer,
   // Exposed in global runtime scope
   acquireReadableStreamDefaultReader,
   bufferSourceAsUint8Array,
@@ -8500,18 +8486,19 @@ return {
   getReadableStreamResourceBacking,
   getReadableStreamStoredError,
   getWritableStreamResourceBacking,
+  isDetachedBuffer,
   isReadableByteStreamController,
   isReadableStream,
   isReadableStreamBYOBReader,
   isReadableStreamBYOBRequest,
-  isDetachedBuffer,
+  isReadableStreamDefaultReader,
   isReadableStreamDisturbed,
   isReadableStreamLocked,
-  isReadableStreamDefaultReader,
+  kNodeMessagingTransfer,
+  kNodeWebStreamsState,
+  kNodeWebStreamsType,
   ReadableByteStreamController,
-  ReadableStream,
-  ReadableStreamBYOBReader,
-  ReadableStreamBYOBRequest,
+  readableByteStreamControllerCallPullIfNeeded,
   readableByteStreamControllerClearAlgorithms,
   readableByteStreamControllerClearPendingPullIntos,
   readableByteStreamControllerClose,
@@ -8534,22 +8521,24 @@ return {
   readableByteStreamControllerRespondWithNewView,
   readableByteStreamControllerShiftPendingPullInto,
   readableByteStreamControllerShouldCallPull,
-  readableByteStreamControllerCallPullIfNeeded,
+  ReadableStream,
+  ReadableStreamBYOBReader,
+  ReadableStreamBYOBRequest,
   readableStreamCancel,
   readableStreamClose,
   readableStreamCollectIntoUint8Array,
+  ReadableStreamDefaultController,
   readableStreamDefaultControllerCallPullIfNeeded,
   readableStreamDefaultControllerCanCloseOrEnqueue,
   readableStreamDefaultControllerClearAlgorithms,
-  ReadableStreamDefaultController,
   readableStreamDefaultControllerClose,
   readableStreamDefaultControllerEnqueue,
   readableStreamDefaultControllerError,
   readableStreamDefaultControllerGetDesiredSize,
   readableStreamDefaultControllerHasBackpressure,
   readableStreamDefaultControllerShouldCallPull,
-  readableStreamDefaultReaderRead,
   ReadableStreamDefaultReader,
+  readableStreamDefaultReaderRead,
   readableStreamDisturb,
   readableStreamError,
   readableStreamForRid,
@@ -8560,10 +8549,10 @@ return {
   readableStreamGetNumReadRequests,
   readableStreamHasBYOBReader,
   readableStreamHasDefaultReader,
+  readableStreamPipeTo,
   ReadableStreamPrototype,
   readableStreamReaderGenericCancel,
   readableStreamReaderGenericRelease,
-  readableStreamPipeTo,
   readableStreamTee,
   readableStreamThrowIfErrored,
   resourceForReadableStream,
@@ -8581,4 +8570,3 @@ return {
   WritableStreamDefaultWriter,
   writableStreamForRid,
 };
-})();

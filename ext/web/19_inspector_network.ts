@@ -3,21 +3,19 @@
 // Shared by fetch and WebSocket. Keep the bridge in extension scope rather
 // than on Deno[Deno.internal], which user scripts can access.
 
-(function () {
-const { core, primordials } = __bootstrap;
-const {
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import {
   op_base64_encode_from_buffer,
   op_inspector_emit_network_event,
   op_inspector_network_enabled,
-} = core.ops;
+} from "ext:core/ops";
 const {
   JSONStringify,
   ObjectAssign,
   TypedArrayPrototypeGetByteLength,
 } = primordials;
-const { bufferSourceAsUint8Array } = core.loadExtScript(
-  "ext:deno_web/06_streams.js",
-);
+import { bufferSourceAsUint8Array } from "ext:deno_web/06_streams.js";
 
 function encodeNetworkData(data) {
   if (data == null) return undefined;
@@ -87,5 +85,4 @@ function getInspectorNetwork() {
   return op_inspector_network_enabled() ? network : null;
 }
 
-return { getInspectorNetwork };
-})();
+export { getInspectorNetwork };

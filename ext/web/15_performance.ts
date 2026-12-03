@@ -1,8 +1,8 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-(function () {
-const { core, primordials } = __bootstrap;
-const { op_now, op_time_origin } = core.ops;
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import { op_now, op_time_origin } from "ext:core/ops";
 const {
   ArrayIsArray,
   ArrayPrototypeFilter,
@@ -27,7 +27,7 @@ const {
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
+import * as webidl from "ext:deno_webidl/00_webidl.js";
 
 // Lazy-load structuredClone from 02_structured_clone
 let _structuredClone;
@@ -51,8 +51,8 @@ function getCreateFilteredInspectProxy() {
   return _createFilteredInspectProxy;
 }
 
-const { EventTarget } = core.loadExtScript("ext:deno_web/02_event.js");
-const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
+import { EventTarget } from "ext:deno_web/02_event.js";
+import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 const illegalConstructorKey = Symbol("illegalConstructorKey");
 let performanceEntries = [];
@@ -852,7 +852,7 @@ webidl.converters["Performance"] = webidl.createInterfaceConverter(
 
 const performance = new Performance(illegalConstructorKey);
 
-return {
+export {
   Performance,
   performance,
   PerformanceEntry,
@@ -862,4 +862,3 @@ return {
   PerformanceObserverEntryList,
   setTimeOrigin,
 };
-})();

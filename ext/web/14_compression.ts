@@ -1,17 +1,14 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../../core/lib.deno_core.d.ts" />
-/// <reference path="./internal.d.ts" />
-/// <reference path="../../cli/tsc/dts/lib.deno_web.d.ts" />
 
-(function () {
-const { core, primordials } = __bootstrap;
-const {
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import {
   op_compression_finish,
   op_compression_new,
   op_compression_write,
-} = core.ops;
+} from "ext:core/ops";
 const {
   SymbolFor,
   ObjectPrototypeIsPrototypeOf,
@@ -20,11 +17,9 @@ const {
   TypedArrayPrototypeGetByteLength,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
-const { TransformStream } = core.loadExtScript("ext:deno_web/06_streams.js");
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import { TransformStream } from "ext:deno_web/06_streams.js";
 
 webidl.converters.CompressionFormat = webidl.createEnumConverter(
   "CompressionFormat",
@@ -186,5 +181,4 @@ function maybeEnqueue(controller, output) {
 webidl.configureInterface(DecompressionStream);
 const DecompressionStreamPrototype = DecompressionStream.prototype;
 
-return { CompressionStream, DecompressionStream };
-})();
+export { CompressionStream, DecompressionStream };

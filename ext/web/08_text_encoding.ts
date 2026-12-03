@@ -1,22 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../../core/lib.deno_core.d.ts" />
-/// <reference path="../../core/internal.d.ts" />
-/// <reference path="../webidl/internal.d.ts" />
-/// <reference path="../../cli/tsc/dts/lib.deno_fetch.d.ts" />
-/// <reference path="../web/internal.d.ts" />
-/// <reference path="../../cli/tsc/dts/lib.deno_web.d.ts" />
-/// <reference lib="esnext" />
 
-(function () {
-const { core, primordials } = __bootstrap;
-const {
-  isDataView,
-  isSharedArrayBuffer,
-  isTypedArray,
-} = core;
-const {
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import {
   op_encoding_decode,
   op_encoding_decode_single,
   op_encoding_decode_utf8,
@@ -25,7 +13,12 @@ const {
   op_encoding_encode_into_fallback,
   op_encoding_new_decoder,
   op_encoding_normalize_label,
-} = core.ops;
+} from "ext:core/ops";
+const {
+  isDataView,
+  isSharedArrayBuffer,
+  isTypedArray,
+} = core;
 const {
   DataViewPrototypeGetBuffer,
   DataViewPrototypeGetByteLength,
@@ -47,10 +40,8 @@ const {
   Uint8Array,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
 
 class TextDecoder {
   /** @type {string} */
@@ -622,11 +613,10 @@ function BOMSniff(bytes) {
   return null;
 }
 
-return {
+export {
   decode,
   TextDecoder,
   TextDecoderStream,
   TextEncoder,
   TextEncoderStream,
 };
-})();

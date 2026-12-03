@@ -1,20 +1,17 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference path="../../core/internal.d.ts" />
-/// <reference path="../../core/lib.deno_core.d.ts" />
-/// <reference path="../webidl/internal.d.ts" />
 
-(function () {
-const { core, primordials } = __bootstrap;
-const {
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import {
   op_url_get_serialization,
   op_url_parse,
   op_url_parse_search_params,
   op_url_parse_with_base,
   op_url_reparse,
   op_url_stringify_search_params,
-} = core.ops;
+} from "ext:core/ops";
 const {
   ArrayFrom,
   ArrayPrototypeJoin,
@@ -38,13 +35,9 @@ const {
   Uint32Array,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
-const { markNotSerializable } = core.loadExtScript(
-  "ext:deno_web/13_message_port.js",
-);
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
+import { markNotSerializable } from "ext:deno_web/13_message_port.js";
 
 const _list = Symbol("list");
 const _urlObject = Symbol("url object");
@@ -1249,11 +1242,10 @@ webidl
     return webidl.converters.USVString(V, prefix, context, opts);
   };
 
-return {
+export {
   parseUrlEncoded,
   URL,
   URLPrototype,
   URLSearchParams,
   URLSearchParamsPrototype,
 };
-})();

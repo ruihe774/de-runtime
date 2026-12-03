@@ -1,24 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-check
-/// <reference no-default-lib="true" />
-/// <reference path="../../core/lib.deno_core.d.ts" />
-/// <reference path="../../core/internal.d.ts" />
-/// <reference path="../webidl/internal.d.ts" />
-/// <reference path="../web/internal.d.ts" />
-/// <reference path="../../cli/tsc/dts/lib.deno_web.d.ts" />
-/// <reference path="./internal.d.ts" />
-/// <reference lib="esnext" />
 
-(function () {
-const { core, primordials } = __bootstrap;
-const {
-  isAnyArrayBuffer,
-  isArrayBuffer,
-  isDataView,
-  isTypedArray,
-} = core;
-const {
+// @ts-nocheck: not type checked yet
+import { core, primordials } from "ext:core/mod.js";
+import {
   op_blob_clone_part,
   op_blob_create_object_url,
   op_blob_create_part,
@@ -27,7 +13,13 @@ const {
   op_blob_remove_part,
   op_blob_revoke_object_url,
   op_blob_slice_part,
-} = core.ops;
+} from "ext:core/ops";
+const {
+  isAnyArrayBuffer,
+  isArrayBuffer,
+  isDataView,
+  isTypedArray,
+} = core;
 const {
   ArrayBufferIsView,
   ArrayBufferPrototypeGetByteLength,
@@ -60,7 +52,7 @@ const {
   Uint8Array,
 } = primordials;
 
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
+import * as webidl from "ext:deno_webidl/00_webidl.js";
 // Defer loading the 208 KB `06_streams.js` polyfill: ReadableStream is
 // only constructed inside `Blob.stream()` (see usage below), so we don't
 // need to pay the parse cost at module body time.
@@ -83,10 +75,8 @@ function TextDecoderStream(...args) {
     ...new SafeArrayIterator(args),
   );
 }
-const { URL } = core.loadExtScript("ext:deno_web/00_url.js");
-const { createFilteredInspectProxy } = core.loadExtScript(
-  "ext:deno_web/01_console.js",
-);
+import { URL } from "ext:deno_web/00_url.js";
+import { createFilteredInspectProxy } from "ext:deno_web/01_console.js";
 
 // TODO(lucacasonato): this needs to not be hardcoded and instead depend on
 // host os.
@@ -899,7 +889,7 @@ function isBlob(obj) {
   return ObjectPrototypeIsPrototypeOf(BlobPrototype, obj);
 }
 
-return {
+export {
   Blob,
   blobFromObjectUrl,
   BlobPrototype,
@@ -909,4 +899,3 @@ return {
   isBlob,
   markFileBackedBlob,
 };
-})();
