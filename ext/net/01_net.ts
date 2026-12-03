@@ -604,8 +604,7 @@ function listen(args) {
       return new Listener(rid, addr, "vsock");
     }
     default:
-      // @ts-expect-error: `transport` is not defined (should be args.transport)
-      throw new TypeError(`Unsupported transport: '${transport}'`);
+      throw new TypeError(`Unsupported transport: '${args.transport}'`);
   }
 }
 
@@ -659,8 +658,7 @@ function createListenDatagram(udpOpFn, unixOpFn) {
         return new DatagramConn(rid, addr);
       }
       default:
-        // @ts-expect-error: `transport` is not defined (should be args.transport)
-        throw new TypeError(`Unsupported transport: '${transport}'`);
+        throw new TypeError(`Unsupported transport: '${args.transport}'`);
     }
   };
 }
@@ -735,8 +733,7 @@ async function connect(args) {
       );
     }
     default:
-      // @ts-expect-error: `transport` is not defined (should be args.transport)
-      throw new TypeError(`Unsupported transport: '${transport}'`);
+      throw new TypeError(`Unsupported transport: '${args.transport}'`);
   }
 }
 

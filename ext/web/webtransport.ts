@@ -40,6 +40,7 @@ const {
   FunctionPrototypeCall,
   BigInt,
   Number,
+  NumberIsNaN,
   ObjectPrototypeIsPrototypeOf,
   Promise,
   PromiseReject,
@@ -52,6 +53,7 @@ const {
   TypedArrayPrototypeGetBuffer,
   TypedArrayPrototypeGetByteLength,
   TypedArrayPrototypeGetByteOffset,
+  TypedArrayPrototypeGetLength,
   TypeError,
   Uint8Array,
 } = primordials;
@@ -808,7 +810,6 @@ class WebTransportDatagramDuplexStream {
       value,
       "Failed to execute 'incomingMaxAge' on 'WebTransportDatagramDuplexStream'",
     );
-    // @ts-expect-error: missing declaration
     if (value < 0 || NumberIsNaN(value)) {
       throw new RangeError("incomingMaxAge cannot be negative");
     }
@@ -827,7 +828,6 @@ class WebTransportDatagramDuplexStream {
       value,
       "Failed to execute 'outgoingMaxAge' on 'WebTransportDatagramDuplexStream'",
     );
-    // @ts-expect-error: missing declaration
     if (value < 0 || NumberIsNaN(value)) {
       throw new RangeError("outgoingMaxAge cannot be negative");
     }
@@ -846,7 +846,6 @@ class WebTransportDatagramDuplexStream {
       value,
       "Failed to execute 'incomingHighWaterMark' on 'WebTransportDatagramDuplexStream'",
     );
-    // @ts-expect-error: missing declaration
     if (value < 0 || NumberIsNaN(value)) {
       throw new RangeError("incomingHighWaterMark cannot be negative");
     }
@@ -865,7 +864,6 @@ class WebTransportDatagramDuplexStream {
       value,
       "Failed to execute 'outgoingHighWaterMark' on 'WebTransportDatagramDuplexStream'",
     );
-    // @ts-expect-error: missing declaration
     if (value < 0 || NumberIsNaN(value)) {
       throw new RangeError("outgoingHighWaterMark cannot be negative");
     }
@@ -919,7 +917,6 @@ class WebTransportDatagramDuplexStream {
             const view = controller.byobRequest.view;
             if (
               ObjectPrototypeIsPrototypeOf(DataViewPrototype, view) ||
-              // @ts-expect-error: missing declaration
               TypedArrayPrototypeGetLength(view) < datagram.length
             ) {
               return PromiseReject(
