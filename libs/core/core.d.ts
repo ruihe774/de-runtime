@@ -18,10 +18,14 @@ declare global {
   const __bootstrap: {
     core: typeof core;
     primordials: typeof primordials;
+    internals: any;
   };
 }
 
 export namespace core {
+  /** Loads a lazily loaded extension script (once) and returns its exports. */
+  function loadExtScript<T = any>(specifier: string): T;
+
   /** Mark following promise as "ref", ie. event loop won't exit
    * until all "ref" promises are resolved. All async ops are "ref" by default. */
   function refOpPromise<T>(promise: Promise<T>): void;
@@ -1190,9 +1194,18 @@ export namespace primordials {
   export const StringPrototypeRepeat: UncurryThis<
     typeof String.prototype.repeat
   >;
-  export const StringPrototypeReplace: UncurryThis<
-    typeof String.prototype.replace
-  >;
+  export const StringPrototypeReplace: {
+    (
+      string: string,
+      pattern: string | RegExp,
+      replacement: string,
+    ): string;
+    (
+      string: string,
+      pattern: string | RegExp,
+      replacer: (substring: string, ...args: any[]) => string,
+    ): string;
+  };
   export const StringPrototypeSearch: UncurryThis<
     typeof String.prototype.search
   >;
@@ -1250,9 +1263,18 @@ export namespace primordials {
   export const StringPrototypeValueOf: UncurryThis<
     typeof String.prototype.valueOf
   >;
-  export const StringPrototypeReplaceAll: UncurryThis<
-    typeof String.prototype.replaceAll
-  >;
+  export const StringPrototypeReplaceAll: {
+    (
+      string: string,
+      pattern: string | RegExp,
+      replacement: string,
+    ): string;
+    (
+      string: string,
+      pattern: string | RegExp,
+      replacer: (substring: string, ...args: any[]) => string,
+    ): string;
+  };
   export const Symbol: typeof globalThis.Symbol;
   export const SymbolLength: typeof Symbol.length;
   export const SymbolName: typeof Symbol.name;

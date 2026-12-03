@@ -3,48 +3,6 @@
 /// <reference no-default-lib="true" />
 /// <reference lib="esnext" />
 
-declare module "ext:deno_web/00_infra.js" {
-  function collectSequenceOfCodepoints(
-    input: string,
-    position: number,
-    condition: (char: string) => boolean,
-  ): {
-    result: string;
-    position: number;
-  };
-  const ASCII_DIGIT: string[];
-  const ASCII_UPPER_ALPHA: string[];
-  const ASCII_LOWER_ALPHA: string[];
-  const ASCII_ALPHA: string[];
-  const ASCII_ALPHANUMERIC: string[];
-  const HTTP_TAB_OR_SPACE: string[];
-  const HTTP_WHITESPACE: string[];
-  const HTTP_TOKEN_CODE_POINT: string[];
-  const HTTP_TOKEN_CODE_POINT_RE: RegExp;
-  const HTTP_QUOTED_STRING_TOKEN_POINT: string[];
-  const HTTP_QUOTED_STRING_TOKEN_POINT_RE: RegExp;
-  const HTTP_TAB_OR_SPACE_PREFIX_RE: RegExp;
-  const HTTP_TAB_OR_SPACE_SUFFIX_RE: RegExp;
-  const HTTP_WHITESPACE_PREFIX_RE: RegExp;
-  const HTTP_WHITESPACE_SUFFIX_RE: RegExp;
-  function httpTrim(s: string): string;
-  function regexMatcher(chars: string[]): string;
-  function byteUpperCase(s: string): string;
-  function byteLowerCase(s: string): string;
-  function collectHttpQuotedString(
-    input: string,
-    position: number,
-    extractValue: boolean,
-  ): {
-    result: string;
-    position: number;
-  };
-  function forgivingBase64Encode(data: Uint8Array): string;
-  function forgivingBase64Decode(data: string): Uint8Array;
-  function pathFromURL(pathOrURL: string | URL): string;
-  function serializeJSValueToJSONString(value: unknown): string;
-}
-
 declare module "ext:deno_web/01_dom_exception.js" {
   const DOMException: DOMException;
   const QuotaExceededError: QuotaExceededError;

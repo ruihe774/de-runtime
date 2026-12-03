@@ -70,9 +70,4 @@ function readLineFromStdinSync() {
   return core.decode(new Uint8Array(buf));
 }
 
-export {
-  alert,
-  confirm,
-  prompt,
-};
-
+export { alert, confirm, prompt };

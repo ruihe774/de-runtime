@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// @ts-check
-
 import { core, internals, primordials } from "ext:core/mod.js";
 import { op_base64_decode, op_base64_encode_from_buffer } from "ext:core/ops";
 const {

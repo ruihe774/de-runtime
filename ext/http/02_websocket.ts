@@ -1,5 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// @ts-nocheck: not type checked yet
+
 (function () {
 const { core, internals, primordials } = __bootstrap;
 const { op_http_websocket_accept_header } = core.ops;

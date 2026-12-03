@@ -85,6 +85,11 @@ jobs:
       - name: Lint JS/TS
         run: deno run -A --no-config tools/lint.js
 
+      # TypeScript 7 over `ext/` and `runtime/js/` (tsconfig.json), and the
+      # generated libs/core/ops.d.ts being up to date.
+      - name: Type check JS/TS
+        run: deno run -A --no-config tools/typecheck.js
+
       # CI only runs for main and pull requests: only a commit of main is released. Checked in
       # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
       - name: Check that the tag is on main
