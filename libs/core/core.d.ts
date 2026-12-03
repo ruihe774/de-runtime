@@ -386,9 +386,6 @@ export namespace core {
     props: PropertyDescriptorMap,
   ): void;
 
-  type LazyLoader<T> = () => T;
-  function createLazyLoader<T = unknown>(specifier: string): LazyLoader<T>;
-
   function createCancelHandle(): number;
 
   function encodeBinaryString(data: Uint8Array): string;

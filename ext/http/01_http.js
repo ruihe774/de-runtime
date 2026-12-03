@@ -45,9 +45,8 @@ const {
   fromInnerRequest,
   newInnerRequest,
 } = core.loadExtScript("ext:deno_fetch/23_request.js");
-const loadWebSocket = core.createLazyLoader(
-  "ext:deno_websocket/01_websocket.js",
-);
+const loadWebSocket = () =>
+  core.loadExtScript("ext:deno_websocket/01_websocket.js");
 const {
   getReadableStreamResourceBacking,
   readableStreamClose,

@@ -10,7 +10,7 @@
 //!   where `kind` is `"esm"` | `"lazy_esm"` | `"lazy_script"`.
 //!
 //! - `DENO_LOG_LAZY_LOAD=1` — print a short line to stderr each time a
-//!   `lazy_loaded_esm` module is loaded via `op_lazy_load_esm` or a
+//!   `lazy_loaded_esm` module is first imported or a
 //!   `lazy_loaded_js` script via `op_load_ext_script`. Use to see what
 //!   `deno run hello.js` actually evaluates at startup (i.e. what *fell
 //!   out* of the snapshot and is now paying parse/compile cost lazily).
@@ -158,7 +158,7 @@ pub(crate) fn record_lazy_script(scope: &mut v8::PinScope, to: &str) {
 
 /// Walk the current v8 stack and return the script name of the first user
 /// frame outside `ext:core/01_core.js` (which only contains the wrapper
-/// helpers `loadExtScript`/`createLazyLoader` and would otherwise mask every
+/// helper `loadExtScript` and would otherwise mask every
 /// real caller). Returns `None` if no such frame is found.
 fn caller_specifier(scope: &mut v8::PinScope) -> Option<String> {
   let stack = v8::StackTrace::current_stack_trace(scope, 32)?;

@@ -10,8 +10,8 @@ pub static CLI_SNAPSHOT: Option<&[u8]> = None;
 
 /// `(specifier, source)` pairs for every `lazy_loaded_js` / `lazy_loaded_esm`
 /// file that was *not* consumed during snapshot creation. These still need to
-/// be available at runtime for `core.loadExtScript()` / the createLazyLoader
-/// factory; consumed files live in the snapshot blob itself.
+/// be available at runtime for `core.loadExtScript()`; consumed files live in
+/// the snapshot blob itself.
 #[cfg(not(feature = "disable"))]
 mod residual {
   include!(concat!(env!("OUT_DIR"), "/EXTENSION_RESIDUAL_SOURCES.rs"));

@@ -646,7 +646,6 @@ function removeImportedOps() {
 // internal compatibility surface, but keep extension-loading capabilities on
 // the core object imported through `ext:core/mod.js`.
 const userVisibleCoreDescriptors = getSafeOwnPropertyDescriptors(core);
-delete userVisibleCoreDescriptors.createLazyLoader;
 delete userVisibleCoreDescriptors.loadExtScript;
 const userVisibleCore = ObjectFreeze(ObjectDefineProperties(
   { __proto__: null },

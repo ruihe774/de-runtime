@@ -79,8 +79,8 @@ fn create_cli_snapshot(
       println!("cargo:rerun-if-changed={}", file.path.display());
     }
     // Both lazy_loaded_js (loadExtScript -> v8::Script::compile on raw
-    // source) and lazy_loaded_esm (op_lazy_load_esm -> LazyEsmModuleLoader,
-    // which returns the source unchanged) skip transpilation at runtime.
+    // source) and lazy_loaded_esm (LazyEsmModuleLoader, which
+    // returns the source unchanged) skip transpilation at runtime.
     // The snapshot path applies extension_transpiler for consumed files;
     // for residuals we have to pre-transpile here so the runtime gets
     // parseable JS rather than TypeScript syntax.

@@ -2,13 +2,14 @@
 
 /// <reference path="../../core/internal.d.ts" />
 
-import { core, internals, primordials } from "ext:core/mod.js";
+(function () {
+const { core, internals, primordials } = __bootstrap;
 const {
   isAnyArrayBuffer,
   isArrayBuffer,
   internalRidSymbol,
 } = core;
-import {
+const {
   op_ws_check_permission_and_cancel_handle,
   op_ws_close,
   op_ws_create,
@@ -21,7 +22,7 @@ import {
   op_ws_send_binary_ab,
   op_ws_send_ping,
   op_ws_send_text,
-} from "ext:core/ops";
+} = core.ops;
 const {
   ArrayBufferIsView,
   ArrayIsArray,
@@ -1024,7 +1025,7 @@ function createWebSocketBranded() {
   return socket;
 }
 
-export {
+return {
   _eventLoop,
   _idleTimeoutDuration,
   _idleTimeoutTimeout,
@@ -1040,3 +1041,4 @@ export {
   SERVER,
   WebSocket,
 };
+})();

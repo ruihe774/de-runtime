@@ -62,7 +62,6 @@
     op_get_proxy_details,
     op_get_ext_import_meta_proto,
     op_drain_pending_rejections,
-    op_lazy_load_esm,
     op_load_ext_script,
     op_set_captured_bootstrap,
     op_get_shared_array_buffer_constructor,
@@ -957,17 +956,6 @@
     ObjectDefineProperties(target, safeProps);
   }
 
-  function createLazyLoader(specifier) {
-    let value;
-
-    return function lazyLoad() {
-      if (!value) {
-        value = op_lazy_load_esm(specifier);
-      }
-      return value;
-    };
-  }
-
   const loadedScripts = { __proto__: null };
 
   // Note: the Rust side of `op_load_ext_script` (in `libs/core/modules/map.rs`)
@@ -1289,7 +1277,6 @@
     propWritableLazyLoaded,
     propNonEnumerableLazyLoaded,
     defineGlobalProperties,
-    createLazyLoader,
     loadExtScript,
     createCancelHandle: () => op_cancel_handle(),
     getAsyncContext,

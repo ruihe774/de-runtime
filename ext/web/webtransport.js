@@ -1,12 +1,13 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-import { core, primordials } from "ext:core/mod.js";
+(function () {
+const { core, primordials } = __bootstrap;
 const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-import {
+const {
   connectQuic,
   webtransportAccept,
   webtransportConnect,
-} from "ext:deno_net/03_quic.js";
+} = core.loadExtScript("ext:deno_net/03_quic.js");
 const { assert } = core.loadExtScript("ext:deno_web/00_infra.js");
 const { DOMException } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
 const { URLPrototype } = core.loadExtScript("ext:deno_web/00_url.js");
@@ -1143,7 +1144,7 @@ webidl.converters.WebTransportErrorOptions = webidl.createDictionaryConverter(
   ],
 );
 
-export {
+return {
   upgradeWebTransport,
   WebTransport,
   WebTransportBidirectionalStream,
@@ -1153,3 +1154,4 @@ export {
   WebTransportSendGroup,
   WebTransportSendStream,
 };
+})();

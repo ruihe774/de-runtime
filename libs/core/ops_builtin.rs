@@ -111,7 +111,6 @@ builtin_ops! {
   ops_builtin_v8::op_timer_now,
   ops_builtin_v8::op_ref_op,
   ops_builtin_v8::op_unref_op,
-  ops_builtin_v8::op_lazy_load_esm,
   ops_builtin_v8::op_load_ext_script,
   ops_builtin_v8::op_set_captured_bootstrap,
   ops_builtin_v8::op_run_microtasks,

@@ -53,10 +53,9 @@ import { unstableIds } from "ext:deno_features/flags.js";
 
 const { ObjectDefineProperty, ObjectFreeze, Float64Array } = primordials;
 
-const loadQuic = core.createLazyLoader("ext:deno_net/03_quic.js");
-const loadWebTransport = core.createLazyLoader(
-  "ext:deno_web/webtransport.js",
-);
+const loadQuic = () => core.loadExtScript("ext:deno_net/03_quic.js");
+const loadWebTransport = () =>
+  core.loadExtScript("ext:deno_web/webtransport.js");
 
 // Each entry here is a property on `internals` (i.e. `Deno[Deno.internal]`)
 // that's defined at module body time by a `lazy_loaded_js` polyfill (e.g.

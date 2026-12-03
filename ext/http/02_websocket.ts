@@ -26,9 +26,8 @@ const {
 } = core.loadExtScript("ext:deno_fetch/23_response.js");
 const { setEventTargetData } = core.loadExtScript("ext:deno_web/02_event.js");
 
-const loadWebSocket = core.createLazyLoader(
-  "ext:deno_websocket/01_websocket.js",
-);
+const loadWebSocket = () =>
+  core.loadExtScript("ext:deno_websocket/01_websocket.js");
 
 const _ws = Symbol("[[associated_ws]]");
 

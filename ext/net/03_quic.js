@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
-import { core, internals, primordials } from "ext:core/mod.js";
-import {
+(function () {
+const { core, internals, primordials } = __bootstrap;
+const {
   op_quic_connecting_0rtt,
   op_quic_connecting_1rtt,
   op_quic_connection_accept_bi,
@@ -36,7 +37,7 @@ import {
   op_quic_send_stream_set_priority,
   op_webtransport_accept,
   op_webtransport_connect,
-} from "ext:core/ops";
+} = core.ops;
 const {
   getReadableStreamResourceBacking,
   getWritableStreamResourceBacking,
@@ -607,7 +608,7 @@ function connectQuic(options) {
 
 internals.getQuicStreamResourceCount = getQuicStreamResourceCount;
 
-export {
+return {
   connectQuic,
   QuicBidirectionalStream,
   QuicConn,
@@ -619,3 +620,4 @@ export {
   webtransportAccept,
   webtransportConnect,
 };
+})();

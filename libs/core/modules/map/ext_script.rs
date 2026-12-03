@@ -328,7 +328,7 @@ impl ModuleMap {
       // The module may be present in the map but not yet instantiated --
       // e.g. when this lazy load fires from inside a sibling module's
       // resolve-callback (a `synthetic_esm` backing script synchronously
-      // calling `op_lazy_load_esm` for a peer that the surrounding
+      // loading a peer that the surrounding
       // `RecursiveModuleLoad` has registered but not yet instantiated).
       // `get_module_namespace` requires Instantiated+, so drive the module
       // forward synchronously here.

@@ -2,8 +2,9 @@
 
 /// <reference path="../../core/internal.d.ts" />
 
-import { core, primordials } from "ext:core/mod.js";
-import {
+(function () {
+const { core, primordials } = __bootstrap;
+const {
   op_ws_check_permission_and_cancel_handle,
   op_ws_close,
   op_ws_create,
@@ -13,7 +14,7 @@ import {
   op_ws_next_event,
   op_ws_send_binary_async,
   op_ws_send_text_async,
-} from "ext:core/ops";
+} = core.ops;
 const {
   ArrayPrototypeJoin,
   ArrayPrototypeMap,
@@ -528,4 +529,5 @@ class WebSocketError extends DOMException {
 webidl.configureInterface(WebSocketError);
 const WebSocketErrorPrototype = WebSocketError.prototype;
 
-export { WebSocketError, WebSocketStream };
+return { WebSocketError, WebSocketStream };
+})();

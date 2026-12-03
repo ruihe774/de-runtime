@@ -636,7 +636,7 @@ fn lazy_loaded_esm_not_snapshotted_but_metadata_survives() {
       ["custom:lazy_mod" = { source = "export const value = 'lazy';" },]
   );
 
-  let mut runtime = JsRuntime::new(RuntimeOptions {
+  let runtime = JsRuntime::new(RuntimeOptions {
     startup_snapshot: Some(snapshot),
     extensions: vec![test_ext::init()],
     ..Default::default()
@@ -659,29 +659,6 @@ fn lazy_loaded_esm_not_snapshotted_but_metadata_survives() {
     assert!(
       module_map.has_lazy_esm_source("custom:lazy_mod"),
       "lazy_loaded_esm module should be in known_lazy_esm metadata"
-    );
-  }
-
-  // Verify: the module can be loaded on first access
-  runtime
-    .execute_script(
-      "test.js",
-      r#"
-      const mod = Deno.core.createLazyLoader("custom:lazy_mod")();
-      if (mod.value !== "lazy") throw new Error("expected 'lazy', got " + mod.value);
-      Deno.core.print("lazy ESM survived snapshot without being snapshotted\n");
-      "#,
-    )
-    .unwrap();
-
-  // After loading, the module IS in the module map
-  {
-    let module_map = runtime.main_realm().0.module_map();
-    assert!(
-      module_map
-        .get_id("custom:lazy_mod", RequestedModuleType::None)
-        .is_some(),
-      "lazy_loaded_esm module should now be in the module map after loading"
     );
   }
 }

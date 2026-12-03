@@ -166,11 +166,9 @@ deno_core::extension!(deno_web,
     image_data::ImageData,
     console::Console,
   ],
-  lazy_loaded_esm = [
+  lazy_loaded_js = [
     "locks.js",
     "webtransport.js",
-  ],
-  lazy_loaded_js = [
     "00_infra.js",
     "00_url.js",
     "01_broadcast_channel.js",

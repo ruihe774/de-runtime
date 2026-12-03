@@ -20,7 +20,7 @@ const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
 const globalInterfaces = core.loadExtScript(
   "ext:deno_web/04_global_interfaces.js",
 );
-const loadLocks = core.createLazyLoader("ext:deno_web/locks.js");
+const loadLocks = () => core.loadExtScript("ext:deno_web/locks.js");
 import {
   NavigatorUAData,
   navigatorUAData,

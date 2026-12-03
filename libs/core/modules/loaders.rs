@@ -433,7 +433,7 @@ impl ModuleLoader for ExtModuleLoader {
   }
 }
 
-/// A loader that is used in `op_lazy_load_esm` to load and execute
+/// A loader that is used to load and execute (on dynamic import)
 /// ES modules that were embedded in the binary using `lazy_loaded_esm`
 /// option in `extension!` macro.
 pub(crate) struct LazyEsmModuleLoader {
@@ -472,7 +472,7 @@ impl ModuleLoader for LazyEsmModuleLoader {
     let mut sources = self.sources.borrow_mut();
     // Mirror `ModuleMap::take_lazy_esm_source`: keep a cheap copy in the
     // map so concurrent loads of the same lazy specifier (e.g. one via
-    // `op_lazy_load_esm` from a `createLazyLoader(...)()` call inside an
+    // a synchronous lazy load from inside an
     // already-loading sibling, and one via static import from user code)
     // both succeed. `remove` here used to leave the second loader with
     // an empty entry, surfacing as "Unsupported scheme node" because the

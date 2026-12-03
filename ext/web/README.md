@@ -44,10 +44,8 @@ const messagePort = core.loadExtScript("ext:deno_web/13_message_port.js");
 const compression = core.loadExtScript("ext:deno_web/14_compression.js");
 const performance = core.loadExtScript("ext:deno_web/15_performance.js");
 const imageData = core.loadExtScript("ext:deno_web/16_image_data.js");
-const loadGeometry = core.createLazyLoader("ext:deno_web/geometry.js");
-const loadWebTransport = core.createLazyLoader("ext:deno_web/webtransport.js");
-const geometry = loadGeometry();
-const webTransport = loadWebTransport();
+const geometry = core.loadExtScript("ext:deno_web/17_geometry.js");
+const webTransport = core.loadExtScript("ext:deno_web/webtransport.js");
 ```
 
 Then assign the properties below to the global scope like this example:

@@ -70,7 +70,7 @@ const {
   QuotaExceededError,
 } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
 const abortSignal = core.loadExtScript("ext:deno_web/03_abort_signal.js");
-const loadLocks = core.createLazyLoader("ext:deno_web/locks.js");
+const loadLocks = () => core.loadExtScript("ext:deno_web/locks.js");
 // Global timers are the web implementation (ext:deno_web/02_timers.js); they
 // used to be lazily loaded from node:timers.
 const timers = core.loadExtScript("ext:deno_web/02_timers.js");
@@ -81,15 +81,12 @@ const loadImageData = () =>
   _imageDataMod ??
     (_imageDataMod = core.loadExtScript("ext:deno_web/16_image_data.js"));
 const geometry = core.loadExtScript("ext:deno_web/17_geometry.js");
-const loadWebSocket = core.createLazyLoader(
-  "ext:deno_websocket/01_websocket.js",
-);
-const loadWebSocketStream = core.createLazyLoader(
-  "ext:deno_websocket/02_websocketstream.js",
-);
-const loadWebTransport = core.createLazyLoader(
-  "ext:deno_web/webtransport.js",
-);
+const loadWebSocket = () =>
+  core.loadExtScript("ext:deno_websocket/01_websocket.js");
+const loadWebSocketStream = () =>
+  core.loadExtScript("ext:deno_websocket/02_websocketstream.js");
+const loadWebTransport = () =>
+  core.loadExtScript("ext:deno_web/webtransport.js");
 
 // https://developer.mozilla.org/en-US/docs/Web/API/WindowOrWorkerGlobalScope
 const windowOrWorkerGlobalScope = {
