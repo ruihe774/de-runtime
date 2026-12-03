@@ -169,7 +169,7 @@ deno_core::extension!(deno_web,
   lazy_loaded_js = [
     "locks.js",
     "webtransport.js",
-    "00_infra.js",
+    "00_infra.ts" with_specifier "ext:deno_web/00_infra.js",
     "00_url.js",
     "01_broadcast_channel.js",
     "01_console.js",

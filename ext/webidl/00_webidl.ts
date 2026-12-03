@@ -4,10 +4,7 @@
 // Copyright Domenic Denicola. Licensed under BSD-2-Clause License.
 // Original license at https://github.com/jsdom/webidl-conversions/blob/master/LICENSE.md.
 
-/// <reference path="../../core/internal.d.ts" />
-
-(function () {
-const { core, internals, primordials } = __bootstrap;
+import { core, internals, primordials } from "ext:core/mod.js";
 const {
   isArrayBuffer,
   isDataView,
@@ -1664,7 +1661,7 @@ internals.webidl = ObjectFreeze({
   }),
 });
 
-return {
+export {
   assertBranded,
   AsyncSequence,
   brand,
@@ -1689,4 +1686,3 @@ return {
   setlikeObjectWrap,
   type,
 };
-})();

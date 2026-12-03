@@ -35,7 +35,7 @@ extension!(runtime,
     "11_workers.js",
     "40_fs_events.js",
     "40_tty.js",
-    "41_prompt.js",
+    "41_prompt.ts" with_specifier "ext:runtime/41_prompt.js",
   ],
   customizer = |ext: &mut Extension| {
     #[cfg(not(feature = "exclude_runtime_main_js"))]
