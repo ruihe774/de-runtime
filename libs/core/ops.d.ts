@@ -424,6 +424,7 @@ export declare function op_quic_listener_stop(...args: any[]): any;
 export declare function op_quic_recv_stream_get_id(...args: any[]): any;
 export declare function op_quic_send_stream_get_id(...args: any[]): any;
 export declare function op_quic_send_stream_get_priority(...args: any[]): any;
+export declare function op_quic_send_stream_reset(...args: any[]): any;
 export declare function op_quic_send_stream_set_priority(...args: any[]): any;
 export declare function op_read(...args: any[]): any;
 export declare function op_read_all(...args: any[]): any;
