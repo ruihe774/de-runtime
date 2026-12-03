@@ -45,8 +45,7 @@ const {
   fromInnerRequest,
   newInnerRequest,
 } = core.loadExtScript("ext:deno_fetch/23_request.js");
-const loadWebSocket = () =>
-  core.loadExtScript("ext:deno_websocket/01_websocket.js");
+const webSocketMod = core.loadExtScript("ext:deno_websocket/01_websocket.js");
 const {
   getReadableStreamResourceBacking,
   readableStreamClose,
@@ -370,7 +369,7 @@ function createRespondWith(
           _role,
           _serverHandleIdleTimeout,
           SERVER,
-        } = loadWebSocket();
+        } = webSocketMod;
         const wsRid = await op_http_upgrade_websocket(
           readStreamRid,
         );

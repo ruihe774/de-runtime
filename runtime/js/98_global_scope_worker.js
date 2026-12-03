@@ -20,7 +20,7 @@ const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
 const globalInterfaces = core.loadExtScript(
   "ext:deno_web/04_global_interfaces.js",
 );
-const loadLocks = () => core.loadExtScript("ext:deno_web/locks.js");
+const locksMod = core.loadExtScript("ext:deno_web/locks.js");
 import {
   NavigatorUAData,
   navigatorUAData,
@@ -150,7 +150,7 @@ ObjectDefineProperties(WorkerNavigator.prototype, {
     enumerable: true,
     get() {
       webidl.assertBranded(this, WorkerNavigatorPrototype);
-      return loadLocks().locks;
+      return locksMod.locks;
     },
   },
   platform: {

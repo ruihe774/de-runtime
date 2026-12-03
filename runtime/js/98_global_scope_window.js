@@ -20,19 +20,12 @@ const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
 const globalInterfaces = core.loadExtScript(
   "ext:deno_web/04_global_interfaces.js",
 );
-const loadLocks = () => core.loadExtScript("ext:deno_web/locks.js");
+const locksMod = core.loadExtScript("ext:deno_web/locks.js");
 import {
   NavigatorUAData,
   navigatorUAData,
 } from "ext:runtime/97_navigator_user_agent_data.js";
-// `localStorage`, `sessionStorage`, `Storage`, `alert`/`confirm`/`prompt`,
-// and `navigator.gpu` are rarely accessed on the cold-start path. Their
-// implementations come from `lazy_loaded_js` polyfills that we don't want
-// to evaluate at snapshot build time. The descriptor entries below resolve
-// each polyfill on first read.
-let _prompt;
-const lazyPrompt = () =>
-  _prompt ?? (_prompt = core.loadExtScript("ext:runtime/41_prompt.js"));
+const promptMod = core.loadExtScript("ext:runtime/41_prompt.js");
 
 /**
  * @param {string} arch
@@ -158,7 +151,7 @@ ObjectDefineProperties(Navigator.prototype, {
     enumerable: true,
     get() {
       webidl.assertBranded(this, NavigatorPrototype);
-      return loadLocks().locks;
+      return locksMod.locks;
     },
   },
   platform: {
@@ -190,9 +183,9 @@ const mainRuntimeGlobalProperties = {
   Navigator: core.propNonEnumerable(Navigator),
   navigator: core.propGetterOnly(() => navigator),
   NavigatorUAData: core.propNonEnumerable(NavigatorUAData),
-  alert: core.propWritableLazyLoaded((p) => p.alert, lazyPrompt),
-  confirm: core.propWritableLazyLoaded((p) => p.confirm, lazyPrompt),
-  prompt: core.propWritableLazyLoaded((p) => p.prompt, lazyPrompt),
+  alert: core.propWritable(promptMod.alert),
+  confirm: core.propWritable(promptMod.confirm),
+  prompt: core.propWritable(promptMod.prompt),
 };
 
 export { mainRuntimeGlobalProperties, memoizeLazy };

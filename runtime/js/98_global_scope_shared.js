@@ -4,9 +4,8 @@ import { core, internals, primordials } from "ext:core/mod.js";
 const { SafeArrayIterator, Symbol } = primordials;
 
 const event = core.loadExtScript("ext:deno_web/02_event.js");
-const loadBase64 = () => core.loadExtScript("ext:deno_web/05_base64.js");
-const loadEncoding = () =>
-  core.loadExtScript("ext:deno_web/08_text_encoding.js");
+const base64Mod = core.loadExtScript("ext:deno_web/05_base64.js");
+const encodingMod = core.loadExtScript("ext:deno_web/08_text_encoding.js");
 // console is installed eagerly (its impl is a thin cppgc port) so the global
 // stays a writable, identity-stable instance: `wrapConsole` (--inspect) patches
 // the same object the program sees, and the serve-worker path in 99_main.js can
@@ -26,43 +25,20 @@ internals.kKeyObject = Symbol("kKeyObject");
 // getter that mints the cppgc Crypto instance lazily (see propGetterOnly below).
 const crypto = core.loadExtScript("ext:deno_crypto/00_crypto.js");
 const url = core.loadExtScript("ext:deno_web/00_url.js");
-const loadUrlPattern = () =>
-  core.loadExtScript("ext:deno_web/01_urlpattern.js");
-const loadHeaders = () => core.loadExtScript("ext:deno_fetch/20_headers.js");
-// 06_streams.js is the 208 KB web-streams polyfill. Defer until a global
-// stream class (ReadableStream/WritableStream/TransformStream/etc.) is
-// accessed.
-let _streamsMod;
-const lazyStreams = () =>
-  _streamsMod ??
-    (_streamsMod = core.loadExtScript("ext:deno_web/06_streams.js"));
-// CompressionStream/DecompressionStream pull TransformStream from 06_streams.
-let _compressionMod;
-const lazyCompression = () =>
-  _compressionMod ??
-    (_compressionMod = core.loadExtScript("ext:deno_web/14_compression.js"));
-// Request/Response/fetch/EventSource each chain through 22_body -> 06_streams.
-let _requestMod;
-const lazyRequest = () =>
-  _requestMod ??
-    (_requestMod = core.loadExtScript("ext:deno_fetch/23_request.js"));
-let _responseMod;
-const lazyResponse = () =>
-  _responseMod ??
-    (_responseMod = core.loadExtScript("ext:deno_fetch/23_response.js"));
-let _fetchMod;
-const lazyFetch = () =>
-  _fetchMod ?? (_fetchMod = core.loadExtScript("ext:deno_fetch/26_fetch.js"));
-let _eventSourceMod;
-const lazyEventSource = () =>
-  _eventSourceMod ??
-    (_eventSourceMod = core.loadExtScript("ext:deno_fetch/27_eventsource.js"));
-const loadFileReader = () =>
-  core.loadExtScript("ext:deno_web/10_filereader.js");
-const loadBroadcastChannel = () =>
-  core.loadExtScript("ext:deno_web/01_broadcast_channel.js");
+const urlPatternMod = core.loadExtScript("ext:deno_web/01_urlpattern.js");
+const headersMod = core.loadExtScript("ext:deno_fetch/20_headers.js");
+const streamsMod = core.loadExtScript("ext:deno_web/06_streams.js");
+const compressionMod = core.loadExtScript("ext:deno_web/14_compression.js");
+const requestMod = core.loadExtScript("ext:deno_fetch/23_request.js");
+const responseMod = core.loadExtScript("ext:deno_fetch/23_response.js");
+const fetchMod = core.loadExtScript("ext:deno_fetch/26_fetch.js");
+const eventSourceMod = core.loadExtScript("ext:deno_fetch/27_eventsource.js");
+const fileReaderMod = core.loadExtScript("ext:deno_web/10_filereader.js");
+const broadcastChannelMod = core.loadExtScript(
+  "ext:deno_web/01_broadcast_channel.js",
+);
 const file = core.loadExtScript("ext:deno_web/09_file.js");
-const loadFormData = () => core.loadExtScript("ext:deno_fetch/21_formdata.js");
+const formDataMod = core.loadExtScript("ext:deno_fetch/21_formdata.js");
 const messagePort = core.loadExtScript("ext:deno_web/13_message_port.js");
 const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
 const {
@@ -70,51 +46,38 @@ const {
   QuotaExceededError,
 } = core.loadExtScript("ext:deno_web/01_dom_exception.js");
 const abortSignal = core.loadExtScript("ext:deno_web/03_abort_signal.js");
-const loadLocks = () => core.loadExtScript("ext:deno_web/locks.js");
+const locksMod = core.loadExtScript("ext:deno_web/locks.js");
 // Global timers are the web implementation (ext:deno_web/02_timers.js); they
 // used to be lazily loaded from node:timers.
 const timers = core.loadExtScript("ext:deno_web/02_timers.js");
 import { unstableIds } from "ext:runtime/90_deno_ns.js";
 
-let _imageDataMod;
-const loadImageData = () =>
-  _imageDataMod ??
-    (_imageDataMod = core.loadExtScript("ext:deno_web/16_image_data.js"));
+const imageDataMod = core.loadExtScript("ext:deno_web/16_image_data.js");
 const geometry = core.loadExtScript("ext:deno_web/17_geometry.js");
-const loadWebSocket = () =>
-  core.loadExtScript("ext:deno_websocket/01_websocket.js");
-const loadWebSocketStream = () =>
-  core.loadExtScript("ext:deno_websocket/02_websocketstream.js");
-const loadWebTransport = () =>
-  core.loadExtScript("ext:deno_web/webtransport.js");
+const webSocketMod = core.loadExtScript("ext:deno_websocket/01_websocket.js");
+const webSocketStreamMod = core.loadExtScript(
+  "ext:deno_websocket/02_websocketstream.js",
+);
+const webTransportMod = core.loadExtScript("ext:deno_web/webtransport.js");
 
 // https://developer.mozilla.org/en-US/docs/Web/API/WindowOrWorkerGlobalScope
 const windowOrWorkerGlobalScope = {
   AbortController: core.propNonEnumerable(abortSignal.AbortController),
   AbortSignal: core.propNonEnumerable(abortSignal.AbortSignal),
   Blob: core.propNonEnumerable(file.Blob),
-  BroadcastChannel: core.propNonEnumerableLazyLoaded(
-    (m) => m.BroadcastChannel,
-    loadBroadcastChannel,
+  BroadcastChannel: core.propNonEnumerable(
+    broadcastChannelMod.BroadcastChannel,
   ),
-  ByteLengthQueuingStrategy: core.propNonEnumerableLazyLoaded(
-    (s) => s.ByteLengthQueuingStrategy,
-    lazyStreams,
+  ByteLengthQueuingStrategy: core.propNonEnumerable(
+    streamsMod.ByteLengthQueuingStrategy,
   ),
   CloseEvent: core.propNonEnumerable(event.CloseEvent),
-  CompressionStream: core.propNonEnumerableLazyLoaded(
-    (c) => c.CompressionStream,
-    lazyCompression,
-  ),
-  CountQueuingStrategy: core.propNonEnumerableLazyLoaded(
-    (s) => s.CountQueuingStrategy,
-    lazyStreams,
-  ),
+  CompressionStream: core.propNonEnumerable(compressionMod.CompressionStream),
+  CountQueuingStrategy: core.propNonEnumerable(streamsMod.CountQueuingStrategy),
   CryptoKey: core.propNonEnumerable(crypto.CryptoKey),
   CustomEvent: core.propNonEnumerable(event.CustomEvent),
-  DecompressionStream: core.propNonEnumerableLazyLoaded(
-    (c) => c.DecompressionStream,
-    lazyCompression,
+  DecompressionStream: core.propNonEnumerable(
+    compressionMod.DecompressionStream,
   ),
   DOMException: core.propNonEnumerable(DOMException),
   QuotaExceededError: core.propNonEnumerable(QuotaExceededError),
@@ -129,16 +92,10 @@ const windowOrWorkerGlobalScope = {
   Event: core.propNonEnumerable(event.Event),
   EventTarget: core.propNonEnumerable(event.EventTarget),
   File: core.propNonEnumerable(file.File),
-  FileReader: core.propNonEnumerableLazyLoaded(
-    (m) => m.FileReader,
-    loadFileReader,
-  ),
-  FormData: core.propNonEnumerableLazyLoaded((m) => m.FormData, loadFormData),
-  Headers: core.propNonEnumerableLazyLoaded((m) => m.Headers, loadHeaders),
-  ImageData: core.propNonEnumerableLazyLoaded(
-    (m) => m.ImageData,
-    loadImageData,
-  ),
+  FileReader: core.propNonEnumerable(fileReaderMod.FileReader),
+  FormData: core.propNonEnumerable(formDataMod.FormData),
+  Headers: core.propNonEnumerable(headersMod.Headers),
+  ImageData: core.propNonEnumerable(imageDataMod.ImageData),
   MessageEvent: core.propNonEnumerable(event.MessageEvent),
   Performance: core.propNonEnumerable(performance.Performance),
   PerformanceEntry: core.propNonEnumerable(performance.PerformanceEntry),
@@ -150,89 +107,48 @@ const windowOrWorkerGlobalScope = {
   ),
   PromiseRejectionEvent: core.propNonEnumerable(event.PromiseRejectionEvent),
   ProgressEvent: core.propNonEnumerable(event.ProgressEvent),
-  ReadableStream: core.propNonEnumerableLazyLoaded(
-    (s) => s.ReadableStream,
-    lazyStreams,
+  ReadableStream: core.propNonEnumerable(streamsMod.ReadableStream),
+  ReadableStreamDefaultReader: core.propNonEnumerable(
+    streamsMod.ReadableStreamDefaultReader,
   ),
-  ReadableStreamDefaultReader: core.propNonEnumerableLazyLoaded(
-    (s) => s.ReadableStreamDefaultReader,
-    lazyStreams,
-  ),
-  Request: core.propNonEnumerableLazyLoaded(
-    (r) => r.Request,
-    lazyRequest,
-  ),
-  Response: core.propNonEnumerableLazyLoaded(
-    (r) => r.Response,
-    lazyResponse,
-  ),
-  TextDecoder: core.propNonEnumerableLazyLoaded(
-    (m) => m.TextDecoder,
-    loadEncoding,
-  ),
-  TextEncoder: core.propNonEnumerableLazyLoaded(
-    (m) => m.TextEncoder,
-    loadEncoding,
-  ),
-  TextDecoderStream: core.propNonEnumerableLazyLoaded(
-    (m) => m.TextDecoderStream,
-    loadEncoding,
-  ),
-  TextEncoderStream: core.propNonEnumerableLazyLoaded(
-    (m) => m.TextEncoderStream,
-    loadEncoding,
-  ),
-  TransformStream: core.propNonEnumerableLazyLoaded(
-    (s) => s.TransformStream,
-    lazyStreams,
-  ),
+  Request: core.propNonEnumerable(requestMod.Request),
+  Response: core.propNonEnumerable(responseMod.Response),
+  TextDecoder: core.propNonEnumerable(encodingMod.TextDecoder),
+  TextEncoder: core.propNonEnumerable(encodingMod.TextEncoder),
+  TextDecoderStream: core.propNonEnumerable(encodingMod.TextDecoderStream),
+  TextEncoderStream: core.propNonEnumerable(encodingMod.TextEncoderStream),
+  TransformStream: core.propNonEnumerable(streamsMod.TransformStream),
   URL: core.propNonEnumerable(url.URL),
-  URLPattern: core.propNonEnumerableLazyLoaded(
-    (m) => m.URLPattern,
-    loadUrlPattern,
-  ),
+  URLPattern: core.propNonEnumerable(urlPatternMod.URLPattern),
   URLSearchParams: core.propNonEnumerable(url.URLSearchParams),
-  WebSocket: core.propNonEnumerableLazyLoaded(
-    (ws) => ws.WebSocket,
-    loadWebSocket,
-  ),
+  WebSocket: core.propNonEnumerable(webSocketMod.WebSocket),
   MessageChannel: core.propNonEnumerable(messagePort.MessageChannel),
   MessagePort: core.propNonEnumerable(messagePort.MessagePort),
   Worker: core.propNonEnumerable(worker.Worker),
-  WritableStream: core.propNonEnumerableLazyLoaded(
-    (s) => s.WritableStream,
-    lazyStreams,
+  WritableStream: core.propNonEnumerable(streamsMod.WritableStream),
+  WritableStreamDefaultWriter: core.propNonEnumerable(
+    streamsMod.WritableStreamDefaultWriter,
   ),
-  WritableStreamDefaultWriter: core.propNonEnumerableLazyLoaded(
-    (s) => s.WritableStreamDefaultWriter,
-    lazyStreams,
+  WritableStreamDefaultController: core.propNonEnumerable(
+    streamsMod.WritableStreamDefaultController,
   ),
-  WritableStreamDefaultController: core.propNonEnumerableLazyLoaded(
-    (s) => s.WritableStreamDefaultController,
-    lazyStreams,
+  ReadableByteStreamController: core.propNonEnumerable(
+    streamsMod.ReadableByteStreamController,
   ),
-  ReadableByteStreamController: core.propNonEnumerableLazyLoaded(
-    (s) => s.ReadableByteStreamController,
-    lazyStreams,
+  ReadableStreamBYOBReader: core.propNonEnumerable(
+    streamsMod.ReadableStreamBYOBReader,
   ),
-  ReadableStreamBYOBReader: core.propNonEnumerableLazyLoaded(
-    (s) => s.ReadableStreamBYOBReader,
-    lazyStreams,
+  ReadableStreamBYOBRequest: core.propNonEnumerable(
+    streamsMod.ReadableStreamBYOBRequest,
   ),
-  ReadableStreamBYOBRequest: core.propNonEnumerableLazyLoaded(
-    (s) => s.ReadableStreamBYOBRequest,
-    lazyStreams,
+  ReadableStreamDefaultController: core.propNonEnumerable(
+    streamsMod.ReadableStreamDefaultController,
   ),
-  ReadableStreamDefaultController: core.propNonEnumerableLazyLoaded(
-    (s) => s.ReadableStreamDefaultController,
-    lazyStreams,
+  TransformStreamDefaultController: core.propNonEnumerable(
+    streamsMod.TransformStreamDefaultController,
   ),
-  TransformStreamDefaultController: core.propNonEnumerableLazyLoaded(
-    (s) => s.TransformStreamDefaultController,
-    lazyStreams,
-  ),
-  atob: core.propWritableLazyLoaded((m) => m.atob, loadBase64),
-  btoa: core.propWritableLazyLoaded((m) => m.btoa, loadBase64),
+  atob: core.propWritable(base64Mod.atob),
+  btoa: core.propWritable(base64Mod.btoa),
   clearInterval: core.propWritable(timers.clearInterval),
   clearTimeout: core.propWritable(timers.clearTimeout),
   console: core.propNonEnumerable(
@@ -241,18 +157,13 @@ const windowOrWorkerGlobalScope = {
   crypto: core.propGetterOnly(() => crypto.crypto),
   Crypto: core.propNonEnumerable(crypto.Crypto),
   SubtleCrypto: core.propNonEnumerable(crypto.SubtleCrypto),
-  // `fetch` is installed as a plain data descriptor whose value is a lazy
-  // wrapper function (not an accessor descriptor). node:test's `mock.method`
-  // reads `descriptor.value` and rejects accessor descriptors as
-  // non-mockable. The wrapper forwards to the real implementation, lazily
-  // loading 26_fetch on first call.
+  // `fetch` is installed as a plain data descriptor whose value is a wrapper
+  // function. Mocking helpers read `descriptor.value`, and the wrapper keeps
+  // `globalThis.fetch` distinct from the module's own `fetch` export.
   fetch: core.propWritable(function fetch(...args) {
-    return lazyFetch().fetch(...new SafeArrayIterator(args));
+    return fetchMod.fetch(...new SafeArrayIterator(args));
   }),
-  EventSource: core.propWritableLazyLoaded(
-    (e) => e.EventSource,
-    lazyEventSource,
-  ),
+  EventSource: core.propWritable(eventSourceMod.EventSource),
   performance: core.propWritable(performance.performance),
   reportError: core.propWritable(event.reportError),
   setInterval: core.propWritable(timers.setInterval),
@@ -261,54 +172,31 @@ const windowOrWorkerGlobalScope = {
   // Branding as a WebIDL object
   [webidl.brand]: core.propNonEnumerable(webidl.brand),
 
-  Lock: core.propNonEnumerableLazyLoaded(
-    (locks) => locks.Lock,
-    loadLocks,
-  ),
-  LockManager: core.propNonEnumerableLazyLoaded(
-    (locks) => locks.LockManager,
-    loadLocks,
-  ),
+  Lock: core.propNonEnumerable(locksMod.Lock),
+  LockManager: core.propNonEnumerable(locksMod.LockManager),
 };
 
 const unstableForWindowOrWorkerGlobalScope = { __proto__: null };
 unstableForWindowOrWorkerGlobalScope[unstableIds.net] = {
-  WebSocketStream: core.propNonEnumerableLazyLoaded(
-    (wss) => wss.WebSocketStream,
-    loadWebSocketStream,
+  WebSocketStream: core.propNonEnumerable(webSocketStreamMod.WebSocketStream),
+  WebSocketError: core.propNonEnumerable(webSocketStreamMod.WebSocketError),
+  WebTransport: core.propNonEnumerable(webTransportMod.WebTransport),
+  WebTransportBidirectionalStream: core.propNonEnumerable(
+    webTransportMod.WebTransportBidirectionalStream,
   ),
-  WebSocketError: core.propNonEnumerableLazyLoaded(
-    (wss) => wss.WebSocketError,
-    loadWebSocketStream,
+  WebTransportDatagramDuplexStream: core.propNonEnumerable(
+    webTransportMod.WebTransportDatagramDuplexStream,
   ),
-  WebTransport: core.propNonEnumerableLazyLoaded(
-    (wt) => wt.WebTransport,
-    loadWebTransport,
+  WebTransportReceiveStream: core.propNonEnumerable(
+    webTransportMod.WebTransportReceiveStream,
   ),
-  WebTransportBidirectionalStream: core.propNonEnumerableLazyLoaded(
-    (wt) => wt.WebTransportBidirectionalStream,
-    loadWebTransport,
+  WebTransportSendGroup: core.propNonEnumerable(
+    webTransportMod.WebTransportSendGroup,
   ),
-  WebTransportDatagramDuplexStream: core.propNonEnumerableLazyLoaded(
-    (wt) => wt.WebTransportDatagramDuplexStream,
-    loadWebTransport,
+  WebTransportSendStream: core.propNonEnumerable(
+    webTransportMod.WebTransportSendStream,
   ),
-  WebTransportReceiveStream: core.propNonEnumerableLazyLoaded(
-    (wt) => wt.WebTransportReceiveStream,
-    loadWebTransport,
-  ),
-  WebTransportSendGroup: core.propNonEnumerableLazyLoaded(
-    (wt) => wt.WebTransportSendGroup,
-    loadWebTransport,
-  ),
-  WebTransportSendStream: core.propNonEnumerableLazyLoaded(
-    (wt) => wt.WebTransportSendStream,
-    loadWebTransport,
-  ),
-  WebTransportError: core.propNonEnumerableLazyLoaded(
-    (wt) => wt.WebTransportError,
-    loadWebTransport,
-  ),
+  WebTransportError: core.propNonEnumerable(webTransportMod.WebTransportError),
 };
 
 const css = core.loadExtScript("ext:deno_web/18_css_stylesheet.js");

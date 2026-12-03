@@ -870,74 +870,8 @@
     };
   }
 
-  // Marker symbol identifying a lazy-loaded property descriptor. The property
-  // name is filled in by `defineGlobalProperties` at install time so the
-  // setter can mimic data-property [[Set]] semantics (define an own data
-  // property on the receiver) instead of mutating a closure shared across all
-  // receivers - see denoland/deno#34403.
-  const lazyNameSym = Symbol("lazyName");
-
-  function propWritableLazyLoaded(getter, loadFn) {
-    const desc = {
-      __proto__: null,
-      get() {
-        return getter(loadFn());
-      },
-      set(v) {
-        ObjectDefineProperty(this, desc[lazyNameSym], {
-          __proto__: null,
-          value: v,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
-      },
-      enumerable: true,
-      configurable: true,
-      [lazyNameSym]: undefined,
-    };
-    return desc;
-  }
-
-  function propNonEnumerableLazyLoaded(getter, loadFn) {
-    const desc = {
-      __proto__: null,
-      get() {
-        return getter(loadFn());
-      },
-      set(v) {
-        const name = desc[lazyNameSym];
-        // Match OrdinarySetWithOwnDescriptor semantics for an inherited
-        // writable data property: a direct set on the holder updates the
-        // value in place (preserving enumerable: false), while an inherited
-        // set creates a new enumerable own data property on the receiver.
-        if (ObjectHasOwn(this, name)) {
-          ObjectDefineProperty(this, name, {
-            __proto__: null,
-            value: v,
-            writable: true,
-            enumerable: false,
-            configurable: true,
-          });
-        } else {
-          ObjectDefineProperty(this, name, {
-            __proto__: null,
-            value: v,
-            writable: true,
-            enumerable: true,
-            configurable: true,
-          });
-        }
-      },
-      enumerable: false,
-      configurable: true,
-      [lazyNameSym]: undefined,
-    };
-    return desc;
-  }
-
-  // Like `Object.defineProperties`, but also stamps the property name into any
-  // lazy-loaded descriptors so their setters can target the correct receiver.
+  // Like `Object.defineProperties`, but copies each descriptor into a
+  // null-prototype object first.
   function defineGlobalProperties(target, props) {
     const safeProps = { __proto__: null };
     const keys = ReflectOwnKeys(props);
@@ -945,9 +879,6 @@
       const key = keys[i];
       const desc = props[key];
       if (desc !== null && typeof desc === "object") {
-        if (ObjectHasOwn(desc, lazyNameSym)) {
-          desc[lazyNameSym] = key;
-        }
         safeProps[key] = { __proto__: null, ...desc };
       } else {
         safeProps[key] = desc;
@@ -1274,8 +1205,6 @@
     propWritable,
     propNonEnumerable,
     propGetterOnly,
-    propWritableLazyLoaded,
-    propNonEnumerableLazyLoaded,
     defineGlobalProperties,
     loadExtScript,
     createCancelHandle: () => op_cancel_handle(),

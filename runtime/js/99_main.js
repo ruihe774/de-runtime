@@ -86,13 +86,7 @@ const {
 const performance = core.loadExtScript("ext:deno_web/15_performance.js");
 const url = core.loadExtScript("ext:deno_web/00_url.js");
 const geometry = core.loadExtScript("ext:deno_web/17_geometry.js");
-// 26_fetch pulls 22_body -> 06_streams (208 KB). The only thing 99_main
-// needs from it at bootstrap is the wasm-streaming callback registration -
-// wrap that so the actual module loads on first WebAssembly streaming use.
-let _fetchMod;
-const lazyFetchMod = () =>
-  _fetchMod ??
-    (_fetchMod = core.loadExtScript("ext:deno_fetch/26_fetch.js"));
+const fetchMod = core.loadExtScript("ext:deno_fetch/26_fetch.js");
 const messagePort = core.loadExtScript("ext:deno_web/13_message_port.js");
 import {
   denoNs,
@@ -535,10 +529,7 @@ function runtimeStart(
   tsVersion,
   target,
 ) {
-  core.setWasmStreamingCallback(function wasmStreamingCallback(source, rid) {
-    const handleWasmStreaming = lazyFetchMod().handleWasmStreaming;
-    return handleWasmStreaming(source, rid);
-  });
+  core.setWasmStreamingCallback(fetchMod.handleWasmStreaming);
   core.setReportExceptionCallback(event.reportException);
   op_set_format_exception_callback(formatException);
   version.setVersions(
@@ -668,10 +659,8 @@ const noopTestEach = () => () => {};
 noopTest.each = noopTestEach;
 noopTest.only.each = noopTestEach;
 noopTest.ignore.each = noopTestEach;
-// Build finalDenoNs without spreading denoNs: spread invokes every getter,
-// including the lazy ones (Deno.serve / Deno.run / etc.) that intentionally
-// avoid loading 06_streams / 22_body / 40_process at snapshot time. Use
-// ObjectDefineProperties + getOwnPropertyDescriptors to preserve the lazy
+// Build finalDenoNs without spreading denoNs: spread invokes every getter.
+// Use ObjectDefineProperties + getOwnPropertyDescriptors to preserve the
 // descriptors.
 const finalDenoNs = ObjectDefineProperties(
   {
@@ -815,11 +804,6 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
       location.setLocationHref(location_);
     }
 
-    // Use defineGlobalProperties so the lazy-loaded descriptors (alert,
-    // confirm, prompt, Storage) get their `lazyNameSym` stamped with the
-    // property name. Without this, the setter calls
-    // `Object.defineProperty(this, undefined, ...)` which fails because the
-    // global `undefined` is non-configurable on `globalThis`.
     core.defineGlobalProperties(globalThis, mainRuntimeGlobalProperties);
     ObjectDefineProperties(globalThis, {
       // TODO(bartlomieju): in the future we might want to change the

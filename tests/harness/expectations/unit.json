@@ -139,6 +139,11 @@
       }
     }
   },
+  "flaky": {
+    "tests/unit/streams_test.ts": {
+      "readableStreamEmittingManyChunks": "asserts heapUsed grows by less than 2x while streaming 30k chunks; the growth is constant (~2.4 MB) but the starting heap is small (~2.4 MB, extension scripts live in the snapshot), so the ratio sits at ~2.00 and lands on either side of the threshold"
+    }
+  },
   "windows": {
     "tests": {
       "tests/unit/command_test.ts": {

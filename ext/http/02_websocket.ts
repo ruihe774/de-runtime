@@ -26,8 +26,7 @@ const {
 } = core.loadExtScript("ext:deno_fetch/23_response.js");
 const { setEventTargetData } = core.loadExtScript("ext:deno_web/02_event.js");
 
-const loadWebSocket = () =>
-  core.loadExtScript("ext:deno_websocket/01_websocket.js");
+const webSocketMod = core.loadExtScript("ext:deno_websocket/01_websocket.js");
 
 const _ws = Symbol("[[associated_ws]]");
 
@@ -100,7 +99,7 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
     installServerInspector,
     SERVER,
     WebSocket,
-  } = loadWebSocket();
+  } = webSocketMod;
 
   const socket = createWebSocketBranded(WebSocket);
   setEventTargetData(socket);

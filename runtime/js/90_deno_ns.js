@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-import { core, internals, primordials } from "ext:core/mod.js";
+import { core, primordials } from "ext:core/mod.js";
 import {
   op_net_listen_udp,
   op_net_listen_unixpacket,
@@ -13,26 +13,9 @@ const httpClient = core.loadExtScript("ext:deno_fetch/22_http_client.js");
 const console = core.loadExtScript("ext:deno_web/01_console.js");
 const net = core.loadExtScript("ext:deno_net/01_net.js");
 const tls = core.loadExtScript("ext:deno_net/02_tls.js");
-// `Deno.serve` is the eager loader chain into 22_body -> 06_streams (the
-// 208 KB web streams polyfill). Defer until first access so programs that
-// don't use Deno.serve don't pay the parse cost at startup.
-let _serveImpl;
-function lazyServe() {
-  return _serveImpl ??
-    (_serveImpl = core.loadExtScript("ext:deno_http/00_serve.ts"));
-}
-// Deno.serveHttp and Deno.upgradeWebSocket each chain through
-// 23_request -> 22_body -> 06_streams (208 KB). Defer both.
-let _httpImpl;
-function lazyHttp() {
-  return _httpImpl ??
-    (_httpImpl = core.loadExtScript("ext:deno_http/01_http.js"));
-}
-let _websocketImpl;
-function lazyWebsocket() {
-  return _websocketImpl ??
-    (_websocketImpl = core.loadExtScript("ext:deno_http/02_websocket.ts"));
-}
+const serveMod = core.loadExtScript("ext:deno_http/00_serve.ts");
+const httpMod = core.loadExtScript("ext:deno_http/01_http.js");
+const websocketMod = core.loadExtScript("ext:deno_http/02_websocket.ts");
 const errors = core.loadExtScript("ext:runtime/01_errors.js");
 const version = core.loadExtScript("ext:runtime/01_version.ts");
 const permissions = core.loadExtScript("ext:runtime/10_permissions.js");
@@ -40,68 +23,15 @@ const io = core.loadExtScript("ext:deno_io/12_io.js");
 const fs = core.loadExtScript("ext:deno_fs/30_fs.js");
 const os = core.loadExtScript("ext:deno_os/30_os.js");
 const fsEvents = core.loadExtScript("ext:runtime/40_fs_events.js");
-// Deno.Command / Deno.run / etc.: 40_process.js extends ReadableStream at
-// module body, which pulls 06_streams.js (208 KB). Defer.
-let _processImpl;
-function lazyProcess() {
-  return _processImpl ??
-    (_processImpl = core.loadExtScript("ext:deno_process/40_process.js"));
-}
+const processMod = core.loadExtScript("ext:deno_process/40_process.js");
 const signals = core.loadExtScript("ext:deno_os/40_signals.js");
 const tty = core.loadExtScript("ext:runtime/40_tty.js");
 import { unstableIds } from "ext:deno_features/flags.js";
 
-const { ObjectDefineProperty, ObjectFreeze, Float64Array } = primordials;
+const { ObjectFreeze, Float64Array } = primordials;
 
-const loadQuic = () => core.loadExtScript("ext:deno_net/03_quic.js");
-const loadWebTransport = () =>
-  core.loadExtScript("ext:deno_web/webtransport.js");
-
-// Each entry here is a property on `internals` (i.e. `Deno[Deno.internal]`)
-// that's defined at module body time by a `lazy_loaded_js` polyfill (e.g.
-// `internals.serveHttpOnListener = ...` at the end of `00_serve.ts`). When
-// the lazy script hasn't loaded yet, the property is `undefined` and any
-// caller that captured it (Deno's own unit tests, user code reaching into
-// `Deno[Deno.internal]`) sees `undefined`. Define a configurable accessor
-// here so the first read triggers the lazy load and the polyfill's own
-// `internals.X = value;` assignment then replaces this accessor with a
-// plain data property via the setter. After the first read it costs the
-// same as a direct property access.
-function defineLazyInternal(name, specifier) {
-  ObjectDefineProperty(internals, name, {
-    __proto__: null,
-    configurable: true,
-    enumerable: true,
-    get() {
-      core.loadExtScript(specifier);
-      // The script body's `internals.X = value;` ran during loadExtScript;
-      // our setter below replaced this accessor with a data property, so
-      // this read goes to that data property and returns the real value.
-      return internals[name];
-    },
-    set(value) {
-      ObjectDefineProperty(internals, name, {
-        __proto__: null,
-        value,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    },
-  });
-}
-
-// `ext:deno_http/00_serve.ts` (registers serve internals at module body).
-defineLazyInternal("addTrailers", "ext:deno_http/00_serve.ts");
-defineLazyInternal("serveHttpOnListener", "ext:deno_http/00_serve.ts");
-defineLazyInternal("serveHttpOnConnection", "ext:deno_http/00_serve.ts");
-// `ext:deno_http/02_websocket.ts`.
-defineLazyInternal(
-  "buildCaseInsensitiveCommaValueFinder",
-  "ext:deno_http/02_websocket.ts",
-);
-// `ext:deno_fetch/23_request.js`.
-defineLazyInternal("getCachedAbortSignal", "ext:deno_fetch/23_request.js");
+const quicMod = core.loadExtScript("ext:deno_net/03_quic.js");
+const webTransportMod = core.loadExtScript("ext:deno_web/webtransport.js");
 
 // the out buffer for `cpuUsage` and `memoryUsage`
 const usageBuffer = new Float64Array(4);
@@ -233,35 +163,17 @@ const denoNs = {
 };
 
 core.defineGlobalProperties(denoNs, {
-  Process: core.propWritableLazyLoaded(
-    (process) => process.Process,
-    lazyProcess,
-  ),
-  run: core.propWritableLazyLoaded((process) => process.run, lazyProcess),
-  serveHttp: core.propWritableLazyLoaded((http) => http.serveHttp, lazyHttp),
-  serve: core.propWritableLazyLoaded((serve) => serve.serve, lazyServe),
-  upgradeWebSocket: core.propWritableLazyLoaded(
-    (websocket) => websocket.upgradeWebSocket,
-    lazyWebsocket,
-  ),
-  kill: core.propWritableLazyLoaded((process) => process.kill, lazyProcess),
-  Command: core.propWritableLazyLoaded(
-    (process) => process.Command,
-    lazyProcess,
-  ),
-  ChildProcess: core.propWritableLazyLoaded(
-    (process) => process.ChildProcess,
-    lazyProcess,
-  ),
-  spawn: core.propWritableLazyLoaded((process) => process.spawn, lazyProcess),
-  spawnAndWait: core.propWritableLazyLoaded(
-    (process) => process.spawnAndWait,
-    lazyProcess,
-  ),
-  spawnAndWaitSync: core.propWritableLazyLoaded(
-    (process) => process.spawnAndWaitSync,
-    lazyProcess,
-  ),
+  Process: core.propWritable(processMod.Process),
+  run: core.propWritable(processMod.run),
+  serveHttp: core.propWritable(httpMod.serveHttp),
+  serve: core.propWritable(serveMod.serve),
+  upgradeWebSocket: core.propWritable(websocketMod.upgradeWebSocket),
+  kill: core.propWritable(processMod.kill),
+  Command: core.propWritable(processMod.Command),
+  ChildProcess: core.propWritable(processMod.ChildProcess),
+  spawn: core.propWritable(processMod.spawn),
+  spawnAndWait: core.propWritable(processMod.spawnAndWait),
+  spawnAndWaitSync: core.propWritable(processMod.spawnAndWaitSync),
 });
 
 const denoNsUnstableById = { __proto__: null };
@@ -274,27 +186,15 @@ denoNsUnstableById[unstableIds.net] = {
 };
 
 core.defineGlobalProperties(denoNsUnstableById[unstableIds.net], {
-  connectQuic: core.propWritableLazyLoaded((q) => q.connectQuic, loadQuic),
-  QuicEndpoint: core.propWritableLazyLoaded((q) => q.QuicEndpoint, loadQuic),
-  QuicBidirectionalStream: core.propWritableLazyLoaded(
-    (q) => q.QuicBidirectionalStream,
-    loadQuic,
-  ),
-  QuicConn: core.propWritableLazyLoaded((q) => q.QuicConn, loadQuic),
-  QuicListener: core.propWritableLazyLoaded((q) => q.QuicListener, loadQuic),
-  QuicReceiveStream: core.propWritableLazyLoaded(
-    (q) => q.QuicReceiveStream,
-    loadQuic,
-  ),
-  QuicSendStream: core.propWritableLazyLoaded(
-    (q) => q.QuicSendStream,
-    loadQuic,
-  ),
-  QuicIncoming: core.propWritableLazyLoaded((q) => q.QuicIncoming, loadQuic),
-  upgradeWebTransport: core.propWritableLazyLoaded(
-    (wt) => wt.upgradeWebTransport,
-    loadWebTransport,
-  ),
+  connectQuic: core.propWritable(quicMod.connectQuic),
+  QuicEndpoint: core.propWritable(quicMod.QuicEndpoint),
+  QuicBidirectionalStream: core.propWritable(quicMod.QuicBidirectionalStream),
+  QuicConn: core.propWritable(quicMod.QuicConn),
+  QuicListener: core.propWritable(quicMod.QuicListener),
+  QuicReceiveStream: core.propWritable(quicMod.QuicReceiveStream),
+  QuicSendStream: core.propWritable(quicMod.QuicSendStream),
+  QuicIncoming: core.propWritable(quicMod.QuicIncoming),
+  upgradeWebTransport: core.propWritable(webTransportMod.upgradeWebTransport),
 });
 
 // denoNsUnstableById[unstableIds.unsafeProto] = { __proto__: null }
