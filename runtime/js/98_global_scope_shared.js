@@ -80,10 +80,7 @@ let _imageDataMod;
 const loadImageData = () =>
   _imageDataMod ??
     (_imageDataMod = core.loadExtScript("ext:deno_web/16_image_data.js"));
-let _geometryMod;
-const loadGeometry = () =>
-  _geometryMod ??
-    (_geometryMod = core.loadExtScript("ext:deno_web/17_geometry.js"));
+const geometry = core.loadExtScript("ext:deno_web/17_geometry.js");
 const loadWebSocket = core.createLazyLoader(
   "ext:deno_websocket/01_websocket.js",
 );
@@ -124,34 +121,13 @@ const windowOrWorkerGlobalScope = {
   ),
   DOMException: core.propNonEnumerable(DOMException),
   QuotaExceededError: core.propNonEnumerable(QuotaExceededError),
-  DOMMatrix: core.propNonEnumerableLazyLoaded(
-    (geometry) => geometry.DOMMatrix,
-    loadGeometry,
-  ),
-  DOMMatrixReadOnly: core.propNonEnumerableLazyLoaded(
-    (geometry) => geometry.DOMMatrixReadOnly,
-    loadGeometry,
-  ),
-  DOMPoint: core.propNonEnumerableLazyLoaded(
-    (geometry) => geometry.DOMPoint,
-    loadGeometry,
-  ),
-  DOMPointReadOnly: core.propNonEnumerableLazyLoaded(
-    (geometry) => geometry.DOMPointReadOnly,
-    loadGeometry,
-  ),
-  DOMQuad: core.propNonEnumerableLazyLoaded(
-    (geometry) => geometry.DOMQuad,
-    loadGeometry,
-  ),
-  DOMRect: core.propNonEnumerableLazyLoaded(
-    (geometry) => geometry.DOMRect,
-    loadGeometry,
-  ),
-  DOMRectReadOnly: core.propNonEnumerableLazyLoaded(
-    (geometry) => geometry.DOMRectReadOnly,
-    loadGeometry,
-  ),
+  DOMMatrix: core.propNonEnumerable(geometry.DOMMatrix),
+  DOMMatrixReadOnly: core.propNonEnumerable(geometry.DOMMatrixReadOnly),
+  DOMPoint: core.propNonEnumerable(geometry.DOMPoint),
+  DOMPointReadOnly: core.propNonEnumerable(geometry.DOMPointReadOnly),
+  DOMQuad: core.propNonEnumerable(geometry.DOMQuad),
+  DOMRect: core.propNonEnumerable(geometry.DOMRect),
+  DOMRectReadOnly: core.propNonEnumerable(geometry.DOMRectReadOnly),
   ErrorEvent: core.propNonEnumerable(event.ErrorEvent),
   Event: core.propNonEnumerable(event.Event),
   EventTarget: core.propNonEnumerable(event.EventTarget),
@@ -338,21 +314,10 @@ unstableForWindowOrWorkerGlobalScope[unstableIds.net] = {
   ),
 };
 
-let _cssStyleSheetMod;
-const loadCssStyleSheet = () =>
-  _cssStyleSheetMod ??
-    (_cssStyleSheetMod = core.loadExtScript(
-      "ext:deno_web/18_css_stylesheet.js",
-    ));
+const css = core.loadExtScript("ext:deno_web/18_css_stylesheet.js");
 unstableForWindowOrWorkerGlobalScope[unstableIds.rawImports] = {
-  CSSRule: core.propNonEnumerableLazyLoaded(
-    (css) => css.CSSRule,
-    loadCssStyleSheet,
-  ),
-  CSSStyleSheet: core.propNonEnumerableLazyLoaded(
-    (css) => css.CSSStyleSheet,
-    loadCssStyleSheet,
-  ),
+  CSSRule: core.propNonEnumerable(css.CSSRule),
+  CSSStyleSheet: core.propNonEnumerable(css.CSSStyleSheet),
 };
 
 export { unstableForWindowOrWorkerGlobalScope, windowOrWorkerGlobalScope };

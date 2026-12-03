@@ -85,6 +85,7 @@ const {
 } = core.loadExtScript("ext:deno_web/01_console.js");
 const performance = core.loadExtScript("ext:deno_web/15_performance.js");
 const url = core.loadExtScript("ext:deno_web/00_url.js");
+const geometry = core.loadExtScript("ext:deno_web/17_geometry.js");
 // 26_fetch pulls 22_body -> 06_streams (208 KB). The only thing 99_main
 // needs from it at bootstrap is the wasm-streaming callback registration -
 // wrap that so the actual module loads on first WebAssembly streaming use.
@@ -791,7 +792,7 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
     globalThis_ = globalThis;
 
     // `DOMMatrix` CSS <transform-list> parsing is exposed on Window only.
-    core.loadExtScript("ext:deno_web/17_geometry.js").installCssParserFeatures();
+    geometry.installCssParserFeatures();
 
     // Remove bootstrapping data from the global scope. Lazy-loaded IIFE
     // scripts (`ext:.../*.js`) and the synthetic_esm backing-script path
