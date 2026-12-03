@@ -48,6 +48,11 @@ pub struct Options {
   pub decorators: Decorators,
   /// Produce a source map (JSON) of the emitted code.
   pub source_map: bool,
+  /// Keep every import that is not `import type`, even if unused (like
+  /// TypeScript's `verbatimModuleSyntax`).
+  pub verbatim_imports: bool,
+  /// Escape every non-ASCII character of the output.
+  pub ascii_only: bool,
 }
 
 #[derive(Debug)]
@@ -97,7 +102,7 @@ impl TranspileError {
       .iter()
       .find(|label| label.primary())
       .or_else(|| labels.first())
-      .map(|label| label.offset() as u32);
+      .map(|label| label.offset());
     let mut message = diagnostic.message.to_string();
     if let Some(help) = &diagnostic.help {
       message = format!("{message} ({help})");
@@ -270,6 +275,7 @@ pub fn transpile(
     .semantic
     .into_scoping();
   let mut transform = TransformOptions::default();
+  transform.typescript.only_remove_type_imports = options.verbatim_imports;
   transform.jsx.runtime = if wants_automatic_jsx(&program, text) {
     JsxRuntime::Automatic
   } else {
@@ -289,6 +295,7 @@ pub fn transpile(
   let ret = Codegen::new()
     .with_options(CodegenOptions {
       source_map_path: options.source_map.then(|| path.to_path_buf()),
+      ascii_only: options.ascii_only,
       ..Default::default()
     })
     .build(&program);
@@ -298,6 +305,11 @@ pub fn transpile(
     dynamic_imports: scan.dynamic_imports,
   })
 }
+
+mod ext_script;
+pub use ext_script::ExtKind;
+pub use ext_script::ExtScriptOptions;
+pub use ext_script::transpile_ext_script;
 
 #[cfg(test)]
 mod tests;
