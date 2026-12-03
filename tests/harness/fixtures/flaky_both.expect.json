@@ -1,0 +1,13 @@
+{
+  "files": {},
+  "tests": {
+    "tests/harness/fixtures/flaky.ts": {
+      "flaky one": "fixture"
+    }
+  },
+  "flaky": {
+    "tests/harness/fixtures/flaky.ts": {
+      "flaky one": "fixture"
+    }
+  }
+}

@@ -21,6 +21,8 @@ interface Case {
   code: number;
   /** Substrings the output must contain. */
   out: string[];
+  /** Extra environment variables for main.ts. */
+  env?: Record<string, string>;
   /** Upper bound for the run time, in seconds. */
   maxSeconds?: number;
   /** A command line no process may have once the case is over. */
@@ -85,6 +87,56 @@ const cases: Case[] = [
     ],
     code: 1,
     out: ["UNEXPECTED PASS passes"],
+  },
+  {
+    name: "a flaky test may pass",
+    args: [
+      `--expectations=${fixture("flaky.expect.json")}`,
+      fixture("flaky.ts"),
+    ],
+    env: { HARNESS_SELFTEST_FLAKY: "pass" },
+    code: 0,
+    out: [
+      "1 passed, 0 expected failures, 0 unexpected failures, 0 unexpected passes, 1 flaky",
+    ],
+  },
+  {
+    name: "a flaky test may fail",
+    args: [
+      `--expectations=${fixture("flaky.expect.json")}`,
+      fixture("flaky.ts"),
+    ],
+    env: { HARNESS_SELFTEST_FLAKY: "fail" },
+    code: 0,
+    out: [
+      "flaky, failed this time: flaky one",
+      "1 passed, 0 expected failures, 0 unexpected failures, 0 unexpected passes, 1 flaky",
+    ],
+  },
+  {
+    name: "a test that is not listed as flaky fails the run",
+    args: [fixture("flaky.ts")],
+    env: { HARNESS_SELFTEST_FLAKY: "fail" },
+    code: 1,
+    out: ["1 passed, 0 expected failures, 1 unexpected failures"],
+  },
+  {
+    name: "a flaky entry that matches no test is stale",
+    args: [
+      `--expectations=${fixture("flaky_stale.expect.json")}`,
+      fixture("flaky.ts"),
+    ],
+    code: 1,
+    out: ["stale expectation: tests/harness/fixtures/flaky.ts: no such test"],
+  },
+  {
+    name: "a test cannot be both known-failing and flaky",
+    args: [
+      `--expectations=${fixture("flaky_both.expect.json")}`,
+      fixture("flaky.ts"),
+    ],
+    code: 1,
+    out: ['"flaky one" is listed both in "tests" and in "flaky"'],
   },
   {
     name: "Deno.test.only fails the file",
@@ -167,6 +219,7 @@ for (const c of cases) {
   const { code, stdout, stderr } = await new Deno.Command(bin, {
     args: ["run", "-A", "main.ts", "--quiet", `--bin=${bin}`, ...c.args],
     cwd: here,
+    env: c.env,
     stdout: "piped",
     stderr: "piped",
   }).output();

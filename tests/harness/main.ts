@@ -25,12 +25,17 @@
 //     "tests": { "tests/unit/x_test.ts": { "test name": "<why>" } },
 //     "conditional": { "vsock": { "reason": "<why>",
 //       "tests": { "tests/unit/x_test.ts": ["test name"] } } },
+//     "flaky": { "tests/unit/x_test.ts": { "test name": "<why>" } },
 //     "windows": { "files": {...}, "tests": {...},      (same shapes; merged only on Windows)
 //       "skip": { "tests/unit/x_test.ts": ["test name"] } } }  (skipped only on Windows)
 // Conditional tests are skipped (reported as ignored) when the environment
 // lacks the named capability (probed once, with tests/harness/probe_vsock.py,
 // not with the runtime under test; only "vsock" is known) and run normally,
 // expected to pass, when it has it.
+// A flaky test (same shape as "tests") may pass or fail: either outcome is fine
+// and reported as "flaky". Use it only for tests whose result depends on timing
+// or on measurements near a threshold, never to hide a deterministic failure;
+// a test cannot be both in "tests" and in "flaky".
 // Skipped files are not run. A listed test must fail: a listed test that
 // passes, or a failure that is not listed, makes the run fail, so the list can
 // only shrink as the runtime improves. A file also fails (and cannot be listed)
@@ -174,6 +179,8 @@ interface Expectations {
     string,
     { reason: string; tests: Record<string, string[]> }
   >;
+  // Tests that may pass or fail (see the header comment).
+  flaky: Record<string, Record<string, string>>;
   // Extra "files" and "tests" entries that only apply on Windows (merged on load there).
   windows?: {
     files?: Record<string, string>;
@@ -184,13 +191,28 @@ interface Expectations {
   };
 }
 function loadExpectations(): Expectations {
-  const empty: Expectations = { files: {}, tests: {}, conditional: {} };
+  const empty: Expectations = {
+    files: {},
+    tests: {},
+    conditional: {},
+    flaky: {},
+  };
   if (!opts.expectations) return empty;
   try {
     const loaded: Expectations = {
       ...empty,
       ...JSON.parse(Deno.readTextFileSync(opts.expectations)),
     };
+    for (const [file, names] of Object.entries(loaded.flaky)) {
+      for (const name of Object.keys(names)) {
+        const windowsTests = loaded.windows?.tests?.[file] ?? {};
+        if (name in (loaded.tests[file] ?? {}) || name in windowsTests) {
+          throw new Error(
+            `${file}: "${name}" is listed both in "tests" and in "flaky"`,
+          );
+        }
+      }
+    }
     if (Deno.build.os !== "windows" || !loaded.windows) return loaded;
     if (opts.update) {
       console.error(
@@ -420,6 +442,8 @@ interface Verdict {
   expectedFailures: TestResult[];
   unexpectedFailures: TestResult[];
   unexpectedPasses: TestResult[];
+  /** Listed as flaky: either outcome is accepted. */
+  flaky: TestResult[];
   /** Failures of the file as a whole (not listable in the expectations). */
   fileFailures: string[];
   /** The file did not run to the end (load error, timeout, crash). */
@@ -428,16 +452,19 @@ interface Verdict {
 
 function judge(r: FileResult): Verdict {
   const known = expectations.tests[rel(r.file)] ?? {};
+  const flaky = expectations.flaky[rel(r.file)] ?? {};
   const v: Verdict = {
     passed: 0,
     ignored: 0,
     expectedFailures: [],
     unexpectedFailures: [],
     unexpectedPasses: [],
+    flaky: [],
     fileFailures: [],
   };
   for (const t of r.tests) {
     if (t.status === "ignored") v.ignored++;
+    else if (t.name in flaky) v.flaky.push(t);
     else if (t.status === "ok") {
       if (t.name in known) v.unexpectedPasses.push(t);
       else v.passed++;
@@ -503,6 +530,7 @@ function report(r: FileResult) {
   if (v.unexpectedPasses.length) {
     parts.push(`${v.unexpectedPasses.length} UNEXPECTED PASSES`);
   }
+  if (v.flaky.length) parts.push(`${v.flaky.length} flaky`);
   parts.push(`${v.ignored} ignored`);
   console.log(
     `${bad(v) ? "FAIL" : "ok  "} ${rel(r.file)} (${parts.join(", ")})`,
@@ -510,6 +538,11 @@ function report(r: FileResult) {
   if (v.incomplete) console.log(indent(v.incomplete));
   for (const f of v.fileFailures) console.log(indent(`FAILED (file) ${f}`));
   for (const w of r.warnings) console.log(indent(`warning: ${w}`));
+  for (const t of v.flaky) {
+    if (t.status === "failed") {
+      console.log(indent(`flaky, failed this time: ${t.name}`));
+    }
+  }
   for (const t of v.unexpectedFailures) {
     console.log(indent(`FAILED ${t.name}\n${indent(t.error ?? "")}`));
   }
@@ -539,7 +572,11 @@ if (!opts.filter) {
     // A file that did not run its tests says nothing about the entries.
     if (v.incomplete || v.fileFailures.length) continue;
     const names = new Set(r.tests.map((t) => t.name));
-    for (const name of Object.keys(expectations.tests[rel(r.file)] ?? {})) {
+    const listed = [
+      ...Object.keys(expectations.tests[rel(r.file)] ?? {}),
+      ...Object.keys(expectations.flaky[rel(r.file)] ?? {}),
+    ];
+    for (const name of listed) {
       if (!names.has(name)) stale.push(`${rel(r.file)}: ${name}`);
     }
   }
@@ -561,6 +598,7 @@ console.log(
     `${sum((v) => v.expectedFailures.length)} expected failures, ` +
     `${sum((v) => v.unexpectedFailures.length)} unexpected failures, ` +
     `${sum((v) => v.unexpectedPasses.length)} unexpected passes, ` +
+    `${sum((v) => v.flaky.length)} flaky, ` +
     `${sum((v) => v.ignored)} ignored, ${incomplete} files incomplete, ` +
     `${fileFailed} files failed outside their tests`,
 );
@@ -595,9 +633,10 @@ if (opts.update) {
   }
   for (const { r, v } of verdicts) {
     const old = expectations.tests[rel(r.file)] ?? {};
-    const failing = r.tests.filter((t) => t.status === "failed").map((t) =>
-      t.name
-    );
+    const flakyHere = expectations.flaky[rel(r.file)] ?? {};
+    const failing = r.tests
+      .filter((t) => t.status === "failed" && !(t.name in flakyHere))
+      .map((t) => t.name);
     // A file that did not run all its tests keeps its old entries.
     const keep = v.incomplete || v.fileFailures.length ? old : {};
     if (v.incomplete || v.fileFailures.length) {
@@ -620,6 +659,9 @@ if (opts.update) {
         files: sorted(expectations.files),
         tests: sorted(tests),
         conditional: expectations.conditional,
+        ...(Object.keys(expectations.flaky).length
+          ? { flaky: sorted(expectations.flaky) }
+          : {}),
         ...(expectations.windows ? { windows: expectations.windows } : {}),
       },
       null,
