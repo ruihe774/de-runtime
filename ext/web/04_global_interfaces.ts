@@ -3,7 +3,7 @@
 // @ts-check
 
 // @ts-nocheck: not type checked yet
-import { core, primordials } from "ext:core/mod.js";
+import { primordials } from "ext:core/mod.js";
 const {
   Symbol,
   SymbolToStringTag,

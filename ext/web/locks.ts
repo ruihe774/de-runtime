@@ -1,7 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // @ts-nocheck: not type checked yet
-import { core, primordials } from "ext:core/mod.js";
+import { primordials } from "ext:core/mod.js";
 import {
   op_lock_manager_await_lock,
   op_lock_manager_await_steal,

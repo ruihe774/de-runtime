@@ -123,7 +123,9 @@ struct Scan {
   function_depth: usize,
   dynamic_import: Option<u32>,
   top_level_await: Option<u32>,
-  references: HashMap<oxc_syntax::reference::ReferenceId, Span>,
+  /// The span and function nesting of each identifier reference. A class
+  /// static block does not count as a function: it runs with the module body.
+  references: HashMap<oxc_syntax::reference::ReferenceId, (Span, usize)>,
 }
 
 impl<'a> Visit<'a> for Scan {
@@ -132,7 +134,9 @@ impl<'a> Visit<'a> for Scan {
   }
 
   fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
-    self.references.insert(it.reference_id(), it.span);
+    self
+      .references
+      .insert(it.reference_id(), (it.span, self.function_depth));
   }
 
   fn visit_object_property(&mut self, it: &ObjectProperty<'a>) {
@@ -209,8 +213,9 @@ enum ExportValue {
 /// and `ext:core/ops` is `__bootstrap.core.ops`). Line numbers are kept.
 ///
 /// The module must have only named imports/exports, no `import()` and no
-/// top-level `await`, and an exported `let`/`var` must not be reassigned
-/// (exports are a snapshot of the bindings taken when the body is done).
+/// top-level `await`, and an exported `let`/`var` must not be assigned from a
+/// function (exports are a snapshot of the bindings taken when the body is
+/// done).
 ///
 /// A source without any import or export is only stripped of its types.
 pub fn transpile_ext_script(
@@ -506,7 +511,9 @@ pub fn transpile_ext_script(
     }
   }
 
-  // Exports are a snapshot: an exported `let`/`var` must not be reassigned.
+  // Exports are a snapshot of the bindings once the module body has run: an
+  // exported `let`/`var` must not be assigned from a function, which may run
+  // later (assignments in the body, or in a class static block, are fine).
   for (name, at) in &export_locals {
     let Some(symbol) = scoping.get_root_binding(name.as_str().into()) else {
       continue;
@@ -518,13 +525,14 @@ pub fn transpile_ext_script(
         | SymbolFlags::Function
         | SymbolFlags::Class,
     ) && !flags.contains(SymbolFlags::ConstVariable)
-      && scoping
-        .get_resolved_references(symbol)
-        .any(|r| r.is_write())
+      && scoping.get_resolved_reference_ids(symbol).iter().any(|id| {
+        scoping.get_reference(*id).is_write()
+          && scan.references.get(id).is_some_and(|&(_, depth)| depth > 0)
+      })
     {
       return Err(err(
         &format!(
-          "exported binding `{name}` is reassigned, but exports are a \
+          "exported binding `{name}` is assigned in a function, but exports are a \
            snapshot of the bindings"
         ),
         *at,
@@ -541,7 +549,7 @@ pub fn transpile_ext_script(
       if !reference.is_value() {
         continue;
       }
-      let Some(&span) = scan.references.get(&reference_id) else {
+      let Some(&(span, _)) = scan.references.get(&reference_id) else {
         continue;
       };
       let inside = |s: &Span| s.start <= span.start && span.end <= s.end;

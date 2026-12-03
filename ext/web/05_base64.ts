@@ -3,7 +3,7 @@
 // @ts-check
 
 // @ts-nocheck: not type checked yet
-import { core, primordials } from "ext:core/mod.js";
+import { primordials } from "ext:core/mod.js";
 import { op_base64_atob, op_base64_btoa } from "ext:core/ops";
 const {
   ObjectPrototypeIsPrototypeOf,

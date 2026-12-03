@@ -4,6 +4,14 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## Unreleased
+
+### Changed
+
+- The runtime's own JavaScript (`ext/`, `runtime/js/`) is written as TypeScript ES modules. The build lowers them to the
+  previous script form (`de_transpile::transpile_ext_script`), so the startup snapshot, specifiers and behaviour are unchanged.
+  `tools/typecheck.js` type checks them with TypeScript 7 in CI.
+
 ## 2.9.8+post.4 - 2026-12-02
 
 Security fixes cherry-picked from upstream, CDP Network profiling for the inspector, and cleanups.

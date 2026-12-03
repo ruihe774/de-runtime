@@ -413,9 +413,15 @@ mod ext_script {
   #[test]
   fn rejects_reassigned_exported_bindings() {
     let message = script_err("export let x = 1;\nfunction set() { x = 2; }\n");
-    assert!(message.contains("`x` is reassigned"), "{message}");
-    assert!(script_err("let y;\ny = 1;\nexport { y };").contains("`y`"));
-    // Never reassigned, or not exported: fine.
+    assert!(message.contains("`x` is assigned"), "{message}");
+    assert!(
+      script_err("let y;\nconst f = () => { y = 1; };\nexport { y };")
+        .contains("`y`")
+    );
+    // Assigned while the body runs (also in a static block), never assigned,
+    // or not exported: fine.
+    script("let y;\ny = 1;\nexport { y };");
+    script("let z;\nclass C { static { z = 1; } }\nexport { z };");
     script("export let x = 1;\nexport var z;\n");
     script("let t = 1;\nt = 2;\nexport const u = t;\n");
   }

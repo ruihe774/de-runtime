@@ -6,7 +6,7 @@
 // up custom inspect output and WebIDL interface conventions.
 
 // @ts-nocheck: not type checked yet
-import { core, primordials } from "ext:core/mod.js";
+import { primordials } from "ext:core/mod.js";
 import { CSSRule, CSSStyleSheet } from "ext:core/ops";
 const {
   ObjectDefineProperty,

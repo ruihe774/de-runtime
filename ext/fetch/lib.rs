@@ -166,14 +166,14 @@ deno_core::extension!(deno_fetch,
     op_fetch_promise_is_settled,
   ],
   lazy_loaded_js = [
-    "20_headers.js",
-    "21_formdata.js",
-    "22_body.js",
-    "22_http_client.js",
-    "23_request.js",
-    "23_response.js",
-    "26_fetch.js",
-    "27_eventsource.js"
+    "20_headers.ts" with_specifier "ext:deno_fetch/20_headers.js",
+    "21_formdata.ts" with_specifier "ext:deno_fetch/21_formdata.js",
+    "22_body.ts" with_specifier "ext:deno_fetch/22_body.js",
+    "22_http_client.ts" with_specifier "ext:deno_fetch/22_http_client.js",
+    "23_request.ts" with_specifier "ext:deno_fetch/23_request.js",
+    "23_response.ts" with_specifier "ext:deno_fetch/23_response.js",
+    "26_fetch.ts" with_specifier "ext:deno_fetch/26_fetch.js",
+    "27_eventsource.ts" with_specifier "ext:deno_fetch/27_eventsource.js"
   ],
   options = {
     options: Options,

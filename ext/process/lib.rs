@@ -318,7 +318,7 @@ deno_core::extension!(
     deprecated::op_run_status,
     deprecated::op_kill,
   ],
-  lazy_loaded_js = ["40_process.js"],
+  lazy_loaded_js = ["40_process.ts" with_specifier "ext:deno_process/40_process.js"],
 );
 
 /// Wraps an async child process handle.

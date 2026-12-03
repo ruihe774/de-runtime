@@ -3,7 +3,7 @@
 // @ts-check
 
 // @ts-nocheck: not type checked yet
-import { core, primordials } from "ext:core/mod.js";
+import { primordials } from "ext:core/mod.js";
 import {
   op_url_get_serialization,
   op_url_parse,
