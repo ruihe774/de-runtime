@@ -1244,7 +1244,7 @@ version = "0.268.0"
 dependencies = [
  "boxed_error",
  "color-print",
- "deno_ast",
+ "de_transpile",
  "deno_core",
  "deno_crypto",
  "deno_error",
