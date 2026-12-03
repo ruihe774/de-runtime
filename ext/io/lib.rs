@@ -272,7 +272,7 @@ fn stdio_fd(fd: i32) -> StdFile {
 
 deno_core::extension!(deno_io,
   deps = [ deno_web ],
-  lazy_loaded_js = [ "12_io.js" ],
+  esm = [ "ext:deno_io/12_io.js" = "12_io.ts" ],
   options = {
     stdio: Option<Stdio>,
   },

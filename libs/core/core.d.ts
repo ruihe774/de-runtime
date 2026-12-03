@@ -11,17 +11,41 @@ declare global {
     captureStackTrace(targetObject: object, constructorOpt?: Function): void;
   }
 
-  namespace Deno {
-    export const core: typeof __bootstrap.core;
-  }
-
   const __bootstrap: {
     core: typeof core;
     primordials: typeof primordials;
+    internals: any;
   };
 }
 
 export namespace core {
+  // Members registered by `libs/core/*.js` and the extensions, not typed yet.
+  const registerCloneableResource: any;
+  const internalRidSymbol: any;
+  const abortWasmStreaming: any;
+  const cancelTimer: any;
+  const createSystemTimer: any;
+  const buildCustomError: any;
+  const internalFdSymbol: any;
+  const getCloneableDeserializers: any;
+  const hostObjectBrand: any;
+  const destructureError: any;
+  const createTimer: any;
+  const refTimer: any;
+  const unrefTimer: any;
+  const getAsyncContext: any;
+  const setAsyncContext: any;
+  const cancelRead: any;
+  const readAll: any;
+  const registerTransferableResource: any;
+  const getTransferableResource: any;
+  const evalContext: any;
+  const registerErrorClass: any;
+  const registerErrorBuilder: any;
+  const setReportExceptionCallback: any;
+  const setBuildInfo: any;
+  const wrapConsole: any;
+  const v8Console: any;
   /** Mark following promise as "ref", ie. event loop won't exit
    * until all "ref" promises are resolved. All async ops are "ref" by default. */
   function refOpPromise<T>(promise: Promise<T>): void;
@@ -435,6 +459,19 @@ export namespace core {
  * ```
  */
 export namespace primordials {
+  type TypedArrayView =
+    | Int8Array
+    | Uint8Array
+    | Uint8ClampedArray
+    | Int16Array
+    | Uint16Array
+    | Int32Array
+    | Uint32Array
+    | Float32Array
+    | Float64Array
+    | BigInt64Array
+    | BigUint64Array;
+
   type UncurryThis<T extends (this: any, ...args: any[]) => unknown> = (
     self: ThisParameterType<T>,
     ...args: Parameters<T>
@@ -608,9 +645,12 @@ export namespace primordials {
   >;
   export const ArrayPrototypeSlice: UncurryThis<typeof Array.prototype.slice>;
   export const ArrayPrototypeSort: UncurryThis<typeof Array.prototype.sort>;
-  export const ArrayPrototypeSplice: UncurryThis<
-    typeof Array.prototype.splice
-  >;
+  export const ArrayPrototypeSplice: <T>(
+    self: T[],
+    start: number,
+    deleteCount?: number,
+    ...items: T[]
+  ) => T[];
   export const ArrayPrototypeIncludes: UncurryThis<
     typeof Array.prototype.includes
   >;
@@ -705,8 +745,12 @@ export namespace primordials {
   export const DataViewPrototypeGetBuffer: (
     view: DataView,
   ) => ArrayBuffer | SharedArrayBuffer;
-  export const DataViewPrototypeGetByteLength: (view: DataView) => number;
-  export const DataViewPrototypeGetByteOffset: (view: DataView) => number;
+  export const DataViewPrototypeGetByteLength: (
+    view: DataView,
+  ) => number;
+  export const DataViewPrototypeGetByteOffset: (
+    view: DataView,
+  ) => number;
   export const DataViewPrototypeGetInt8: UncurryThis<
     typeof DataView.prototype.getInt8
   >;
@@ -1190,9 +1234,18 @@ export namespace primordials {
   export const StringPrototypeRepeat: UncurryThis<
     typeof String.prototype.repeat
   >;
-  export const StringPrototypeReplace: UncurryThis<
-    typeof String.prototype.replace
-  >;
+  export const StringPrototypeReplace: {
+    (
+      string: string,
+      pattern: string | RegExp,
+      replacement: string,
+    ): string;
+    (
+      string: string,
+      pattern: string | RegExp,
+      replacer: (substring: string, ...args: any[]) => string,
+    ): string;
+  };
   export const StringPrototypeSearch: UncurryThis<
     typeof String.prototype.search
   >;
@@ -1202,9 +1255,11 @@ export namespace primordials {
   export const StringPrototypeSmall: UncurryThis<
     typeof String.prototype.small
   >;
-  export const StringPrototypeSplit: UncurryThis<
-    typeof String.prototype.split
-  >;
+  export const StringPrototypeSplit: (
+    self: string,
+    separator: string | RegExp,
+    limit?: number,
+  ) => string[];
   export const StringPrototypeStrike: UncurryThis<
     typeof String.prototype.strike
   >;
@@ -1250,15 +1305,57 @@ export namespace primordials {
   export const StringPrototypeValueOf: UncurryThis<
     typeof String.prototype.valueOf
   >;
-  export const StringPrototypeReplaceAll: UncurryThis<
-    typeof String.prototype.replaceAll
-  >;
+  export const StringPrototypeReplaceAll: {
+    (
+      string: string,
+      pattern: string | RegExp,
+      replacement: string,
+    ): string;
+    (
+      string: string,
+      pattern: string | RegExp,
+      replacer: (substring: string, ...args: any[]) => string,
+    ): string;
+  };
   export const Symbol: typeof globalThis.Symbol;
   export const SymbolLength: typeof Symbol.length;
   export const SymbolName: typeof Symbol.name;
   export const SymbolPrototype: typeof Symbol.prototype;
   export const SymbolPrototypeGetDescription: (symbol: symbol) => string;
-  export const SymbolFor: typeof Symbol.for;
+  // The well-known registry keys the runtime uses as class member names are
+  // unique symbols, so that such members do not make the class a symbol index
+  // signature (TS2411).
+  const privateCustomInspect: unique symbol;
+  const nodeInspectCustom: unique symbol;
+  export const SymbolFor: {
+    (key: "Deno.privateCustomInspect"): typeof privateCustomInspect;
+    (key: "nodejs.util.inspect.custom"): typeof nodeInspectCustom;
+    (key: string): symbol;
+  };
+  // Missing names, loosely typed.
+  export const ArrayBufferPrototypeGetDetached: (
+    buffer: ArrayBuffer,
+  ) => boolean;
+  export const ArrayBufferPrototypeTransferToFixedLength: (
+    buffer: ArrayBuffer,
+    newLength?: number,
+  ) => ArrayBuffer;
+  export const ArrayIteratorPrototype: any;
+  export const AsyncGeneratorPrototype: any;
+  export const PromiseWithResolvers: <T = any>() => {
+    promise: Promise<T>;
+    resolve: (value: T | PromiseLike<T>) => void;
+    reject: (reason?: any) => void;
+  };
+  export const SafePromiseRace: typeof Promise.race;
+  export const StringPrototypeToWellFormed: (self: string) => string;
+  export const TypedArray: any;
+  export const TypedArrayPrototype: any;
+  export const TypedArrayPrototypeIncludes: (
+    self: ArrayBufferView,
+    searchElement: number,
+    fromIndex?: number,
+  ) => boolean;
   export const SymbolKeyFor: typeof Symbol.keyFor;
   export const SymbolAsyncDispose: typeof Symbol.asyncDispose;
   export const SymbolAsyncIterator: typeof Symbol.asyncIterator;
@@ -1386,15 +1483,17 @@ export namespace primordials {
     arrayLike: ArrayLike<number>,
   ) => Uint8Array;
   export const TypedArrayPrototypeGetBuffer: (
-    array: Uint8Array,
+    array: TypedArrayView,
   ) => ArrayBuffer | SharedArrayBuffer;
   export const TypedArrayPrototypeGetByteLength: (
-    array: Uint8Array,
+    array: TypedArrayView,
   ) => number;
   export const TypedArrayPrototypeGetByteOffset: (
-    array: Uint8Array,
+    array: TypedArrayView,
   ) => number;
-  export const TypedArrayPrototypeGetLength: (array: Uint8Array) => number;
+  export const TypedArrayPrototypeGetLength: (
+    array: TypedArrayView,
+  ) => number;
   export const TypedArrayPrototypeGetSymbolToStringTag: (
     v: unknown,
   ) => string | undefined;

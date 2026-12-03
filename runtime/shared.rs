@@ -20,22 +20,19 @@ extension!(runtime,
   esm_entry_point = "ext:runtime/90_deno_ns.js",
   esm = [
     dir "js",
-    "90_deno_ns.js",
-    "97_navigator_user_agent_data.js",
-    "98_global_scope_shared.js",
-    "98_global_scope_window.js",
-    "98_global_scope_worker.js"
-  ],
-  lazy_loaded_js = [
-    dir "js",
-    "01_errors.js",
+    "ext:runtime/90_deno_ns.js" = "90_deno_ns.ts",
+    "ext:runtime/97_navigator_user_agent_data.js" = "97_navigator_user_agent_data.ts",
+    "ext:runtime/98_global_scope_shared.js" = "98_global_scope_shared.ts",
+    "ext:runtime/98_global_scope_window.js" = "98_global_scope_window.ts",
+    "ext:runtime/98_global_scope_worker.js" = "98_global_scope_worker.ts",
+    "ext:runtime/01_errors.js" = "01_errors.ts",
     "01_version.ts",
-    "06_util.js",
-    "10_permissions.js",
-    "11_workers.js",
-    "40_fs_events.js",
-    "40_tty.js",
-    "41_prompt.js",
+    "ext:runtime/06_util.js" = "06_util.ts",
+    "ext:runtime/10_permissions.js" = "10_permissions.ts",
+    "ext:runtime/11_workers.js" = "11_workers.ts",
+    "ext:runtime/40_fs_events.js" = "40_fs_events.ts",
+    "ext:runtime/40_tty.js" = "40_tty.ts",
+    "ext:runtime/41_prompt.js" = "41_prompt.ts",
   ],
   customizer = |ext: &mut Extension| {
     #[cfg(not(feature = "exclude_runtime_main_js"))]
@@ -53,7 +50,7 @@ extension!(runtime,
       // the final binary's `.rodata`.
       ext.esm_files.to_mut().push(ExtensionFileSource::loaded_during_snapshot(
         "ext:runtime_main/js/99_main.js",
-        concat!(env!("CARGO_MANIFEST_DIR"), "/js/99_main.js"),
+        concat!(env!("CARGO_MANIFEST_DIR"), "/js/99_main.ts"),
       ));
       ext.esm_entry_point = Some("ext:runtime_main/js/99_main.js");
     }

@@ -13,7 +13,6 @@ use crate::JsRuntime;
 use crate::OpState;
 use crate::convert::Uint8Array;
 use crate::error;
-use crate::error::CoreError;
 use crate::error::JsError;
 use crate::error::is_instance_of_error;
 use crate::io::ResourceError;
@@ -178,30 +177,6 @@ pub fn op_timer_untrack(scope: &mut v8::PinScope, #[smi] id: i32) {
 pub fn op_timer_now(scope: &mut v8::PinScope) -> f64 {
   let context_state = JsRealm::state_from_scope(scope);
   context_state.user_timer.now()
-}
-
-#[op2(reentrant)]
-pub fn op_load_ext_script(
-  scope: &mut v8::PinScope,
-  #[string] specifier: String,
-) -> Result<v8::Global<v8::Value>, CoreError> {
-  let module_map_rc = JsRealm::module_map_from(scope);
-  module_map_rc.load_ext_script(scope, &specifier)
-}
-
-/// Stash the snapshot-time `__bootstrap` view (a frozen clone of
-/// `core.ops` etc.) so `load_ext_script` can temporarily reinstall it on
-/// `globalThis.__bootstrap` for the duration of each script evaluation.
-/// Called once from `libs/core/01_core.js` after `__bootstrap.core` is
-/// fully populated.
-#[op2(fast)]
-pub fn op_set_captured_bootstrap(
-  scope: &mut v8::PinScope,
-  value: v8::Local<v8::Value>,
-) {
-  let module_map_rc = JsRealm::module_map_from(scope);
-  let global = v8::Global::new(scope, value);
-  module_map_rc.set_captured_bootstrap(global);
 }
 
 // We run in a `nofast` op here so we don't get put into a `DisallowJavascriptExecutionScope` and we're

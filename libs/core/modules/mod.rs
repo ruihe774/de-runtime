@@ -31,7 +31,6 @@ mod tests;
 pub use loaders::ExtCodeCache;
 pub(crate) use loaders::ExtModuleLoader;
 pub use loaders::FsModuleLoader;
-pub(crate) use loaders::LazyEsmModuleLoader;
 pub use loaders::ModuleLoadOptions;
 pub use loaders::ModuleLoadReferrer;
 pub use loaders::ModuleLoadResponse;
@@ -43,7 +42,6 @@ pub use loaders::StaticModuleLoader;
 pub(crate) use map::ModuleMap;
 pub(crate) use map::script_origin;
 pub(crate) use map::synthetic_module_evaluation_steps;
-pub use map::wrap_lazy_ext_script;
 pub(crate) use module_map_data::ModuleMapSnapshotData;
 pub(crate) use recursive_load::SideModuleKind;
 

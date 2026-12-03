@@ -250,23 +250,6 @@ impl RecursiveModuleLoad {
         ),
       };
 
-    // Skip prepare_load for lazy-loaded ESM sources -- they are embedded
-    // in the binary and do not need fetching/preparation. Same goes for
-    // `synthetic_esm` modules: their exports come from a backing polyfill
-    // script, not an external fetch.
-    if self
-      .module_map_rc
-      .has_lazy_esm_source(module_specifier.as_str())
-      || self
-        .module_map_rc
-        .has_synthetic_esm_module(module_specifier.as_str())
-        && !self
-          .loader
-          .should_load_synthetic_esm(module_specifier.as_str())
-    {
-      return Ok(());
-    }
-
     self
       .loader
       .prepare_load(
@@ -319,28 +302,6 @@ impl RecursiveModuleLoad {
     module_request: &ModuleRequest,
     mut module_source: ModuleSource,
   ) -> Result<RegisterOutcome, ModuleError> {
-    // Synthetic_esm specifiers carry a sentinel `ModuleSource` from
-    // the load step. Divert to building the synthetic module from the
-    // backing script's cached exports instead of going through
-    // `new_module`.
-    if self
-      .module_map_rc
-      .has_synthetic_esm_module(module_request.reference.specifier.as_str())
-    {
-      let module_id = self
-        .module_map_rc
-        .build_synthetic_esm_module(
-          scope,
-          module_request.reference.specifier.as_str(),
-        )
-        .map_err(|e| {
-          let exception = e.to_v8_error(scope);
-          ModuleError::Exception(v8::Global::new(scope, exception))
-        })?;
-      self.finalize_module(module_id, &module_request.reference, None);
-      return Ok(RegisterOutcome::Done);
-    }
-
     if let Some(source_kind) =
       ModuleSourceKind::from_module_type(&module_source.module_type)
     {
@@ -509,7 +470,6 @@ impl RecursiveModuleLoad {
         let requested_module_type =
           request.reference.requested_module_type.clone();
         let importer = referrer.clone();
-        let module_map_rc = self.module_map_rc.clone();
         let fut = async move {
           // `visited_as_alias` unlike `visited` is checked as late as
           // possible because it can only be populated after completed
@@ -526,55 +486,7 @@ impl RecursiveModuleLoad {
           // `request.reference.specifier` already holds the final URL.
           let resolved_specifier = request.reference.specifier.clone();
 
-          // First check if this module is a lazy-loaded ESM source
-          // (embedded in binary but not snapshotted).
-          let load_result = if let Some(source_code) =
-            module_map_rc.take_lazy_esm_source(resolved_specifier.as_str())
-          {
-            Ok(ModuleSource::new(
-              crate::ModuleType::JavaScript,
-              ModuleSourceCode::String(source_code),
-              &resolved_specifier,
-              None,
-            ))
-          } else if module_map_rc
-            .has_lazy_esm_source(resolved_specifier.as_str())
-            && module_map_rc
-              .get_id(resolved_specifier.as_str(), &RequestedModuleType::None)
-              .is_some()
-          {
-            // A concurrent load registered this lazy module while this
-            // future was queued, which frees the source (see
-            // `ModuleMapData::create_module_info`). Hand back a sentinel
-            // source: `new_module_with_pending` dedups on the already
-            // registered module before it ever looks at the code.
-            //
-            // The lookup key has to match the one that dedup uses —
-            // `RequestedModuleType::from(ModuleType::JavaScript)`, i.e.
-            // `None` — not the import's requested type. Otherwise a
-            // mismatch would register this empty sentinel as a real
-            // module instead of deduping onto the existing one.
-            Ok(ModuleSource::new(
-              crate::ModuleType::JavaScript,
-              ModuleSourceCode::String("".to_string().into()),
-              &resolved_specifier,
-              None,
-            ))
-          } else if module_map_rc
-            .has_synthetic_esm_module(resolved_specifier.as_str())
-            && !loader.should_load_synthetic_esm(resolved_specifier.as_str())
-          {
-            // Sentinel source. `register_and_recurse` detects the
-            // synthetic_esm specifier and constructs the module from
-            // its backing script's cached exports object instead of
-            // calling `new_module` with this source.
-            Ok(ModuleSource::new(
-              crate::ModuleType::JavaScript,
-              ModuleSourceCode::String("".to_string().into()),
-              &resolved_specifier,
-              None,
-            ))
-          } else {
+          let load_result = {
             let load_response = loader.load(
               &resolved_specifier,
               referrer_info.as_ref(),
@@ -688,27 +600,6 @@ impl RecursiveModuleLoad {
       }
       // Internally re-poll using the new state to avoid spinning the event loop again.
       return Pin::new(inner).poll_next(cx);
-    } else if inner
-      .module_map_rc
-      .has_synthetic_esm_module(module_specifier.as_str())
-      && !inner
-        .loader
-        .should_load_synthetic_esm(module_specifier.as_str())
-    {
-      let module_request = module_request.clone();
-      let module_specifier = module_specifier.clone();
-      async move {
-        Ok(Some((
-          module_request,
-          ModuleSource::new(
-            crate::ModuleType::JavaScript,
-            ModuleSourceCode::String("".to_string().into()),
-            &module_specifier,
-            None,
-          ),
-        )))
-      }
-      .boxed_local()
     } else {
       let loader = inner.loader.clone();
       let is_dynamic_import = inner.is_dynamic_import();

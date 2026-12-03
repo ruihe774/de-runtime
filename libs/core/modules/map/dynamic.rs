@@ -106,61 +106,6 @@ impl ModuleMap {
       }
     }
 
-    // Fast path for lazy-loaded ESM: load synchronously and resolve
-    // immediately, avoiding the async RecursiveModuleLoad path entirely.
-    if phase == ModuleImportPhase::Evaluation
-      && let ref resolve_result = resolve_response
-      && let Ok(module_specifier) = resolve_result
-      && self.has_lazy_esm_source(module_specifier.as_str())
-    {
-      match self.lazy_load_esm_module(scope, module_specifier.as_str()) {
-        Ok(module_ns) => {
-          let resolver = v8::Local::new(scope, &resolver_handle);
-          let module_ns_local = v8::Local::new(scope, module_ns);
-          resolver.resolve(scope, module_ns_local).unwrap();
-          return false;
-        }
-        Err(e) => {
-          let exception = e.to_v8_error(scope);
-          let exception_local = v8::Local::new(scope, exception);
-          let resolver = v8::Local::new(scope, &resolver_handle);
-          resolver.reject(scope, exception_local).unwrap();
-          return false;
-        }
-      }
-    }
-
-    // Fast path for `synthetic_esm`-registered modules: build the
-    // synthetic module synchronously and resolve immediately, same
-    // pattern as the lazy ESM fast path above.
-    if phase == ModuleImportPhase::Evaluation
-      && let ref resolve_result = resolve_response
-      && let Ok(module_specifier) = resolve_result
-      && self.has_synthetic_esm_module(module_specifier.as_str())
-      && !self
-        .loader
-        .borrow()
-        .should_load_synthetic_esm(module_specifier.as_str())
-    {
-      match self
-        .lazy_load_synthetic_esm_module(scope, module_specifier.as_str())
-      {
-        Ok(module_ns) => {
-          let resolver = v8::Local::new(scope, &resolver_handle);
-          let module_ns_local = v8::Local::new(scope, module_ns);
-          resolver.resolve(scope, module_ns_local).unwrap();
-          return false;
-        }
-        Err(e) => {
-          let exception = e.to_v8_error(scope);
-          let exception_local = v8::Local::new(scope, exception);
-          let resolver = v8::Local::new(scope, &resolver_handle);
-          resolver.reject(scope, exception_local).unwrap();
-          return false;
-        }
-      }
-    }
-
     let load = RecursiveModuleLoad::new_dynamic_import(
       specifier,
       referrer,

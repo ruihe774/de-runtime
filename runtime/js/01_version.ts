@@ -1,7 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-(function () {
-const { primordials } = __bootstrap;
+import { primordials } from "ext:core/mod.js";
 const {
   ObjectFreeze,
 } = primordials;
@@ -24,5 +23,4 @@ function setVersions(
   ObjectFreeze(version);
 }
 
-return { setVersions, version };
-})();
+export { setVersions, version };

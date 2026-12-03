@@ -4,6 +4,26 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## Unreleased
+
+### Changed
+
+- The runtime's own JavaScript (`ext/`, `runtime/js/`) is written as TypeScript ES modules and the startup snapshot evaluates
+  them as native ES modules (`ext:core/mod.js` and `ext:core/ops` are real modules, `de_transpile` only strips the types of
+  each file). The imports between them form a DAG, checked in CI by `tools/check_import_cycles.js`; the cycles in `ext/web` are
+  broken with two leaf modules (`00_inspect_proxy`, `00_not_serializable`) and a registration hook
+  (`setMessagePortPrototype`). `tools/typecheck.js` type checks them with TypeScript 7 in CI.
+
+### Removed
+
+- From the `deno_core` fork: `lazy_loaded_js`, `lazy_loaded_esm` and `synthetic_esm` in `extension!`, `core.loadExtScript`
+  (and `op_load_ext_script`, `op_set_captured_bootstrap`), the residual lazy sources of the snapshot build and
+  `RuntimeOptions::residual_lazy_*_sources`. All extension scripts have been evaluated in the snapshot since they were made eager,
+  so none of it carried anything.
+- The inert telemetry JS (`ext:deno_telemetry/*`) and the span code of `fetch` and `Deno.serve` that only ran when tracing was
+  enabled (never); `op_fetch_promise_is_settled`; the unused `TlsConn` peer-certificate hook (its op was removed together with
+  `node:` compat).
+
 ## 2.9.8+post.4 - 2026-12-02
 
 Security fixes cherry-picked from upstream, CDP Network profiling for the inspector, and cleanups.

@@ -1,0 +1,42 @@
+{
+  // Type check of the runtime's own TypeScript (`ext/`, `runtime/js/`):
+  //   deno run -A --no-config tools/typecheck.js
+  // The sources are ES modules whose `ext:` specifiers resolve through `paths`;
+  // at build time `de_transpile` lowers them to the script form (see CLAUDE.md).
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "esnext",
+    "lib": ["esnext"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "types": [],
+    "skipLibCheck": false,
+    "strict": false,
+    "useUnknownInCatchVariables": true,
+    "noImplicitThis": true,
+    "alwaysStrict": true,
+    "paths": {
+      "ext:core/mod.js": ["./libs/core/mod.d.ts"],
+      "ext:core/ops": ["./libs/core/ops.d.ts"],
+      "ext:deno_webidl/*": ["./ext/webidl/*"],
+      "ext:deno_web/*": ["./ext/web/*"],
+      "ext:deno_fetch/*": ["./ext/fetch/*"],
+      "ext:deno_websocket/*": ["./ext/websocket/*"],
+      "ext:deno_crypto/*": ["./ext/crypto/*"],
+      "ext:deno_net/*": ["./ext/net/*"],
+      "ext:deno_tls/*": ["./ext/tls/*"],
+      "ext:deno_http/*": ["./ext/http/*"],
+      "ext:deno_io/*": ["./ext/io/*"],
+      "ext:deno_fs/*": ["./ext/fs/*"],
+      "ext:deno_os/*": ["./ext/os/*"],
+      "ext:deno_process/*": ["./ext/process/*"],
+      "ext:runtime/*": ["./runtime/js/*"]
+    }
+  },
+  "include": ["ext/**/*.ts", "runtime/js/**/*.ts", "libs/core/*.d.ts"],
+  "exclude": ["**/node_modules"]
+}

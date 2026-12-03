@@ -1,0 +1,274 @@
+// Copyright 2018-2026 the Deno authors. MIT license.
+
+//! TypeScript/JSX transpilation for de-runtime, on oxc: type stripping
+//! (no type checking), enums and namespaces, JSX, and a source map of the
+//! emitted code. Only what the runtime uses is exposed; oxc's types (and its
+//! arena) stay inside this crate, so an oxc upgrade is contained here.
+
+use std::path::Path;
+
+use oxc_allocator::Allocator;
+use oxc_ast::Comment;
+use oxc_ast::ast::Decorator;
+use oxc_ast::ast::Program;
+use oxc_ast_visit::Visit;
+use oxc_ast_visit::walk;
+use oxc_codegen::Codegen;
+use oxc_codegen::CodegenOptions;
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_diagnostics::Severity;
+use oxc_parser::Parser;
+use oxc_semantic::SemanticBuilder;
+use oxc_span::GetSpan;
+use oxc_span::SourceType;
+use oxc_transformer::JsxRuntime;
+use oxc_transformer::TransformOptions;
+use oxc_transformer::Transformer;
+
+pub use deno_media_type::MediaType;
+
+/// What to do with decorators (`@dec class C {}`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Decorators {
+  /// Leave them as written. V8 does not parse decorators, so this is only
+  /// for sources known to have none.
+  #[default]
+  Preserve,
+  /// TC39 decorators (proposal-decorators). Lowering them needs oxc's
+  /// standard-decorator transform (oxc-project/oxc#9170), which has not been
+  /// released: until it is, a module with decorators is rejected with an
+  /// error naming the first one.
+  Ecma,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+  pub decorators: Decorators,
+  /// Produce a source map (JSON) of the emitted code.
+  pub source_map: bool,
+  /// Keep every import that is not `import type`, even if unused (like
+  /// TypeScript's `verbatimModuleSyntax`).
+  pub verbatim_imports: bool,
+  /// Escape every non-ASCII character of the output.
+  pub ascii_only: bool,
+}
+
+#[derive(Debug)]
+pub struct Transpiled {
+  pub code: String,
+  pub source_map: Option<String>,
+}
+
+#[derive(Debug, thiserror::Error, deno_error::JsError)]
+#[class(generic)]
+#[error("{message}")]
+pub struct TranspileError {
+  message: String,
+}
+
+impl TranspileError {
+  fn at(
+    message: impl std::fmt::Display,
+    specifier: &str,
+    text: &str,
+    offset: Option<u32>,
+  ) -> Self {
+    let Some(offset) = offset else {
+      return Self {
+        message: format!("{message} in {specifier}"),
+      };
+    };
+    let (line, column, line_text) = position(text, offset as usize);
+    let caret = " ".repeat(column - 1);
+    Self {
+      message: format!(
+        "{message} at {specifier}:{line}:{column}\n\n  {line_text}\n  {caret}~"
+      ),
+    }
+  }
+
+  fn from_diagnostic(
+    diagnostic: &OxcDiagnostic,
+    specifier: &str,
+    text: &str,
+  ) -> Self {
+    let labels = &diagnostic.labels;
+    let offset = labels
+      .iter()
+      .find(|label| label.primary())
+      .or_else(|| labels.first())
+      .map(|label| label.offset());
+    let mut message = diagnostic.message.to_string();
+    if let Some(help) = &diagnostic.help {
+      message = format!("{message} ({help})");
+    }
+    Self::at(message, specifier, text, offset)
+  }
+}
+
+/// 1-based line and column (in characters) of a byte offset, and its line.
+fn position(text: &str, offset: usize) -> (usize, usize, &str) {
+  let offset = offset.min(text.len());
+  let offset = (0..=offset)
+    .rev()
+    .find(|&i| text.is_char_boundary(i))
+    .unwrap_or(0);
+  let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
+  let line_end = text[offset..].find('\n').map_or(text.len(), |i| offset + i);
+  let line = text[..line_start].matches('\n').count() + 1;
+  let column = text[line_start..offset].chars().count() + 1;
+  (
+    line,
+    column,
+    text[line_start..line_end].trim_end_matches('\r'),
+  )
+}
+
+fn source_type(
+  specifier: &str,
+  media_type: MediaType,
+) -> Result<SourceType, TranspileError> {
+  let extension = match media_type {
+    MediaType::JavaScript | MediaType::Mjs => "mjs",
+    MediaType::Cjs => "cjs",
+    MediaType::Jsx => "jsx",
+    MediaType::TypeScript => "ts",
+    MediaType::Mts => "mts",
+    MediaType::Cts => "cts",
+    MediaType::Dts => "d.ts",
+    MediaType::Dmts => "d.mts",
+    MediaType::Dcts => "d.cts",
+    MediaType::Tsx => "tsx",
+    _ => {
+      return Err(TranspileError {
+        message: format!(
+          "{specifier} is not JavaScript or TypeScript ({media_type})"
+        ),
+      });
+    }
+  };
+  SourceType::from_path(format!("module.{extension}")).map_err(|e| {
+    TranspileError {
+      message: format!("{specifier}: {e:?}"),
+    }
+  })
+}
+
+fn parse<'a>(
+  allocator: &'a Allocator,
+  specifier: &str,
+  text: &'a str,
+  media_type: MediaType,
+) -> Result<Program<'a>, TranspileError> {
+  let ret =
+    Parser::new(allocator, text, source_type(specifier, media_type)?).parse();
+  if let Some(error) = ret
+    .diagnostics
+    .iter()
+    .find(|d| d.severity == Severity::Error)
+  {
+    return Err(TranspileError::from_diagnostic(error, specifier, text));
+  }
+  Ok(ret.program)
+}
+
+/// The first decorator of a program.
+#[derive(Default)]
+struct Scan {
+  first_decorator: Option<u32>,
+}
+
+impl<'a> Visit<'a> for Scan {
+  fn visit_decorator(&mut self, it: &Decorator<'a>) {
+    self.first_decorator.get_or_insert(it.span.start);
+    walk::walk_decorator(self, it);
+  }
+}
+
+/// Whether the file-level JSX pragmas ask for the automatic runtime: an
+/// `@jsxImportSource` implies it (as in TypeScript and upstream), unless
+/// `@jsxRuntime classic` says otherwise. Like oxc, only the comments before
+/// the first statement count.
+fn wants_automatic_jsx(program: &Program, text: &str) -> bool {
+  let end = program
+    .body
+    .first()
+    .map_or(program.span.end, |s| s.span().start);
+  let pragmas = program
+    .comments
+    .iter()
+    .filter(|c: &&Comment| c.span.end <= end)
+    .map(|c| c.content_span().source_text(text));
+  let mut import_source = false;
+  for comment in pragmas {
+    if comment.contains("@jsxRuntime classic") {
+      return false;
+    }
+    import_source |= comment.contains("@jsxImportSource");
+  }
+  import_source
+}
+
+/// Transpiles a TypeScript/JSX module to JavaScript. `specifier` names the
+/// module in errors and in the source map's `sources`.
+pub fn transpile(
+  specifier: &str,
+  text: &str,
+  media_type: MediaType,
+  options: &Options,
+) -> Result<Transpiled, TranspileError> {
+  let allocator = Allocator::default();
+  let mut program = parse(&allocator, specifier, text, media_type)?;
+
+  let mut scan = Scan::default();
+  scan.visit_program(&program);
+  if options.decorators == Decorators::Ecma
+    && let Some(offset) = scan.first_decorator
+  {
+    return Err(TranspileError::at(
+      "TC39 decorators are not supported by this build (waiting for \
+       standard-decorator lowering in oxc, oxc-project/oxc#9170)",
+      specifier,
+      text,
+      Some(offset),
+    ));
+  }
+
+  let scoping = SemanticBuilder::new()
+    .with_enum_eval(true)
+    .build(&program)
+    .semantic
+    .into_scoping();
+  let mut transform = TransformOptions::default();
+  transform.typescript.only_remove_type_imports = options.verbatim_imports;
+  transform.jsx.runtime = if wants_automatic_jsx(&program, text) {
+    JsxRuntime::Automatic
+  } else {
+    JsxRuntime::Classic
+  };
+  let path = Path::new(specifier);
+  let ret = Transformer::new(&allocator, path, &transform)
+    .build_with_scoping(scoping, &mut program);
+  if let Some(error) = ret
+    .diagnostics
+    .iter()
+    .find(|d| d.severity == Severity::Error)
+  {
+    return Err(TranspileError::from_diagnostic(error, specifier, text));
+  }
+
+  let ret = Codegen::new()
+    .with_options(CodegenOptions {
+      source_map_path: options.source_map.then(|| path.to_path_buf()),
+      ascii_only: options.ascii_only,
+      ..Default::default()
+    })
+    .build(&program);
+  Ok(Transpiled {
+    code: ret.code,
+    source_map: ret.map.map(|map| map.to_json_string()),
+  })
+}
+
+#[cfg(test)]
+mod tests;

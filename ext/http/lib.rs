@@ -237,7 +237,7 @@ deno_core::extension!(
     http_next::op_http_close,
     http_next::op_http_cancel,
   ],
-  lazy_loaded_js = ["00_serve.ts", "01_http.js", "02_websocket.ts"],
+  esm = ["00_serve.ts", "ext:deno_http/01_http.js" = "01_http.ts", "02_websocket.ts"],
   options = {
     options: Options,
   },
@@ -298,7 +298,7 @@ deno_core::extension!(
     http_next::op_http_close,
     http_next::op_http_cancel,
   ],
-  lazy_loaded_js = ["00_serve.ts", "01_http.js", "02_websocket.ts"],
+  esm = ["00_serve.ts", "ext:deno_http/01_http.js" = "01_http.ts", "02_websocket.ts"],
   options = {
     options: Options,
   },
