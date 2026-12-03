@@ -14,7 +14,7 @@
     "erasableSyntaxOnly": true,
     "isolatedModules": true,
     "types": [],
-    "skipLibCheck": true,
+    "skipLibCheck": false,
     "strict": false,
     "useUnknownInCatchVariables": true,
     "noImplicitThis": true,

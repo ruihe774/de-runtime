@@ -76,9 +76,9 @@ function structuredClone(value) {
     // DataView
     if (tag === undefined) {
       return new DataView(
-        structuredClone(DataViewPrototypeGetBuffer(value)),
-        DataViewPrototypeGetByteOffset(value),
-        DataViewPrototypeGetByteLength(value),
+        structuredClone(DataViewPrototypeGetBuffer(value as DataView)),
+        DataViewPrototypeGetByteOffset(value as DataView),
+        DataViewPrototypeGetByteLength(value as DataView),
       );
     }
     // TypedArray
@@ -123,9 +123,9 @@ function structuredClone(value) {
         break;
     }
     return new Constructor(
-      structuredClone(TypedArrayPrototypeGetBuffer(value)),
-      TypedArrayPrototypeGetByteOffset(value),
-      TypedArrayPrototypeGetLength(value),
+      structuredClone(TypedArrayPrototypeGetBuffer(value as Uint8Array)),
+      TypedArrayPrototypeGetByteOffset(value as Uint8Array),
+      TypedArrayPrototypeGetLength(value as Uint8Array),
     );
   }
 

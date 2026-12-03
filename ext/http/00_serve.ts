@@ -97,6 +97,7 @@ import {
   isReadableStreamDisturbed,
   readableStreamForRid,
   ReadableStreamPrototype,
+  releaseReadableStreamResourceBacking,
   resourceForReadableStream,
 } from "ext:deno_web/06_streams.js";
 import { listen, listenOptionApiName } from "ext:deno_net/01_net.js";
@@ -342,7 +343,7 @@ class InnerRequest {
       // end-of-stream, is cancelled, or errors -- this keeps a background reader
       // that outlives the response working, since `InnerRequest.close()` no
       // longer force-closes a body that is still being read.
-      (readableStreamForRid as any)(
+      readableStreamForRid(
         this.#streamRid,
         true,
         undefined,
@@ -665,10 +666,12 @@ function fastSyncResponseOrStream(
   PromisePrototypeThen(
     op_http_set_response_body_resource(req, rid, autoClose, status),
     (success) => {
+      releaseReadableStreamResourceBacking(stream, resourceBacking);
       innerRequest?.close(success);
       op_http_close_after_finish(req);
     },
     () => {
+      releaseReadableStreamResourceBacking(stream, resourceBacking);
       // Setting up the streamed response body failed because the backing
       // resource was unavailable (e.g. a `using` file handle that was disposed
       // when the handler returned, leaving `file.readable` backed by a closed

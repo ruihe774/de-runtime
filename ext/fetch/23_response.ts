@@ -74,9 +74,9 @@ const SERVE_FAST_HEADER_NONE = 0;
 const SERVE_FAST_HEADER_DEFAULT_TEXT = 1;
 const SERVE_FAST_HEADER_CONTENT_TYPE = 2;
 const _brand = webidl.brand;
-const nativeResponseRegistry = opHttpDropResponseNative !== undefined
-  ? new SafeFinalizationRegistry(opHttpDropResponseNative)
-  : null;
+const nativeResponseRegistry = new SafeFinalizationRegistry(
+  opHttpDropResponseNative,
+);
 
 // it's slightly faster to cache these
 const webidlConvertersBodyInitDomString =
@@ -271,19 +271,18 @@ function dropServeNativeResponse(response) {
   const native = response[_serveNativeResponse];
   if (native === null || native === undefined) return;
   response[_serveNativeResponse] = null;
-  nativeResponseRegistry?.unregister(response);
-  opHttpDropResponseNative?.(native);
+  nativeResponseRegistry.unregister(response);
+  opHttpDropResponseNative(native);
 }
 
 function setServeNativeResponse(response, native) {
   dropServeNativeResponse(response);
   if (native === null || native === undefined) return;
   response[_serveNativeResponse] = native;
-  nativeResponseRegistry?.register(response, native, response);
+  nativeResponseRegistry.register(response, native, response);
 }
 
 function setServeNativeFromHeaders(response, status, body, headers) {
-  if (opHttpNewResponseNativeHeaders === undefined) return;
   const native = opHttpNewResponseNativeHeaders(body, status, headers);
   setServeNativeResponse(response, native);
 }

@@ -11,10 +11,6 @@ declare global {
     captureStackTrace(targetObject: object, constructorOpt?: Function): void;
   }
 
-  namespace Deno {
-    export const core: typeof __bootstrap.core;
-  }
-
   const __bootstrap: {
     core: typeof core;
     primordials: typeof primordials;
@@ -463,6 +459,19 @@ export namespace core {
  * ```
  */
 export namespace primordials {
+  type TypedArrayView =
+    | Int8Array
+    | Uint8Array
+    | Uint8ClampedArray
+    | Int16Array
+    | Uint16Array
+    | Int32Array
+    | Uint32Array
+    | Float32Array
+    | Float64Array
+    | BigInt64Array
+    | BigUint64Array;
+
   type UncurryThis<T extends (this: any, ...args: any[]) => unknown> = (
     self: ThisParameterType<T>,
     ...args: Parameters<T>
@@ -734,13 +743,13 @@ export namespace primordials {
   export const DataViewName: typeof DataView.name;
   export const DataViewPrototype: typeof DataView.prototype;
   export const DataViewPrototypeGetBuffer: (
-    view: ArrayBufferView,
+    view: DataView,
   ) => ArrayBuffer | SharedArrayBuffer;
   export const DataViewPrototypeGetByteLength: (
-    view: ArrayBufferView,
+    view: DataView,
   ) => number;
   export const DataViewPrototypeGetByteOffset: (
-    view: ArrayBufferView,
+    view: DataView,
   ) => number;
   export const DataViewPrototypeGetInt8: UncurryThis<
     typeof DataView.prototype.getInt8
@@ -1474,16 +1483,16 @@ export namespace primordials {
     arrayLike: ArrayLike<number>,
   ) => Uint8Array;
   export const TypedArrayPrototypeGetBuffer: (
-    array: ArrayBufferView,
+    array: TypedArrayView,
   ) => ArrayBuffer | SharedArrayBuffer;
   export const TypedArrayPrototypeGetByteLength: (
-    array: ArrayBufferView,
+    array: TypedArrayView,
   ) => number;
   export const TypedArrayPrototypeGetByteOffset: (
-    array: ArrayBufferView,
+    array: TypedArrayView,
   ) => number;
   export const TypedArrayPrototypeGetLength: (
-    array: ArrayBufferView,
+    array: TypedArrayView,
   ) => number;
   export const TypedArrayPrototypeGetSymbolToStringTag: (
     v: unknown,

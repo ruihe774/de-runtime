@@ -508,17 +508,17 @@ function extractBody(object) {
       if (tag !== "Uint8Array") {
         // TypedArray, unless it's Uint8Array
         object = new Uint8Array(
-          TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (object)),
-          TypedArrayPrototypeGetByteOffset(/** @type {Uint8Array} */ (object)),
-          TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ (object)),
+          TypedArrayPrototypeGetBuffer(object as Uint8Array),
+          TypedArrayPrototypeGetByteOffset(object as Uint8Array),
+          TypedArrayPrototypeGetByteLength(object as Uint8Array),
         );
       }
     } else {
       // DataView
       object = new Uint8Array(
-        DataViewPrototypeGetBuffer(/** @type {DataView} */ (object)),
-        DataViewPrototypeGetByteOffset(/** @type {DataView} */ (object)),
-        DataViewPrototypeGetByteLength(/** @type {DataView} */ (object)),
+        DataViewPrototypeGetBuffer(object as DataView),
+        DataViewPrototypeGetByteOffset(object as DataView),
+        DataViewPrototypeGetByteLength(object as DataView),
       );
     }
     source = TypedArrayPrototypeSlice(object);

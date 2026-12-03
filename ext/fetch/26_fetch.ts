@@ -52,6 +52,7 @@ import {
   ReadableStreamPrototype,
   readableStreamReaderGenericCancel,
   readableStreamReaderGenericRelease,
+  releaseReadableStreamResourceBacking,
   resourceForReadableStream,
 } from "ext:deno_web/06_streams.js";
 import { extractBody, InnerBody } from "ext:deno_fetch/22_body.js";
@@ -1032,7 +1033,11 @@ function handleWasmStreaming(source, rid) {
         } catch (err) {
           feedError = err;
         }
-        if (closeStreamRid) core.tryClose(streamRid);
+        if (resourceBacking) {
+          releaseReadableStreamResourceBacking(stream, resourceBacking);
+        } else if (closeStreamRid) {
+          core.tryClose(streamRid);
+        }
 
         // If the request was aborted, the body stream was errored with the
         // abort reason (e.g. an AbortError). Surface that reason rather than

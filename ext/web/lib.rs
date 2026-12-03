@@ -70,6 +70,9 @@ use crate::timers::op_now;
 use crate::timers::op_time_origin;
 pub mod locks;
 
+// Not usable on its own: `webtransport.ts` imports `ext:deno_net/03_quic.js`
+// (net depends on web, so it cannot be listed here). Load it with the rest of
+// the runtime extensions, see `runtime/extension_list.rs`.
 deno_core::extension!(deno_web,
   deps = [ deno_webidl ],
   ops = [

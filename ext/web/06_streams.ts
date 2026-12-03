@@ -104,16 +104,11 @@ import {
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { assert, AssertionError } from "ext:deno_web/00_infra.js";
 
-/** @template T */
-class Deferred {
-  /** @type {Promise<T>} */
-  #promise;
-  /** @type {(reject?: any) => void} */
-  #reject;
-  /** @type {(value: T | PromiseLike<T>) => void} */
-  #resolve;
-  /** @type {"pending" | "fulfilled"} */
-  #state = "pending";
+class Deferred<T = any> {
+  #promise: Promise<T>;
+  #reject: (reason?: any) => void;
+  #resolve: (value: T | PromiseLike<T>) => void;
+  #state: "pending" | "fulfilled" = "pending";
 
   constructor() {
     this.#promise = new Promise((resolve, reject) => {
@@ -1375,6 +1370,29 @@ function transferResourceStreamOwnership(stream) {
   return backing.owner.onClose;
 }
 
+/**
+ * Releases the resource behind a resource-backed stream the way the stream's
+ * own close path does: marks the owner inactive, drops the finalizer, closes
+ * the resource and runs `onClose`. A no-op when the stream does not own it.
+ */
+function releaseReadableStreamResourceBacking(stream, backing) {
+  if (!backing?.autoClose) return;
+  const owner = backing.owner;
+  if (owner === undefined) {
+    core.tryClose(backing.rid);
+    return;
+  }
+  if (!owner.active) return;
+  owner.active = false;
+  RESOURCE_REGISTRY.unregister(stream);
+  core.tryClose(backing.rid);
+  const callback = owner.onClose;
+  if (callback !== undefined) {
+    owner.onClose = undefined;
+    callback();
+  }
+}
+
 function getReadableStreamResourceBackingUnrefable(stream) {
   return stream[_resourceBackingUnrefable];
 }
@@ -1403,9 +1421,7 @@ async function readableStreamCollectIntoUint8Array(stream) {
       readableStreamError(stream, err);
       throw err;
     } finally {
-      if (resourceBacking.autoClose) {
-        core.tryClose(resourceBacking.rid);
-      }
+      releaseReadableStreamResourceBacking(stream, resourceBacking);
     }
   }
 
@@ -8584,6 +8600,7 @@ export {
   readableStreamReaderGenericRelease,
   readableStreamTee,
   readableStreamThrowIfErrored,
+  releaseReadableStreamResourceBacking,
   resourceForReadableStream,
   setUpReadableByteStreamController,
   setUpReadableByteStreamControllerFromSource,

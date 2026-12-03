@@ -53,6 +53,7 @@ import {
   readableStreamClose,
   readableStreamForRid,
   ReadableStreamPrototype,
+  releaseReadableStreamResourceBacking,
 } from "ext:deno_web/06_streams.js";
 
 const connErrorSymbol = Symbol("connError");
@@ -129,20 +130,19 @@ class HttpConn {
     // It will be closed automatically once the request has been handled and
     // the response has been sent.
     if (method !== "GET" && method !== "HEAD") {
-      body = (readableStreamForRid as any)(readStreamRid, false);
+      body = readableStreamForRid(readStreamRid, false);
     }
 
-    const innerRequest = (newInnerRequest as any)(
+    const innerRequest = newInnerRequest(
       method,
       url,
       () => op_http_headers(readStreamRid),
       body !== null ? new InnerBody(body) : null,
       false,
     );
-    const request = (fromInnerRequest as any)(
+    const request = fromInnerRequest(
       innerRequest,
       "immutable",
-      false,
     );
 
     const respondWith = createRespondWith(
@@ -305,7 +305,7 @@ function createRespondWith(
               writeStreamRid,
               resourceBacking.rid,
             );
-            if (resourceBacking.autoClose) core.tryClose(resourceBacking.rid);
+            releaseReadableStreamResourceBacking(respBody, resourceBacking);
             readableStreamClose(respBody); // Release JS lock.
             success = true;
           } catch (error) {

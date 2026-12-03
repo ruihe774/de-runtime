@@ -4,6 +4,13 @@
 // release their resources (more than 100 streams on one session).
 import { assert, assertEquals } from "./assert.ts";
 
+// A missing FIN or RESET leaves a read pending forever: fail instead of
+// stalling the suite.
+const watchdog = setTimeout(() => {
+  console.error("timed out: a stream was never finished or reset");
+  Deno.exit(1);
+}, 60_000);
+
 const certUrl = new URL("../testdata/tls/localhost.crt", import.meta.url);
 const keyUrl = new URL("../testdata/tls/localhost.key", import.meta.url);
 const cert = Deno.readTextFileSync(certUrl);
@@ -82,9 +89,12 @@ for (let i = 0; i < ABORTED - 1; i++) {
   const writer = stream.writable.getWriter();
   await writer.write(new Uint8Array([1]));
   await writer.close();
-  const reader = stream.readable.getReader();
-  assertEquals((await reader.read()).done, false);
-  assertEquals((await reader.read()).done, true);
+  // Collecting the whole body in one go (the resource fast path) also
+  // releases the stream's resources.
+  const body = new Uint8Array(
+    await new Response(stream.readable).arrayBuffer(),
+  );
+  assertEquals(Array.from(body), [1]);
 }
 
 // abort() resets the stream with the mapped WebTransport error code.
@@ -102,5 +112,6 @@ for (let i = 0; i < ABORTED - 1; i++) {
   assertEquals(error.message, "stream reset by peer: error 91141958510818");
 }
 
+clearTimeout(watchdog);
 console.log("ok");
 Deno.exit(0);

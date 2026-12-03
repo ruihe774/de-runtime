@@ -68,11 +68,6 @@ pub struct CoreModuleExecuteError(pub FastStaticString);
 
 #[derive(Debug, Error, JsError)]
 #[class(generic)]
-#[error("Unable to get code cache from unbound module script for {0}")]
-pub struct CreateCodeCacheError(pub Url);
-
-#[derive(Debug, Error, JsError)]
-#[class(generic)]
 #[error(
   "Extensions from snapshot loaded in wrong order: expected {} but got {}", .expected, .actual
 )]
@@ -179,9 +174,6 @@ pub enum CoreErrorKind {
   #[class(inherit)]
   #[error(transparent)]
   Data(DataError),
-  #[class(inherit)]
-  #[error(transparent)]
-  CreateCodeCache(#[from] CreateCodeCacheError),
   #[class(inherit)]
   #[error(transparent)]
   ExtensionSnapshotMismatch(ExtensionSnapshotMismatchError),

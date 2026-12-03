@@ -326,7 +326,7 @@ class ChildProcess {
     this[_stderrRid] = stderrRid;
 
     if (stdinRid !== null) {
-      this.#stdin = (writableStreamForRid as any)(stdinRid);
+      this.#stdin = writableStreamForRid(stdinRid);
     }
 
     if (stdoutRid !== null) {

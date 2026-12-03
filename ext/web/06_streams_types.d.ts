@@ -3,7 +3,7 @@
 // ** Internal Interfaces **
 
 interface PendingAbortRequest {
-  deferred: Deferred<void>;
+  deferred: import("ext:deno_web/06_streams.js").Deferred<void>;
   // deno-lint-ignore no-explicit-any
   reason: any;
   wasAlreadyErroring: boolean;
@@ -69,12 +69,3 @@ interface ReadableStreamGenericReader {
 // ** Ambient Definitions and Interfaces not provided by fetch **
 
 declare function queueMicrotask(callback: VoidFunction): void;
-
-declare namespace Deno {
-  export function inspect(
-    value: unknown,
-    options?: Record<string, unknown>,
-  ): string;
-
-  export {}; // only export exports
-}

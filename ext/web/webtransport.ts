@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-import { core, primordials } from "ext:core/mod.js";
+import { core, internals, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
   connectQuic,
@@ -108,15 +108,15 @@ function decodeVarint(data) {
       return BigInt(data[0]);
     case 0b01: {
       const v = DataViewPrototypeGetUint16(view, 0, false);
-      return BigInt(v) & ((2n ** 12n) - 1n);
+      return BigInt(v) & ((2n ** 14n) - 1n);
     }
     case 0b10: {
       const v = DataViewPrototypeGetUint32(view, 0, false);
-      return BigInt(v) & ((2n ** 28n) - 1n);
+      return BigInt(v) & ((2n ** 30n) - 1n);
     }
     case 0b11: {
       const v = DataViewPrototypeGetBigUint64(view, 0, false);
-      return v & ((2n ** 60n) - 1n);
+      return v & ((2n ** 62n) - 1n);
     }
     default:
       throw new RangeError();
@@ -1201,6 +1201,9 @@ webidl.converters.WebTransportErrorOptions = webidl.createDictionaryConverter(
     },
   ],
 );
+
+// For the smoke tests (tests/smoke/webtransport_varint.ts).
+internals.webTransportVarint = { encodeVarint, decodeVarint };
 
 export {
   upgradeWebTransport,

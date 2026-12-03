@@ -102,7 +102,7 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
     WebSocket,
   } = webSocketMod;
 
-  const socket = (createWebSocketBranded as any)(WebSocket);
+  const socket = createWebSocketBranded();
   setEventTargetData(socket);
   socket[_role] = SERVER;
   // Nginx timeout is 60s, so default to a lower number: https://github.com/denoland/deno/pull/23985

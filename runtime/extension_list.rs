@@ -11,6 +11,14 @@
 //! changing this file (the list and [`RuntimeExtensions::into_vec`]) and the
 //! compiler then points at each construction site that needs updating; the
 //! ordering lives only here.
+//!
+//! The extensions are a single unit; subsets are not supported. The JS of every
+//! registered extension is linked eagerly and imports ops and modules across
+//! extensions by name, some of them cyclically (`deno_web`'s WebTransport
+//! imports `deno_net`, which depends on `deno_web`; `deno_fetch`'s responses
+//! import ops of `deno_http`, which depends on `deno_fetch`). The `deps` lists
+//! therefore only cover the acyclic part of the graph and do not describe what
+//! an extension needs in order to initialize.
 
 use deno_core::Extension;
 

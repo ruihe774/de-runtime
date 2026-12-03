@@ -5,8 +5,10 @@
 
 // Generates `libs/core/ops.d.ts` (the types of `ext:core/ops`) from the
 // `#[op2]` functions of the Rust sources. The signatures are loose
-// (`(...args: any[]) => any`); the cppgc classes (`impl GarbageCollected`) are `any`; precise ones can replace them by hand in
-// `libs/core/ops_types.d.ts`, which this file's declarations defer to.
+// (`(...args: any[]) => any`); the cppgc classes registered through the
+// `objects = [...]` of an `extension!` are `any`. Native handles that merely
+// implement `GarbageCollected` are not exports of `ext:core/ops` and are not
+// declared.
 //
 //   deno run -A --no-config tools/gen_ops_dts.js [--check]
 import { join, ROOT_PATH } from "./util.js";
@@ -26,17 +28,36 @@ async function* walk(dir) {
   }
 }
 
+// The names in the `objects = [...]` lists of `extension!` invocations (the
+// classes that the extension registers on `ext:core/ops`).
+function* registeredObjects(text) {
+  const code = text.replace(/\/\/.*$/gm, "");
+  for (const start of code.matchAll(/\bobjects\s*=\s*\[/g)) {
+    let depth = 1;
+    let i = start.index + start[0].length;
+    const begin = i;
+    for (; i < code.length && depth > 0; i++) {
+      if (code[i] === "[") depth++;
+      else if (code[i] === "]") depth--;
+    }
+    const list = code.slice(begin, i - 1).replace(/#\[[^\]]*\]/g, "");
+    if (list.includes("$")) continue; // the macro definition itself
+    for (const item of list.split(",")) {
+      const name = item.trim().split("::").pop();
+      if (name) yield name;
+    }
+  }
+}
+
 const names = new Set();
 const classes = new Set();
 for (const root of ROOTS) {
   for await (const path of walk(join(ROOT_PATH, root))) {
-    const lines = (await Deno.readTextFile(path)).split("\n");
+    const text = await Deno.readTextFile(path);
+    for (const name of registeredObjects(text)) classes.add(name);
+    const lines = text.split("\n");
     let pending = false;
     for (const line of lines) {
-      const impl = line.match(
-        /^unsafe impl (?:deno_core::)?GarbageCollected for (\w+)/,
-      );
-      if (impl) classes.add(impl[1]);
       const trimmed = line.trim();
       if (trimmed.startsWith("#[op2")) pending = true;
       if (!pending) continue;
