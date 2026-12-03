@@ -10,8 +10,6 @@ use std::path::Path;
 use oxc_allocator::Allocator;
 use oxc_ast::Comment;
 use oxc_ast::ast::Decorator;
-use oxc_ast::ast::Expression;
-use oxc_ast::ast::ImportExpression;
 use oxc_ast::ast::Program;
 use oxc_ast_visit::Visit;
 use oxc_ast_visit::walk;
@@ -59,9 +57,6 @@ pub struct Options {
 pub struct Transpiled {
   pub code: String,
   pub source_map: Option<String>,
-  /// The specifiers of `import("literal")` and `` import(`literal`) ``, as
-  /// written.
-  pub dynamic_imports: Vec<String>,
 }
 
 #[derive(Debug, thiserror::Error, deno_error::JsError)]
@@ -177,10 +172,9 @@ fn parse<'a>(
   Ok(ret.program)
 }
 
-/// Literal dynamic imports and the first decorator of a program.
+/// The first decorator of a program.
 #[derive(Default)]
 struct Scan {
-  dynamic_imports: Vec<String>,
   first_decorator: Option<u32>,
 }
 
@@ -189,35 +183,6 @@ impl<'a> Visit<'a> for Scan {
     self.first_decorator.get_or_insert(it.span.start);
     walk::walk_decorator(self, it);
   }
-
-  fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
-    let specifier = match &it.source {
-      Expression::StringLiteral(s) => s.value.as_str(),
-      Expression::TemplateLiteral(t)
-        if t.expressions.is_empty() && t.quasis.len() == 1 =>
-      {
-        t.quasis[0].value.cooked.and_then(|c| c.as_str())
-      }
-      _ => None,
-    };
-    if let Some(specifier) = specifier {
-      self.dynamic_imports.push(specifier.to_string());
-    }
-    walk::walk_import_expression(self, it);
-  }
-}
-
-/// The literal dynamic imports of a module that is not transpiled.
-pub fn dynamic_imports(
-  specifier: &str,
-  text: &str,
-  media_type: MediaType,
-) -> Result<Vec<String>, TranspileError> {
-  let allocator = Allocator::default();
-  let program = parse(&allocator, specifier, text, media_type)?;
-  let mut scan = Scan::default();
-  scan.visit_program(&program);
-  Ok(scan.dynamic_imports)
 }
 
 /// Whether the file-level JSX pragmas ask for the automatic runtime: an
@@ -302,7 +267,6 @@ pub fn transpile(
   Ok(Transpiled {
     code: ret.code,
     source_map: ret.map.map(|map| map.to_json_string()),
-    dynamic_imports: scan.dynamic_imports,
   })
 }
 

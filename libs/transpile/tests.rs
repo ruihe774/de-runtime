@@ -29,7 +29,8 @@ fn ecma(text: &str) -> Result<Transpiled, TranspileError> {
 
 /// The output must be plain JavaScript.
 fn assert_js(code: &str) {
-  dynamic_imports("file:///out.js", code, MediaType::JavaScript)
+  let allocator = Allocator::default();
+  parse(&allocator, "file:///out.js", code, MediaType::JavaScript)
     .unwrap_or_else(|e| panic!("emitted code does not parse: {e}\n{code}"));
 }
 
@@ -163,28 +164,6 @@ fn jsx_import_source_implies_automatic() {
     "/** @jsxImportSource preact @jsxRuntime classic */\nexport const el = <div />;\n",
   );
   assert!(code.contains("React.createElement"), "{code}");
-}
-
-#[test]
-fn finds_literal_dynamic_imports() {
-  let text = "export async function f(x: string) {\n\
-       await import('./a.ts');\n\
-       await import(`./b.ts`);\n\
-       await import(`./${x}.ts`);\n\
-       await import(x);\n\
-       return import(import.meta.resolve('./c.ts'));\n\
-     }\n";
-  let mut found = ts(text).dynamic_imports;
-  found.sort();
-  assert_eq!(found, ["./a.ts", "./b.ts"]);
-  let mut found = dynamic_imports(
-    "file:///m.js",
-    "import('./a.js'); import(`./b.js`);",
-    MediaType::JavaScript,
-  )
-  .unwrap();
-  found.sort();
-  assert_eq!(found, ["./a.js", "./b.js"]);
 }
 
 #[test]
