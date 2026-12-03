@@ -109,14 +109,7 @@ const { read, readSync, write, writeSync } = core.loadExtScript(
   "ext:deno_io/12_io.js",
 );
 const abortSignal = core.loadExtScript("ext:deno_web/03_abort_signal.js");
-// Defer loading the 208 KB `06_streams.js` polyfill: these helpers are only
-// used inside File class methods and writeFile-family functions, so pay
-// the parse cost on first use rather than at every startup.
-let _streamsImpl;
-function lazyStreams() {
-  return _streamsImpl ??
-    (_streamsImpl = core.loadExtScript("ext:deno_web/06_streams.js"));
-}
+const streams = core.loadExtScript("ext:deno_web/06_streams.js");
 const { pathFromURL } = core.loadExtScript("ext:deno_web/00_infra.js");
 
 const fsFileConstructorKey = Symbol("Deno.internal.FsFile");
@@ -748,14 +741,14 @@ class FsFile {
 
   get readable() {
     if (this.#readable === undefined) {
-      this.#readable = lazyStreams().readableStreamForRid(this.#rid);
+      this.#readable = streams.readableStreamForRid(this.#rid);
     }
     return this.#readable;
   }
 
   get writable() {
     if (this.#writable === undefined) {
-      this.#writable = lazyStreams().writableStreamForRid(
+      this.#writable = streams.writableStreamForRid(
         this.#rid,
         true,
         undefined,
@@ -965,7 +958,7 @@ async function writeFile(
   }
   try {
     if (
-      ObjectPrototypeIsPrototypeOf(lazyStreams().ReadableStreamPrototype, data)
+      ObjectPrototypeIsPrototypeOf(streams.ReadableStreamPrototype, data)
     ) {
       const file = await open(path, {
         mode: options.mode,
@@ -1014,7 +1007,7 @@ function writeTextFile(
   options = undefined,
 ) {
   if (
-    ObjectPrototypeIsPrototypeOf(lazyStreams().ReadableStreamPrototype, data)
+    ObjectPrototypeIsPrototypeOf(streams.ReadableStreamPrototype, data)
   ) {
     return writeFile(
       path,

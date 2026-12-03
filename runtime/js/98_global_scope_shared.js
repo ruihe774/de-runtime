@@ -1,7 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 import { core, internals, primordials } from "ext:core/mod.js";
-const { SafeArrayIterator, Symbol } = primordials;
+const { Symbol } = primordials;
 
 const event = core.loadExtScript("ext:deno_web/02_event.js");
 const base64Mod = core.loadExtScript("ext:deno_web/05_base64.js");
@@ -157,12 +157,7 @@ const windowOrWorkerGlobalScope = {
   crypto: core.propGetterOnly(() => crypto.crypto),
   Crypto: core.propNonEnumerable(crypto.Crypto),
   SubtleCrypto: core.propNonEnumerable(crypto.SubtleCrypto),
-  // `fetch` is installed as a plain data descriptor whose value is a wrapper
-  // function. Mocking helpers read `descriptor.value`, and the wrapper keeps
-  // `globalThis.fetch` distinct from the module's own `fetch` export.
-  fetch: core.propWritable(function fetch(...args) {
-    return fetchMod.fetch(...new SafeArrayIterator(args));
-  }),
+  fetch: core.propWritable(fetchMod.fetch),
   EventSource: core.propWritable(eventSourceMod.EventSource),
   performance: core.propWritable(performance.performance),
   reportError: core.propWritable(event.reportError),
