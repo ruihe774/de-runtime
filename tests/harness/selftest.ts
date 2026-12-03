@@ -121,6 +121,13 @@ const cases: Case[] = [
     out: ["1 passed, 0 expected failures, 1 unexpected failures"],
   },
   {
+    name:
+      "a test named like an Object.prototype property is not taken for a listed one",
+    args: [fixture("proto_name.ts")],
+    code: 1,
+    out: ["FAILED constructor"],
+  },
+  {
     name: "a flaky entry that matches no test is stale",
     args: [
       `--expectations=${fixture("flaky_stale.expect.json")}`,

@@ -27,6 +27,8 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).
   Known failures and skipped files live in `tests/harness/expectations/unit.json` (each with a reason); the run
   fails on any new failure *and* on a listed test that now passes. Tests that need a missing capability (vsock loopback) are listed under `conditional` and skipped only when it is absent (probed by `tests/harness/probe_vsock.py`, needs `python3`). `--update-expectations` rewrites the list.
+  A test whose result depends on a measurement near a threshold (heap growth ratio, timing) goes under `flaky` (same shape as `tests`):
+  it may pass or fail and neither fails the run. Never use it for a deterministic failure; a test cannot be in both `tests` and `flaky`.
   A file also fails, unlistably, on `Deno.test.only`, a throwing `beforeAll`/`afterAll`, an uncaught error outside a test, and when
   `runner.ts` ends without its summary or with an exit code that does not match it; a `--filter` matching no test fails the run.
   `tests/harness/run.sh --selftest` checks all that against `tests/harness/fixtures/` (no server needed).

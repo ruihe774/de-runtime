@@ -206,7 +206,10 @@ function loadExpectations(): Expectations {
     for (const [file, names] of Object.entries(loaded.flaky)) {
       for (const name of Object.keys(names)) {
         const windowsTests = loaded.windows?.tests?.[file] ?? {};
-        if (name in (loaded.tests[file] ?? {}) || name in windowsTests) {
+        if (
+          Object.hasOwn(loaded.tests[file] ?? {}, name) ||
+          Object.hasOwn(windowsTests, name)
+        ) {
           throw new Error(
             `${file}: "${name}" is listed both in "tests" and in "flaky"`,
           );
@@ -464,11 +467,11 @@ function judge(r: FileResult): Verdict {
   };
   for (const t of r.tests) {
     if (t.status === "ignored") v.ignored++;
-    else if (t.name in flaky) v.flaky.push(t);
+    else if (Object.hasOwn(flaky, t.name)) v.flaky.push(t);
     else if (t.status === "ok") {
-      if (t.name in known) v.unexpectedPasses.push(t);
+      if (Object.hasOwn(known, t.name)) v.unexpectedPasses.push(t);
       else v.passed++;
-    } else if (t.name in known) v.expectedFailures.push(t);
+    } else if (Object.hasOwn(known, t.name)) v.expectedFailures.push(t);
     else v.unexpectedFailures.push(t);
   }
   for (const e of r.errors) v.fileFailures.push(`${e.where}: ${e.error}`);
@@ -635,7 +638,7 @@ if (opts.update) {
     const old = expectations.tests[rel(r.file)] ?? {};
     const flakyHere = expectations.flaky[rel(r.file)] ?? {};
     const failing = r.tests
-      .filter((t) => t.status === "failed" && !(t.name in flakyHere))
+      .filter((t) => t.status === "failed" && !Object.hasOwn(flakyHere, t.name))
       .map((t) => t.name);
     // A file that did not run all its tests keeps its old entries.
     const keep = v.incomplete || v.fileFailures.length ? old : {};
