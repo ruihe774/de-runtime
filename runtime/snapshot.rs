@@ -81,6 +81,7 @@ pub fn create_runtime_snapshot(
   extensions.extend(custom_extensions);
 
   let lazy_extension_files = collect_lazy_extension_files(&extensions);
+  let ext_sources = crate::transpile::ExtSources::from_extensions(&extensions);
 
   let output = create_snapshot(
     CreateSnapshotOptions {
@@ -88,7 +89,7 @@ pub fn create_runtime_snapshot(
       startup_snapshot: None,
       extensions,
       extension_transpiler: Some(Rc::new(move |specifier, source| {
-        crate::transpile::maybe_transpile_source(specifier, source)
+        ext_sources.transpile(specifier, source)
       })),
       with_runtime_cb: None,
     },

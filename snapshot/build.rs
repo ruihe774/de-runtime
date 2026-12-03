@@ -67,6 +67,16 @@ fn create_cli_snapshot(
   let residual_sources_dir = out_dir.join("residual_sources");
   std::fs::create_dir_all(&residual_sources_dir).unwrap();
 
+  let mut ext_sources = deno_runtime::transpile::ExtSources::default();
+  for file in &output.lazy_extension_files {
+    let kind = match file.kind {
+      LazyExtensionFileKind::Js => deno_runtime::transpile::ExtKind::Script,
+      LazyExtensionFileKind::Esm => deno_runtime::transpile::ExtKind::Esm,
+    };
+    let is_ts = file.path.extension().is_some_and(|e| e == "ts");
+    ext_sources.insert(&file.specifier, is_ts, kind);
+  }
+
   let mut residual_js: Vec<(&str, std::path::PathBuf)> = Vec::new();
   let mut residual_esm: Vec<(&str, std::path::PathBuf)> = Vec::new();
   for file in &output.lazy_extension_files {
@@ -85,6 +95,7 @@ fn create_cli_snapshot(
     // for residuals we have to pre-transpile here so the runtime gets
     // parseable JS rather than TypeScript syntax.
     let transpiled_path = transpile_residual_source(
+      &ext_sources,
       &residual_sources_dir,
       &file.specifier,
       &file.path,
@@ -123,13 +134,13 @@ fn create_cli_snapshot(
 
 #[cfg(not(feature = "disable"))]
 fn transpile_residual_source(
+  ext_sources: &deno_runtime::transpile::ExtSources,
   out_dir: &std::path::Path,
   specifier: &str,
   src_path: &std::path::Path,
 ) -> std::path::PathBuf {
   use deno_runtime::deno_core::ModuleCodeString;
   use deno_runtime::deno_core::ModuleName;
-  use deno_runtime::transpile::maybe_transpile_source;
 
   let source = std::fs::read_to_string(src_path).unwrap_or_else(|e| {
     panic!(
@@ -139,8 +150,8 @@ fn transpile_residual_source(
   });
   let name = ModuleName::from(specifier.to_string());
   let source = ModuleCodeString::from(source);
-  let (transpiled, _source_map) = maybe_transpile_source(name, source)
-    .unwrap_or_else(|e| {
+  let (transpiled, _source_map) =
+    ext_sources.transpile(name, source).unwrap_or_else(|e| {
       panic!("failed to transpile residual lazy source {specifier}: {e}")
     });
 
