@@ -2,7 +2,6 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::iter::Chain;
 use std::rc::Rc;
 
 use crate::_ops::OpMethodDecl;
@@ -16,7 +15,6 @@ use crate::SourceMapData;
 use crate::error::CoreError;
 use crate::error::CoreErrorKind;
 use crate::extensions::Extension;
-use crate::extensions::ExtensionSourceType;
 use crate::extensions::GlobalObjectMiddlewareFn;
 use crate::extensions::GlobalTemplateMiddlewareFn;
 use crate::extensions::OpMiddlewareFn;
@@ -263,7 +261,6 @@ pub fn get_middlewares_and_external_refs(
 
 #[derive(Debug)]
 pub struct LoadedSource {
-  pub source_type: ExtensionSourceType,
   pub specifier: ModuleName,
   pub code: ModuleCodeString,
   pub maybe_source_map: Option<SourceMapData>,
@@ -271,37 +268,33 @@ pub struct LoadedSource {
 
 #[derive(Debug, Default)]
 pub struct LoadedSources {
-  pub js: Vec<LoadedSource>,
   pub esm: Vec<LoadedSource>,
   pub esm_entry_points: Vec<FastString>,
 }
 
 impl LoadedSources {
   pub fn len(&self) -> usize {
-    self.js.len() + self.esm.len()
+    self.esm.len()
   }
 
   pub fn is_empty(&self) -> bool {
-    self.js.is_empty() && self.esm.is_empty()
+    self.esm.is_empty()
   }
 }
 
-type VecIntoIter<'a> = <&'a Vec<LoadedSource> as IntoIterator>::IntoIter;
-type VecIntoIterMut<'a> = <&'a mut Vec<LoadedSource> as IntoIterator>::IntoIter;
-
 impl<'a> IntoIterator for &'a LoadedSources {
   type Item = &'a LoadedSource;
-  type IntoIter = Chain<VecIntoIter<'a>, VecIntoIter<'a>>;
+  type IntoIter = std::slice::Iter<'a, LoadedSource>;
   fn into_iter(self) -> Self::IntoIter {
-    self.js.iter().chain(self.esm.iter())
+    self.esm.iter()
   }
 }
 
 impl<'a> IntoIterator for &'a mut LoadedSources {
   type Item = &'a mut LoadedSource;
-  type IntoIter = Chain<VecIntoIterMut<'a>, VecIntoIterMut<'a>>;
+  type IntoIter = std::slice::IterMut<'a, LoadedSource>;
   fn into_iter(self) -> Self::IntoIter {
-    self.js.iter_mut().chain(self.esm.iter_mut())
+    self.esm.iter_mut()
   }
 }
 
@@ -360,7 +353,7 @@ pub fn into_sources_and_source_maps(
     };
 
     if snapshotted {
-      // `js`/`esm` files are already evaluated in the snapshot — no need to
+      // `esm` files are already evaluated in the snapshot — no need to
       // re-execute them at runtime.
       continue;
     }
@@ -370,21 +363,10 @@ pub fn into_sources_and_source_maps(
         .esm_entry_points
         .push(FastString::from_static(esm_entry_point));
     }
-    for file in &*extension.js_files {
-      let (code, maybe_source_map) =
-        load(transpiler, file, &mut load_callback)?;
-      sources.js.push(LoadedSource {
-        source_type: ExtensionSourceType::Js,
-        specifier: ModuleName::from_static(file.specifier),
-        code,
-        maybe_source_map,
-      });
-    }
     for file in &*extension.esm_files {
       let (code, maybe_source_map) =
         load(transpiler, file, &mut load_callback)?;
       sources.esm.push(LoadedSource {
-        source_type: ExtensionSourceType::Esm,
         specifier: ModuleName::from_static(file.specifier),
         code,
         maybe_source_map,

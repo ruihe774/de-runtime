@@ -204,7 +204,7 @@ pub(crate) fn externalize_sources(
   // slots that flow into V8's external_references list and shift snapshot
   // indices, causing miscompilation of JIT'd code that references those
   // entries.
-  let sources_count = sources.js.len() + sources.esm.len();
+  let sources_count = sources.esm.len();
   let externals =
     vec![INIT_VALUE; sources_count + snapshot_sources.len()].into_boxed_slice();
 
@@ -233,7 +233,7 @@ pub(crate) fn externalize_sources(
     // Next, add the non-snapshot sources. For each source file, we swap its `code`
     // member to use this new external string. Note that this is only safe because
     // we keep the original source alive.
-    let source_iter = sources.js.iter_mut().chain(sources.esm.iter_mut());
+    let source_iter = sources.esm.iter_mut();
     let offset = snapshot_sources.len();
     for (index, source) in source_iter.enumerate() {
       externals[index + offset] =

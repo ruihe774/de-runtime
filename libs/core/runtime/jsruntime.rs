@@ -824,11 +824,8 @@ impl JsRuntime {
     )?;
     startup_phase_end(_phase, "into_sources_and_source_maps");
 
-    for loaded_source in sources
-      .js
-      .iter()
-      .chain(sources.esm.iter())
-      .filter(|s| s.maybe_source_map.is_some())
+    for loaded_source in
+      sources.esm.iter().filter(|s| s.maybe_source_map.is_some())
     {
       source_mapper.add_ext_source_map(
         loaded_source.specifier.try_clone().unwrap(),
@@ -902,10 +899,10 @@ impl JsRuntime {
 
     // Capture the extension, op and source counts. `source_count` MUST mirror
     // the number of `v8::OneByteConst` external strings produced by
-    // [`bindings::externalize_sources`]: `js + esm`.
+    // [`bindings::externalize_sources`]: `esm`.
     let extensions = extensions.iter().map(|e| e.name).collect();
     let op_count = op_ctxs.len();
-    let source_count = sources.js.len() + sources.esm.len();
+    let source_count = sources.esm.len();
     let addl_refs_count = additional_references.len();
 
     let ops_in_snapshot = sidecar_data
@@ -1482,34 +1479,6 @@ impl JsRuntime {
       realm
         .load_side_es_module_from_code(self.v8_isolate(), module.into(), None)
         .await?;
-    }
-
-    // Execute extension scripts
-    for source in loaded_sources.js {
-      match &ext_code_cache {
-        Some(ext_code_cache) => {
-          let specifier = ModuleSpecifier::parse(&source.specifier)?;
-          realm.execute_script_with_cache(
-            self.v8_isolate(),
-            specifier,
-            source.code,
-            &|specifier, code| {
-              ext_code_cache.get_code_cache_info(specifier, code, false)
-            },
-            &|specifier, hash, code_cache| {
-              ext_code_cache
-                .code_cache_ready(specifier, hash, code_cache, false)
-            },
-          )?;
-        }
-        _ => {
-          realm.execute_script(
-            self.v8_isolate(),
-            source.specifier,
-            source.code,
-          )?;
-        }
-      }
     }
 
     // ...then execute all entry points

@@ -487,7 +487,6 @@ impl WebWorker {
 
     for extension in &mut extensions {
       if options.startup_snapshot.is_some() {
-        extension.js_files = std::borrow::Cow::Borrowed(&[]);
         extension.esm_files = std::borrow::Cow::Borrowed(&[]);
         extension.esm_entry_point = None;
       }

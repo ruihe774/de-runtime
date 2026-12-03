@@ -56,12 +56,6 @@ impl std::fmt::Debug for ExtensionFileSourceCode {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ExtensionSourceType {
-  Js,
-  Esm,
-}
-
 #[derive(Clone, Debug)]
 pub struct ExtensionFileSource {
   pub specifier: &'static str,
@@ -417,7 +411,6 @@ macro_rules! or {
 ///  * bounds: a comma-separated list of additional type bounds, eg: `bounds = [ P::MyAssociatedType: MyTrait ]`
 ///  * ops: a comma-separated list of [`OpDecl`]s to provide, eg: `ops = [ op_foo, op_bar ]`
 ///  * esm: a comma-separated list of ESM module filenames (see [`include_js_files`]), eg: `esm = [ dir "dir", "my_file.js" ]`
-///  * js: a comma-separated list of JS filenames (see [`include_js_files`]), eg: `js = [ dir "dir", "my_file.js" ]`
 ///  * config: a structure-like definition for configuration parameters which will be required when initializing this extension, eg: `config = { my_param: Option<usize> }`
 ///  * middleware: an [`OpDecl`] middleware function with the signature `fn (OpDecl) -> OpDecl`
 ///  * state: a state initialization function, with the signature `fn (&mut OpState, ...) -> ()`, where `...` are parameters matching the fields of the config struct
@@ -436,7 +429,6 @@ macro_rules! extension {
     $(, objects = [ $( $(#[$masd:meta])* $( $object:ident )::+ ),+ $(,)? ] )?
     $(, esm_entry_point = $esm_entry_point:expr_2021 )?
     $(, esm = [ $($esm:tt)* ] )?
-    $(, js = [ $($js:tt)* ] )?
     $(, options = { $( $options_id:ident : $options_type:ty ),* $(,)? } )?
     $(, middleware = $middleware_fn:expr_2021 )?
     $(, state = $state_fn:expr_2021 )?
@@ -476,10 +468,6 @@ macro_rules! extension {
           deps: &[ $( $( ::std::stringify!($dep) ),* )? ],
           // Use intermediary `const`s here to disable user expressions which
           // can't be evaluated at compile-time.
-          js_files: {
-            const JS: &'static [$crate::ExtensionFileSource] = &$crate::include_js_files!( $name $($($js)*)? );
-            ::std::borrow::Cow::Borrowed(JS)
-          },
           esm_files: {
             const JS: &'static [$crate::ExtensionFileSource] = &$crate::include_js_files!( $name $($($esm)*)? );
             ::std::borrow::Cow::Borrowed(JS)
@@ -677,7 +665,6 @@ macro_rules! extension {
 pub struct Extension {
   pub name: &'static str,
   pub deps: &'static [&'static str],
-  pub js_files: Cow<'static, [ExtensionFileSource]>,
   pub esm_files: Cow<'static, [ExtensionFileSource]>,
   pub esm_entry_point: Option<&'static str>,
   pub ops: Cow<'static, [OpDecl]>,
@@ -702,7 +689,6 @@ impl Extension {
       middleware_fn: None,
       name: self.name,
       deps: self.deps,
-      js_files: Cow::Borrowed(&[]),
       esm_files: Cow::Borrowed(&[]),
       esm_entry_point: None,
       ops: self.ops.clone(),
@@ -720,7 +706,6 @@ impl Default for Extension {
     Self {
       name: "DEFAULT",
       deps: &[],
-      js_files: Cow::Borrowed(&[]),
       esm_files: Cow::Borrowed(&[]),
       esm_entry_point: None,
       ops: Cow::Borrowed(&[]),
@@ -759,12 +744,6 @@ impl Extension {
 
       panic!("Extension '{}' is missing dependency '{dep}'", self.name);
     }
-  }
-
-  /// returns JS source code to be loaded into the isolate (either at snapshotting,
-  /// or at startup).  as a vector of a tuple of the file name, and the source code.
-  pub fn get_js_sources(&self) -> &[ExtensionFileSource] {
-    &self.js_files
   }
 
   pub fn get_esm_sources(&self) -> &[ExtensionFileSource] {
