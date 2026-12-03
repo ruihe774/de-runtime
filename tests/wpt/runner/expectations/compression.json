@@ -1,16 +1,6 @@
 {
-  "idlharness.https.any.html": {
-    "expectedFailures": [
-      "CompressionStream interface: existence and properties of interface object",
-      "DecompressionStream interface: existence and properties of interface object"
-    ]
-  },
-  "idlharness.https.any.worker.html": {
-    "expectedFailures": [
-      "CompressionStream interface: existence and properties of interface object",
-      "DecompressionStream interface: existence and properties of interface object"
-    ]
-  },
+  "idlharness.https.any.html": true,
+  "idlharness.https.any.worker.html": true,
   "compression-large-flush-output.any.html": true,
   "compression-large-flush-output.any.worker.html": true,
   "compression-bad-chunks.any.html": true,

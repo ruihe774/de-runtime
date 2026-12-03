@@ -25,15 +25,11 @@
   "held.https.any.worker.html": false,
   "idlharness.https.any.html": {
     "expectedFailures": [
-      "Lock interface: existence and properties of interface object",
-      "LockManager interface: existence and properties of interface object",
       "Navigator interface: attribute locks"
     ]
   },
   "idlharness.https.any.worker.html": {
     "expectedFailures": [
-      "Lock interface: existence and properties of interface object",
-      "LockManager interface: existence and properties of interface object",
       "WorkerNavigator interface: attribute locks"
     ]
   },

@@ -51,20 +51,22 @@
     "DOMRect-002.html": true,
     "DOMRect-nan.html": true,
     "DOMRectList.html": false,
-    "WebKitCSSMatrix.html": false,
+    "WebKitCSSMatrix.html": {
+      "expectedFailures": [
+        "Equivalence test",
+        "Property descriptor for WebKitCSSMatrix"
+      ]
+    },
     "WebKitCSSMatrix.worker.html": true,
     "historical.html": true,
     "idlharness.any.html": {
       "expectedFailures": [
         "DOMMatrix interface: existence and properties of interface object",
         "DOMMatrix interface: existence and properties of interface prototype object",
-        "DOMMatrixReadOnly interface: existence and properties of interface object",
         "DOMMatrixReadOnly interface: existence and properties of interface prototype object",
         "DOMPoint interface: existence and properties of interface object",
         "DOMPoint interface: existence and properties of interface prototype object",
-        "DOMPointReadOnly interface: existence and properties of interface object",
         "DOMPointReadOnly interface: existence and properties of interface prototype object",
-        "DOMQuad interface: existence and properties of interface object",
         "DOMQuad interface: existence and properties of interface prototype object",
         "DOMRect interface: existence and properties of interface object",
         "DOMRect interface: existence and properties of interface prototype object",
@@ -76,7 +78,6 @@
         "DOMRectList interface: existence and properties of interface prototype object's \"constructor\" property",
         "DOMRectList interface: existence and properties of interface prototype object's @@unscopables property",
         "DOMRectList interface: operation item(unsigned long)",
-        "DOMRectReadOnly interface: existence and properties of interface object",
         "DOMRectReadOnly interface: existence and properties of interface prototype object"
       ]
     },
@@ -84,17 +85,13 @@
       "expectedFailures": [
         "DOMMatrix interface: existence and properties of interface object",
         "DOMMatrix interface: existence and properties of interface prototype object",
-        "DOMMatrixReadOnly interface: existence and properties of interface object",
         "DOMMatrixReadOnly interface: existence and properties of interface prototype object",
         "DOMPoint interface: existence and properties of interface object",
         "DOMPoint interface: existence and properties of interface prototype object",
-        "DOMPointReadOnly interface: existence and properties of interface object",
         "DOMPointReadOnly interface: existence and properties of interface prototype object",
-        "DOMQuad interface: existence and properties of interface object",
         "DOMQuad interface: existence and properties of interface prototype object",
         "DOMRect interface: existence and properties of interface object",
         "DOMRect interface: existence and properties of interface prototype object",
-        "DOMRectReadOnly interface: existence and properties of interface object",
         "DOMRectReadOnly interface: existence and properties of interface prototype object"
       ]
     },

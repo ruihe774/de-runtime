@@ -110,8 +110,7 @@
       "FileList interface: existence and properties of interface prototype object",
       "FileList interface: existence and properties of interface prototype object's \"constructor\" property",
       "FileList interface: existence and properties of interface prototype object's @@unscopables property",
-      "FileList interface: operation item(unsigned long)",
-      "FileReader interface: existence and properties of interface object"
+      "FileList interface: operation item(unsigned long)"
     ]
   },
   "idlharness.any.worker.html": {
@@ -124,7 +123,6 @@
       "FileList interface: existence and properties of interface prototype object's \"constructor\" property",
       "FileList interface: existence and properties of interface prototype object's @@unscopables property",
       "FileList interface: operation item(unsigned long)",
-      "FileReader interface: existence and properties of interface object",
       "FileReaderSync interface object length",
       "FileReaderSync interface object name",
       "FileReaderSync interface: existence and properties of interface object",
@@ -148,7 +146,6 @@
       "FileList interface: existence and properties of interface prototype object's \"constructor\" property",
       "FileList interface: existence and properties of interface prototype object's @@unscopables property",
       "FileList interface: operation item(unsigned long)",
-      "FileReader interface: existence and properties of interface object",
       "FileReaderSync interface object length",
       "FileReaderSync interface object name",
       "FileReaderSync interface: calling readAsArrayBuffer(Blob) on new FileReaderSync() with too few arguments must throw TypeError",
@@ -194,7 +191,6 @@
       "FileList interface: existence and properties of interface prototype object's @@unscopables property",
       "FileList interface: operation item(unsigned long)",
       "FileList must be primary interface of document.querySelector(\"#fileChooser\").files",
-      "FileReader interface: existence and properties of interface object",
       "Stringification of document.querySelector(\"#fileChooser\").files"
     ]
   },
