@@ -8,7 +8,7 @@ everything, and the `runtime/` + `ext/` bootstraps that also get `prefer-primord
 - `tools/lint.js --rules` prints the enabled rules with their options.
 - `rules.js`: the Deno rule name to Bun rule name mapping, and `bunConfig()`, the generated config
   (oxlint JSON format).
-- `prefer_primordials.ts`: the ESLint-API port of Deno's internal plugin, plus `ban-untagged-todo` (no Bun
+- `deno_internal_plugin.ts`: the ESLint-API port of Deno's internal plugin (`prefer-primordials`, `require-disable-reason`, `no-file-wide-any`), plus `ban-untagged-todo` (no Bun
   built-in). Loaded through `jsPlugins`; Bun runs ESLint plugins in JS, no `eslint` package needed.
 
 ## Notes from the migration

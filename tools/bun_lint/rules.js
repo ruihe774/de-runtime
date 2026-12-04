@@ -44,7 +44,7 @@ export function denoToBunRule(rule) {
 
 /**
  * The `bun lint` config equivalent to `tools/lint.js`'s deno lint run, in oxlint's JSON format
- * (`bun lint --config`). `pluginPath` is the absolute path of ./prefer_primordials.ts.
+ * (`bun lint --config`). `pluginPath` is the absolute path of ./deno_internal_plugin.ts.
  *
  * @param {{ bootstrap: boolean, pluginPath: string }} options `bootstrap`: the runtime/ext sources, which also get
  * `prefer-primordials`. (`overrides` would do it in one run, but their globs are relative to the
@@ -89,7 +89,7 @@ export function bunConfig({ bootstrap, pluginPath }) {
     // Replaces Deno's ban-untagged-ignore: a directive must name its rules.
     "unicorn/no-abusive-eslint-disable": "error",
     "bun/consistent-directive-prefix": "error",
-    // Local rules (tools/bun_lint/prefer_primordials.ts).
+    // Local rules (tools/bun_lint/deno_internal_plugin.ts).
     "deno-internal/require-disable-reason": "error",
   });
   if (bootstrap) {

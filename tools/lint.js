@@ -10,8 +10,10 @@
 import { getSources, ROOT_PATH } from "./util.js";
 import { bunConfig, describeRules, UNMAPPED } from "./bun_lint/rules.js";
 
-const PLUGIN_PATH = new URL("./bun_lint/prefer_primordials.ts", import.meta.url)
-  .pathname;
+const PLUGIN_PATH = new URL(
+  "./bun_lint/deno_internal_plugin.ts",
+  import.meta.url,
+).pathname;
 
 if (Deno.args.includes("--rules")) {
   printRules();
@@ -44,7 +46,7 @@ function printRules() {
     base.filter((l) => !isLocal(l)),
   );
   print(
-    "Local plugin rules (tools/bun_lint/prefer_primordials.ts), every linted file",
+    "Local plugin rules (tools/bun_lint/deno_internal_plugin.ts), every linted file",
     base.filter(isLocal),
   );
   print(
@@ -83,7 +85,7 @@ function lintJS() {
 
 // Bootstrap files need a separate lint run because prefer-primordials applies
 // only to them. It is an internal ESLint plugin (not a public rule), see
-// tools/bun_lint/prefer_primordials.ts.
+// tools/bun_lint/deno_internal_plugin.ts.
 function lintBootstraps() {
   return lint("bun lint bootstraps", {
     bootstrap: true,

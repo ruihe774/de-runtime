@@ -1,7 +1,8 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// Internal-only: ESLint-API port of tools/lint_plugins/prefer_primordials.ts, loaded by
-// `bun lint` (see tools/bun_lint/) for runtime/ and ext/ bootstrap code.
+// Internal-only: ESLint-API port of Deno's internal lint plugin (tools/lint_plugins/), loaded by
+// `bun lint` (see tools/bun_lint/). Its rules: `prefer-primordials` (runtime/ and ext/ bootstrap code),
+// `require-disable-reason`, `no-file-wide-any`, and `ban-untagged-todo`.
 //
 // Differences from the Deno plugin: the plugin shape is `{ meta: { name }, rules }`, ESLint
 // reports have no `hint` (it is appended to the message), and nodes are plain ESTree objects
