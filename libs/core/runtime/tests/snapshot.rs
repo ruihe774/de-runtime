@@ -595,3 +595,71 @@ pub fn snapshot_with_additional_extensions() {
     );
   }
 }
+
+#[op2(fast)]
+fn op_fast_probe(a: i32) -> i32 {
+  a + 1
+}
+
+deno_core::extension!(fast_probe_ext, ops = [op_fast_probe]);
+
+/// Functions captured by JS baked into a snapshot keep their fast-call
+/// overloads: the overload `Foreign` points at the `CFunction` in the op
+/// context, which `OpCtx::external_references` registers, so the reference
+/// resolves to the loading runtime's op context. The snapshot is taken without
+/// op metrics and loaded with them, so the fast call reaching the metrics
+/// variant also shows that the slot is resolved against the new op context.
+#[test]
+fn fast_calls_survive_snapshot() {
+  let _snapshot_lock = super::snapshot_test_lock();
+  let snapshot = {
+    let mut runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
+      extensions: vec![fast_probe_ext::init()],
+      ..Default::default()
+    });
+    runtime
+      .execute_script(
+        "a.js",
+        "globalThis.probe = ((op) => (x) => op(x))(Deno.core.ops.op_fast_probe)",
+      )
+      .unwrap();
+    runtime.snapshot()
+  };
+  let snapshot = Box::leak(snapshot);
+
+  let sources = Rc::new(RefCell::new(vec![]));
+  let sources_clone = sources.clone();
+  let mut runtime = JsRuntime::new(RuntimeOptions {
+    startup_snapshot: Some(snapshot),
+    extensions: vec![fast_probe_ext::init()],
+    op_metrics_factory_fn: Some(Box::new(move |_, _, op| {
+      if op.name != "op_fast_probe" {
+        return None;
+      }
+      let sources = sources_clone.clone();
+      Some(Rc::new(move |_, event, source| {
+        if event == OpMetricsEvent::Dispatched {
+          sources.borrow_mut().push(source);
+        }
+      }))
+    })),
+    ..Default::default()
+  });
+  runtime
+    .execute_script(
+      "check.js",
+      r#"
+      let sum = 0;
+      for (let i = 0; i < 200_000; i++) sum += probe(i);
+      if (sum !== 200_000 * 200_001 / 2) throw new Error(`bad sum ${sum}`);
+      "#,
+    )
+    .unwrap();
+  let sources = sources.borrow();
+  let fast = sources
+    .iter()
+    .filter(|s| **s == OpMetricsSource::Fast)
+    .count();
+  assert_eq!(sources.first(), Some(&OpMetricsSource::Slow));
+  assert!(fast > 0, "no fast call in {} calls", sources.len());
+}

@@ -199,9 +199,16 @@ impl OpCtx {
     self.metrics_fn.is_some()
   }
 
-  /// Generates four external references for each op. If an op does not have a fastcall, it generates
+  /// Generates five external references for each op. If an op does not have a fastcall, it generates
   /// "null" slots to avoid changing the size of the external references array.
-  pub fn external_references(&self) -> [v8::ExternalReference; 4] {
+  ///
+  /// The fifth one is the address of the `CFunction` in `fast_fn_overloads`:
+  /// the function template's overload `Foreign` points there, and a startup
+  /// snapshot serializes it as this reference (see `op_ctx_template`). Whether
+  /// an op has a fastcall must not differ between the runtime that created a
+  /// snapshot and the one that loads it, or the slot resolves to the
+  /// placeholder.
+  pub fn external_references(&self) -> [v8::ExternalReference; 5] {
     extern "C" fn placeholder() {}
 
     let ctx_ptr = v8::ExternalReference {
@@ -211,6 +218,12 @@ impl OpCtx {
       pointer: placeholder as _,
     };
     let decl = self.decl();
+    let overload = match self.fast_fn_overloads.as_ref() {
+      Some(overloads) => v8::ExternalReference {
+        pointer: &overloads[0] as *const CFunction as _,
+      },
+      None => null,
+    };
 
     if self.metrics_enabled() {
       let slow_fn = v8::ExternalReference {
@@ -225,9 +238,9 @@ impl OpCtx {
         let fast_info = v8::ExternalReference {
           type_info: fast_fn_info.type_info(),
         };
-        [ctx_ptr, slow_fn, fast_fn, fast_info]
+        [ctx_ptr, slow_fn, fast_fn, fast_info, overload]
       } else {
-        [ctx_ptr, slow_fn, null, null]
+        [ctx_ptr, slow_fn, null, null, overload]
       }
     } else {
       let slow_fn = v8::ExternalReference {
@@ -242,9 +255,9 @@ impl OpCtx {
         let fast_info = v8::ExternalReference {
           type_info: fast_fn_info.type_info(),
         };
-        [ctx_ptr, slow_fn, fast_fn, fast_info]
+        [ctx_ptr, slow_fn, fast_fn, fast_info, overload]
       } else {
-        [ctx_ptr, slow_fn, null, null]
+        [ctx_ptr, slow_fn, null, null, overload]
       }
     }
   }

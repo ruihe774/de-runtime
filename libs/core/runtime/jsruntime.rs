@@ -279,12 +279,14 @@ impl InnerIsolateState {
     debug_assert_eq!(Rc::strong_count(&self.state), 1);
   }
 
-  pub fn prepare_for_snapshot(mut self) -> v8::OwnedIsolate {
+  /// Returns the isolate and the op contexts, which the caller must keep
+  /// alive until the isolate is gone: its function templates point at the
+  /// fast-call `CFunction`s stored in them (see `op_ctx_template`).
+  pub fn prepare_for_snapshot(
+    mut self,
+  ) -> (v8::OwnedIsolate, Option<Rc<OpCtxs>>) {
     self.cleanup();
-    // Templates built for a snapshot have no fast-call overloads (see
-    // `op_ctx_template`), so nothing in the isolate points into the op
-    // contexts. Drop them here rather than leaking them with `self`.
-    drop(self.retired_op_ctxs.take());
+    let op_ctxs = self.retired_op_ctxs.take();
 
     // SAFETY: We're copying out of self and then immediately forgetting self
     unsafe {
@@ -294,7 +296,7 @@ impl InnerIsolateState {
 
       std::mem::forget(self);
 
-      isolate
+      (isolate, op_ctxs)
     }
   }
 }
@@ -1044,7 +1046,6 @@ impl JsRuntime {
           &context_state.op_method_decls,
           methods_ctx_offset,
           &mut state_rc.function_templates.borrow_mut(),
-          will_snapshot,
         );
       } else {
         // The ops baked into the snapshot keep their snapshotted functions
@@ -2861,12 +2862,11 @@ impl JsRuntimeForSnapshot {
     };
     drop(realm);
 
-    let v8_data = self
-      .0
-      .inner
-      .prepare_for_snapshot()
-      .create_blob(v8::FunctionCodeHandling::Keep)
-      .unwrap();
+    let (isolate, op_ctxs) = self.0.inner.prepare_for_snapshot();
+    let v8_data = isolate.create_blob(v8::FunctionCodeHandling::Keep).unwrap();
+    // `create_blob` disposes of the isolate; only now may the `CFunction`s
+    // its templates point at go away.
+    drop(op_ctxs);
 
     snapshot::serialize(v8_data, sidecar_data)
   }

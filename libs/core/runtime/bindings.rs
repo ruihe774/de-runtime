@@ -51,7 +51,7 @@ pub(crate) fn create_external_references(
   let mut references = Vec::with_capacity(
     6 + CONTEXT_SETUP_SOURCES.len()
       + BUILTIN_SOURCES.len()
-      + (ops.len() * 4)
+      + (ops.len() * 5)
       + additional_references.len()
       + sources.len()
       + 18 // for callsite_fns
@@ -378,7 +378,6 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
   op_method_decls: &[OpMethodDecl],
   methods_ctx_offset: usize,
   fn_template_store: &mut FunctionTemplateData,
-  will_snapshot: bool,
 ) {
   let global = context.global(scope);
 
@@ -397,7 +396,6 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
     "Deno.core.setUpAsyncStub",
   );
 
-  let prototype_key = v8::String::new(scope, "prototype").unwrap();
   let mut index = 0;
 
   for decl in op_method_decls {
@@ -408,12 +406,8 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
     let tmpl = if decl.constructor.is_some() {
       let constructor_ctx = &op_ctxs[index];
 
-      let tmpl = op_ctx_template(
-        scope,
-        constructor_ctx,
-        v8::ConstructorBehavior::Allow,
-        will_snapshot,
-      );
+      let tmpl =
+        op_ctx_template(scope, constructor_ctx, v8::ConstructorBehavior::Allow);
 
       index += 1;
 
@@ -426,15 +420,40 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
 
     let method_ctxs = &op_ctxs[index..index + decl.methods.len()];
     let accessor_store = create_accessor_store(method_ctxs);
+    let prototype = tmpl.prototype_template(scope);
 
-    if !will_snapshot {
-      let prototype = tmpl.prototype_template(scope);
-      for method in method_ctxs.iter() {
-        // Skip async methods, we are going to register them later.
-        if method.decl().is_async {
-          continue;
-        }
+    for method in method_ctxs.iter() {
+      // Skip async methods, we are going to register them later.
+      if method.decl().is_async {
+        continue;
+      }
 
+      op_ctx_template_or_accessor(
+        &accessor_store,
+        set_up_async_stub_fn,
+        scope,
+        prototype,
+        tmpl,
+        method,
+      );
+    }
+
+    index += decl.methods.len();
+
+    let static_method_ctxs = &op_ctxs[index..index + decl.static_methods.len()];
+    for method in static_method_ctxs.iter() {
+      let op_fn =
+        op_ctx_template(scope, method, v8::ConstructorBehavior::Throw);
+      let method_key = name_key(scope, method.decl());
+
+      tmpl.set(method_key, op_fn.into());
+    }
+
+    index += decl.static_methods.len();
+
+    // Register async methods at the end since we need to create the template instance.
+    for method in method_ctxs.iter() {
+      if method.decl().is_async {
         op_ctx_template_or_accessor(
           &accessor_store,
           set_up_async_stub_fn,
@@ -442,45 +461,7 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
           prototype,
           tmpl,
           method,
-          will_snapshot,
         );
-      }
-    }
-
-    index += decl.methods.len();
-
-    let static_method_ctxs = &op_ctxs[index..index + decl.static_methods.len()];
-    if !will_snapshot {
-      for method in static_method_ctxs.iter() {
-        let op_fn = op_ctx_template(
-          scope,
-          method,
-          v8::ConstructorBehavior::Throw,
-          will_snapshot,
-        );
-        let method_key = name_key(scope, method.decl());
-
-        tmpl.set(method_key, op_fn.into());
-      }
-    }
-
-    index += decl.static_methods.len();
-
-    if !will_snapshot {
-      let prototype = tmpl.prototype_template(scope);
-      // Register async methods at the end since we need to create the template instance.
-      for method in method_ctxs.iter() {
-        if method.decl().is_async {
-          op_ctx_template_or_accessor(
-            &accessor_store,
-            set_up_async_stub_fn,
-            scope,
-            prototype,
-            tmpl,
-            method,
-            will_snapshot,
-          );
-        }
       }
     }
 
@@ -491,32 +472,6 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
 
     let op_fn = tmpl.get_function(scope).unwrap();
     op_fn.set_name(key);
-
-    if will_snapshot {
-      let prototype = op_fn
-        .get(scope, prototype_key.into())
-        .and_then(|p| v8::Local::<v8::Object>::try_from(p).ok())
-        .unwrap();
-
-      for method in method_ctxs.iter() {
-        op_ctx_function_or_accessor(
-          &accessor_store,
-          set_up_async_stub_fn,
-          scope,
-          prototype,
-          op_fn,
-          method,
-        );
-      }
-
-      for method in static_method_ctxs.iter() {
-        let method_fn =
-          op_ctx_plain_function(scope, method, v8::ConstructorBehavior::Throw);
-        let method_key = name_key(scope, method.decl());
-
-        op_fn.set(scope, method_key.into(), method_fn.into());
-      }
-    }
 
     deno_core_ops_obj.set(scope, key.into(), op_fn.into());
 
@@ -529,7 +484,6 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
     deno_core_ops_obj,
     set_up_async_stub_fn,
     &op_ctxs[index..],
-    will_snapshot,
   );
 }
 
@@ -538,11 +492,8 @@ pub(crate) fn initialize_deno_core_ops_bindings<'s, 'i>(
 /// `Deno.core.ops`.
 ///
 /// The ops baked into the snapshot are not re-bound: they keep the functions
-/// the snapshot holds. Those have no fast-call overloads (V8 cannot serialize
-/// them, see `op_ctx_template`), and the JS baked into the snapshot captured
-/// them at snapshot time anyway, so ops run through the slow callback when
-/// starting from a snapshot. The ops bound here are slow too, for the same
-/// rule everywhere.
+/// the snapshot holds (which the snapshotted JS captured anyway). Their
+/// fast-call overloads survive the snapshot, see `op_ctx_template`.
 pub(crate) fn initialize_added_ops_bindings<'s, 'i>(
   scope: &mut v8::PinScope<'s, 'i>,
   context: v8::Local<'s, v8::Context>,
@@ -562,33 +513,20 @@ pub(crate) fn initialize_added_ops_bindings<'s, 'i>(
     SET_UP_ASYNC_STUB,
     "Deno.core.setUpAsyncStub",
   );
-  bind_ops(
-    scope,
-    deno_core_ops_obj,
-    set_up_async_stub_fn,
-    op_ctxs,
-    true,
-  );
+  bind_ops(scope, deno_core_ops_obj, set_up_async_stub_fn, op_ctxs);
 }
 
-/// Install a function for each (non-method) op on `Deno.core.ops`. With
-/// `slow_only` (snapshot creation, or ops added on top of a snapshot) the
-/// functions carry no fast-call overloads.
+/// Install a function for each (non-method) op on `Deno.core.ops`.
 fn bind_ops<'s, 'i>(
   scope: &mut v8::PinScope<'s, 'i>,
   deno_core_ops_obj: v8::Local<'s, v8::Object>,
   set_up_async_stub_fn: v8::Local<'s, v8::Function>,
   op_ctxs: &[OpCtx],
-  slow_only: bool,
 ) {
   let undefined = v8::undefined(scope);
   for op_ctx in op_ctxs {
     let constructor_behavior = op_ctx_constructor_behavior(op_ctx);
-    let mut op_fn = if slow_only && !op_ctx.decl().constructable {
-      op_ctx_plain_function(scope, op_ctx, constructor_behavior)
-    } else {
-      op_ctx_function(scope, op_ctx, constructor_behavior, slow_only)
-    };
+    let mut op_fn = op_ctx_function(scope, op_ctx, constructor_behavior);
     let key = op_ctx.decl().name_fast.v8_string(scope).unwrap();
 
     // For async ops we need to set them up, by calling `Deno.core.setUpAsyncStub` -
@@ -620,15 +558,9 @@ fn op_ctx_template_or_accessor<'s, 'i>(
   tmpl: v8::Local<'s, v8::ObjectTemplate>,
   constructor: v8::Local<'s, v8::FunctionTemplate>,
   op_ctx: &OpCtx,
-  will_snapshot: bool,
 ) {
   if !op_ctx.decl().is_accessor() {
-    let op_fn = op_ctx_template(
-      scope,
-      op_ctx,
-      v8::ConstructorBehavior::Throw,
-      will_snapshot,
-    );
+    let op_fn = op_ctx_template(scope, op_ctx, v8::ConstructorBehavior::Throw);
     let method_key = name_key(scope, op_ctx.decl());
     if op_ctx.decl().is_async {
       let undefined = v8::undefined(scope);
@@ -711,96 +643,10 @@ fn op_ctx_template_or_accessor<'s, 'i>(
   }
 }
 
-fn op_ctx_function_or_accessor<'s, 'i>(
-  accessor_store: &AccessorStore,
-  set_up_async_stub_fn: v8::Local<'s, v8::Function>,
-  scope: &mut v8::PinScope<'s, 'i>,
-  target: v8::Local<'s, v8::Object>,
-  constructor: v8::Local<'s, v8::Function>,
-  op_ctx: &OpCtx,
-) {
-  if !op_ctx.decl().is_accessor() {
-    let op_fn =
-      op_ctx_plain_function(scope, op_ctx, v8::ConstructorBehavior::Throw);
-    let method_key = name_key(scope, op_ctx.decl());
-    if op_ctx.decl().is_async {
-      let undefined = v8::undefined(scope);
-      let _result = set_up_async_stub_fn
-        .call(
-          scope,
-          undefined.into(),
-          &[method_key.into(), op_fn.into(), constructor.into()],
-        )
-        .unwrap();
-
-      return;
-    }
-
-    target.set(scope, method_key.into(), op_fn.into());
-
-    return;
-  }
-
-  if let Some((named_getter, named_setter)) =
-    accessor_store.get(op_ctx.decl().name)
-  {
-    let should_define = if let Some(getter) = named_getter {
-      std::ptr::eq(*getter, op_ctx)
-    } else if let Some(setter) = named_setter {
-      std::ptr::eq(*setter, op_ctx)
-    } else {
-      false
-    };
-    if !should_define {
-      return;
-    }
-
-    let getter_fn: v8::Local<v8::Value> = if let Some(getter) = named_getter {
-      let op_fn = op_ctx_plain_function_with_length(
-        scope,
-        getter,
-        v8::ConstructorBehavior::Throw,
-        0,
-      );
-      let method_name = format!("get {}", op_ctx.decl().name_fast);
-      let method_name = v8::String::new(scope, method_name.as_str()).unwrap();
-      op_fn.set_name(method_name);
-
-      op_fn.into()
-    } else {
-      v8::undefined(scope).into()
-    };
-
-    let setter_fn: v8::Local<v8::Value> = if let Some(setter) = named_setter {
-      let op_fn = op_ctx_plain_function_with_length(
-        scope,
-        setter,
-        v8::ConstructorBehavior::Throw,
-        1,
-      );
-      let method_name = format!("set {}", op_ctx.decl().name_fast);
-      let method_name = v8::String::new(scope, method_name.as_str()).unwrap();
-      op_fn.set_name(method_name);
-
-      op_fn.into()
-    } else {
-      v8::undefined(scope).into()
-    };
-
-    let key = op_ctx.decl().name_fast.v8_string(scope).unwrap();
-    let mut desc =
-      v8::PropertyDescriptor::new_from_get_set(getter_fn, setter_fn);
-    desc.set_enumerable(true);
-    desc.set_configurable(true);
-    target.define_property(scope, key.into(), &desc).unwrap();
-  }
-}
-
 pub(crate) fn op_ctx_template<'s, 'i>(
   scope: &mut v8::PinScope<'s, 'i>,
   op_ctx: &OpCtx,
   constructor_behaviour: v8::ConstructorBehavior,
-  will_snapshot: bool,
 ) -> v8::Local<'s, v8::FunctionTemplate> {
   let op_ctx_ptr = op_ctx as *const OpCtx as *const c_void;
   let external = v8::External::new(scope, op_ctx_ptr as *mut c_void);
@@ -822,16 +668,13 @@ pub(crate) fn op_ctx_template<'s, 'i>(
       })
       .length(op_ctx.decl().arg_count as i32);
 
-  // V8 14.9 wraps every fast-call overload in a Managed<CFunctionWithSignature>
-  // whose external pointer is a process-local ManagedPtrDestructor allocation.
-  // Such managed resources are not serializable into a startup snapshot (see
-  // v8/src/snapshot/deserializer.cc: "we cannot normally serialize managed
-  // resources"), so skip the fast-call setup during snapshot creation. The
-  // template is still wired to slow_fn; ops fall back to the slow callback
-  // path until a follow-up runtime hook re-attaches the fast overloads after
-  // snapshot deserialization.
+  // V8 stores each overload as a `Foreign` (kCFunctionTag) pointing at the
+  // `CFunction` in `op_ctx.fast_fn_overloads`. A startup snapshot serializes
+  // that pointer as an external reference, so `OpCtx::external_references`
+  // registers the address of that `CFunction`: on deserialization the
+  // reference resolves to the same slot of the new runtime's op context. Ops
+  // baked into the snapshot therefore keep their fast calls.
   let template = if let Some(overloads) = op_ctx.fast_fn_overloads.as_ref()
-    && !will_snapshot
     && !op_ctx.decl().constructable
   {
     // SAFETY: V8 150.x stores the raw `CFunction` pointers from `overloads`
@@ -857,55 +700,10 @@ fn op_ctx_function<'s, 'i>(
   scope: &mut v8::PinScope<'s, 'i>,
   op_ctx: &OpCtx,
   constructor_behaviour: v8::ConstructorBehavior,
-  will_snapshot: bool,
 ) -> v8::Local<'s, v8::Function> {
   let v8name = op_ctx.decl().name_fast.v8_string(scope).unwrap();
-  let template =
-    op_ctx_template(scope, op_ctx, constructor_behaviour, will_snapshot);
+  let template = op_ctx_template(scope, op_ctx, constructor_behaviour);
   let v8fn = template.get_function(scope).unwrap();
-  v8fn.set_name(v8name);
-  v8fn
-}
-
-fn op_ctx_plain_function<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  op_ctx: &OpCtx,
-  constructor_behaviour: v8::ConstructorBehavior,
-) -> v8::Local<'s, v8::Function> {
-  op_ctx_plain_function_with_length(
-    scope,
-    op_ctx,
-    constructor_behaviour,
-    op_ctx.decl().arg_count as i32,
-  )
-}
-
-fn op_ctx_plain_function_with_length<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  op_ctx: &OpCtx,
-  constructor_behaviour: v8::ConstructorBehavior,
-  length: i32,
-) -> v8::Local<'s, v8::Function> {
-  let op_ctx_ptr = op_ctx as *const OpCtx as *const c_void;
-  let external = v8::External::new(scope, op_ctx_ptr as *mut c_void);
-  let slow_fn = if op_ctx.metrics_enabled() {
-    op_ctx.decl().slow_fn_with_metrics
-  } else {
-    op_ctx.decl().slow_fn
-  };
-
-  let v8fn = v8::Function::builder_raw(slow_fn)
-    .data(external.into())
-    .constructor_behavior(constructor_behaviour)
-    .side_effect_type(if op_ctx.decl().no_side_effects {
-      v8::SideEffectType::HasNoSideEffect
-    } else {
-      v8::SideEffectType::HasSideEffect
-    })
-    .length(length)
-    .build(scope)
-    .unwrap();
-  let v8name = op_ctx.decl().name_fast.v8_string(scope).unwrap();
   v8fn.set_name(v8name);
   v8fn
 }
