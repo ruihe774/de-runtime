@@ -4,6 +4,39 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## 2.9.8+post.6 - 2026-12-04
+
+Fast-call paths for ops in the snapshot and for accessors, more built-ins that no longer depend on patchable globals, a source
+map permission fix from upstream, strict type checking, and dependency upgrades.
+
+### Added
+
+- Smoke tests: `primordials_patched` and `primordial_tamper`; and the `source_map_cross_scheme` spec.
+
+### Fixed
+
+- Resolving a source map from disk requires read permission (upstream #37274).
+- `URLSearchParams#toString` (the `url.search` update and `Request`/`Response` bodies), the multipart serialization of
+  `FormData` and the `ReadableStream` methods used by `EventSource` no longer look up user-patchable methods at call time, so
+  a subclass or patched prototype cannot change their output.
+- WebTransport (`Promise.withResolvers`), the client `WebSocket` (the `%TypedArray%.prototype.buffer` getter) and the WebIDL
+  sequence converter (the iterator's `next`, read once as GetIteratorDirect does) use primordials.
+- A getter and a setter of one property shared the op context of the setter, so with op metrics enabled the getter was
+  dispatched to the setter.
+- The `deno_core` snapshot tests segfaulted in about half of the parallel runs; each runs alone in a child process
+  (`isolated_snapshot_test!()`). The runtime is not affected.
+
+### Changed
+
+- Ops baked into the startup snapshot keep their fast-call path (the fast overload is a fifth external reference per op).
+  `performance.now()` 52.8 -> 24.9 ns, `TextEncoder.encodeInto` 51.8 -> 15.3 ns per call (release build).
+- `#[fast]` getters and setters get a fast-call path, which covers the 68 getters of the geometry classes and `ImageData`
+  (`DOMPoint.x` 11.4 -> 6.0 ns, `ImageData.width` 11.8 -> 6.6 ns per read). Constructors stay slow.
+- The runtime TypeScript is checked under `strict` and the related options (`noUncheckedIndexedAccess`,
+  `exactOptionalPropertyTypes`, `noUnusedLocals`, ...); the type checker, the JS formatter (`bun fmt`) and the CI job names
+  moved accordingly, and the whole tree was reformatted.
+- Upgraded dependencies, among them `http` 1.6.0, `sys_traits` 0.1.30 and `junction` 2.1.0.
+
 ## 2.9.8+post.5 - 2026-12-03
 
 The runtime's own JavaScript becomes type-checked TypeScript evaluated as native ES modules in the snapshot, plus
