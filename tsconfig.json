@@ -1,6 +1,6 @@
 {
   // Type check of the runtime's own TypeScript (`ext/`, `runtime/js/`):
-  //   deno run -A --no-config tools/typecheck.js
+  //   tools/typecheck.js
   // The sources are ES modules whose `ext:` specifiers resolve through `paths`;
   // at build time `de_transpile` lowers them to the script form (see CLAUDE.md).
   "compilerOptions": {

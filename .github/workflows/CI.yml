@@ -79,16 +79,21 @@ jobs:
         with:
           deno-version: v2.9.8
 
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+
       - name: Format JS/TS
-        run: deno run -A --no-config tools/format.js --check
+        run: tools/format.js --check
 
       - name: Lint JS/TS
-        run: deno run -A --no-config tools/lint.js
+        run: tools/lint.js
 
       # TypeScript 7 over `ext/` and `runtime/js/` (tsconfig.json), and the
       # generated libs/core/ops.d.ts being up to date.
       - name: Type check JS/TS
-        run: deno run -A --no-config tools/typecheck.js
+        run: tools/typecheck.js
 
       # The imports between the runtime's own modules (`ext/`, `runtime/js/`) form a DAG.
       - name: Check import cycles

@@ -10,7 +10,7 @@
 // implement `GarbageCollected` are not exports of `ext:core/ops` and are not
 // declared.
 //
-//   deno run -A --no-config tools/gen_ops_dts.js [--check]
+//   tools/gen_ops_dts.js [--check]
 import { join, ROOT_PATH } from "./util.js";
 
 const OUTPUT = join(ROOT_PATH, "libs/core/ops.d.ts");
@@ -91,7 +91,7 @@ if (Deno.args.includes("--check")) {
   const current = await Deno.readTextFile(OUTPUT).catch(() => "");
   if (current !== text) {
     console.error(
-      "libs/core/ops.d.ts is out of date: run `deno run -A --no-config tools/gen_ops_dts.js`",
+      "libs/core/ops.d.ts is out of date: run `tools/gen_ops_dts.js`",
     );
     Deno.exit(1);
   }
