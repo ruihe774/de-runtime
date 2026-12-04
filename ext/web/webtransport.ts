@@ -49,6 +49,7 @@ const {
   Promise,
   PromiseReject,
   PromiseResolve,
+  PromiseWithResolvers,
   PromisePrototypeThen,
   PromisePrototypeCatch,
   RangeError,
@@ -162,8 +163,7 @@ class WebTransport {
   #conn: any;
   #promise: Promise<any>;
   #ready: Promise<undefined>;
-  // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: the PromiseWithResolvers primordial exists and should replace Promise.withResolvers
-  #closed = Promise.withResolvers<any>();
+  #closed = PromiseWithResolvers<any>();
   // Resources that must stay reachable for the lifetime of the session
   // (the settings streams, the CONNECT stream and, if the endpoint opens them,
   // the qpack streams), so they are not closed, even though we never use them.
@@ -954,8 +954,7 @@ class WebTransportDatagramDuplexStream {
             assert(this.#incomingDatagramsPullPromise === null);
             const queue = this.#incomingDatagramsQueue;
             if (queue.length === 0) {
-              // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: the PromiseWithResolvers primordial exists and should replace Promise.withResolvers
-              this.#incomingDatagramsPullPromise = Promise.withResolvers();
+              this.#incomingDatagramsPullPromise = PromiseWithResolvers();
               return this.#incomingDatagramsPullPromise.promise;
             }
             const { datagram } = ArrayPrototypeShift(queue);

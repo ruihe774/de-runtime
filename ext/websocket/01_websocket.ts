@@ -44,6 +44,7 @@ const {
   Symbol,
   SymbolFor,
   SymbolIterator,
+  TypedArrayPrototypeGetBuffer,
   TypedArrayPrototypeGetByteLength,
   TypeError,
 } = primordials;
@@ -772,8 +773,7 @@ class WebSocket extends EventTarget {
           }
 
           this[_serverHandleIdleTimeout]();
-          // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: d is a Uint8Array, so TypedArrayPrototypeGetBuffer should replace the buffer getter
-          const buffer = d.buffer;
+          const buffer = TypedArrayPrototypeGetBuffer(d) as ArrayBuffer;
           emitWebSocketFrame(this, "frameReceived", 2, buffer);
           let data;
           if (this.binaryType === "blob") {
