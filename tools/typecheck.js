@@ -11,7 +11,7 @@ const gen = await Bun.$`deno run -A --no-config ${join(
 )} --check`
   .cwd(ROOT_PATH)
   .nothrow();
-if (gen.exitCode !== 0) process.exit(gen.code);
+if (gen.exitCode !== 0) process.exit(gen.exitCode);
 
 const code = await Bun.$`bun check -p ${join(
   ROOT_PATH,
