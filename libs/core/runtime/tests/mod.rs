@@ -103,13 +103,58 @@ fn setup(mode: Mode) -> (JsRuntime, Arc<AtomicUsize>) {
   (runtime, dispatch_count)
 }
 
-/// Snapshot-creating isolates crash (SIGSEGV inside V8) when two
-/// `JsRuntimeForSnapshot`s are constructed concurrently in one process — see
-/// denoland/deno_core_revamp#17. Every test that builds a
-/// `JsRuntimeForSnapshot` must hold this lock for its whole body; without it
-/// the tests pass in the diluted full suite most of the time and reliably
-/// crash under a narrow test filter, which made this look like a flake.
-pub(crate) fn snapshot_test_lock() -> parking_lot::MutexGuard<'static, ()> {
-  static LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-  LOCK.lock()
+/// Runs the calling test in a child process of its own when it creates a
+/// snapshot, and returns whether the caller should run the test body (true
+/// only in the child).
+///
+/// A V8 snapshot-creating isolate cannot share a process with other live
+/// isolates: constructing one while another thread builds or runs an isolate
+/// segfaults inside V8 (deserializer fatals, string-table lookups during lazy
+/// compilation), whichever tests those threads belong to. A lock among the
+/// snapshot tests is not enough, because the other tests of the crate create
+/// isolates too, so each snapshot-creating test gets a process to itself.
+/// Production never does this: a snapshot is created by a build script in a
+/// process that has no other isolate.
+pub(crate) fn run_in_isolated_process(test_name: &str) -> bool {
+  const CHILD_VAR: &str = "DENO_CORE_ISOLATED_TEST_CHILD";
+  #[allow(
+    clippy::disallowed_methods,
+    reason = "test-only process handshake, outside the runtime"
+  )]
+  let is_child = std::env::var_os(CHILD_VAR).is_some();
+  if is_child {
+    return true;
+  }
+  let output = std::process::Command::new(std::env::current_exe().unwrap())
+    .args(["--exact", test_name, "--test-threads=1", "--nocapture"])
+    .env(CHILD_VAR, "1")
+    .output()
+    .unwrap();
+  assert!(
+    output.status.success(),
+    "isolated test {test_name} failed ({}):\n{}\n{}",
+    output.status,
+    String::from_utf8_lossy(&output.stdout),
+    String::from_utf8_lossy(&output.stderr),
+  );
+  assert!(
+    String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+    "isolated test {test_name} did not run"
+  );
+  false
 }
+
+/// Put `isolated_snapshot_test!();` first in every test that creates a
+/// snapshot (see [`run_in_isolated_process`]).
+macro_rules! isolated_snapshot_test {
+  () => {
+    fn __marker() {}
+    let name = std::any::type_name_of_val(&__marker);
+    let name = name.strip_suffix("::__marker").unwrap();
+    let name = name.split_once("::").unwrap().1;
+    if !$crate::runtime::tests::run_in_isolated_process(name) {
+      return;
+    }
+  };
+}
+pub(crate) use isolated_snapshot_test;

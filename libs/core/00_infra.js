@@ -69,11 +69,12 @@
   };
 
   function setBuildInfo(target) {
-    const { 0: arch, 1: vendor, 2: os, 3: env } = StringPrototypeSplit(
-      target,
-      "-",
-      4,
-    );
+    const {
+      0: arch,
+      1: vendor,
+      2: os,
+      3: env,
+    } = StringPrototypeSplit(target, "-", 4);
     build.target = target;
     build.arch = arch;
     build.vendor = vendor;
@@ -380,7 +381,18 @@
           const id = nextPromiseId;
           try {
             // deno-fmt-ignore
-            const maybeResult = originalOp.call(this, id, a, b, c, d, e, f, g, h);
+            const maybeResult = originalOp.call(
+              this,
+              id,
+              a,
+              b,
+              c,
+              d,
+              e,
+              f,
+              g,
+              h,
+            );
             if (maybeResult !== undefined) {
               return PromiseResolve(maybeResult);
             }
@@ -400,7 +412,19 @@
           const id = nextPromiseId;
           try {
             // deno-fmt-ignore
-            const maybeResult = originalOp.call(this, id, a, b, c, d, e, f, g, h, i);
+            const maybeResult = originalOp.call(
+              this,
+              id,
+              a,
+              b,
+              c,
+              d,
+              e,
+              f,
+              g,
+              h,
+              i,
+            );
             if (maybeResult !== undefined) {
               return PromiseResolve(maybeResult);
             }

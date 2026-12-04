@@ -29,7 +29,7 @@ const infraJsPath = new URL("00_infra.js", import.meta.url);
 const infraJs = Deno.readTextFileSync(infraJsPath);
 
 const infraPristine = infraJs.replaceAll(
-  /\/\* BEGIN TEMPLATE ([^ ]+) \*\/.*?\/\* END TEMPLATE \*\//smg,
+  /\/\* BEGIN TEMPLATE ([^ ]+) \*\/.*?\/\* END TEMPLATE \*\//gms,
   "TEMPLATE-$1",
 );
 const templateString = __TEMPLATE__.toString();
@@ -50,7 +50,8 @@ for (let i = 0; i < 10; i++) {
     .replaceAll(/__OP__/g, "originalOp")
     .replaceAll(/[\s]*__ERR__;/g, "")
     .replaceAll(/^/gm, "  ");
-  asyncStubCases += `
+  asyncStubCases +=
+    `
 case ${i}:
 ${func};
   break;
@@ -58,14 +59,14 @@ ${func};
 }
 asyncStubCases += "/* END TEMPLATE */";
 
-const asyncStubIndent =
-  infraPristine.match(/^([\t ]+)(?=TEMPLATE-setUpAsyncStub)/m)[0];
+const asyncStubIndent = infraPristine.match(
+  /^([\t ]+)(?=TEMPLATE-setUpAsyncStub)/m,
+)[0];
 
-const infraOutput = infraPristine
-  .replace(
-    /[\t ]+TEMPLATE-setUpAsyncStub/,
-    asyncStubCases.replaceAll(/^/gm, asyncStubIndent),
-  );
+const infraOutput = infraPristine.replace(
+  /[\t ]+TEMPLATE-setUpAsyncStub/,
+  asyncStubCases.replaceAll(/^/gm, asyncStubIndent),
+);
 
 if (Deno.args[0] === "--check") {
   if (infraOutput !== infraJs) {

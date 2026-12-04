@@ -1,0 +1,10 @@
+{
+  "files": {},
+  "tests": {},
+  "flaky": {
+    "tests/harness/fixtures/flaky.ts": {
+      "flaky one": "fixture",
+      "no such test": "fixture"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // The on-disk module cache (cli/remote.rs): entries are named after the
 // SHA-256 of the URL, a body is only used with a record that matches it, a
 // broken or missing record means a new download (whose redirects are checked
@@ -67,15 +68,12 @@ async function expectFail(path: string, message: string, allow = host) {
 }
 
 async function sha256(text: string | Uint8Array) {
-  const bytes = typeof text === "string"
-    ? new TextEncoder().encode(text)
-    : text;
+  const bytes =
+    typeof text === "string" ? new TextEncoder().encode(text) : text;
   const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(
-    new Uint8Array(digest),
-    (b) => b.toString(16).padStart(2, "0"),
-  )
-    .join("");
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 }
 /** Every file under the cache directory, by name. */
 function cacheFiles(at = cache): Map<string, string> {
@@ -185,14 +183,12 @@ await expectFail("/redirect.js", denied);
 assertEquals(hits["/redirect.js"], 4, "redirect downloads (record corrupted)");
 
 // Responses that are not a module body are errors, and are not cached.
-for (
-  const [path, message] of [
-    ["/no_location.js", "has no Location header"],
-    ["/not_modified.js", "unexpected 304 Not Modified response"],
-    ["/partial.js", "unexpected 206 Partial Content response"],
-    ["/error.js", "500 Internal Server Error"],
-  ]
-) {
+for (const [path, message] of [
+  ["/no_location.js", "has no Location header"],
+  ["/not_modified.js", "unexpected 304 Not Modified response"],
+  ["/partial.js", "unexpected 206 Partial Content response"],
+  ["/error.js", "500 Internal Server Error"],
+]) {
   await expectFail(path, message);
   const { body, record } = await entry(`${base}${path}`);
   assert(!body && !record, `${path} was cached`);

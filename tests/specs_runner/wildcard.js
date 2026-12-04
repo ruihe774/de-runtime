@@ -25,7 +25,9 @@ function parsePattern(text) {
   let textStart = 0;
   let i = 0;
   const queueText = () => {
-    if (i > textStart) parts.push({ type: "text", text: text.slice(textStart, i) });
+    if (i > textStart) {
+      parts.push({ type: "text", text: text.slice(textStart, i) });
+    }
   };
   while (i < text.length) {
     let part;
@@ -146,12 +148,18 @@ export function wildcardMatchDetailed(pattern, text) {
           } else break;
         }
         if (!wild && maxSearch > 0) {
-          out.push(`<FOUND>${annotateWhitespace(search.slice(0, maxSearch))}</FOUND>`);
+          out.push(
+            `<FOUND>${annotateWhitespace(search.slice(0, maxSearch))}</FOUND>`,
+          );
         }
         out.push("==== COULD NOT FIND SEARCH TEXT ====");
         out.push(annotateWhitespace(wild ? search : search.slice(maxSearch)));
         if (wild && maxSearch > 0) {
-          out.push(`==== MAX FOUND ====\n${annotateWhitespace(search.slice(0, maxSearch))}`);
+          out.push(
+            `==== MAX FOUND ====\n${annotateWhitespace(
+              search.slice(0, maxSearch),
+            )}`,
+          );
         }
         const next = current.slice(maxCurrent);
         const shown = Array.from(next).slice(0, 40).join("");
@@ -162,8 +170,11 @@ export function wildcardMatchDetailed(pattern, text) {
         );
         return out.join("\n");
       }
-    } else { // unordered
-      if (wasWildcard || wasWildline) throw new Error("unsupported: [UNORDERED_START] after a wildcard");
+    } else {
+      // unordered
+      if (wasWildcard || wasWildline) {
+        throw new Error("unsupported: [UNORDERED_START] after a wildcard");
+      }
       const actual = [];
       for (let n = 0; n < part.lines.length; n++) {
         const nl = current.indexOf("\n");
@@ -187,11 +198,15 @@ export function wildcardMatchDetailed(pattern, text) {
         );
       }
       for (const line of actual) {
-        const at = expected.findIndex((e) => e === line || wildcardMatchDetailed(e, line) === null);
+        const at = expected.findIndex(
+          (e) => e === line || wildcardMatchDetailed(e, line) === null,
+        );
         if (at < 0) {
           out.push("==== UNORDERED LINE DID NOT MATCH ====");
           out.push(`  ACTUAL: ${annotateWhitespace(line)}`);
-          for (const e of expected) out.push(`  EXPECTED ANY: ${annotateWhitespace(e)}`);
+          for (const e of expected) {
+            out.push(`  EXPECTED ANY: ${annotateWhitespace(e)}`);
+          }
           return out.join("\n");
         }
         const [found] = expected.splice(at, 1);
@@ -218,7 +233,9 @@ export function wildcardMatch(expected, actual) {
   ) {
     return actual === expected
       ? null
-      : `expected:\n${annotateWhitespace(expected)}\nactual:\n${annotateWhitespace(actual)}`;
+      : `expected:\n${annotateWhitespace(expected)}\nactual:\n${annotateWhitespace(
+          actual,
+        )}`;
   }
   return wildcardMatchDetailed(expected, actual);
 }

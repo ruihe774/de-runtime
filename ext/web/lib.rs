@@ -10,6 +10,7 @@ mod css_value;
 mod f64;
 mod geometry;
 mod image_data;
+mod inspector_network;
 mod message_port;
 mod stream_resource;
 mod timers;
@@ -33,6 +34,7 @@ use encoding_rs::CoderResult;
 use encoding_rs::Decoder;
 use encoding_rs::DecoderResult;
 use encoding_rs::Encoding;
+pub use inspector_network::InspectorNetwork;
 pub use message_port::MessagePortError;
 pub use stream_resource::StreamResourceError;
 
@@ -68,12 +70,17 @@ use crate::timers::op_now;
 use crate::timers::op_time_origin;
 pub mod locks;
 
+// Not usable on its own: `webtransport.ts` imports `ext:deno_net/03_quic.js`
+// (net depends on web, so it cannot be listed here). Load it with the rest of
+// the runtime extensions, see `runtime/extension_list.rs`.
 deno_core::extension!(deno_web,
   deps = [ deno_webidl ],
   ops = [
     op_base64_decode,
     op_base64_decode_into,
     op_base64_encode_from_buffer,
+    inspector_network::op_inspector_network_enabled,
+    inspector_network::op_inspector_emit_network_event,
     op_base64_atob,
     op_base64_btoa,
     op_base64url_decode,
@@ -106,7 +113,6 @@ deno_core::extension!(deno_web,
     op_now,
     op_time_origin,
     op_defer,
-    geometry::op_geometry_get_enable_css_parser_features,
     geometry::op_geometry_matrix_set_matrix_value,
     geometry::op_geometry_matrix_to_string,
     stream_resource::op_readable_stream_resource_allocate,
@@ -163,35 +169,36 @@ deno_core::extension!(deno_web,
     image_data::ImageData,
     console::Console,
   ],
-  lazy_loaded_esm = [
-    "locks.js",
-    "webtransport.js",
-  ],
-  lazy_loaded_js = [
-    "00_infra.js",
-    "00_url.js",
-    "01_broadcast_channel.js",
-    "01_console.js",
-    "01_dom_exception.js",
-    "01_mimesniff.js",
-    "01_urlpattern.js",
-    "02_event.js",
-    "02_structured_clone.js",
-    "02_timers.js",
-    "03_abort_signal.js",
-    "04_global_interfaces.js",
-    "05_base64.js",
-    "06_streams.js",
-    "08_text_encoding.js",
-    "09_file.js",
-    "10_filereader.js",
-    "12_location.js",
-    "13_message_port.js",
-    "14_compression.js",
-    "15_performance.js",
-    "16_image_data.js",
-    "17_geometry.js",
-    "18_css_stylesheet.js",
+  esm = [
+    "ext:deno_web/locks.js" = "locks.ts",
+    "ext:deno_web/webtransport.js" = "webtransport.ts",
+    "ext:deno_web/00_infra.js" = "00_infra.ts",
+    "ext:deno_web/00_inspect_proxy.js" = "00_inspect_proxy.ts",
+    "ext:deno_web/00_not_serializable.js" = "00_not_serializable.ts",
+    "ext:deno_web/00_url.js" = "00_url.ts",
+    "ext:deno_web/01_broadcast_channel.js" = "01_broadcast_channel.ts",
+    "ext:deno_web/01_console.js" = "01_console.ts",
+    "ext:deno_web/01_dom_exception.js" = "01_dom_exception.ts",
+    "ext:deno_web/01_mimesniff.js" = "01_mimesniff.ts",
+    "ext:deno_web/01_urlpattern.js" = "01_urlpattern.ts",
+    "ext:deno_web/02_event.js" = "02_event.ts",
+    "ext:deno_web/02_structured_clone.js" = "02_structured_clone.ts",
+    "ext:deno_web/02_timers.js" = "02_timers.ts",
+    "ext:deno_web/03_abort_signal.js" = "03_abort_signal.ts",
+    "ext:deno_web/04_global_interfaces.js" = "04_global_interfaces.ts",
+    "ext:deno_web/05_base64.js" = "05_base64.ts",
+    "ext:deno_web/06_streams.js" = "06_streams.ts",
+    "ext:deno_web/08_text_encoding.js" = "08_text_encoding.ts",
+    "ext:deno_web/09_file.js" = "09_file.ts",
+    "ext:deno_web/10_filereader.js" = "10_filereader.ts",
+    "ext:deno_web/12_location.js" = "12_location.ts",
+    "ext:deno_web/13_message_port.js" = "13_message_port.ts",
+    "ext:deno_web/14_compression.js" = "14_compression.ts",
+    "ext:deno_web/15_performance.js" = "15_performance.ts",
+    "ext:deno_web/16_image_data.js" = "16_image_data.ts",
+    "ext:deno_web/17_geometry.js" = "17_geometry.ts",
+    "ext:deno_web/18_css_stylesheet.js" = "18_css_stylesheet.ts",
+    "ext:deno_web/19_inspector_network.js" = "19_inspector_network.ts",
   ],
   options = {
     blob_store: Arc<dyn BlobStoreTrait>,

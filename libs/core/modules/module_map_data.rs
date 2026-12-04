@@ -1,13 +1,8 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::collections::HashSet;
-use std::rc::Rc;
 
 use super::RequestedModuleType;
-use crate::ModuleCodeString;
 use crate::ModuleSource;
 use crate::fast_string::FastString;
 use crate::modules::ModuleId;
@@ -200,54 +195,12 @@ pub(crate) struct ModuleMapData {
   /// This store is used to temporarily store data that is used
   /// to evaluate a "synthetic module".
   pub(crate) synthetic_module_exports_store: SyntheticModuleExportsStore,
-  pub(crate) lazy_esm_sources:
-    Rc<RefCell<HashMap<ModuleName, ModuleCodeString>>>,
-  pub(crate) residual_lazy_esm_sources:
-    &'static [(&'static str, &'static str)],
-  /// Specifiers of lazy-loaded ESM modules known to exist (survives
-  /// snapshotting). Used to check if a module should be loaded from
-  /// `lazy_esm_sources` without going through the external module loader.
-  /// `Cow` so that specifiers restored from a snapshot can borrow the snapshot
-  /// blob instead of being copied onto the heap for every isolate.
-  pub(crate) known_lazy_esm: RefCell<HashSet<Cow<'static, str>>>,
-  pub(crate) lazy_script_sources:
-    Rc<RefCell<HashMap<ModuleName, ModuleCodeString>>>,
-  pub(crate) residual_lazy_script_sources:
-    &'static [(&'static str, &'static str)],
-  /// Results of `load_ext_script` evaluations. Populated on first
-  /// evaluation so later callers (`Deno.core.loadExtScript()` from JS,
-  /// the `synthetic_esm` dispatch from Rust) share a single evaluated
-  /// exports value — the source is removed from `lazy_script_sources`
-  /// on first eval, so subsequent reads come from here. Runtime-only —
-  /// not snapshotted.
-  pub(crate) loaded_script_results:
-    Rc<RefCell<HashMap<ModuleName, v8::Global<v8::Value>>>>,
-  /// `synthetic_esm` registry: module specifier (e.g. `node:worker_threads`)
-  /// to backing-script specifier (e.g. `ext:deno_node/worker_threads.ts`).
-  /// Populated at extension init from each extension's
-  /// `synthetic_esm_files` list. Runtime-only — not snapshotted.
-  pub(crate) synthetic_esm_modules:
-    Rc<RefCell<HashMap<ModuleName, ModuleName>>>,
-  /// Set of scripts currently being loaded (for circular dep detection).
-  pub(crate) lazy_script_loading: Rc<RefCell<HashSet<ModuleName>>>,
-  /// Snapshot-time `__bootstrap` view (frozen clone of `core.ops` etc.)
-  /// registered from JS via `op_set_captured_bootstrap`. `load_ext_script`
-  /// temporarily installs this on `globalThis.__bootstrap` for the duration
-  /// of each script evaluation if `__bootstrap` isn't already on the global
-  /// — every lazy_loaded_js polyfill's IIFE preamble destructures it, and
-  /// the `synthetic_esm` dispatch goes straight through Rust without the
-  /// JS `core.loadExtScript` wrapper. Runtime-only — not snapshotted.
-  pub(crate) captured_bootstrap: RefCell<Option<v8::Global<v8::Value>>>,
   pub(crate) sources: HashMap<ModuleSourceKey, v8::Global<v8::Object>>,
   /// Import edges dropped by `ModuleMap::drop_instantiated_requests`, kept
   /// only in test builds so tests can still assert on what was parsed out of
   /// the module source.
   #[cfg(test)]
   pub(crate) dropped_requests: HashMap<ModuleId, Vec<ModuleRequest>>,
-  /// Specifiers of `lazy_loaded_esm` / `lazy_loaded_js` files whose source
-  /// was actually compiled by V8 during snapshot creation. Their bytes live
-  /// in the snapshot blob; the binary does not need a separate copy.
-  pub(crate) consumed_lazy_specifiers: RefCell<HashSet<String>>,
 }
 
 /// Snapshot-compatible representation of this data.
@@ -259,21 +212,6 @@ pub(crate) struct ModuleMapSnapshotData {
   module_handles: Vec<SnapshotDataId>,
   main_module_callbacks: Vec<SnapshotDataId>,
   by_name: Vec<(FastString, RequestedModuleType, SymbolicModule)>,
-  /// Specifiers of lazy-loaded ESM modules that are known to exist but
-  /// are not compiled/instantiated in the snapshot. They will be loaded
-  /// from the binary on first access at runtime.
-  lazy_esm_specifiers: Vec<Cow<'static, str>>,
-  /// `load_ext_script` cache snapshot. Captures the exports object
-  /// returned by each polyfill IIFE evaluated at snapshot time so the
-  /// runtime can share the same value (with the `synthetic_esm` dispatch
-  /// in particular) without re-evaluating — re-eval would clobber
-  /// registered `internals.__*` hooks and duplicate class identities.
-  loaded_script_results: Vec<(FastString, SnapshotDataId)>,
-  /// Snapshot of the captured `__bootstrap` view registered via
-  /// `op_set_captured_bootstrap` at the end of `01_core.js`. Restored
-  /// at runtime so the Rust `load_ext_script` can reinstall it on
-  /// `globalThis.__bootstrap` during each script evaluation.
-  captured_bootstrap: Option<SnapshotDataId>,
 }
 
 impl SymbolicModule {
@@ -311,12 +249,6 @@ impl ModuleMapSnapshotData {
       ty.encode(e);
       module.encode(e);
     });
-    e.seq(self.lazy_esm_specifiers.iter(), |e, s| e.str(s));
-    e.seq(self.loaded_script_results.iter(), |e, (name, id)| {
-      e.str(name.as_str());
-      e.u32(*id);
-    });
-    e.option(self.captured_bootstrap, |e, v| e.u32(v));
   }
 
   pub(crate) fn decode(d: &mut Decoder) -> SnapshotResult<Self> {
@@ -333,9 +265,6 @@ impl ModuleMapSnapshotData {
           SymbolicModule::decode(d)?,
         ))
       })?,
-      lazy_esm_specifiers: d.seq(|d| d.cow_str())?,
-      loaded_script_results: d.seq(|d| Ok((d.fast_string()?, d.u32()?)))?,
-      captured_bootstrap: d.option(|d| d.u32())?,
     })
   }
 }
@@ -353,19 +282,6 @@ impl ModuleMapData {
     let id = data.handles.len();
     let is_internal =
       crate::modules::map::is_internal_module_specifier(name.as_str());
-    // If this module came from a `lazy_loaded_esm` source, V8 has now compiled
-    // it and the module is reachable by name, so our heap copy of the source
-    // text is dead weight — drop it. `known_lazy_esm` still records that the
-    // specifier exists, and every remaining reader of `lazy_esm_sources`
-    // checks `get_id` first (`ModuleMap::resolve_callback`,
-    // `lazy_load_esm_module`) or falls back to the already-registered module
-    // (`RecursiveModuleLoad`).
-    {
-      let mut sources = data.lazy_esm_sources.borrow_mut();
-      if !sources.is_empty() {
-        sources.remove(name.as_str());
-      }
-    }
     let (name1, name2) = name.into_cheap_copy();
     data.handles_inverted.insert(handle.clone(), id);
     data.handles.push(handle);
@@ -563,22 +479,6 @@ impl ModuleMapData {
       ser.by_name.push((name, module_type.clone(), module));
     });
 
-    ser.lazy_esm_specifiers =
-      self.known_lazy_esm.into_inner().into_iter().collect();
-
-    // Move out of the Rc<RefCell<...>> so we can consume the values.
-    let cached_results: HashMap<ModuleName, v8::Global<v8::Value>> =
-      std::mem::take(&mut *self.loaded_script_results.borrow_mut());
-    ser.loaded_script_results = cached_results
-      .into_iter()
-      .map(|(name, value)| (name, data_store.register(value)))
-      .collect();
-
-    ser.captured_bootstrap = self
-      .captured_bootstrap
-      .into_inner()
-      .map(|value| data_store.register(value));
-
     ser
   }
 
@@ -608,21 +508,6 @@ impl ModuleMapData {
 
     for (name, module_type, module) in data.by_name {
       self.by_name.insert(&module_type, name, module)
-    }
-
-    *self.known_lazy_esm.borrow_mut() =
-      data.lazy_esm_specifiers.into_iter().collect();
-
-    let mut cached_results = self.loaded_script_results.borrow_mut();
-    for (name, id) in data.loaded_script_results {
-      let value = data_store.get::<v8::Value>(scope, id);
-      cached_results.insert(name, value);
-    }
-    drop(cached_results);
-
-    if let Some(id) = data.captured_bootstrap {
-      let value = data_store.get::<v8::Value>(scope, id);
-      *self.captured_bootstrap.borrow_mut() = Some(value);
     }
   }
 

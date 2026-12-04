@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Copyright 2018-2026 the Deno authors. MIT license.
 // Port of the unit tests in upstream tests/util/lib/wildcard.rs.
 // Run: target/debug/de-runtime run -A tests/specs_runner/wildcard_test.js
@@ -8,7 +9,11 @@ function check(pattern, text, expected) {
   const ok = wildcardMatchDetailed(pattern, text) === null;
   if (ok !== expected) {
     failed++;
-    console.error(`FAIL: ${JSON.stringify(pattern)} vs ${JSON.stringify(text)}: expected ${expected}`);
+    console.error(
+      `FAIL: ${JSON.stringify(pattern)} vs ${JSON.stringify(
+        text,
+      )}: expected ${expected}`,
+    );
   }
 }
 
@@ -21,23 +26,22 @@ try {
   if (!String(e.message).includes("Could not find [UNORDERED_END]")) failed++;
 }
 
-for (
-  const [p, t, e] of [
-    ["foobarbaz", "foobarbaz", true],
-    ["[WILDCARD]", "foobarbaz", true],
-    ["foobar", "foobarbaz", false],
-    ["foo[WILDCARD]baz", "foobarbaz", true],
-    ["foo[WILDCARD]baz", "foobazbar", false],
-    ["foo[WILDCARD]baz[WILDCARD]qux", "foobarbazqatqux", true],
-    ["foo[WILDCARD]", "foobar", true],
-    ["foo[WILDCARD]baz[WILDCARD]", "foobarbazqat", true],
-    ["foo[WILDCARD]\nbaz[WILDCARD]\n", "foobar\nbazqat\n", true],
-    ["foo[WILDCARD]\nbaz[WILDCARD]\n", "foobar\r\nbazqat\r\n", true],
-    ["foo[WILDCARD]\r\nbaz[WILDCARD]\n", "foobar\nbazqat\r\n", true],
-    ["foo[WILDCARD]\r\nbaz[WILDCARD]\r\n", "foobar\nbazqat\n", true],
-    ["foo[WILDCARD]\r\nbaz[WILDCARD]\r\n", "foobar\r\nbazqat\r\n", true],
-  ]
-) check(p, t, e);
+for (const [p, t, e] of [
+  ["foobarbaz", "foobarbaz", true],
+  ["[WILDCARD]", "foobarbaz", true],
+  ["foobar", "foobarbaz", false],
+  ["foo[WILDCARD]baz", "foobarbaz", true],
+  ["foo[WILDCARD]baz", "foobazbar", false],
+  ["foo[WILDCARD]baz[WILDCARD]qux", "foobarbazqatqux", true],
+  ["foo[WILDCARD]", "foobar", true],
+  ["foo[WILDCARD]baz[WILDCARD]", "foobarbazqat", true],
+  ["foo[WILDCARD]\nbaz[WILDCARD]\n", "foobar\nbazqat\n", true],
+  ["foo[WILDCARD]\nbaz[WILDCARD]\n", "foobar\r\nbazqat\r\n", true],
+  ["foo[WILDCARD]\r\nbaz[WILDCARD]\n", "foobar\nbazqat\r\n", true],
+  ["foo[WILDCARD]\r\nbaz[WILDCARD]\r\n", "foobar\nbazqat\n", true],
+  ["foo[WILDCARD]\r\nbaz[WILDCARD]\r\n", "foobar\r\nbazqat\r\n", true],
+])
+  check(p, t, e);
 
 const multiline = "[WILDCARD]\nfoo:\n[WILDCARD]baz[WILDCARD]";
 const build = (input, lead) =>
@@ -62,7 +66,11 @@ check("foo[WILDCHAR]arbaz", "foobarbaz", true);
 check("[UNORDERED_START]\nB\nA\n[UNORDERED_END]\n", "A\nB\n", true);
 check("[UNORDERED_START]\nBa\nA\n[UNORDERED_END]\n", "A\nB\n", false);
 check("[UNORDERED_START]\nB\nA\nC\n[UNORDERED_END]\n", "A\nB\n", false);
-check("[UNORDERED_START]\nB[WILDLINE]\nA\n[UNORDERED_END]\n", "A\nBxyz\n", true);
+check(
+  "[UNORDERED_START]\nB[WILDLINE]\nA\n[UNORDERED_END]\n",
+  "A\nBxyz\n",
+  true,
+);
 
 check("[# comment]\nfoo\n", "foo\n", true);
 check("foo\n", "foo", false);

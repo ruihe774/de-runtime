@@ -29,12 +29,8 @@
     TypedArrayPrototypeGetSymbolToStringTag,
     TypeError,
   } = window.__bootstrap.primordials;
-  const {
-    ops,
-    hasPromise,
-    promiseIdSymbol,
-    registerErrorClass,
-  } = window.Deno.core;
+  const { ops, hasPromise, promiseIdSymbol, registerErrorClass } =
+    window.Deno.core;
   const {
     __setLeakTracingEnabled,
     __isLeakTracingEnabled,
@@ -62,9 +58,6 @@
     op_get_proxy_details,
     op_get_ext_import_meta_proto,
     op_drain_pending_rejections,
-    op_lazy_load_esm,
-    op_load_ext_script,
-    op_set_captured_bootstrap,
     op_get_shared_array_buffer_constructor,
     op_memory_usage,
     op_op_names,
@@ -124,9 +117,7 @@
   // core/infra collaborative code
   delete window.__infra;
 
-  __initializeCoreMethods(
-    submitLeakTrace,
-  );
+  __initializeCoreMethods(submitLeakTrace);
 
   function submitLeakTrace(id) {
     const error = new Error();
@@ -207,9 +198,8 @@
   }
 
   function runImmediates() {
-    const queue = outstandingQueue.head !== null
-      ? outstandingQueue
-      : immediateQueue;
+    const queue =
+      outstandingQueue.head !== null ? outstandingQueue : immediateQueue;
     let immediate = queue.head;
     if (queue !== outstandingQueue) {
       queue.head = queue.tail = null;
@@ -808,16 +798,20 @@
 
   const consoleStringifyArg = (arg) => {
     if (
-      typeof arg === "string" || typeof arg === "boolean" ||
-      typeof arg === "number" || arg === null || arg === undefined
+      typeof arg === "string" ||
+      typeof arg === "boolean" ||
+      typeof arg === "number" ||
+      arg === null ||
+      arg === undefined
     ) {
       return arg;
     }
     const tag = TypedArrayPrototypeGetSymbolToStringTag(arg);
     if (op_is_typed_array(arg)) {
-      return `${tag}(${TypedArrayPrototypeGetLength(arg)}) [${
-        TypedArrayPrototypeJoin(TypedArrayPrototypeSlice(arg, 0, 10), ", ")
-      }]`;
+      return `${tag}(${TypedArrayPrototypeGetLength(arg)}) [${TypedArrayPrototypeJoin(
+        TypedArrayPrototypeSlice(arg, 0, 10),
+        ", ",
+      )}]`;
     }
     if (tag !== undefined) {
       tag + " " + JSON.stringify(arg, undefined, 2);
@@ -871,74 +865,8 @@
     };
   }
 
-  // Marker symbol identifying a lazy-loaded property descriptor. The property
-  // name is filled in by `defineGlobalProperties` at install time so the
-  // setter can mimic data-property [[Set]] semantics (define an own data
-  // property on the receiver) instead of mutating a closure shared across all
-  // receivers - see denoland/deno#34403.
-  const lazyNameSym = Symbol("lazyName");
-
-  function propWritableLazyLoaded(getter, loadFn) {
-    const desc = {
-      __proto__: null,
-      get() {
-        return getter(loadFn());
-      },
-      set(v) {
-        ObjectDefineProperty(this, desc[lazyNameSym], {
-          __proto__: null,
-          value: v,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
-      },
-      enumerable: true,
-      configurable: true,
-      [lazyNameSym]: undefined,
-    };
-    return desc;
-  }
-
-  function propNonEnumerableLazyLoaded(getter, loadFn) {
-    const desc = {
-      __proto__: null,
-      get() {
-        return getter(loadFn());
-      },
-      set(v) {
-        const name = desc[lazyNameSym];
-        // Match OrdinarySetWithOwnDescriptor semantics for an inherited
-        // writable data property: a direct set on the holder updates the
-        // value in place (preserving enumerable: false), while an inherited
-        // set creates a new enumerable own data property on the receiver.
-        if (ObjectHasOwn(this, name)) {
-          ObjectDefineProperty(this, name, {
-            __proto__: null,
-            value: v,
-            writable: true,
-            enumerable: false,
-            configurable: true,
-          });
-        } else {
-          ObjectDefineProperty(this, name, {
-            __proto__: null,
-            value: v,
-            writable: true,
-            enumerable: true,
-            configurable: true,
-          });
-        }
-      },
-      enumerable: false,
-      configurable: true,
-      [lazyNameSym]: undefined,
-    };
-    return desc;
-  }
-
-  // Like `Object.defineProperties`, but also stamps the property name into any
-  // lazy-loaded descriptors so their setters can target the correct receiver.
+  // Like `Object.defineProperties`, but copies each descriptor into a
+  // null-prototype object first.
   function defineGlobalProperties(target, props) {
     const safeProps = { __proto__: null };
     const keys = ReflectOwnKeys(props);
@@ -946,52 +874,12 @@
       const key = keys[i];
       const desc = props[key];
       if (desc !== null && typeof desc === "object") {
-        if (ObjectHasOwn(desc, lazyNameSym)) {
-          desc[lazyNameSym] = key;
-        }
         safeProps[key] = { __proto__: null, ...desc };
       } else {
         safeProps[key] = desc;
       }
     }
     ObjectDefineProperties(target, safeProps);
-  }
-
-  function createLazyLoader(specifier) {
-    let value;
-
-    return function lazyLoad() {
-      if (!value) {
-        value = op_lazy_load_esm(specifier);
-      }
-      return value;
-    };
-  }
-
-  const loadedScripts = { __proto__: null };
-
-  // Note: the Rust side of `op_load_ext_script` (in `libs/core/modules/map.rs`)
-  // temporarily reinstalls a captured snapshot-time view of `__bootstrap`
-  // on `globalThis` for the duration of each script evaluation if
-  // `__bootstrap` isn't already on the global. Every `lazy_loaded_js`
-  // polyfill's IIFE preamble destructures `globalThis.__bootstrap` and
-  // `__bootstrap.core.ops`, but at runtime (`runtime/js/99_main.js`) the
-  // harness deletes `globalThis.__bootstrap` and `removeImportedOps()`
-  // strips most entries out of `Deno.core.ops`. The captured view (a
-  // shallow clone of `core.ops` immune to `removeImportedOps`) is
-  // registered via `op_set_captured_bootstrap` at the end of this IIFE.
-  // Doing the install in Rust means the `synthetic_esm` dispatch path
-  // (which calls `load_ext_script` directly without going through this
-  // wrapper) gets the same treatment without leaving `__bootstrap`
-  // permanently on the global (where user code can observe it via
-  // `Object.keys`).
-  function loadExtScript(specifier) {
-    if (specifier in loadedScripts) {
-      return loadedScripts[specifier];
-    }
-    const result = op_load_ext_script(specifier);
-    loadedScripts[specifier] = result;
-    return result;
   }
 
   const getAsyncContext = getContinuationPreservedEmbedderData;
@@ -1135,12 +1023,7 @@
     runMicrotasks: () => op_run_microtasks(),
     hasTickScheduled,
     setHasTickScheduled,
-    compileFunction: (
-      source,
-      specifier,
-      hostDefinedOptions,
-      params,
-    ) => {
+    compileFunction: (source, specifier, hostDefinedOptions, params) => {
       const [result, error] = op_compile_function(
         source,
         specifier,
@@ -1160,11 +1043,7 @@
       }
       return [result, null];
     },
-    evalContext: (
-      source,
-      specifier,
-      hostDefinedOptions,
-    ) => {
+    evalContext: (source, specifier, hostDefinedOptions) => {
       const [result, error] = op_eval_context(
         source,
         specifier,
@@ -1193,11 +1072,7 @@
     decode: (buffer) => op_decode(buffer),
     structuredClone: (value, deserializers) =>
       op_structured_clone(value, deserializers ?? cloneableDeserializers),
-    serialize: (
-      value,
-      options,
-      errorCallback,
-    ) => {
+    serialize: (value, options, errorCallback) => {
       return op_serialize(
         value,
         options?.hostObjects,
@@ -1247,10 +1122,7 @@
     isWeakSet: (value) => op_is_weak_set(value),
     memoryUsage: () => op_memory_usage(),
     setWasmStreamingCallback: (fn) => op_set_wasm_streaming_callback(fn),
-    abortWasmStreaming: (
-      rid,
-      error,
-    ) => op_abort_wasm_streaming(rid, error),
+    abortWasmStreaming: (rid, error) => op_abort_wasm_streaming(rid, error),
     destructureError: (error) => op_destructure_error(error),
     opNames: () => op_op_names(),
     eventLoopHasMoreWork: () => op_event_loop_has_more_work(),
@@ -1259,7 +1131,7 @@
     setHandledPromiseRejectionHandler: (handler) =>
       op_set_handled_promise_rejection_handler(handler),
     setUnhandledPromiseRejectionHandler: (handler) =>
-      unhandledPromiseRejectionHandler = handler,
+      (unhandledPromiseRejectionHandler = handler),
     reportUnhandledException: (e) => op_dispatch_exception(e, false),
     reportUnhandledPromiseRejection: (e) => op_dispatch_exception(e, true),
     createTimer: __timers.createTimer,
@@ -1286,11 +1158,7 @@
     propWritable,
     propNonEnumerable,
     propGetterOnly,
-    propWritableLazyLoaded,
-    propNonEnumerableLazyLoaded,
     defineGlobalProperties,
-    createLazyLoader,
-    loadExtScript,
     createCancelHandle: () => op_cancel_handle(),
     getAsyncContext,
     setAsyncContext,
@@ -1304,28 +1172,12 @@
   ObjectAssign(globalThis.Deno, { core });
   ObjectFreeze(globalThis.__bootstrap.core);
 
-  // Build the snapshot-time view of __bootstrap and hand it off to Rust.
-  // The Rust `load_ext_script` (libs/core/modules/map.rs) temporarily
-  // installs this on `globalThis.__bootstrap` for each script evaluation
-  // when the live `__bootstrap` has already been deleted (i.e. after
-  // runtime bootstrap). See the comment above `loadExtScript` earlier in
-  // this file for context.
-  const capturedCore = ObjectAssign({ __proto__: null }, core);
-  capturedCore.ops = ObjectAssign({ __proto__: null }, core.ops);
-  const capturedBootstrap = {
-    __proto__: null,
-    primordials: globalThis.__bootstrap.primordials,
-    core: capturedCore,
-    internals,
-  };
-  op_set_captured_bootstrap(capturedBootstrap);
-
   // Direct bindings on `globalThis`
   ObjectAssign(globalThis, { queueMicrotask });
   setQueueMicrotask(queueMicrotask);
   // SharedArrayBuffer may be hidden from the global (V8 per-context flag).
   // Use it when present so startup does not cross the op boundary.
-  const SharedArrayBuffer = globalThis.SharedArrayBuffer ??
-    op_get_shared_array_buffer_constructor();
+  const SharedArrayBuffer =
+    globalThis.SharedArrayBuffer ?? op_get_shared_array_buffer_constructor();
   setSharedArrayBuffer(SharedArrayBuffer);
 })(globalThis);

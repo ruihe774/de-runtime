@@ -1,38 +1,6 @@
 {
-  "idlharness.any.html": {
-    "expectedFailures": [
-      "ByteLengthQueuingStrategy interface: existence and properties of interface object",
-      "CountQueuingStrategy interface: existence and properties of interface object",
-      "ReadableByteStreamController interface: existence and properties of interface object",
-      "ReadableStream interface: existence and properties of interface object",
-      "ReadableStreamBYOBReader interface: existence and properties of interface object",
-      "ReadableStreamBYOBRequest interface: existence and properties of interface object",
-      "ReadableStreamDefaultController interface: existence and properties of interface object",
-      "ReadableStreamDefaultReader interface: existence and properties of interface object",
-      "TransformStream interface: existence and properties of interface object",
-      "TransformStreamDefaultController interface: existence and properties of interface object",
-      "WritableStream interface: existence and properties of interface object",
-      "WritableStreamDefaultController interface: existence and properties of interface object",
-      "WritableStreamDefaultWriter interface: existence and properties of interface object"
-    ]
-  },
-  "idlharness.any.worker.html": {
-    "expectedFailures": [
-      "ByteLengthQueuingStrategy interface: existence and properties of interface object",
-      "CountQueuingStrategy interface: existence and properties of interface object",
-      "ReadableByteStreamController interface: existence and properties of interface object",
-      "ReadableStream interface: existence and properties of interface object",
-      "ReadableStreamBYOBReader interface: existence and properties of interface object",
-      "ReadableStreamBYOBRequest interface: existence and properties of interface object",
-      "ReadableStreamDefaultController interface: existence and properties of interface object",
-      "ReadableStreamDefaultReader interface: existence and properties of interface object",
-      "TransformStream interface: existence and properties of interface object",
-      "TransformStreamDefaultController interface: existence and properties of interface object",
-      "WritableStream interface: existence and properties of interface object",
-      "WritableStreamDefaultController interface: existence and properties of interface object",
-      "WritableStreamDefaultWriter interface: existence and properties of interface object"
-    ]
-  },
+  "idlharness.any.html": true,
+  "idlharness.any.worker.html": true,
   "piping": {
     "abort.any.html": true,
     "abort.any.worker.html": true,

@@ -68,11 +68,6 @@ impl State {
   }
 }
 
-#[op2(fast)]
-pub fn op_geometry_get_enable_css_parser_features(state: &OpState) -> bool {
-  state.borrow::<State>().enable_css_parser_features
-}
-
 #[derive(Debug, thiserror::Error, deno_error::JsError)]
 pub enum GeometryError {
   #[class(type)]

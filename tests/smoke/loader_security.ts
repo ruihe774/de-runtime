@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Module loader security: import checks use the real importing module (not
 // what its source map claims, and also for Wasm imports), import attributes
 // decide how a module is loaded (`type: "json"` or `"css"` never runs code),
@@ -14,9 +15,9 @@ const fileUrl = (name: string) => `${toFileUrl(dir)}/${name}`;
 /** An inline source map that claims `file` as the module's only source. */
 function fakeSourceMap(file: string): string {
   const map = { version: 3, sources: [file], names: [], mappings: "AAAA" };
-  return `\n//# sourceMappingURL=data:application/json;base64,${
-    btoa(JSON.stringify(map))
-  }`;
+  return `\n//# sourceMappingURL=data:application/json;base64,${btoa(
+    JSON.stringify(map),
+  )}`;
 }
 
 /** A Wasm module importing function `f` from `module`. */
@@ -41,42 +42,59 @@ function wasmImporting(module: string): Uint8Array {
 }
 
 const RAN = "LOCAL MODULE RAN";
-Deno.writeTextFileSync(`${dir}/local.js`, `console.log("${RAN}"); export function f() {}`);
+Deno.writeTextFileSync(
+  `${dir}/local.js`,
+  `console.log("${RAN}"); export function f() {}`,
+);
 Deno.writeTextFileSync(`${dir}/secret.json`, '{ "secret": "TOPSECRET" }');
-Deno.writeTextFileSync(`${dir}/notjson.js`, `console.log("${RAN}"); export default 1;`);
+Deno.writeTextFileSync(
+  `${dir}/notjson.js`,
+  `console.log("${RAN}"); export default 1;`,
+);
 Deno.writeTextFileSync(`${dir}/a.css`, "body { color: red }");
 
 const js = { "content-type": "text/javascript" };
-const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen() {} }, (req) => {
-  switch (new URL(req.url).pathname) {
-    case "/map_local.js": // claims to be a local file
-      return new Response(
-        `import "${fileUrl("local.js")}";` + fakeSourceMap(fileUrl("fake.ts")),
-        { headers: js },
-      );
-    case "/evil.wasm":
-      return new Response(wasmImporting(fileUrl("local.js")), {
-        headers: { "content-type": "application/wasm" },
-      });
-    case "/wasm_main.js":
-      return new Response('import * as w from "./evil.wasm"; console.log(w);', {
-        headers: js,
-      });
-    case "/notjson.js":
-      return new Response(`console.log("${RAN}"); export default 1;`, { headers: js });
-    case "/query.js":
-      return new Response(
-        'const host = new URL(import.meta.url).host;\nconsole.log((await Deno.permissions.query({ name: "import", host })).state);',
-        { headers: js },
-      );
-    default:
-      return new Response("not found", { status: 404 });
-  }
-});
+const server = Deno.serve(
+  { hostname: "127.0.0.1", port: 0, onListen() {} },
+  (req) => {
+    switch (new URL(req.url).pathname) {
+      case "/map_local.js": // claims to be a local file
+        return new Response(
+          `import "${fileUrl("local.js")}";` +
+            fakeSourceMap(fileUrl("fake.ts")),
+          { headers: js },
+        );
+      case "/evil.wasm":
+        return new Response(wasmImporting(fileUrl("local.js")), {
+          headers: { "content-type": "application/wasm" },
+        });
+      case "/wasm_main.js":
+        return new Response(
+          'import * as w from "./evil.wasm"; console.log(w);',
+          {
+            headers: js,
+          },
+        );
+      case "/notjson.js":
+        return new Response(`console.log("${RAN}"); export default 1;`, {
+          headers: js,
+        });
+      case "/query.js":
+        return new Response(
+          'const host = new URL(import.meta.url).host;\nconsole.log((await Deno.permissions.query({ name: "import", host })).state);',
+          { headers: js },
+        );
+      default:
+        return new Response("not found", { status: 404 });
+    }
+  },
+);
 const host = `127.0.0.1:${server.addr.port}`;
 const base = `http://${host}`;
 
-async function run(...args: string[]): Promise<{ code: number; output: string }> {
+async function run(
+  ...args: string[]
+): Promise<{ code: number; output: string }> {
   const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
     args: ["run", "--no-prompt", ...args],
     cwd: dir,
@@ -95,7 +113,9 @@ function expect(
 ) {
   assert(
     code === want.code && output.includes(want.output),
-    `exit ${code} (want ${want.code}), output must contain ${JSON.stringify(want.output)}:\n${output}`,
+    `exit ${code} (want ${want.code}), output must contain ${JSON.stringify(
+      want.output,
+    )}:\n${output}`,
   );
   assertEquals(output.includes(RAN), want.ran ?? false, `ran: ${output}`);
 }
@@ -104,16 +124,26 @@ function expect(
 // map claims it is a local file.
 for (const kind of ["data", "blob"]) {
   for (const map of ["", fakeSourceMap(fileUrl("fake.ts"))]) {
-    const code = `import t from "${fileUrl("secret.json")}" with { type: "json" }; export default t.secret;${map}`;
-    const url = kind === "data"
-      ? `"data:text/javascript," + ${JSON.stringify(encodeURIComponent(code))}`
-      : `URL.createObjectURL(new Blob([${JSON.stringify(code)}], { type: "text/javascript" }))`;
+    const code = `import t from "${fileUrl(
+      "secret.json",
+    )}" with { type: "json" }; export default t.secret;${map}`;
+    const url =
+      kind === "data"
+        ? `"data:text/javascript," + ${JSON.stringify(encodeURIComponent(code))}`
+        : `URL.createObjectURL(new Blob([${JSON.stringify(
+            code,
+          )}], { type: "text/javascript" }))`;
     const name = write(
       `${kind}_import.js`,
       `try { console.log((await import(${url})).default); }
        catch (e) { console.log(e.message); }`,
     );
-    expect(await run(name), { code: 0, output: `Requires read access to "${dir}${Deno.build.os === "windows" ? "\\" : "/"}secret.json"` });
+    expect(await run(name), {
+      code: 0,
+      output: `Requires read access to "${dir}${
+        Deno.build.os === "windows" ? "\\" : "/"
+      }secret.json"`,
+    });
     expect(await run("--allow-read", name), { code: 0, output: "TOPSECRET" });
   }
 }
@@ -122,24 +152,40 @@ for (const kind of ["data", "blob"]) {
 // it is a local file, and also through a Wasm module.
 expect(await run(`--allow-import=${host}`, `${base}/map_local.js`), {
   code: 1,
-  output: `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${fileUrl("local.js")}`,
+  output: `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${fileUrl(
+    "local.js",
+  )}`,
 });
 expect(await run(`--allow-import=${host}`, `${base}/wasm_main.js`), {
   code: 1,
-  output: `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${fileUrl("local.js")}`,
+  output: `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${fileUrl(
+    "local.js",
+  )}`,
 });
 
 // `with { type: "json" }` on something else fails and runs nothing.
 const expectedJson = (specifier: string) =>
   `Expected a Json module, but identified a JavaScript module.\n  Specifier: ${specifier}`;
 expect(
-  await run(write("json_static.js", 'import x from "./notjson.js" with { type: "json" };\nconsole.log(x);')),
-  { code: 1, output: `${expectedJson(fileUrl("notjson.js"))}\n    at ${fileUrl("json_static.js")}:1:15` },
+  await run(
+    write(
+      "json_static.js",
+      'import x from "./notjson.js" with { type: "json" };\nconsole.log(x);',
+    ),
+  ),
+  {
+    code: 1,
+    output: `${expectedJson(fileUrl("notjson.js"))}\n    at ${fileUrl(
+      "json_static.js",
+    )}:1:15`,
+  },
 );
 for (const target of ["./notjson.js", `${base}/notjson.js`]) {
   const name = write(
     "json_dynamic.js",
-    `await import(${JSON.stringify(target)}, { with: { type: "json" } }).catch((e) => console.log(e.name, e.message));`,
+    `await import(${JSON.stringify(
+      target,
+    )}, { with: { type: "json" } }).catch((e) => console.log(e.name, e.message));`,
   );
   const specifier = target.startsWith("./") ? fileUrl("notjson.js") : target;
   expect(await run(`--allow-import=${host}`, name), {
@@ -163,21 +209,44 @@ expect(await run("--unstable-raw-imports", "--allow-read", css), {
 
 // Import map errors are final: a `null` entry blocks the import.
 write("blocked.js", `console.log("${RAN}");`);
-write("map.json", JSON.stringify({ imports: { "./blocked.js": null, "blocked/": null } }));
-expect(await run("--import-map=map.json", write("null.js", 'import "./blocked.js";')), {
-  code: 1,
-  output: `Blocked by null entry for ""${fileUrl("blocked.js")}""\n    at ${fileUrl("null.js")}:1:8`,
-});
-expect(await run("--import-map=map.json", write("null_prefix.js", 'import "blocked/x.js";')), {
-  code: 1,
-  output: 'Blocked by null entry for ""blocked/""',
-});
+write(
+  "map.json",
+  JSON.stringify({ imports: { "./blocked.js": null, "blocked/": null } }),
+);
 expect(
   await run(
     "--import-map=map.json",
-    write("null_dynamic.js", 'await import("./blocked.js").catch((e) => console.log(e.name, e.message));'),
+    write("null.js", 'import "./blocked.js";'),
   ),
-  { code: 0, output: `TypeError Blocked by null entry for ""${fileUrl("blocked.js")}""` },
+  {
+    code: 1,
+    output: `Blocked by null entry for ""${fileUrl("blocked.js")}""\n    at ${fileUrl(
+      "null.js",
+    )}:1:8`,
+  },
+);
+expect(
+  await run(
+    "--import-map=map.json",
+    write("null_prefix.js", 'import "blocked/x.js";'),
+  ),
+  {
+    code: 1,
+    output: 'Blocked by null entry for ""blocked/""',
+  },
+);
+expect(
+  await run(
+    "--import-map=map.json",
+    write(
+      "null_dynamic.js",
+      'await import("./blocked.js").catch((e) => console.log(e.name, e.message));',
+    ),
+  ),
+  {
+    code: 0,
+    output: `TypeError Blocked by null entry for ""${fileUrl("blocked.js")}""`,
+  },
 );
 
 // --allow-import: upstream's default hosts plus a remote main module's host,

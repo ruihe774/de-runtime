@@ -49,6 +49,11 @@ pub struct Options {
   pub decorators: Decorators,
   /// Produce a source map (JSON) of the emitted code.
   pub source_map: bool,
+  /// Keep every import that is not `import type`, even if unused (like
+  /// TypeScript's `verbatimModuleSyntax`).
+  pub verbatim_imports: bool,
+  /// Escape every non-ASCII character of the output.
+  pub ascii_only: bool,
 }
 
 #[derive(Debug)]
@@ -339,6 +344,7 @@ pub fn transpile(
     .semantic
     .into_scoping();
   let mut transform = TransformOptions::default();
+  transform.typescript.only_remove_type_imports = options.verbatim_imports;
   transform.jsx.runtime =
     jsx_runtime(&program, text).map_err(|(message, offset)| {
       TranspileError::at_position(message, specifier, text, offset)
@@ -360,6 +366,7 @@ pub fn transpile(
       // Two spaces, as upstream emits (visible in Function.prototype.toString).
       indent_char: IndentChar::Space,
       indent_width: 2,
+      ascii_only: options.ascii_only,
       ..Default::default()
     })
     .build(&program);

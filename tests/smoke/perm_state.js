@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Prints the state of each permission given as `<kind>:<value>`, e.g.
 // `read:/etc net:example.com`; see run.sh.
 const key = {

@@ -12,16 +12,12 @@ use super::exception_state::ExceptionState;
 #[cfg(test)]
 use super::op_driver::OpDriver;
 use crate::_ops::OpMethodDecl;
-use crate::ModuleSourceCode;
-use crate::SourceCodeCacheInfo;
 use crate::cppgc::FunctionTemplateData;
 use crate::error::CoreError;
-use crate::error::CreateCodeCacheError;
 use crate::error::JsError;
 use crate::error::exception_to_err;
 use crate::error::exception_to_err_result;
 use crate::event_loop::EventLoopPhases;
-use crate::module_specifier::ModuleSpecifier;
 use crate::modules::IntoModuleCodeString;
 use crate::modules::IntoModuleName;
 use crate::modules::ModuleCodeString;
@@ -108,20 +104,6 @@ pub struct ContextState {
   pub(crate) op_ctxs: Rc<OpCtxs>,
   pub(crate) op_method_decls: Vec<OpMethodDecl>,
   pub(crate) methods_ctx_offset: usize,
-  /// Snapshots built against V8 14.9+ bake the *slow* version of each op
-  /// (see `op_ctx_template`); fast-call overloads are re-attached at runtime
-  /// by `upgrade_snapshotted_ops_with_fast_calls`. That pass creates ~1.6k V8
-  /// functions (~0.9ms). It only benefits ops accessed at runtime (baked
-  /// modules captured their slow refs at snapshot eval), so we DEFER it until
-  /// the first residual ext-module load — a program that never loads a
-  /// residual module (e.g. `deno run empty.js`) never pays for it.
-  pub(crate) fast_ops_upgraded: Cell<bool>,
-  /// `(Deno.core.ops, Deno.core.setUpAsyncStub)` captured at `new_inner` time,
-  /// because `Deno.core` is scrubbed from the public `Deno` after bootstrap and
-  /// the deferred upgrade (which runs post-bootstrap) can no longer read them
-  /// from the global. `None` when the upgrade isn't deferred.
-  pub(crate) deferred_fast_ops:
-    RefCell<Option<(v8::Global<v8::Object>, v8::Global<v8::Function>)>>,
   pub(crate) isolate: Option<v8::UnsafeRawIsolatePtr>,
   pub(crate) exception_state: Rc<ExceptionState>,
   /// Shared tick info buffer exposed to JS as a Uint8Array.
@@ -221,8 +203,6 @@ impl ContextState {
       op_ctxs: Rc::new(op_ctxs),
       op_method_decls,
       methods_ctx_offset,
-      fast_ops_upgraded: Cell::new(false),
-      deferred_fast_ops: RefCell::new(None),
       pending_ops: op_driver,
       task_spawner_factory: Default::default(),
       user_timer: Default::default(),
@@ -516,93 +496,6 @@ impl JsRealm {
         assert!(tc_scope.has_caught());
         let exception = tc_scope.exception().unwrap();
         exception_to_err_result(tc_scope, exception, false, false)
-      }
-    }
-  }
-
-  // TODO(nathanwhit): reduce duplication between this and `execute_script`, and
-  // try to factor out the code cache logic to share with `op_eval_context`
-  pub fn execute_script_with_cache(
-    &self,
-    isolate: &mut v8::Isolate,
-    name: ModuleSpecifier,
-    source_code: impl IntoModuleCodeString,
-    get_cache: &dyn Fn(
-      &ModuleSpecifier,
-      &ModuleSourceCode,
-    ) -> SourceCodeCacheInfo,
-    cache_ready: &dyn Fn(ModuleSpecifier, u64, &[u8]),
-  ) -> Result<v8::Global<v8::Value>, CoreError> {
-    context_scope!(scope, self, isolate);
-
-    let specifier = name.clone();
-    let code = source_code.into_module_code();
-    let source = ModuleSourceCode::String(code);
-    let code_cache = get_cache(&name, &source);
-    let ModuleSourceCode::String(source) = source else {
-      unreachable!()
-    };
-    let name = name.into_module_name().v8_string(scope).unwrap();
-    let source = source.v8_string(scope).unwrap();
-    let origin = script_origin(scope, name, false, None);
-    v8::tc_scope!(let tc_scope, scope);
-
-    let (maybe_script, maybe_code_cache_hash) =
-      if let Some(data) = &code_cache.data {
-        let mut source = v8::script_compiler::Source::new_with_cached_data(
-          source,
-          Some(&origin),
-          v8::CachedData::new(data),
-        );
-        let script = v8::script_compiler::compile(
-          tc_scope,
-          &mut source,
-          v8::script_compiler::CompileOptions::ConsumeCodeCache,
-          v8::script_compiler::NoCacheReason::NoReason,
-        );
-        // Check if the provided code cache is rejected by V8.
-        let rejected = match source.get_cached_data() {
-          Some(cached_data) => cached_data.rejected(),
-          _ => true,
-        };
-        let maybe_code_cache_hash = if rejected {
-          Some(code_cache.hash) // recreate the cache
-        } else {
-          None
-        };
-        (Some(script), maybe_code_cache_hash)
-      } else {
-        (None, Some(code_cache.hash))
-      };
-
-    let script = maybe_script
-      .unwrap_or_else(|| v8::Script::compile(tc_scope, source, Some(&origin)));
-
-    let script = match script {
-      Some(script) => script,
-      None => {
-        let exception = tc_scope.exception().unwrap();
-        return Ok(exception_to_err_result(tc_scope, exception, false, false)?);
-      }
-    };
-
-    if let Some(code_cache_hash) = maybe_code_cache_hash {
-      let unbound_script = script.get_unbound_script(tc_scope);
-      let code_cache = unbound_script
-        .create_code_cache()
-        .ok_or_else(|| CreateCodeCacheError(specifier.clone()))?;
-      cache_ready(specifier, code_cache_hash, &code_cache);
-    }
-
-    match script.run(tc_scope) {
-      Some(value) => {
-        let value_handle = v8::Global::new(tc_scope, value);
-        Ok(value_handle)
-      }
-      None => {
-        assert!(tc_scope.has_caught());
-        let exception = tc_scope.exception().unwrap();
-        Ok(exception_to_err_result(tc_scope, exception, false, false)?)
       }
     }
   }

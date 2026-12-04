@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Copyright 2018-2026 the Deno authors. MIT license.
 import { delay } from "@std/async/delay";
 import { join, toFileUrl } from "@std/path";
@@ -25,15 +26,13 @@ export async function runWithTestUtil<T>(
     if (!(e instanceof Deno.errors.ConnectionRefused)) throw e;
   }
 
-  const proc = runPy([
-    "wpt",
-    "serve",
-    "--config",
-    "../../../tests/wpt/runner/config.json",
-  ], {
-    stdout: verbose ? "inherit" : "piped",
-    stderr: verbose ? "inherit" : "piped",
-  });
+  const proc = runPy(
+    ["wpt", "serve", "--config", "../../../tests/wpt/runner/config.json"],
+    {
+      stdout: verbose ? "inherit" : "piped",
+      stderr: verbose ? "inherit" : "piped",
+    },
+  );
 
   const start = performance.now();
   while (true) {
@@ -83,7 +82,9 @@ async function stopServer(proc: Deno.ChildProcess) {
   if (!stopped) {
     await new Deno.Command("pkill", {
       args: ["-KILL", "-P", String(proc.pid)],
-    }).output().catch(() => {});
+    })
+      .output()
+      .catch(() => {});
     try {
       proc.kill("SIGKILL");
     } catch {
@@ -134,7 +135,7 @@ export async function runSingleTest(
           status: 1,
           stderr: `test file timed out after ${fileTimeout / 1000}s\n`,
         });
-      }, fileTimeout)
+      }, fileTimeout),
     ),
   ]);
   return result;
@@ -147,9 +148,8 @@ async function runSingleTestInner(
   inspectBrk: boolean,
   timeouts: { long: number; default: number },
 ): Promise<TestResult> {
-  const timeout = _options.timeout === "long"
-    ? timeouts.long
-    : timeouts.default;
+  const timeout =
+    _options.timeout === "long" ? timeouts.long : timeouts.default;
   const filename = url.pathname.substring(
     url.pathname.lastIndexOf("/") + 1,
     url.pathname.indexOf("."),
@@ -171,12 +171,7 @@ async function runSingleTestInner(
 
     const startTime = new Date().getTime();
 
-    const args = [
-      "run",
-      "-A",
-      "--unstable-net",
-      "--v8-flags=--expose-gc",
-    ];
+    const args = ["run", "-A", "--unstable-net", "--v8-flags=--expose-gc"];
 
     if (inspectBrk) {
       args.push("--inspect-brk");
@@ -208,9 +203,9 @@ async function runSingleTestInner(
 
     let harnessStatus = null;
 
-    const lines = proc.stderr.pipeThrough(new TextDecoderStream()).pipeThrough(
-      new TextLineStream(),
-    );
+    const lines = proc.stderr
+      .pipeThrough(new TextDecoderStream())
+      .pipeThrough(new TextLineStream());
     interval = setInterval(() => {
       const passedTime = performance.now() - start;
       if (passedTime > timeout) {
@@ -327,13 +322,17 @@ export async function generateBundle(location: URL): Promise<string> {
     }
   }
 
-  return scriptContents.map(([url, contents]) => `
+  return scriptContents
+    .map(
+      ([url, contents]) => `
 (function() {
-  const [_,err] = Deno[Deno.internal].core.evalContext(${
-    JSON.stringify(contents)
-  }, ${JSON.stringify(url)});
+  const [_,err] = Deno[Deno.internal].core.evalContext(${JSON.stringify(
+    contents,
+  )}, ${JSON.stringify(url)});
   if (err !== null) {
     throw err?.thrown;
   }
-})();`).join("\n");
+})();`,
+    )
+    .join("\n");
 }

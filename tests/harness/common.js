@@ -18,7 +18,9 @@ const SERVER_READY_LINES = 25;
 export function parseJobs(value) {
   const n = Number(value);
   if (value === undefined || !Number.isInteger(n) || n < 1) {
-    return { error: `--jobs needs an integer >= 1, got ${value ?? "no value"}` };
+    return {
+      error: `--jobs needs an integer >= 1, got ${value ?? "no value"}`,
+    };
   }
   return { jobs: n };
 }
@@ -41,8 +43,10 @@ export function parseJobs(value) {
 export async function runWithTimeout(command, options, timeoutMs, input = "") {
   // Windows has no sessions or process groups to kill: `taskkill /T` takes the process tree.
   const windows = Deno.build.os === "windows";
-  const child = new Deno.Command(command, { ...options, detached: !windows })
-    .spawn();
+  const child = new Deno.Command(command, {
+    ...options,
+    detached: !windows,
+  }).spawn();
   const write = async () => {
     if (options.stdin !== "piped" || input === null) return;
     const w = child.stdin.getWriter();
@@ -82,7 +86,9 @@ export async function runWithTimeout(command, options, timeoutMs, input = "") {
       } else {
         Deno.kill(-child.pid, "SIGKILL");
       }
-    } catch { /* the group is gone already */ }
+    } catch {
+      /* the group is gone already */
+    }
     cancelTimer = setTimeout(() => {
       for (const r of readers) r.cancel().catch(() => {});
     }, 2000);
@@ -108,8 +114,10 @@ export async function startServer(path) {
     create: true,
     truncate: true,
   });
-  const child = new Deno.Command(path, { stdout: "piped", stderr: "piped" })
-    .spawn();
+  const child = new Deno.Command(path, {
+    stdout: "piped",
+    stderr: "piped",
+  }).spawn();
   child.stderr.pipeTo(log.writable).catch(() => {});
   const reader = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
   let ready = 0;
@@ -162,6 +170,8 @@ export async function probeVsock() {
   if (out.code === 0) return { available: true };
   if (out.code === 3) return { available: false, why: text(out.stdout) };
   throw new Error(
-    `the vsock probe failed (exit ${out.code}): ${text(out.stdout)} ${text(out.stderr)}`,
+    `the vsock probe failed (exit ${out.code}): ${text(out.stdout)} ${text(
+      out.stderr,
+    )}`,
   );
 }

@@ -164,14 +164,6 @@ pub type ExtensionTranspiler =
 pub(crate) struct IsolateAllocations {
   pub(crate) externalized_sources: Box<[v8::OneByteConst]>,
   pub(crate) original_sources: Box<[FastString]>,
-  /// Specifiers of the externalized `lazy_loaded_*` sources, parallel to the
-  /// trailing entries of `original_sources` (only populated when building a
-  /// snapshot). Used at serialize time to drop the bytes of *non-consumed*
-  /// lazy sources from the snapshot sidecar — their external-reference slots
-  /// must stay (for index alignment) but nothing references them, so storing
-  /// empty bytes avoids duplicating residual sources (which the binary already
-  /// ships via the residual table).
-  pub(crate) lazy_source_specifiers: Box<[ModuleName]>,
   pub(crate) near_heap_limit_callback_data:
     Option<(Box<RefCell<dyn Any>>, v8::NearHeapLimitCallback)>,
 }
@@ -287,12 +279,14 @@ impl InnerIsolateState {
     debug_assert_eq!(Rc::strong_count(&self.state), 1);
   }
 
-  pub fn prepare_for_snapshot(mut self) -> v8::OwnedIsolate {
+  /// Returns the isolate and the op contexts, which the caller must keep
+  /// alive until the isolate is gone: its function templates point at the
+  /// fast-call `CFunction`s stored in them (see `op_ctx_template`).
+  pub fn prepare_for_snapshot(
+    mut self,
+  ) -> (v8::OwnedIsolate, Option<Rc<OpCtxs>>) {
     self.cleanup();
-    // Templates built for a snapshot have no fast-call overloads (see
-    // `op_ctx_template`), so nothing in the isolate points into the op
-    // contexts. Drop them here rather than leaking them with `self`.
-    drop(self.retired_op_ctxs.take());
+    let op_ctxs = self.retired_op_ctxs.take();
 
     // SAFETY: We're copying out of self and then immediately forgetting self
     unsafe {
@@ -302,7 +296,7 @@ impl InnerIsolateState {
 
       std::mem::forget(self);
 
-      isolate
+      (isolate, op_ctxs)
     }
   }
 }
@@ -339,30 +333,15 @@ pub(crate) enum InitMode {
   /// We have no snapshot -- this is a pristine context.
   New,
   /// We are using a snapshot, thus certain initialization steps are skipped.
-  FromSnapshot {
-    // Can we skip the work of op registration?
-    skip_op_registration: bool,
-  },
+  FromSnapshot,
 }
 
 impl InitMode {
   fn from_options(options: &RuntimeOptions) -> Self {
     match options.startup_snapshot {
       None => Self::New,
-      Some(_) => Self::FromSnapshot {
-        skip_op_registration: options.skip_op_registration,
-      },
+      Some(_) => Self::FromSnapshot,
     }
-  }
-
-  #[inline]
-  pub fn needs_ops_bindings(&self) -> bool {
-    !matches!(
-      self,
-      InitMode::FromSnapshot {
-        skip_op_registration: true
-      }
-    )
   }
 }
 
@@ -602,19 +581,6 @@ pub struct RuntimeOptions {
   // a static slice.
   pub startup_snapshot: Option<&'static [u8]>,
 
-  /// Source for `lazy_loaded_js` files that were *not* consumed at snapshot
-  /// build time and therefore aren't reachable via the snapshot blob. The
-  /// build script that produced `startup_snapshot` emits this table.
-  /// Each entry is `(specifier, source)`.
-  pub residual_lazy_js_sources: &'static [(&'static str, &'static str)],
-
-  /// Source for `lazy_loaded_esm` files that were *not* consumed at snapshot
-  /// build time. See [`Self::residual_lazy_js_sources`].
-  pub residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
-
-  /// Should op registration be skipped?
-  pub skip_op_registration: bool,
-
   /// Isolate creation parameters.
   pub create_params: Option<v8::CreateParams>,
 
@@ -821,11 +787,6 @@ impl JsRuntime {
     let mut extensions = std::mem::take(&mut options.extensions);
     let mut isolate_allocations = IsolateAllocations::default();
 
-    // `lazy_loaded_js` sources are externalized (and pre-wrapped) only when
-    // building the snapshot, so consumed scripts bake in as clean external
-    // sources. At runtime they stay as static registrations.
-    let externalize_lazy_js = will_snapshot;
-
     let enable_stack_trace_in_ops =
       options.maybe_op_stack_trace_callback.is_some();
 
@@ -859,19 +820,14 @@ impl JsRuntime {
       options.extension_transpiler.as_deref(),
       &extensions,
       sidecar_data.as_ref().map(|s| &*s.snapshot_data.extensions),
-      externalize_lazy_js,
       |source| {
         mark_as_loaded_from_fs_during_snapshot(&mut files_loaded, &source.code)
       },
     )?;
     startup_phase_end(_phase, "into_sources_and_source_maps");
 
-    for loaded_source in sources
-      .js
-      .iter()
-      .chain(sources.esm.iter())
-      .chain(sources.lazy_esm.iter())
-      .filter(|s| s.maybe_source_map.is_some())
+    for loaded_source in
+      sources.esm.iter().filter(|s| s.maybe_source_map.is_some())
     {
       source_mapper.add_ext_source_map(
         loaded_source.specifier.try_clone().unwrap(),
@@ -945,21 +901,10 @@ impl JsRuntime {
 
     // Capture the extension, op and source counts. `source_count` MUST mirror
     // the number of `v8::OneByteConst` external strings produced by
-    // [`bindings::externalize_sources`] for the same `will_snapshot` value:
-    // `js + esm + lazy_esm`, plus `lazy_loaded_js` only when building the
-    // snapshot (where those scripts are externalized so consumed ones bake into
-    // the snapshot as clean external sources). At runtime `lazy_loaded_js` is
-    // not externalized here.
+    // [`bindings::externalize_sources`]: `esm`.
     let extensions = extensions.iter().map(|e| e.name).collect();
     let op_count = op_ctxs.len();
-    let source_count = sources.js.len()
-      + sources.esm.len()
-      + sources.lazy_esm.len()
-      + if externalize_lazy_js {
-        sources.lazy_js.len()
-      } else {
-        0
-      };
+    let source_count = sources.esm.len();
     let addl_refs_count = additional_references.len();
 
     let ops_in_snapshot = sidecar_data
@@ -978,12 +923,7 @@ impl JsRuntime {
     (
       isolate_allocations.externalized_sources,
       isolate_allocations.original_sources,
-      isolate_allocations.lazy_source_specifiers,
-    ) = bindings::externalize_sources(
-      &mut sources,
-      snapshot_sources,
-      externalize_lazy_js,
-    );
+    ) = bindings::externalize_sources(&mut sources, snapshot_sources);
 
     let external_references = bindings::create_external_references(
       &op_ctxs,
@@ -1098,9 +1038,7 @@ impl JsRuntime {
         bindings::initialize_deno_core_namespace(scope, context, init_mode);
         bindings::initialize_primordials_and_infra(scope)?;
       }
-      // If we're creating a new runtime or there are new ops to register
-      // set up JavaScript bindings for them.
-      if init_mode.needs_ops_bindings() {
+      if init_mode == InitMode::New {
         bindings::initialize_deno_core_ops_bindings(
           scope,
           context,
@@ -1108,37 +1046,25 @@ impl JsRuntime {
           &context_state.op_method_decls,
           methods_ctx_offset,
           &mut state_rc.function_templates.borrow_mut(),
-          will_snapshot,
         );
-      } else if !will_snapshot {
-        // Snapshots built against V8 14.9+ bake the slow version of each op
-        // function (see `op_ctx_template`); the fast-call overloads must be
-        // re-attached at runtime. That pass (~0.9ms, ~1.6k V8 functions) only
-        // helps ops accessed at runtime — baked modules already captured their
-        // slow refs at snapshot eval — so we DEFER it until the first residual
-        // ext-module load (`ensure_fast_ops_upgraded`). A program that loads no
-        // residual module (e.g. an empty script) never pays for it.
-        //
-        // Capture the refs the deferred upgrade needs NOW, while `Deno.core` is
-        // still on the global — it's scrubbed from the public `Deno` after
-        // bootstrap, so the post-bootstrap deferred caller can't read them.
-        let (ops_obj, stub_fn) =
-          bindings::snapshotted_fast_op_refs(scope, context);
-        *context_state.deferred_fast_ops.borrow_mut() = Some((
-          v8::Global::new(scope, ops_obj),
-          v8::Global::new(scope, stub_fn),
-        ));
+      } else {
+        // The ops baked into the snapshot keep their snapshotted functions
+        // (see `initialize_added_ops_bindings`); bind only the ops added on
+        // top of it. Method (cppgc class) ops are laid out before all regular
+        // ops, so an extension added after the snapshot cannot bring any:
+        // they would shift the op indices the snapshot was taken with.
+        assert!(
+          ops_in_snapshot >= methods_ctx_offset
+            && ops_in_snapshot <= context_state.op_ctxs.len(),
+          "ops added on top of a startup snapshot must not be method ops"
+        );
+        bindings::initialize_added_ops_bindings(
+          scope,
+          context,
+          &context_state.op_ctxs[ops_in_snapshot..],
+        );
       }
-      // The deferred upgrade applies ONLY when loading a snapshot at runtime.
-      // In the fresh-bind path the ops were just bound with fast calls, and in
-      // the snapshot-build path we must keep the slow ops (fast-call functions
-      // can't be serialized) and must NOT upgrade even though `op_load_ext_script`
-      // runs during the build. Mark those paths done so `ensure_fast_ops_upgraded`
-      // is a no-op for them.
-      if init_mode.needs_ops_bindings() || will_snapshot {
-        context_state.fast_ops_upgraded.set(true);
-      }
-      startup_phase_end(_phase, "ops_bindings (fast call upgrade)");
+      startup_phase_end(_phase, "ops_bindings");
 
       // SAFETY: Initialize the context state slot.
       unsafe {
@@ -1273,12 +1199,6 @@ impl JsRuntime {
       // TODO(bartlomieju): this is somewhat duplicated in `bindings::initialize_context`,
       // but for migration period we need to have ops available in both `Deno.core.ops`
       // as well as have them available in "virtual ops module"
-      // if !matches!(
-      //   self.init_mode,
-      //   InitMode::FromSnapshot {
-      //     skip_op_registration: true
-      //   }
-      // ) {
       if init_mode == InitMode::New {
         let _phase = startup_phase_begin();
         js_runtime
@@ -1299,17 +1219,6 @@ impl JsRuntime {
       let _phase = startup_phase_begin();
       js_runtime.store_js_callbacks(&realm, will_snapshot);
       startup_phase_end(_phase, "store_js_callbacks");
-
-      // Register residual `lazy_loaded_*` sources from the snapshot bundle.
-      // These are the files that were declared on extensions but were not
-      // consumed at snapshot build time, so the snapshot blob doesn't carry
-      // them and `core.loadExtScript()` / lazy ESM imports need to find them
-      // here. (When there is no snapshot, the same sources are loaded from
-      // disk through `Extension.lazy_loaded_*_files` instead.)
-      module_map.add_residual_lazy_loaded_sources(
-        options.residual_lazy_js_sources,
-        options.residual_lazy_esm_sources,
-      );
 
       let _phase = startup_phase_begin();
       js_runtime.init_extension_js(
@@ -1474,21 +1383,6 @@ impl JsRuntime {
     &self.files_loaded_from_fs_during_snapshot
   }
 
-  /// Returns the specifiers of every `lazy_loaded_esm` / `lazy_loaded_js` file
-  /// whose source was compiled into the V8 snapshot during snapshot creation.
-  pub(crate) fn consumed_lazy_specifiers(&self) -> Vec<String> {
-    let module_map = self.inner.main_realm.0.module_map();
-    let data = module_map.get_data().borrow();
-    let mut set: Vec<String> = data
-      .consumed_lazy_specifiers
-      .borrow()
-      .iter()
-      .cloned()
-      .collect();
-    set.sort();
-    set
-  }
-
   /// Create a synthetic module - `ext:core/ops` - that exports all ops registered
   /// with the runtime.
   fn execute_virtual_ops_module(
@@ -1563,23 +1457,6 @@ impl JsRuntime {
     loaded_sources: LoadedSources,
     ext_code_cache: Option<Rc<dyn ExtCodeCache>>,
   ) -> Result<(), CoreError> {
-    // First, add all the lazy ESM
-    for source in loaded_sources.lazy_esm {
-      module_map.add_lazy_loaded_esm_source(source.specifier, source.code);
-    }
-
-    // Add lazy-loaded scripts (loaded on demand via loadExtScript())
-    for source in loaded_sources.lazy_js {
-      module_map.add_lazy_loaded_script_source(source.specifier, source.code);
-    }
-
-    // Register `synthetic_esm` mappings so imports of the declared module
-    // specifiers resolve via the synthetic-module dispatch in
-    // `resolve_callback` instead of going through normal ESM loading.
-    for (module_spec, backing_spec) in loaded_sources.synthetic_esm {
-      module_map.add_synthetic_esm_module(module_spec, backing_spec);
-    }
-
     // Temporarily override the loader of the `ModuleMap` so we can load
     // extension code.
 
@@ -1603,34 +1480,6 @@ impl JsRuntime {
       realm
         .load_side_es_module_from_code(self.v8_isolate(), module.into(), None)
         .await?;
-    }
-
-    // Execute extension scripts
-    for source in loaded_sources.js {
-      match &ext_code_cache {
-        Some(ext_code_cache) => {
-          let specifier = ModuleSpecifier::parse(&source.specifier)?;
-          realm.execute_script_with_cache(
-            self.v8_isolate(),
-            specifier,
-            source.code,
-            &|specifier, code| {
-              ext_code_cache.get_code_cache_info(specifier, code, false)
-            },
-            &|specifier, hash, code_cache| {
-              ext_code_cache
-                .code_cache_ready(specifier, hash, code_cache, false)
-            },
-          )?;
-        }
-        _ => {
-          realm.execute_script(
-            self.v8_isolate(),
-            source.specifier,
-            source.code,
-          )?;
-        }
-      }
     }
 
     // ...then execute all entry points
@@ -2921,31 +2770,9 @@ impl JsRuntimeForSnapshot {
     self.inner.prepare_for_cleanup();
     let original_sources =
       std::mem::take(&mut self.0.allocations.original_sources);
-    let lazy_source_specifiers =
-      std::mem::take(&mut self.0.allocations.lazy_source_specifiers);
-    // `lazy_loaded_*` sources are externalized for the snapshot (so consumed
-    // sources bake in as clean external strings), but only the *consumed* ones
-    // are actually referenced by snapshotted code. Non-consumed (residual)
-    // sources are already shipped via the residual table, so persisting their
-    // bytes here would duplicate them. Store empty bytes for those slots — the
-    // external-reference index is preserved (nothing references it), avoiding
-    // the duplication.
-    let consumed: std::collections::HashSet<String> =
-      self.consumed_lazy_specifiers().into_iter().collect();
-    let lazy_source_start =
-      original_sources.len() - lazy_source_specifiers.len();
     let external_strings = original_sources
       .iter()
-      .enumerate()
-      .map(|(i, s)| {
-        if i >= lazy_source_start
-          && !consumed
-            .contains(lazy_source_specifiers[i - lazy_source_start].as_str())
-        {
-          return &[][..];
-        }
-        s.as_str().as_bytes()
-      })
+      .map(|s| s.as_str().as_bytes())
       .collect();
     let realm = JsRealm::clone(&self.inner.main_realm);
 
@@ -3035,12 +2862,11 @@ impl JsRuntimeForSnapshot {
     };
     drop(realm);
 
-    let v8_data = self
-      .0
-      .inner
-      .prepare_for_snapshot()
-      .create_blob(v8::FunctionCodeHandling::Keep)
-      .unwrap();
+    let (isolate, op_ctxs) = self.0.inner.prepare_for_snapshot();
+    let v8_data = isolate.create_blob(v8::FunctionCodeHandling::Keep).unwrap();
+    // `create_blob` disposes of the isolate; only now may the `CFunction`s
+    // its templates point at go away.
+    drop(op_ctxs);
 
     snapshot::serialize(v8_data, sidecar_data)
   }

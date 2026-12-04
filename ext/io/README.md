@@ -5,12 +5,10 @@ stdio streams and abstraction over File System files.**
 
 ## Usage Example
 
-From javascript, include the extension's source:
+From javascript, import the extension's modules:
 
 ```javascript
-import { core } from "ext:core/mod.js";
-
-const io = core.loadExtScript("ext:deno_io/12_io.js");
+import * as io from "ext:deno_io/12_io.js";
 ```
 
 Then from rust, provide: `deno_io::deno_io::init(Option<deno_io::Stdio>)` in the

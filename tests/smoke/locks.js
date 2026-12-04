@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Web Locks API: navigator.locks request/query, sharing, queues, ifAvailable,
 // steal, abort, error paths and lock-name escaping.
 import { assert, assertEquals, assertRejects } from "./assert.ts";
@@ -26,12 +27,11 @@ assertTypeError(() => new Lock(), "new Lock()");
 {
   const getter = Object.getOwnPropertyDescriptor(Lock.prototype, "name").get;
   assertTypeError(() => getter.call({}), "Lock.prototype.name brand check");
-  const query = Object.getOwnPropertyDescriptor(LockManager.prototype, "query")
-    .value;
-  await assertRejects(
-    () => query.call({}),
-    "TypeError",
-  );
+  const query = Object.getOwnPropertyDescriptor(
+    LockManager.prototype,
+    "query",
+  ).value;
+  await assertRejects(() => query.call({}), "TypeError");
 }
 
 // request(name, callback): the callback runs with a held Lock and its return
@@ -69,10 +69,7 @@ assertTypeError(() => new Lock(), "new Lock()");
   await assertRejects(() => locks.request("x", {}), "TypeError");
   await assertRejects(() => locks.request("x", {}, 5), "TypeError");
   // A '-' prefix is reserved.
-  await assertRejects(
-    () => locks.request("-x", () => {}),
-    "NotSupportedError",
-  );
+  await assertRejects(() => locks.request("-x", () => {}), "NotSupportedError");
   // steal and ifAvailable are mutually exclusive.
   await assertRejects(
     () => locks.request("x", { steal: true, ifAvailable: true }, () => {}),
@@ -290,10 +287,7 @@ assertTypeError(() => new Lock(), "new Lock()");
   held.resolve();
   await holder;
   // The lock is free afterwards.
-  assertEquals(
-    await locks.request("abort-queue", () => "free"),
-    "free",
-  );
+  assertEquals(await locks.request("abort-queue", () => "free"), "free");
 }
 
 // Abort with a custom reason rejects with that reason.
@@ -304,7 +298,11 @@ assertTypeError(() => new Lock(), "new Lock()");
   });
   const ac = new AbortController();
   const reason = new Error("custom reason");
-  const pending = locks.request("abort-reason", { signal: ac.signal }, () => {});
+  const pending = locks.request(
+    "abort-reason",
+    { signal: ac.signal },
+    () => {},
+  );
   await Promise.resolve();
   ac.abort(reason);
   let err;
@@ -352,13 +350,9 @@ assertTypeError(() => new Lock(), "new Lock()");
 // query() reports held and pending locks with the requesting client id.
 {
   const held = deferred();
-  const holder = locks.request(
-    "query-lock",
-    { mode: "shared" },
-    async () => {
-      await held.promise;
-    },
-  );
+  const holder = locks.request("query-lock", { mode: "shared" }, async () => {
+    await held.promise;
+  });
   const pending = locks.request(
     "query-lock",
     { mode: "exclusive" },
@@ -402,8 +396,14 @@ assertTypeError(() => new Lock(), "new Lock()");
   assertEquals(await pairHolder, pair);
 
   const q = await locks.query();
-  assertEquals(q.held.some((l) => l.name === lone), true);
-  assertEquals(q.held.some((l) => l.name === escape), true);
+  assertEquals(
+    q.held.some((l) => l.name === lone),
+    true,
+  );
+  assertEquals(
+    q.held.some((l) => l.name === escape),
+    true,
+  );
 
   // The replacement character is a different name from a lone surrogate.
   assertEquals(
@@ -453,6 +453,7 @@ assertTypeError(() => new Lock(), "new Lock()");
     if (waiter) waiter(e.data);
     else messages.push(e.data);
   };
+  // deno-lint-ignore no-inner-declarations
   function nextMessage() {
     if (messages.length) return Promise.resolve(messages.shift());
     return new Promise((r) => waiters.push(r));

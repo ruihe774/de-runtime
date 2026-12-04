@@ -552,10 +552,7 @@ mod tests {
         .map(|s| s.to_string())),
       Some("op trace".to_string())
     );
-    assert_eq!(
-      traces.get(RuntimeActivityType::AsyncOp, 8, |t| t.is_some()),
-      false
-    );
+    assert!(!traces.get(RuntimeActivityType::AsyncOp, 8, |t| t.is_some()));
 
     let mut seen = Vec::new();
     traces.get_all(|ty, id, trace| seen.push((ty, id, trace.to_string())));
@@ -576,10 +573,7 @@ mod tests {
     );
 
     traces.complete(RuntimeActivityType::AsyncOp, 7);
-    assert_eq!(
-      traces.get(RuntimeActivityType::AsyncOp, 7, |t| t.is_some()),
-      false
-    );
+    assert!(!traces.get(RuntimeActivityType::AsyncOp, 7, |t| t.is_some()));
 
     // Disabling clears all recorded traces.
     traces.set_enabled(false);
@@ -603,12 +597,11 @@ mod tests {
     assert!(!only_timers.is_empty());
 
     let filtered = RuntimeActivityStatsFilter::all().omit_op(42);
-    assert_eq!(
+    assert!(
       filtered.op_filter.contains(42usize),
-      true,
       "omit_op must record the op id"
     );
-    assert_eq!(all.op_filter.contains(42usize), false);
+    assert!(!all.op_filter.contains(42usize));
   }
 
   #[test]

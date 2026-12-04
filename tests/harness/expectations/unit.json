@@ -50,9 +50,6 @@
       "httpServerHttp2AutomaticCompressionCanBeDisabled": "needs node:http2 (shimmed to throw)",
       "httpServerHttp2CancelBeforeNativeResponse": "needs node:http2 (shimmed to throw)"
     },
-    "tests/unit/streams_test.ts": {
-      "decompressionStreamInvalidGzipStillReported": "asserts flate2's error text, which Deno passes through: flate2 >= 1.1.11 rejects an unfinished gzip stream with \"incomplete deflate stream\" before the checksum error (still a TypeError; tests/smoke/web_apis.ts checks the class)"
-    },
     "tests/unit/version_test.ts": {
       "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"
     },
@@ -140,6 +137,11 @@
           "WebSocket with custom http client with vsock proxy"
         ]
       }
+    }
+  },
+  "flaky": {
+    "tests/unit/streams_test.ts": {
+      "readableStreamEmittingManyChunks": "asserts heapUsed grows by less than 2x while streaming 30k chunks; the growth is constant (~2.4 MB) but the starting heap is small (~2.4 MB, extension scripts live in the snapshot), so the ratio sits at ~2.00 and lands on either side of the threshold"
     }
   },
   "windows": {

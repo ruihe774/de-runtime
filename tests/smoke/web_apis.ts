@@ -1,10 +1,14 @@
+// deno-lint-ignore-file no-console
 import { assert, assertEquals } from "./assert.ts";
 
 // URL / encoding / cloning
 const url = new URL("https://a.example/b?c=1&c=2#h");
 assertEquals(url.searchParams.getAll("c"), ["1", "2"]);
 assertEquals(new TextDecoder().decode(new TextEncoder().encode("é✓")), "é✓");
-assertEquals(structuredClone({ a: [1, new Date(0)], m: new Map([[1, 2]]) }).m.get(1), 2);
+assertEquals(
+  structuredClone({ a: [1, new Date(0)], m: new Map([[1, 2]]) }).m.get(1),
+  2,
+);
 assertEquals(atob(btoa("hello")), "hello");
 assert(new URLPattern({ pathname: "/x/:id" }).test("https://h/x/1"));
 // The runner supplies an expected locale when it controls ICU's environment.
@@ -17,7 +21,9 @@ const localeWorker = new Worker(
   "data:text/javascript,postMessage([navigator.language,...navigator.languages].join('|'))",
   { type: "module" },
 );
-const workerLocale = new Promise<string>((r) => (localeWorker.onmessage = (e) => r(e.data)));
+const workerLocale = new Promise<string>(
+  (r) => (localeWorker.onmessage = (e) => r(e.data)),
+);
 assertEquals(
   await workerLocale,
   [navigator.language, ...navigator.languages].join("|"),
@@ -30,8 +36,14 @@ const digest = new Uint8Array(
 );
 assertEquals(digest[0], 0xba);
 assertEquals(crypto.randomUUID().length, 36);
-const key = await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, true, ["sign"]);
-assert((await crypto.subtle.sign("HMAC", key, new Uint8Array(4))).byteLength === 32);
+const key = await crypto.subtle.generateKey(
+  { name: "HMAC", hash: "SHA-256" },
+  true,
+  ["sign"],
+);
+assert(
+  (await crypto.subtle.sign("HMAC", key, new Uint8Array(4))).byteLength === 32,
+);
 
 // timers, events, abort
 const order: string[] = [];
@@ -51,11 +63,23 @@ assertEquals(timeoutSignal.reason.name, "TimeoutError");
 
 // streams, blob, compression, message channel
 const chunks: number[] = [];
-for await (const c of new ReadableStream({ start(c) { c.enqueue(1); c.enqueue(2); c.close(); } })) chunks.push(c);
+for await (const c of new ReadableStream({
+  start(c) {
+    c.enqueue(1);
+    c.enqueue(2);
+    c.close();
+  },
+}))
+  chunks.push(c);
 assertEquals(chunks, [1, 2]);
 assertEquals(await new Blob(["a", "b"]).text(), "ab");
-const gz = new Blob(["compress me"]).stream().pipeThrough(new CompressionStream("gzip"));
-assertEquals(await new Response(gz.pipeThrough(new DecompressionStream("gzip"))).text(), "compress me");
+const gz = new Blob(["compress me"])
+  .stream()
+  .pipeThrough(new CompressionStream("gzip"));
+assertEquals(
+  await new Response(gz.pipeThrough(new DecompressionStream("gzip"))).text(),
+  "compress me",
+);
 // invalid input is a TypeError (the message is flate2's and not specified)
 let gzErr: unknown;
 try {
@@ -73,16 +97,19 @@ assert(performance.now() > 0);
 
 // fetch + Deno.serve + WebSocket
 const ac = new AbortController();
-const server = Deno.serve({ port: 0, signal: ac.signal, onListen() {} }, (req) => {
-  if (req.headers.get("upgrade") === "websocket") {
-    const { socket, response } = Deno.upgradeWebSocket(req);
-    socket.onmessage = (e) => socket.send(`echo:${e.data}`);
-    return response;
-  }
-  return new Response(JSON.stringify({ path: new URL(req.url).pathname }), {
-    headers: { "content-type": "application/json" },
-  });
-});
+const server = Deno.serve(
+  { port: 0, signal: ac.signal, onListen() {} },
+  (req) => {
+    if (req.headers.get("upgrade") === "websocket") {
+      const { socket, response } = Deno.upgradeWebSocket(req);
+      socket.onmessage = (e) => socket.send(`echo:${e.data}`);
+      return response;
+    }
+    return new Response(JSON.stringify({ path: new URL(req.url).pathname }), {
+      headers: { "content-type": "application/json" },
+    });
+  },
+);
 const base = `127.0.0.1:${server.addr.port}`;
 assertEquals(await (await fetch(`http://${base}/p`)).json(), { path: "/p" });
 const ws = new WebSocket(`ws://${base}/`);
@@ -94,7 +121,9 @@ ws.close();
 await new Promise((r) => (ws.onclose = r));
 
 // Web Worker (TypeScript worker module)
-const worker = new Worker(new URL("./modules/worker.ts", import.meta.url), { type: "module" });
+const worker = new Worker(new URL("./modules/worker.ts", import.meta.url), {
+  type: "module",
+});
 const workerReply = new Promise((r) => (worker.onmessage = (e) => r(e.data)));
 worker.postMessage(20);
 assertEquals(await workerReply, 40);

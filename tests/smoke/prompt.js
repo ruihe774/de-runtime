@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Run on a terminal by pty_run.py (the prompts need one): asks for a few
 // permissions with `Deno.permissions.request()`, reports the answers.
 const out = [];

@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console no-unused-vars no-control-regex no-inner-declarations no-empty
 // console/inspect formatting: Deno.inspect on primitives, collections, special
 // objects, options, custom-inspect protocols, and error/stack formatting.
 import { assert, assertEquals } from "./assert.ts";
@@ -8,7 +9,9 @@ const firstLine = (s) => s.split("\n")[0];
 function includes(s, part, label) {
   assert(
     s.includes(part),
-    `${label ? label + ": " : ""}expected ${JSON.stringify(s)} to contain ${JSON.stringify(part)}`,
+    `${label ? label + ": " : ""}expected ${JSON.stringify(s)} to contain ${JSON.stringify(
+      part,
+    )}`,
   );
 }
 
@@ -29,7 +32,7 @@ function includes(s, part, label) {
     [null, "null"],
     [undefined, "undefined"],
     ["hi", '"hi"'],
-    ["a\nb\t\"q\"'", "`a\\nb\\t\"q\"'`"],
+    ['a\nb\t"q"\'', '`a\\nb\\t"q"\'`'],
     ["a\u0001b", '"a\\x01b"'],
     ["a\u0000b", '"a\\x00b"'],
     ["a\rb", '"a\\rb"'],
@@ -64,12 +67,12 @@ function includes(s, part, label) {
   assertEquals(inspect(Object.assign([1, 2], { x: 3 })), "[ 1, 2, x: 3 ]");
   assertEquals(inspect({ a: 1, b: "x" }), '{ a: 1, b: "x" }');
   assertEquals(inspect({ ["k-1"]: 2, z: 3 }), '{ "k-1": 2, z: 3 }');
-  assertEquals(inspect(Object.assign(Object.create(null), { a: 1 })), "[Object: null prototype] { a: 1 }");
-  assertEquals(inspect(Object.create(null)), "[Object: null prototype] {}");
   assertEquals(
-    inspect({ [Symbol("s")]: 1, a: 2 }),
-    "{ a: 2, Symbol(s): 1 }",
+    inspect(Object.assign(Object.create(null), { a: 1 })),
+    "[Object: null prototype] { a: 1 }",
   );
+  assertEquals(inspect(Object.create(null)), "[Object: null prototype] {}");
+  assertEquals(inspect({ [Symbol("s")]: 1, a: 2 }), "{ a: 2, Symbol(s): 1 }");
   assertEquals(
     inspect({ [Symbol.toStringTag]: "Custom", a: 1 }),
     'Object [Custom] { a: 1, Symbol(Symbol.toStringTag): "Custom" }',
@@ -77,11 +80,26 @@ function includes(s, part, label) {
 
   assertEquals(inspect(new Set([1, 2])), "Set(2) { 1, 2 }");
   assertEquals(inspect(new Map([["a", 1]])), 'Map(1) { "a" => 1 }');
-  assertEquals(inspect(new Map([[{}, { a: 1 }], [1, 2]])), "Map(2) { {} => { a: 1 }, 1 => 2 }");
+  assertEquals(
+    inspect(
+      new Map([
+        [{}, { a: 1 }],
+        [1, 2],
+      ]),
+    ),
+    "Map(2) { {} => { a: 1 }, 1 => 2 }",
+  );
   assertEquals(inspect(new Set([{}, [1]])), "Set(2) { {}, [ 1 ] }");
   assertEquals(inspect(new WeakSet()), "WeakSet { <items unknown> }");
   assertEquals(inspect(new WeakMap()), "WeakMap { <items unknown> }");
-  assertEquals(inspect((function () { return arguments; })(1, 2)), '[Arguments] { "0": 1, "1": 2 }');
+  assertEquals(
+    inspect(
+      (function () {
+        return arguments;
+      })(1, 2),
+    ),
+    '[Arguments] { "0": 1, "1": 2 }',
+  );
 
   // Map/Set iterators keep their prototype tag.
   const map = new Map([[1, 2]]);
@@ -138,7 +156,10 @@ function includes(s, part, label) {
   assertEquals(inspect(Object(true)), "[Boolean: true]");
   assertEquals(inspect(Object(1n)), "[BigInt: 1n]");
   assertEquals(inspect(Object(Symbol("s"))), "[Symbol: Symbol(s)]");
-  assertEquals(inspect(Object.assign(Object(1), { x: 2 })), "[Number: 1] { x: 2 }");
+  assertEquals(
+    inspect(Object.assign(Object(1), { x: 2 })),
+    "[Number: 1] { x: 2 }",
+  );
 
   // URL and Intl objects get a structured dump.
   const url = inspect(new URL("https://x.test/y?z"));
@@ -149,10 +170,14 @@ function includes(s, part, label) {
   const locale = inspect(new Intl.Locale("en-US"));
   includes(locale, "Locale [Intl.Locale] {", "locale");
   includes(locale, 'baseName: "en-US"', "locale");
-  assertEquals(inspect(new Intl.DateTimeFormat("en-US")), "DateTimeFormat [Intl.DateTimeFormat] {}");
+  assertEquals(
+    inspect(new Intl.DateTimeFormat("en-US")),
+    "DateTimeFormat [Intl.DateTimeFormat] {}",
+  );
 
   // Module namespaces use a null prototype and sorted export names.
-  const ns = await import("data:text/javascript,export const x=1; export default 2");
+  const ns =
+    await import("data:text/javascript,export const x=1; export default 2");
   assertEquals(inspect(ns), "[Module: null prototype] { default: 2, x: 1 }");
 
   // Functions and classes show their kind/source.
@@ -162,25 +187,50 @@ function includes(s, part, label) {
   const agen = async function* agen() {};
   class C {}
   assertEquals(inspect(foo), "[Function: foo]");
-  assertEquals(inspect(() => 1), "[Function (anonymous)]");
-  assertEquals(inspect(function () {}), "[Function (anonymous)]");
+  assertEquals(
+    inspect(() => 1),
+    "[Function (anonymous)]",
+  );
+  assertEquals(
+    inspect(function () {}),
+    "[Function (anonymous)]",
+  );
   assertEquals(inspect(af), "[AsyncFunction: af]");
   assertEquals(inspect(gen), "[GeneratorFunction: gen]");
   assertEquals(inspect(agen), "[AsyncGeneratorFunction: agen]");
   assertEquals(inspect(C), "[class C]");
-  assertEquals(inspect(class extends Array {}), "[class (anonymous) extends Array]");
+  assertEquals(
+    inspect(class extends Array {}),
+    "[class (anonymous) extends Array]",
+  );
   assertEquals(inspect(function f() {}.bind(null)), "[Function: bound f]");
   assertEquals(inspect(Array.prototype.map), "[Function: map]");
   assertEquals(inspect({ m() {} }.m), "[Function: m]");
-  assertEquals(inspect(Object.assign(function f() {}, { a: 1 })), "[Function: f] { a: 1 }");
-  class Inst { #p = 1; own = 2; get g() { return 3; } }
+  assertEquals(
+    inspect(Object.assign(function f() {}, { a: 1 })),
+    "[Function: f] { a: 1 }",
+  );
+  class Inst {
+    #p = 1;
+    own = 2;
+    get g() {
+      return 3;
+    }
+  }
   assertEquals(inspect(new Inst()), "Inst { own: 2 }");
 
   // Prototypes and showHidden on built-ins.
   assertEquals(inspect(Object.create({ a: 1 })), "{}");
-  assertEquals(inspect(Object.create({ a: 1 }), { showHidden: true }), "{ a: 1 }");
+  assertEquals(
+    inspect(Object.create({ a: 1 }), { showHidden: true }),
+    "{ a: 1 }",
+  );
   assertEquals(inspect(Object.create(Array.prototype)), "Array {}");
-  class Z { constructor() { this.x = 1; } }
+  class Z {
+    constructor() {
+      this.x = 1;
+    }
+  }
   assertEquals(inspect(new Z()), "Z { x: 1 }");
   assertEquals(inspect(new Z(), { showHidden: true }), "Z { x: 1 }");
   const typedHidden = inspect(new Uint8Array([1]), { showHidden: true });
@@ -195,8 +245,20 @@ function includes(s, part, label) {
     "array buffer truncation",
   );
   // sorted applies to Map and Set entries too.
-  assertEquals(inspect(new Map([[2, 3], [1, 1]]), { sorted: true }), "Map(2) { 1 => 1, 2 => 3 }");
-  assertEquals(inspect(new Set([3, 1, 2]), { sorted: true }), "Set(3) { 1, 2, 3 }");
+  assertEquals(
+    inspect(
+      new Map([
+        [2, 3],
+        [1, 1],
+      ]),
+      { sorted: true },
+    ),
+    "Map(2) { 1 => 1, 2 => 3 }",
+  );
+  assertEquals(
+    inspect(new Set([3, 1, 2]), { sorted: true }),
+    "Set(3) { 1, 2, 3 }",
+  );
 
   // Proxies: transparent by default, target+handler with showProxy.
   const proxy = new Proxy({ a: 1 }, {});
@@ -220,8 +282,14 @@ function includes(s, part, label) {
 
 // ---------------------------------------------------------------- options
 {
-  assertEquals(inspect({ a: { b: { c: 1 } } }, { depth: 0 }), "{ a: [Object] }");
-  assertEquals(inspect({ a: { b: { c: 1 } } }, { depth: 1 }), "{ a: { b: [Object] } }");
+  assertEquals(
+    inspect({ a: { b: { c: 1 } } }, { depth: 0 }),
+    "{ a: [Object] }",
+  );
+  assertEquals(
+    inspect({ a: { b: { c: 1 } } }, { depth: 1 }),
+    "{ a: { b: [Object] } }",
+  );
   assertEquals(
     inspect({ a: { b: { c: 1 } } }, { depth: null }),
     "{ a: { b: { c: 1 } } }",
@@ -234,10 +302,22 @@ function includes(s, part, label) {
     "{ c: 3, b: 1, a: 2 }",
   );
 
-  assertEquals(inspect([1, 2, 3, 4], { maxArrayLength: 2 }), "[ 1, 2, ... 2 more items ]");
-  assertEquals(inspect([1, 2, 3, 4], { maxArrayLength: 0 }), "[ ... 4 more items ]");
-  assertEquals(inspect([1, 2, 3], { iterableLimit: 1 }), "[ 1, ... 2 more items ]");
-  assertEquals(inspect(new Uint8Array([1, 2, 3]), { maxArrayLength: 1 }), "Uint8Array(3) [ 1, ... 2 more items ]");
+  assertEquals(
+    inspect([1, 2, 3, 4], { maxArrayLength: 2 }),
+    "[ 1, 2, ... 2 more items ]",
+  );
+  assertEquals(
+    inspect([1, 2, 3, 4], { maxArrayLength: 0 }),
+    "[ ... 4 more items ]",
+  );
+  assertEquals(
+    inspect([1, 2, 3], { iterableLimit: 1 }),
+    "[ 1, ... 2 more items ]",
+  );
+  assertEquals(
+    inspect(new Uint8Array([1, 2, 3]), { maxArrayLength: 1 }),
+    "Uint8Array(3) [ 1, ... 2 more items ]",
+  );
   assertEquals(
     inspect("abcdef", { maxStringLength: 2 }),
     '"ab"... 4 more characters',
@@ -262,10 +342,7 @@ function includes(s, part, label) {
     inspect({ a: 1, b: 2 }, { breakLength: 0 }),
     "{\n  a: 1,\n  b: 2\n}",
   );
-  assertEquals(
-    inspect([1, 2, 3], { breakLength: 0 }),
-    "[\n  1,\n  2,\n  3\n]",
-  );
+  assertEquals(inspect([1, 2, 3], { breakLength: 0 }), "[\n  1,\n  2,\n  3\n]");
   assertEquals(
     inspect("line one\nline two\nline three", { breakLength: 1 }),
     '"line one\\n" +\n  "line two\\n" +\n  "line three"',
@@ -296,13 +373,34 @@ function includes(s, part, label) {
   assertEquals(inspect("a'b", { escapeSequences: false }), '"a\'b"');
 
   // Accessor display.
-  const getterObj = { get x() { return 1; }, set y(v) {} };
+  const getterObj = {
+    get x() {
+      return 1;
+    },
+    set y(v) {},
+  };
   assertEquals(inspect(getterObj), "{ x: [Getter], y: [Setter] }");
-  assertEquals(inspect(getterObj, { getters: true }), "{ x: [Getter: 1], y: [Setter] }");
-  assertEquals(inspect(getterObj, { getters: "get" }), "{ x: [Getter: 1], y: [Setter] }");
-  assertEquals(inspect(getterObj, { getters: "set" }), "{ x: [Getter], y: [Setter] }");
-  assertEquals(inspect(getterObj, { getters: false }), "{ x: [Getter], y: [Setter] }");
-  const throwingGetter = { get x() { throw new Error("nope"); } };
+  assertEquals(
+    inspect(getterObj, { getters: true }),
+    "{ x: [Getter: 1], y: [Setter] }",
+  );
+  assertEquals(
+    inspect(getterObj, { getters: "get" }),
+    "{ x: [Getter: 1], y: [Setter] }",
+  );
+  assertEquals(
+    inspect(getterObj, { getters: "set" }),
+    "{ x: [Getter], y: [Setter] }",
+  );
+  assertEquals(
+    inspect(getterObj, { getters: false }),
+    "{ x: [Getter], y: [Setter] }",
+  );
+  const throwingGetter = {
+    get x() {
+      throw new Error("nope");
+    },
+  };
   assertEquals(inspect(throwingGetter), "{ x: [Getter] }");
   assertEquals(
     inspect(throwingGetter, { getters: true }),
@@ -310,15 +408,26 @@ function includes(s, part, label) {
   );
 
   // Hidden properties and prototype getters.
-  const hidden = Object.defineProperty({ a: 1 }, "h", { value: 2, enumerable: false });
+  const hidden = Object.defineProperty({ a: 1 }, "h", {
+    value: 2,
+    enumerable: false,
+  });
   assertEquals(inspect(hidden), "{ a: 1 }");
   assertEquals(inspect(hidden, { showHidden: true }), "{ a: 1, [h]: 2 }");
-  class ProtoProps { own = 1; get g() { return 3; } }
+  class ProtoProps {
+    own = 1;
+    get g() {
+      return 3;
+    }
+  }
   assertEquals(
     inspect(new ProtoProps(), { showHidden: true, getters: true }),
     "ProtoProps { own: 1, [g]: [Getter: 3] }",
   );
-  assertEquals(inspect(new ProtoProps(), { showHidden: true }), "ProtoProps { own: 1, [g]: [Getter] }");
+  assertEquals(
+    inspect(new ProtoProps(), { showHidden: true }),
+    "ProtoProps { own: 1, [g]: [Getter] }",
+  );
 }
 
 // -------------------------------------------------------- custom inspect
@@ -328,19 +437,51 @@ function includes(s, part, label) {
   const NODE = Symbol.for("nodejs.util.inspect.custom");
 
   assertEquals(
-    inspect({ [DENO](ins, opts) { return `D:${opts.depth}:${typeof opts.stylize}`; } }, { depth: 3 }),
+    inspect(
+      {
+        [DENO](ins, opts) {
+          return `D:${opts.depth}:${typeof opts.stylize}`;
+        },
+      },
+      { depth: 3 },
+    ),
     "D:3:function",
   );
-  assertEquals(inspect({ [PRIVATE]() { return "P"; } }), "P");
   assertEquals(
-    inspect({ [NODE](depth) { return `N:${depth}`; } }, { depth: 2 }),
+    inspect({
+      [PRIVATE]() {
+        return "P";
+      },
+    }),
+    "P",
+  );
+  assertEquals(
+    inspect(
+      {
+        [NODE](depth) {
+          return `N:${depth}`;
+        },
+      },
+      { depth: 2 },
+    ),
     "N:2",
   );
   // A returned non-string is inspected in turn.
-  assertEquals(inspect({ [NODE]() { return { a: 1 }; } }), "{ a: 1 }");
+  assertEquals(
+    inspect({
+      [NODE]() {
+        return { a: 1 };
+      },
+    }),
+    "{ a: 1 }",
+  );
   // Returning `this` falls back to the normal object representation.
   includes(
-    inspect({ [NODE]() { return this; } }),
+    inspect({
+      [NODE]() {
+        return this;
+      },
+    }),
     "[Function: [nodejs.util.inspect.custom]]",
     "return this",
   );
@@ -350,23 +491,60 @@ function includes(s, part, label) {
     "{ Symbol(nodejs.util.inspect.custom): 42 }",
   );
   // The node hook receives the inspect function as its third argument.
-  assertEquals(inspect({ [NODE](d, o, ins) { return ins("X"); } }), '"X"');
+  assertEquals(
+    inspect({
+      [NODE](d, o, ins) {
+        return ins("X");
+      },
+    }),
+    '"X"',
+  );
   // Prototype methods are found on instances.
-  assertEquals(inspect(Object.create({ [NODE]() { return "from-proto"; } })), "from-proto");
+  assertEquals(
+    inspect(
+      Object.create({
+        [NODE]() {
+          return "from-proto";
+        },
+      }),
+    ),
+    "from-proto",
+  );
   // customInspect:false disables both protocols.
   includes(
-    inspect({ [DENO]() { return "D"; } }, { customInspect: false }),
+    inspect(
+      {
+        [DENO]() {
+          return "D";
+        },
+      },
+      { customInspect: false },
+    ),
     "Symbol(Deno.customInspect)",
     "customInspect:false",
   );
   includes(
-    inspect({ [NODE]() { return "N"; } }, { customInspect: false }),
+    inspect(
+      {
+        [NODE]() {
+          return "N";
+        },
+      },
+      { customInspect: false },
+    ),
     "Symbol(nodejs.util.inspect.custom)",
     "customInspect:false",
   );
   // userOptions are forwarded to the hook.
   assertEquals(
-    inspect({ [DENO](ins, opts) { return String(opts.foo); } }, { userOptions: { foo: "FOO" } }),
+    inspect(
+      {
+        [DENO](ins, opts) {
+          return String(opts.foo);
+        },
+      },
+      { userOptions: { foo: "FOO" } },
+    ),
     "FOO",
   );
 }
@@ -409,7 +587,9 @@ function includes(s, part, label) {
   includes(hiddenOut, '[message]: "x"', "hidden error");
 
   // AggregateError lists its errors.
-  const agg = inspect(new AggregateError([new Error("a"), new Error("b")], "agg"));
+  const agg = inspect(
+    new AggregateError([new Error("a"), new Error("b")], "agg"),
+  );
   assertEquals(firstLine(agg), "AggregateError: agg");
   includes(agg, "[errors]: [", "aggregate");
 
@@ -430,7 +610,11 @@ function includes(s, part, label) {
     return inspect(err);
   };
   assertEquals(
-    stackError("Error", "x", "Error: x\n    at a (file:1:1)\n    at b (file:2:1)"),
+    stackError(
+      "Error",
+      "x",
+      "Error: x\n    at a (file:1:1)\n    at b (file:2:1)",
+    ),
     "Error: x\n    at a (file:1:1)\n    at b (file:2:1)",
   );
   // A custom name ending in "Error" that matches the stack gets the
@@ -450,7 +634,10 @@ function includes(s, part, label) {
   );
   // Stack-less errors are bracketed.
   assertEquals(stackError("Error", "x", "weirdError"), "[weirdError]");
-  assertEquals(stackError("WeirdError", "x", "WeirdError"), "[Error [WeirdError]]");
+  assertEquals(
+    stackError("WeirdError", "x", "WeirdError"),
+    "[Error [WeirdError]]",
+  );
   const boomStack = new Error("x");
   boomStack.stack = "boom\n    at a (file:1:1)";
   assertEquals(inspect(boomStack), "boom\n    at a (file:1:1)");
@@ -468,7 +655,11 @@ function includes(s, part, label) {
 
   // A throwing stack getter is ignored.
   const throwingStack = new Error("x");
-  Object.defineProperty(throwingStack, "stack", { get() { throw new Error("no"); } });
+  Object.defineProperty(throwingStack, "stack", {
+    get() {
+      throw new Error("no");
+    },
+  });
   assertEquals(inspect(throwingStack), "[Error: x]");
 
   // An error with no stack is bracketed using Error.prototype.toString.
@@ -525,16 +716,32 @@ function includes(s, part, label) {
 
   // Throwing name/message getters are ignored, with and without showHidden.
   const bothGetters = new Error("x");
-  Object.defineProperty(bothGetters, "message", { get() { throw new Error("m"); } });
-  Object.defineProperty(bothGetters, "name", { get() { throw new Error("n"); } });
+  Object.defineProperty(bothGetters, "message", {
+    get() {
+      throw new Error("m");
+    },
+  });
+  Object.defineProperty(bothGetters, "name", {
+    get() {
+      throw new Error("n");
+    },
+  });
   assertEquals(firstLine(inspect(bothGetters)), "Error");
   const nameThrowHidden = new Error("x");
-  Object.defineProperty(nameThrowHidden, "name", { get() { throw 5; } });
+  Object.defineProperty(nameThrowHidden, "name", {
+    get() {
+      throw 5;
+    },
+  });
   const nameThrowOut = inspect(nameThrowHidden, { showHidden: true });
   includes(nameThrowOut, "[name]: [Getter]", "throwing name");
   includes(nameThrowOut, '[message]: "x"', "throwing name");
   const msgThrowHidden = new Error("x");
-  Object.defineProperty(msgThrowHidden, "message", { get() { throw 5; } });
+  Object.defineProperty(msgThrowHidden, "message", {
+    get() {
+      throw 5;
+    },
+  });
   const msgThrowOut = inspect(msgThrowHidden, { showHidden: true });
   includes(msgThrowOut, "[message]: [Getter]", "throwing message");
 
@@ -548,11 +755,20 @@ function includes(s, part, label) {
   assertEquals(inspect(enumStack), "Error: x\n    at a");
   const enumMessage = new Error("x");
   enumMessage.stack = "Error: x\n    at a";
-  Object.defineProperty(enumMessage, "message", { value: "nomatch", enumerable: true });
-  assertEquals(inspect(enumMessage), 'Error: x\n    at a {\n  message: "nomatch"\n}');
+  Object.defineProperty(enumMessage, "message", {
+    value: "nomatch",
+    enumerable: true,
+  });
+  assertEquals(
+    inspect(enumMessage),
+    'Error: x\n    at a {\n  message: "nomatch"\n}',
+  );
   const enumMessageMatch = new Error("x");
   enumMessageMatch.stack = "Error: x\n    at a";
-  Object.defineProperty(enumMessageMatch, "message", { value: "x", enumerable: true });
+  Object.defineProperty(enumMessageMatch, "message", {
+    value: "x",
+    enumerable: true,
+  });
   assertEquals(inspect(enumMessageMatch), "Error: x\n    at a");
   const enumName = new Error("x");
   enumName.stack = "Error: x\n    at a";
@@ -560,7 +776,10 @@ function includes(s, part, label) {
   assertEquals(inspect(enumName), 'Error: x\n    at a {\n  name: "Foo"\n}');
   const enumNameMatch = new Error("x");
   enumNameMatch.stack = "Error: x\n    at a";
-  Object.defineProperty(enumNameMatch, "name", { value: "Error", enumerable: true });
+  Object.defineProperty(enumNameMatch, "name", {
+    value: "Error",
+    enumerable: true,
+  });
   assertEquals(inspect(enumNameMatch), "Error: x\n    at a");
   // Non-string name/message keys are always hidden.
   const enumNameNum = new Error("x");
@@ -569,7 +788,10 @@ function includes(s, part, label) {
   assertEquals(inspect(enumNameNum), "Error: x\n    at a");
   const enumMessageNum = new Error("x");
   enumMessageNum.stack = "Error: x\n    at a";
-  Object.defineProperty(enumMessageNum, "message", { value: 5, enumerable: true });
+  Object.defineProperty(enumMessageNum, "message", {
+    value: 5,
+    enumerable: true,
+  });
   assertEquals(inspect(enumMessageNum), "Error: x\n    at a");
 
   // A non-string message is shown as a value when hidden props are on.
@@ -581,10 +803,9 @@ function includes(s, part, label) {
     "[S] { [stack]: [Getter/Setter], [message]: 5 }",
   );
   // AggregateError's errors array is shown with showHidden too.
-  const hiddenAgg = inspect(
-    new AggregateError([new Error("a")], "agg"),
-    { showHidden: true },
-  );
+  const hiddenAgg = inspect(new AggregateError([new Error("a")], "agg"), {
+    showHidden: true,
+  });
   includes(hiddenAgg, "[errors]: [", "hidden aggregate");
   includes(hiddenAgg, "[length]: 1", "hidden aggregate");
 
@@ -604,20 +825,31 @@ function includes(s, part, label) {
   noCtorPlain.constructor = undefined;
   noCtorPlain.name = undefined;
   noCtorPlain.stack = "something goes here";
-  includes(inspect(noCtorPlain), "[something goes here]", "constructor-less plain");
+  includes(
+    inspect(noCtorPlain),
+    "[something goes here]",
+    "constructor-less plain",
+  );
 
   // Frames identical to the cause's frames are collapsed.
   const cause = new Error("c");
-  cause.stack = "Error: c\n    at a (f:1:1)\n    at b (f:2:1)\n    at c (f:3:1)\n    at d (f:4:1)";
+  cause.stack =
+    "Error: c\n    at a (f:1:1)\n    at b (f:2:1)\n    at c (f:3:1)\n    at d (f:4:1)";
   const outer = new Error("o", { cause });
-  outer.stack = "Error: o\n    at x (f:0:1)\n    at a (f:1:1)\n    at b (f:2:1)\n    at c (f:3:1)\n    at d (f:4:1)\n    at y (f:5:1)";
+  outer.stack =
+    "Error: o\n    at x (f:0:1)\n    at a (f:1:1)\n    at b (f:2:1)\n    at c (f:3:1)\n    at d (f:4:1)\n    at y (f:5:1)";
   const collapsed = inspect(outer);
-  includes(collapsed, "... 2 lines matching cause stack trace ...", "cause collapse");
+  includes(
+    collapsed,
+    "... 2 lines matching cause stack trace ...",
+    "cause collapse",
+  );
   includes(collapsed, "[cause]: Error: c", "cause collapse");
 
   // Repeated frames in long stacks are collapsed.
   const repeated = new Error("x");
-  repeated.stack = "Error: x\n" + "    at a\n    at b\n    at c\n".repeat(4) + "    at z";
+  repeated.stack =
+    "Error: x\n" + "    at a\n    at b\n    at c\n".repeat(4) + "    at z";
   includes(
     inspect(repeated),
     "... collapsed 9 duplicate lines matching above 3 lines 3 times...",
@@ -626,7 +858,9 @@ function includes(s, part, label) {
 
   // Long stacks without duplicates are printed in full.
   const longStack = new Error("x");
-  longStack.stack = "Error: x\n" + Array.from({ length: 12 }, (_, i) => `    at f${i}`).join("\n");
+  longStack.stack =
+    "Error: x\n" +
+    Array.from({ length: 12 }, (_, i) => `    at f${i}`).join("\n");
   const longOut = inspect(longStack);
   includes(longOut, "    at f11", "long stack");
   assert(!longOut.includes("collapsed"), "long stack is not collapsed");
@@ -643,7 +877,10 @@ function includes(s, part, label) {
   assertEquals(stripColors(colored), plain, "colored text");
 
   for (const primitive of [1, "s", true, null, undefined, 1n, Symbol("x")]) {
-    assertEquals(stripColors(inspect(primitive, { colors: true })), inspect(primitive));
+    assertEquals(
+      stripColors(inspect(primitive, { colors: true })),
+      inspect(primitive),
+    );
   }
 
   // Error stacks in color mode: ext:/node: frames are styled, internal frames

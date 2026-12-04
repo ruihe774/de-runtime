@@ -4,6 +4,98 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## 2.9.8+post.5 - 2026-12-03
+
+The runtime's own JavaScript becomes type-checked TypeScript evaluated as native ES modules in the snapshot, plus
+fixes cherry-picked from upstream and found while typing the code.
+
+### Added
+
+- `de_transpile` (`libs/transpile`), an oxc-based TypeScript/JSX transpiler that the runtime build uses to strip the types of
+  `ext:` sources. TC39 decorators are rejected with an error until oxc lowers them.
+- Type checking of the runtime TypeScript with TypeScript 7 (`tsconfig.json`, `tools/typecheck.js`, generated
+  `libs/core/ops.d.ts` from `tools/gen_ops_dts.js`, shared typings in `libs/core/core.d.ts` and `ext/globals.d.ts`), a CI step.
+  The `@ts-nocheck` line is gone from all runtime files.
+- `tools/check_import_cycles.js`, a CI step that keeps the imports between the runtime modules acyclic (with a selftest).
+- A `flaky` category in the unit harness expectations for tests that depend on a measurement near a threshold
+  (`readableStreamEmittingManyChunks` is listed).
+- Smoke tests: `global_properties`, `runtime_modules`, `constructor_requires_new`, `unsupported_transport`,
+  `webtransport_streams`, `webtransport_datagram_options`, `webtransport_varint`; and the upstream `stream_body_sink_lifetime` spec.
+
+### Fixed
+
+- WebTransport streams are finished and released: `close()` now finishes the QUIC send stream so the peer reads EOF, `abort()`
+  sends `RESET_STREAM` (a `WebTransportError` `streamErrorCode` is mapped to the HTTP/3 error code space, new
+  `op_quic_send_stream_reset`), and resources are no longer left to garbage collection (upstream #36827).
+  Resource-backed streams are released through one ownership-aware helper in the collect, serve, HTTP response and wasm
+  streaming fast paths.
+- The write side of a stream resource is its own resource addressed by resource id instead of a raw pointer, so a closed or
+  bogus sink id is a no-op rather than a use after free (upstream #37272).
+- Calling a cppgc class constructor without `new` (`DOMPoint()`, `DOMPoint.call(proxy)`) throws a `TypeError` instead of
+  wrapping the global object or crashing (upstream #33664).
+- `Deno.listen`, `Deno.listenDatagram` and `Deno.connect` threw a `ReferenceError` instead of "Unsupported transport"
+  (upstream #37279); WebTransport used the unimported `NumberIsNaN` and `TypedArrayPrototypeGetLength` (upstream #37280).
+- WebTransport `decodeVarint` used wrong masks for 14/30/62-bit values, and `readVarint` built its buffer view with a
+  misplaced parenthesis.
+- `globalThis.fetch.length` is 1 again (the forwarding wrapper made it 0).
+- The harness looked up test names with `in`, so a failing test named `constructor` or `toString` was taken for a listed one.
+- Extension sources were never type-stripped because the media type came from the `ext:...js` specifier; they are now parsed
+  as TypeScript and emitted as ASCII.
+
+### Changed
+
+- The runtime's own JavaScript (`ext/`, `runtime/js/`) is written as TypeScript ES modules and the startup snapshot evaluates
+  them as native ES modules (`ext:core/mod.js` and `ext:core/ops` are real modules, `de_transpile` only strips the types of
+  each file). The imports between them form a DAG, checked in CI by `tools/check_import_cycles.js`; the cycles in `ext/web` are
+  broken with two leaf modules (`00_inspect_proxy`, `00_not_serializable`) and a registration hook
+  (`setMessagePortPrototype`).
+- All extension scripts are evaluated in the snapshot instead of on first use: the globals and `Deno.*` APIs that were lazy
+  accessors (`Response`, `Headers`, `ReadableStream`, `WebSocket`, `TextEncoder`, `fetch`, `Deno.serve`, ...) are plain
+  data properties. Programs that use none of them pay about 0.5-1 ms and 1 MB more at startup; programs that use fetch, streams
+  or `Deno.serve` start about 3-4 ms faster. The WPT expectations drop the idlharness failures this fixed.
+- CI clippy also lints test targets (`--all-targets`).
+
+### Removed
+
+- From the `deno_core` fork: `lazy_loaded_js`, `lazy_loaded_esm`, `synthetic_esm` and the plain-script `js` list in
+  `extension!` (with `Extension::js_files`, `ExtensionSourceType`, `LoadedSources::js`), `core.loadExtScript` (and
+  `op_load_ext_script`, `op_set_captured_bootstrap`), `propWritableLazyLoaded`/`propNonEnumerableLazyLoaded`, the residual
+  lazy sources of the snapshot build and `RuntimeOptions::residual_lazy_*_sources`, and the orphaned
+  `execute_script_with_cache`/`CreateCodeCacheError`. Nothing used them once all scripts were eager.
+- The inert telemetry JS (`ext:deno_telemetry/*`) and the span code of `fetch` and `Deno.serve` that only ran when tracing was
+  enabled (never); `op_fetch_promise_is_settled`; the unused `TlsConn` peer-certificate hook (its op was removed together with
+  `node:` compat).
+- The unused dynamic-import scan of `de_transpile`.
+
+## 2.9.8+post.4 - 2026-12-02
+
+Security fixes cherry-picked from upstream, CDP Network profiling for the inspector, and cleanups.
+
+### Added
+
+- CDP `Network` domain support for the CLI inspector (`--inspect*`): fetch and WebSocket traffic is reported
+  to the debugger, with request lifecycles, empty chunks and cancellation handled, fetch backpressure preserved
+  and WebSocket frames encoded as inspector frames (#8).
+- `Deno.FsFile` exposes fd-based chmod/chown through `Deno.x.symbols`.
+
+### Fixed
+
+- fd-based `chmod`/`chown` re-check write permission, and fd-based `stat`/`utime` re-check path
+  permissions (upstream #37271, #37243). Smoke tests cover the re-checks and the deny-read case.
+- Internal ops that are stripped from the runtime are no longer re-exposed by the post-snapshot fast-op upgrade
+  (upstream #37270); the upgrade and the fast-call op rebinding are removed, and a smoke test asserts the
+  internal ops stay hidden.
+
+### Changed
+
+- Dependency updates from upstream: `url` 2.5.9, `flate2` 1.1.11, `notify` 8.2.2.
+- The permission specs that depended on `node:` are ported to smoke tests using Deno APIs.
+- The upstream JS/TS format and lint pipeline is restored, and the tree is formatted and lint-clean.
+
+### Removed
+
+- The unused `deno_native_certs` and `rustls-pemfile` dependencies.
+
 ## 2.9.8+post.3 - 2026-12-01
 
 Maintenance release from a review of the fork's own code, recorded in

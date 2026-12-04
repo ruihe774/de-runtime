@@ -44,6 +44,7 @@ use deno_tls::RootCertStoreProvider;
 use deno_web::Blob;
 use deno_web::BlobStoreTrait;
 use deno_web::InMemoryBroadcastChannel;
+use deno_web::InspectorNetwork;
 use deno_web::MessagePort;
 use deno_web::create_entangled_message_port;
 use log::debug;
@@ -52,6 +53,7 @@ use crate::BootstrapOptions;
 use crate::FeatureChecker;
 use crate::coverage::CoverageCollector;
 use crate::deno_inspector_server::MainInspectorSessionChannel;
+use crate::deno_inspector_server::get_inspector_server;
 use crate::extension_list::RuntimeExtensions;
 use crate::ops;
 use crate::shared::runtime;
@@ -359,12 +361,6 @@ pub struct WebWorkerOptions {
   pub bootstrap: BootstrapOptions,
   pub extensions: Vec<Extension>,
   pub startup_snapshot: Option<&'static [u8]>,
-  /// `(specifier, source)` pairs for `lazy_loaded_js` files not consumed
-  /// during snapshot creation; emitted by the snapshot build script.
-  pub residual_lazy_js_sources: &'static [(&'static str, &'static str)],
-  /// `(specifier, source)` pairs for `lazy_loaded_esm` files not consumed
-  /// during snapshot creation; emitted by the snapshot build script.
-  pub residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
   pub unsafely_ignore_certificate_errors: Option<Vec<String>>,
   /// Optional isolate creation parameters, such as heap limits.
   pub create_params: Option<v8::CreateParams>,
@@ -491,7 +487,6 @@ impl WebWorker {
 
     for extension in &mut extensions {
       if options.startup_snapshot.is_some() {
-        extension.js_files = std::borrow::Cow::Borrowed(&[]);
         extension.esm_files = std::borrow::Cow::Borrowed(&[]);
         extension.esm_entry_point = None;
       }
@@ -505,8 +500,6 @@ impl WebWorker {
     let mut js_runtime = JsRuntime::new(RuntimeOptions {
       module_loader: Some(services.module_loader),
       startup_snapshot: options.startup_snapshot,
-      residual_lazy_js_sources: options.residual_lazy_js_sources,
-      residual_lazy_esm_sources: options.residual_lazy_esm_sources,
       create_params: options.create_params,
       shared_array_buffer_store: services.shared_array_buffer_store,
       compiled_wasm_module_store: services.compiled_wasm_module_store,
@@ -528,7 +521,6 @@ impl WebWorker {
         .enable_stack_trace_arg_in_ops
         .then(crate::worker::create_permissions_stack_trace_callback),
       extension_code_cache: None,
-      skip_op_registration: false,
       v8_platform: None,
       is_main: false,
       worker_id: Some(options.worker_id.0),
@@ -555,6 +547,12 @@ impl WebWorker {
     // The uv loop is auto-created and registered by JsRuntime::new_inner.
 
     if let Some(main_session_tx) = services.main_inspector_session_tx.get() {
+      if get_inspector_server().is_some() {
+        js_runtime
+          .op_state()
+          .borrow_mut()
+          .put(InspectorNetwork(js_runtime.inspector()));
+      }
       let (main_proxy, worker_proxy) =
         deno_core::create_worker_inspector_session_pair(
           options.main_module.to_string(),

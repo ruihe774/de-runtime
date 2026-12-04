@@ -394,8 +394,7 @@
       "WebSocket interface: constant CONNECTING on interface object",
       "WebSocket interface: constant CONNECTING on interface prototype object",
       "WebSocket interface: constant OPEN on interface object",
-      "WebSocket interface: constant OPEN on interface prototype object",
-      "WebSocket interface: existence and properties of interface object"
+      "WebSocket interface: constant OPEN on interface prototype object"
     ]
   },
   "idlharness.any.worker.html": {
@@ -416,8 +415,7 @@
       "WebSocket interface: constant CONNECTING on interface object",
       "WebSocket interface: constant CONNECTING on interface prototype object",
       "WebSocket interface: constant OPEN on interface object",
-      "WebSocket interface: constant OPEN on interface prototype object",
-      "WebSocket interface: existence and properties of interface object"
+      "WebSocket interface: constant OPEN on interface prototype object"
     ]
   },
   "mixed-content.https.any.html": false,

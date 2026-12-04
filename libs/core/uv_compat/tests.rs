@@ -1,5 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+#![allow(
+  clippy::disallowed_methods,
+  reason = "tests use the real fs and clock"
+)]
+
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::ffi::c_char;
@@ -3934,7 +3939,7 @@ async fn pipe_try_write_fd_and_stream_paths() {
     // Tokio's `try_write` consults the reactor's cached readiness, so wait
     // for the initial writable event before writing.
     {
-      let _ready = stream_pipe
+      stream_pipe
         .internal_stream
         .as_ref()
         .unwrap()
@@ -5466,7 +5471,7 @@ async fn stream_try_writev_dispatches_by_type() {
     accepted.set_nonblocking(true).unwrap();
     let stream = tokio::net::TcpStream::from_std(accepted).unwrap();
     {
-      let _ready = stream.writable().await.unwrap();
+      stream.writable().await.unwrap();
     }
     let mut tcp = std::mem::MaybeUninit::<uv_tcp_t>::uninit();
     let tcp_ptr = tcp.as_mut_ptr();
@@ -5731,7 +5736,7 @@ async fn stream_owned_write_dispatch() {
       uv_tcp_init(uv_loop, tcp_ptr);
       (*tcp_ptr).internal_stream = Some(stream);
     }
-    let _ready = unsafe {
+    unsafe {
       (*tcp_ptr)
         .internal_stream
         .as_ref()

@@ -6,18 +6,18 @@ Spec: https://fetch.spec.whatwg.org/
 
 ## Usage Example
 
-From javascript, include the extension's source, and assign the following
+From javascript, import the extension's modules, and assign the following
 properties to the global scope:
 
 ```javascript
 import { core } from "ext:core/mod.js";
 
-const headers = core.loadExtScript("ext:deno_fetch/20_headers.js");
-const formData = core.loadExtScript("ext:deno_fetch/21_formdata.js");
-const request = core.loadExtScript("ext:deno_fetch/23_request.js");
-const response = core.loadExtScript("ext:deno_fetch/23_response.js");
-const fetch = core.loadExtScript("ext:deno_fetch/26_fetch.js");
-const eventSource = core.loadExtScript("ext:deno_fetch/27_eventsource.js");
+import * as headers from "ext:deno_fetch/20_headers.js";
+import * as formData from "ext:deno_fetch/21_formdata.js";
+import * as request from "ext:deno_fetch/23_request.js";
+import * as response from "ext:deno_fetch/23_response.js";
+import * as fetch from "ext:deno_fetch/26_fetch.js";
+import * as eventSource from "ext:deno_fetch/27_eventsource.js";
 
 // Set up the callback for Wasm streaming ops
 core.setWasmStreamingCallback(fetch.handleWasmStreaming);
@@ -79,4 +79,3 @@ Following ops are provided, which can be accessed through `Deno.ops`:
 - op_fetch_send
 - op_utf8_to_byte_string
 - op_fetch_custom_client
-- op_fetch_promise_is_settled

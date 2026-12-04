@@ -153,9 +153,7 @@ async function withExitSanitizer<T>(
       emit({ type: "exit", code: code ?? 0 });
       realExit(code ?? 0);
     }
-    throw new Error(
-      `Test case attempted to exit with exit code: ${code ?? 0}`,
-    );
+    throw new Error(`Test case attempted to exit with exit code: ${code ?? 0}`);
   };
   try {
     const result = await fn();
@@ -274,13 +272,11 @@ function onUncaught(ev: Event, error: unknown) {
   if (currentErrors) currentErrors.push(error);
   else reportOutside("uncaught error outside a test", error);
 }
-globalThis.addEventListener(
-  "unhandledrejection",
-  (ev) => onUncaught(ev, (ev as PromiseRejectionEvent).reason),
+globalThis.addEventListener("unhandledrejection", (ev) =>
+  onUncaught(ev, (ev as PromiseRejectionEvent).reason),
 );
-globalThis.addEventListener(
-  "error",
-  (ev) => onUncaught(ev, (ev as ErrorEvent).error ?? (ev as ErrorEvent).message),
+globalThis.addEventListener("error", (ev) =>
+  onUncaught(ev, (ev as ErrorEvent).error ?? (ev as ErrorEvent).message),
 );
 
 async function runOne(def: TestDef, origin: string) {
@@ -291,12 +287,10 @@ async function runOne(def: TestDef, origin: string) {
   const ctx = new TestContext(def.name, origin, null);
   try {
     for (const hook of hooks.beforeEach) await hook();
-    await withPermissions(
-      def.permissions,
-      () =>
-        withExitSanitizer(def.sanitizeExit !== false, async () => {
-          await def.fn(ctx);
-        }),
+    await withPermissions(def.permissions, () =>
+      withExitSanitizer(def.sanitizeExit !== false, async () => {
+        await def.fn(ctx);
+      }),
     );
     for (const hook of hooks.afterEach) await hook();
     if (ctx.pending > 0) {
@@ -347,7 +341,9 @@ async function main() {
   );
 
   const hasOnly = tests.some((t) => t.only);
-  let failed = 0, passed = 0, ignored = 0;
+  let failed = 0,
+    passed = 0,
+    ignored = 0;
   let beforeAllFailed = false;
   for (const hook of hooks.beforeAll) {
     try {

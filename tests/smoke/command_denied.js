@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 import { assert, assertEquals } from "./assert.ts";
 
 // Run permission defaults to "prompt"; with no TTY attached a missing
@@ -18,19 +19,23 @@ assert(
 );
 
 // `--allow-run` was not passed, so the specific command is not granted.
-const commandState = (await Deno.permissions.query({
-  name: "run",
-  command: Deno.execPath(),
-})).state;
+const commandState = (
+  await Deno.permissions.query({
+    name: "run",
+    command: Deno.execPath(),
+  })
+).state;
 assert(commandState !== "granted", `unexpected state ${commandState}`);
 
 // With no TTY the prompt cannot be answered, so requesting a run permission
 // is denied rather than granted.
 assertEquals(
-  (await Deno.permissions.request({
-    name: "run",
-    command: Deno.execPath(),
-  })).state,
+  (
+    await Deno.permissions.request({
+      name: "run",
+      command: Deno.execPath(),
+    })
+  ).state,
   "denied",
 );
 

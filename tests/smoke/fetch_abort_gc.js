@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Aborting a fetch must still close the connection after GC ran in between
 // (the request's dependent abort signal must not be collected while the
 // response body is live); see run.sh (needs --v8-flags=--expose-gc).
@@ -15,8 +16,10 @@ let closedIn = null;
     ),
   );
   try {
-    while (await conn.read(buf) !== null);
-  } catch { /* reset */ }
+    while ((await conn.read(buf)) !== null);
+  } catch {
+    /* reset */
+  }
   closedIn ??= phase;
 })();
 

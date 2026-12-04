@@ -159,6 +159,7 @@ fn transpile(
   let options = de_transpile::Options {
     decorators: de_transpile::Decorators::Ecma,
     source_map: true,
+    ..Default::default()
   };
   de_transpile::transpile(specifier.as_str(), text, media_type, &options)
     .map_err(err)

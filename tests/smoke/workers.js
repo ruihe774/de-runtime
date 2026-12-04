@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Nested workers, and state shared between workers: BroadcastChannel,
 // SharedArrayBuffer and blob URLs.
 const sab = new SharedArrayBuffer(4);
@@ -24,10 +25,9 @@ const outer = `
     nested.postMessage(e.data);
   };
 `;
-const worker = new Worker(
-  "data:text/javascript," + encodeURIComponent(outer),
-  { type: "module" },
-);
+const worker = new Worker("data:text/javascript," + encodeURIComponent(outer), {
+  type: "module",
+});
 const bc = new BroadcastChannel("smoke");
 const seen = [];
 worker.onmessage = (e) => {

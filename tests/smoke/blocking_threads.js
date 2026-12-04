@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // The runtime has at most 32 blocking threads, as upstream's: opening a FIFO
 // nobody writes to blocks one, and 64 of them must not start 64 threads.
 // (Linux: counts the threads in /proc/self/task.)

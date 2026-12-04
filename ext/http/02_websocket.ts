@@ -1,8 +1,9 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-(function () {
-const { core, internals, primordials } = __bootstrap;
-const { op_http_websocket_accept_header } = core.ops;
+// deno-lint-ignore-file no-explicit-any
+
+import { internals, primordials } from "ext:core/mod.js";
+import { op_http_websocket_accept_header } from "ext:core/ops";
 const {
   ArrayPrototypeIncludes,
   ArrayPrototypeMap,
@@ -19,30 +20,39 @@ const {
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
-const { toInnerRequest } = core.loadExtScript("ext:deno_fetch/23_request.js");
-const {
+import { toInnerRequest } from "ext:deno_fetch/23_request.js";
+import {
   fromInnerResponse,
   newInnerResponse,
-} = core.loadExtScript("ext:deno_fetch/23_response.js");
-const { setEventTargetData } = core.loadExtScript("ext:deno_web/02_event.js");
+} from "ext:deno_fetch/23_response.js";
+import { setEventTargetData } from "ext:deno_web/02_event.js";
 
-const loadWebSocket = core.createLazyLoader(
-  "ext:deno_websocket/01_websocket.js",
-);
+import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
 
 const _ws = Symbol("[[associated_ws]]");
 
 const websocketCvf = buildCaseInsensitiveCommaValueFinder("websocket");
 const upgradeCvf = buildCaseInsensitiveCommaValueFinder("upgrade");
 
-function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
-  const inner = toInnerRequest(request);
+interface UpgradeWebSocketOptions {
+  protocol?: string;
+  idleTimeout?: number;
+}
+
+function upgradeWebSocket(
+  request: Parameters<typeof toInnerRequest>[0],
+  options: UpgradeWebSocketOptions = EMPTY_OPTIONS,
+) {
+  // The server (00_serve.ts) installs these on the inner request it creates.
+  const inner = toInnerRequest(request) as ReturnType<typeof toInnerRequest> & {
+    _wantsUpgrade?: (upgradeType: string) => Promise<number>;
+    _throwIfUpgraded(): void;
+  };
   if (inner._wantsUpgrade) {
     inner._throwIfUpgraded();
   }
   const upgrade = request.headers.get("upgrade");
-  const upgradeHasWebSocketOption = upgrade !== null &&
-    websocketCvf(upgrade);
+  const upgradeHasWebSocketOption = upgrade !== null && websocketCvf(upgrade);
   if (!upgradeHasWebSocketOption) {
     throw new TypeError(
       "Invalid Header: 'upgrade' header must contain 'websocket'",
@@ -50,8 +60,8 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
   }
 
   const connection = request.headers.get("connection");
-  const connectionHasUpgradeOption = connection !== null &&
-    upgradeCvf(connection);
+  const connectionHasUpgradeOption =
+    connection !== null && upgradeCvf(connection);
   if (!connectionHasUpgradeOption) {
     throw new TypeError(
       "Invalid Header: 'connection' header must contain 'Upgrade'",
@@ -75,7 +85,7 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
   ];
 
   const protocolsStr = request.headers.get("sec-websocket-protocol") || "";
-  const protocols = StringPrototypeSplit(protocolsStr, ", ");
+  const protocols = (StringPrototypeSplit as any)(protocolsStr, ", ");
   if (protocols && options.protocol) {
     if (ArrayPrototypeIncludes(protocols, options.protocol)) {
       ArrayPrototypePush(r.headerList, [
@@ -101,9 +111,9 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
     installServerInspector,
     SERVER,
     WebSocket,
-  } = loadWebSocket();
+  } = webSocketMod;
 
-  const socket = createWebSocketBranded(WebSocket);
+  const socket = createWebSocketBranded();
   setEventTargetData(socket);
   socket[_role] = SERVER;
   // Nginx timeout is 60s, so default to a lower number: https://github.com/denoland/deno/pull/23985
@@ -119,16 +129,15 @@ function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
         const wsRid = await wsPromise;
 
         socket[_rid] = wsRid;
-        socket[_readyState] = WebSocket.OPEN;
+        socket[_readyState] = (WebSocket as any).OPEN;
         installServerInspector(socket, request.url);
         const event = new Event("open");
         socket.dispatchEvent(event);
 
         socket[_eventLoop]();
         if (socket[_idleTimeoutDuration]) {
-          socket.addEventListener(
-            "close",
-            () => clearTimeout(socket[_idleTimeoutTimeout]),
+          socket.addEventListener("close", () =>
+            clearTimeout(socket[_idleTimeoutTimeout]),
           );
         }
         socket[_serverHandleIdleTimeout]();
@@ -156,24 +165,19 @@ const commaCharCode = StringPrototypeCharCodeAt(",", 0);
  * This is done because it doesn't require any allocations.
  * @param checkText {string} - The text to find. (ex. "websocket")
  */
-function buildCaseInsensitiveCommaValueFinder(checkText) {
+function buildCaseInsensitiveCommaValueFinder(checkText: string) {
   const charCodes = ArrayPrototypeMap(
-    StringPrototypeSplit(
-      StringPrototypeToLowerCase(checkText),
-      "",
-    ),
-    (c) => [
+    (StringPrototypeSplit as any)(StringPrototypeToLowerCase(checkText), ""),
+    (c: string) => [
       StringPrototypeCharCodeAt(c, 0),
       StringPrototypeCharCodeAt(StringPrototypeToUpperCase(c), 0),
     ],
   );
-  /** @type {number} */
-  let i;
-  /** @type {number} */
-  let char;
+  let i: number;
+  let char: number;
 
   /** @param {string} value */
-  return function (value) {
+  return function (value: string) {
     for (i = 0; i < value.length; i++) {
       char = StringPrototypeCharCodeAt(value, i);
       skipWhitespace(value);
@@ -192,9 +196,9 @@ function buildCaseInsensitiveCommaValueFinder(checkText) {
   };
 
   /** @param value {string} */
-  function hasWord(value) {
+  function hasWord(value: string) {
     for (let j = 0; j < charCodes.length; ++j) {
-      const { 0: cLower, 1: cUpper } = charCodes[j];
+      const { 0: cLower, 1: cUpper } = charCodes[j] as any;
       if (cLower === char || cUpper === char) {
         char = StringPrototypeCharCodeAt(value, ++i);
       } else {
@@ -205,14 +209,14 @@ function buildCaseInsensitiveCommaValueFinder(checkText) {
   }
 
   /** @param value {string} */
-  function skipWhitespace(value) {
+  function skipWhitespace(value: string) {
     while (char === spaceCharCode || char === tabCharCode) {
       char = StringPrototypeCharCodeAt(value, ++i);
     }
   }
 
   /** @param value {string} */
-  function skipUntilComma(value) {
+  function skipUntilComma(value: string) {
     while (char !== commaCharCode && i < value.length) {
       char = StringPrototypeCharCodeAt(value, ++i);
     }
@@ -223,5 +227,4 @@ function buildCaseInsensitiveCommaValueFinder(checkText) {
 internals.buildCaseInsensitiveCommaValueFinder =
   buildCaseInsensitiveCommaValueFinder;
 
-return { _ws, upgradeWebSocket };
-})();
+export { _ws, upgradeWebSocket };

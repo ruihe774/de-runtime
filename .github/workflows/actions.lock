@@ -9,6 +9,8 @@ workflows:
         - 'actions/upload-artifact@v7'
         - 'astral-sh/setup-uv@v10.4.0'
         - 'codecov/codecov-action@v7'
+        - 'denoland/setup-deno@v2'
+        - 'oven-sh/setup-bun@v2'
         - 'swatinem/rust-cache@v2'
         - 'taiki-e/install-action@v2'
         - 'zed-industries/setup-zig@node24'
@@ -45,6 +47,16 @@ dependencies:
         repo_id: 200299178
         uses:
             - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
+    'denoland/setup-deno@v2':
+        ref: 'v2'
+        commit: 'sha1-22d081ff2d3a40755e97629de92e3bcbfa7cf2ed'
+        owner_id: 42048915
+        repo_id: 356423100
+    'oven-sh/setup-bun@v2':
+        ref: 'v2'
+        commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
+        owner_id: 108928776
+        repo_id: 512644635
     'swatinem/rust-cache@v2':
         ref: 'v2'
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
@@ -52,7 +64,7 @@ dependencies:
         repo_id: 298565987
     'taiki-e/install-action@v2':
         ref: 'v2'
-        commit: 'sha1-073e1fd0bc889c9aee68dbaaa927cde1b5653a83'
+        commit: 'sha1-b581dad4aab2de49d9f6c9a8dfadeeef765c8960'
         owner_id: 43724913
         repo_id: 442947557
     'zed-industries/setup-zig@node24':

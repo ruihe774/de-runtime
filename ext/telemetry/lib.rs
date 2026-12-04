@@ -2,15 +2,11 @@
 
 //! Inert stand-in for upstream's OpenTelemetry extension.
 //!
-//! De-runtime does not export telemetry. The crate name, the extension name
-//! and the lazily loaded `ext:deno_telemetry/{telemetry,util}.ts` modules are
-//! kept so that `ext/http`, `ext/fetch` and the runtime bootstrap stay close
-//! to upstream. Tracing and metrics are always disabled.
+//! De-runtime does not export telemetry. The crate and the extension name are
+//! kept so that the runtime bootstrap stays close to upstream. Tracing and
+//! metrics are always disabled and there is no JS for them.
 
-deno_core::extension!(
-  deno_telemetry,
-  lazy_loaded_js = ["telemetry.ts", "util.ts"],
-);
+deno_core::extension!(deno_telemetry,);
 
 /// Bootstrap configuration; always "everything disabled".
 #[derive(Default, Debug, Clone)]

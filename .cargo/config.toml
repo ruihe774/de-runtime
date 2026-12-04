@@ -1,5 +1,10 @@
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static", "-C", "symbol-mangling-version=v0"]
+rustflags = [
+  "-C",
+  "target-feature=+crt-static",
+  "-C",
+  "symbol-mangling-version=v0",
+]
 
 # Cargo evaluates `target.'cfg(...)'` specs against `rustc --print cfg --target
 # <triple>`, whose output always contains `debug_assertions` no matter which
@@ -41,10 +46,7 @@ rustflags = [
 MACOSX_DEPLOYMENT_TARGET = "12.0"
 
 [target.x86_64-apple-darwin]
-rustflags = [
-  "-C",
-  "link-args=-Wl,-fixup_chains",
-]
+rustflags = ["-C", "link-args=-Wl,-fixup_chains"]
 
 [target.aarch64-apple-darwin]
 rustflags = [

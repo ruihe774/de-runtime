@@ -50,7 +50,9 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
   `$DE_RUNTIME_DIR`, else `$XDG_CACHE_HOME/de-runtime`, else `~/.cache/de-runtime`; without any of
   them (no home directory either) the runtime refuses to start.
 - **Debugging:** `--inspect`, `--inspect-brk` and `--inspect-wait` serve the Chrome DevTools Protocol
-  (Chrome's `chrome://inspect`, VS Code), Web Workers included. There is no SIGUSR1 activation.
+  (Chrome's `chrome://inspect`, VS Code), Web Workers included. A debugger can send `Network.enable`
+  on a target to record `fetch()` and WebSocket activity, including headers and captured bodies.
+  Request bodies are captured for `fetch()` only when static (not streamed), and remote module downloads are not recorded. There is no SIGUSR1 activation.
 
 ## Deliberately not included
 
@@ -98,6 +100,7 @@ APIs:
 | `Deno.*` file system, I/O, OS, signals, TCP/TLS | ✅ |
 | `Deno.Command`, `Deno.serve`, `Deno.test` | ✅ |
 | `alert`, `confirm`, `prompt` | ✅ |
+| `Deno.x`: extensions not in Deno, keyed by symbols in `Deno.x.symbols` (`chmod`, `chmodSync`, `chown`, `chownSync` methods of `Deno.FsFile`, e.g. `await file[Deno.x.symbols.chmod](0o600)`) | ✅ |
 | Web Storage (`localStorage`, `sessionStorage`, `Storage`) | ❌ Just write to a file instead. |
 | Node APIs (`process`, `Buffer`) | ❌ Use Deno or Web APIs instead. |
 | KV, cron, Cache API, Deploy tunnel | ❌ No vendor lock-in. |

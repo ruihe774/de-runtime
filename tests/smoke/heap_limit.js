@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // The heap limit follows the system memory (as upstream), not V8's browser-tab
 // default of about 1.4 GB, in the main worker and in Web Workers. V8's
 // verbose GC trace reports the room left per isolate ("Memory allocator ...
@@ -13,15 +14,13 @@ if (total < 12 * GB) {
   const out = await new Deno.Command(Deno.execPath(), {
     args: ["eval", "--v8-flags=--expose-gc,--trace-gc-verbose", script],
   }).output();
-  const trace = new TextDecoder().decode(out.stdout) +
-    new TextDecoder().decode(out.stderr);
+  const trace =
+    new TextDecoder().decode(out.stdout) + new TextDecoder().decode(out.stderr);
   // [pid:isolate] Memory allocator, used: N KB, available: N KB
   const available = new Map();
-  for (
-    const [, isolate, kb] of trace.matchAll(
-      /\[\d+:(0x[0-9a-f]+)\] Memory allocator,\s+used:\s+\d+ KB, available:\s+(\d+) KB/g,
-    )
-  ) {
+  for (const [, isolate, kb] of trace.matchAll(
+    /\[\d+:(0x[0-9a-f]+)\] Memory allocator,\s+used:\s+\d+ KB, available:\s+(\d+) KB/g,
+  )) {
     available.set(isolate, Math.max(available.get(isolate) ?? 0, Number(kb)));
   }
   const small = [...available.values()].filter((kb) => kb * 1024 < 2 * GB);

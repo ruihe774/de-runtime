@@ -39,6 +39,7 @@ use deno_permissions::PermissionsContainer;
 use deno_tls::RootCertStoreProvider;
 use deno_web::BlobStoreTrait;
 use deno_web::InMemoryBroadcastChannel;
+use deno_web::InspectorNetwork;
 use log::debug;
 
 use crate::BootstrapOptions;
@@ -234,17 +235,6 @@ pub struct WorkerOptions {
   /// V8 snapshot that should be loaded on startup.
   pub startup_snapshot: Option<&'static [u8]>,
 
-  /// `(specifier, source)` pairs for `lazy_loaded_js` files that were not
-  /// consumed during snapshot creation. Emitted by the snapshot build script.
-  pub residual_lazy_js_sources: &'static [(&'static str, &'static str)],
-
-  /// `(specifier, source)` pairs for `lazy_loaded_esm` files that were not
-  /// consumed during snapshot creation. Emitted by the snapshot build script.
-  pub residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
-
-  /// Should op registration be skipped?
-  pub skip_op_registration: bool,
-
   /// Optional isolate creation parameters, such as heap limits.
   pub create_params: Option<v8::CreateParams>,
 
@@ -278,7 +268,6 @@ impl Default for WorkerOptions {
       create_web_worker_cb: Arc::new(|_| {
         unimplemented!("web workers are not supported")
       }),
-      skip_op_registration: false,
       seed: None,
       unsafely_ignore_certificate_errors: Default::default(),
       should_break_on_first_statement: Default::default(),
@@ -287,8 +276,6 @@ impl Default for WorkerOptions {
       format_js_error_fn: Default::default(),
       extensions: Default::default(),
       startup_snapshot: Default::default(),
-      residual_lazy_js_sources: &[],
-      residual_lazy_esm_sources: &[],
       create_params: Default::default(),
       bootstrap: Default::default(),
       stdio: Default::default(),
@@ -435,10 +422,7 @@ impl MainWorker {
       common_runtime(CommonRuntimeOptions {
         module_loader: services.module_loader.clone(),
         startup_snapshot: options.startup_snapshot,
-        residual_lazy_js_sources: options.residual_lazy_js_sources,
-        residual_lazy_esm_sources: options.residual_lazy_esm_sources,
         create_params: options.create_params,
-        skip_op_registration: options.skip_op_registration,
         shared_array_buffer_store: services.shared_array_buffer_store,
         compiled_wasm_module_store: services.compiled_wasm_module_store,
         extensions,
@@ -558,7 +542,10 @@ impl MainWorker {
         options.should_break_on_first_statement
           || options.should_wait_for_inspector_session,
       );
-      js_runtime.op_state().borrow_mut().put(inspector_url);
+      let op_state = js_runtime.op_state();
+      let mut state = op_state.borrow_mut();
+      state.put(inspector_url);
+      state.put(InspectorNetwork(js_runtime.inspector()));
     }
 
     let (
@@ -981,10 +968,7 @@ fn common_extensions(
 struct CommonRuntimeOptions {
   module_loader: Rc<dyn ModuleLoader>,
   startup_snapshot: Option<&'static [u8]>,
-  residual_lazy_js_sources: &'static [(&'static str, &'static str)],
-  residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
   create_params: Option<v8::CreateParams>,
-  skip_op_registration: bool,
   shared_array_buffer_store: Option<SharedArrayBufferStore>,
   compiled_wasm_module_store: Option<CompiledWasmModuleStore>,
   extensions: Vec<Extension>,
@@ -1000,10 +984,7 @@ fn common_runtime(opts: CommonRuntimeOptions) -> JsRuntime {
   let js_runtime = JsRuntime::new(RuntimeOptions {
     module_loader: Some(opts.module_loader),
     startup_snapshot: opts.startup_snapshot,
-    residual_lazy_js_sources: opts.residual_lazy_js_sources,
-    residual_lazy_esm_sources: opts.residual_lazy_esm_sources,
     create_params: opts.create_params,
-    skip_op_registration: opts.skip_op_registration,
     shared_array_buffer_store: opts.shared_array_buffer_store,
     compiled_wasm_module_store: opts.compiled_wasm_module_store,
     extensions: opts.extensions,
@@ -1060,8 +1041,6 @@ pub fn create_permissions_stack_trace_callback()
 
 pub struct UnconfiguredRuntimeOptions {
   pub startup_snapshot: &'static [u8],
-  pub residual_lazy_js_sources: &'static [(&'static str, &'static str)],
-  pub residual_lazy_esm_sources: &'static [(&'static str, &'static str)],
   pub create_params: Option<v8::CreateParams>,
   pub shared_array_buffer_store: Option<SharedArrayBufferStore>,
   pub compiled_wasm_module_store: Option<CompiledWasmModuleStore>,
@@ -1085,10 +1064,7 @@ impl UnconfiguredRuntime {
     let js_runtime = common_runtime(CommonRuntimeOptions {
       module_loader: module_loader.clone(),
       startup_snapshot: Some(options.startup_snapshot),
-      residual_lazy_js_sources: options.residual_lazy_js_sources,
-      residual_lazy_esm_sources: options.residual_lazy_esm_sources,
       create_params: options.create_params,
-      skip_op_registration: true,
       shared_array_buffer_store: options.shared_array_buffer_store,
       compiled_wasm_module_store: options.compiled_wasm_module_store,
       extensions,

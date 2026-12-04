@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // `--allow-net=:PORT` and `--deny-net=:PORT` cover the local hosts on that
 // port: the flags are expanded before the permission is built (as upstream).
 try {

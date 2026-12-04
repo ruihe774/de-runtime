@@ -1,10 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-(function () {
-const { primordials } = __bootstrap;
-const {
-  ObjectFreeze,
-} = primordials;
+import { primordials } from "ext:core/mod.js";
+const { ObjectFreeze } = primordials;
 
 const version = {
   deno: "",
@@ -13,9 +10,9 @@ const version = {
 };
 
 function setVersions(
-  denoVersion,
-  v8Version,
-  tsVersion,
+  denoVersion: string,
+  v8Version: string,
+  tsVersion: string,
 ) {
   version.deno = denoVersion;
   version.v8 = v8Version;
@@ -24,5 +21,4 @@ function setVersions(
   ObjectFreeze(version);
 }
 
-return { setVersions, version };
-})();
+export { setVersions, version };

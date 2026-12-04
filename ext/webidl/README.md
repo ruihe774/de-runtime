@@ -7,13 +7,11 @@ Spec: https://webidl.spec.whatwg.org/
 
 ## Usage Example
 
-From javascript, include the extension's source, and assign the following to the
+From javascript, import the extension's modules, and assign the following to the
 global scope:
 
 ```javascript
-import { core } from "ext:core/mod.js";
-
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
+import * as webidl from "ext:deno_webidl/00_webidl.js";
 Object.defineProperty(globalThis, webidl.brand, {
   value: webidl.brand,
   enumerable: false,

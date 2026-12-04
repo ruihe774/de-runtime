@@ -15,7 +15,7 @@ use crate::*;
 
 #[test]
 fn will_snapshot() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime.execute_script("a.js", "a = 1 + 2").unwrap();
@@ -34,7 +34,7 @@ fn will_snapshot() {
 
 #[test]
 fn will_snapshot2() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let startup_data = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime.execute_script("a.js", "let a = 1 + 2").unwrap();
@@ -72,7 +72,7 @@ fn will_snapshot2() {
 
 #[test]
 fn test_snapshot_callbacks() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime
@@ -133,6 +133,7 @@ if (SharedArrayBufferPrototypeGetByteLength(sab) !== 4) {
 /// that destructure it at IIFE evaluation time get the real constructor.
 #[test]
 fn shared_array_buffer_available_during_snapshot() {
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime
@@ -182,6 +183,7 @@ if (!Deno.core.isSharedArrayBuffer(sab)) {
 
 #[test]
 fn shared_array_buffer_primordial_from_snapshot() {
+  super::isolated_snapshot_test!();
   let snapshot = {
     let runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime.snapshot()
@@ -222,7 +224,7 @@ if (SharedArrayBufferPrototypeGetByteLength(sliced) !== 4) {
 
 #[test]
 fn test_from_snapshot() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime.execute_script("a.js", "a = 1 + 2").unwrap();
@@ -242,12 +244,11 @@ fn test_from_snapshot() {
 /// Smoke test for create_snapshot.
 #[test]
 fn test_snapshot_creator() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let output = create_snapshot(
     CreateSnapshotOptions {
       cargo_manifest_dir: "",
       startup_snapshot: None,
-      skip_op_registration: false,
       extension_transpiler: None,
       extensions: vec![],
       with_runtime_cb: Some(Box::new(|runtime| {
@@ -271,7 +272,7 @@ fn test_snapshot_creator() {
 
 #[test]
 fn test_snapshot_creator_warmup() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let counter = Rc::new(RefCell::new(0));
 
   let c = counter.clone();
@@ -279,7 +280,6 @@ fn test_snapshot_creator_warmup() {
     CreateSnapshotOptions {
       cargo_manifest_dir: "",
       startup_snapshot: None,
-      skip_op_registration: false,
       extensions: vec![],
       extension_transpiler: None,
       with_runtime_cb: Some(Box::new(move |runtime| {
@@ -309,7 +309,7 @@ fn test_snapshot_creator_warmup() {
 
 #[test]
 fn es_snapshot() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   fn create_module(
     runtime: &mut JsRuntime,
     i: usize,
@@ -466,7 +466,7 @@ fn es_snapshot() {
 
 #[test]
 pub(crate) fn es_snapshot_without_runtime_module_loader() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let startup_data = {
     deno_core::extension!(
       module_snapshot,
@@ -539,7 +539,7 @@ pub(crate) fn es_snapshot_without_runtime_module_loader() {
 
 #[test]
 pub fn snapshot_with_additional_extensions() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   #[op2]
   #[string]
   fn op_before() -> String {
@@ -598,92 +598,187 @@ pub fn snapshot_with_additional_extensions() {
   }
 }
 
-#[test]
-fn lazy_loaded_esm_not_snapshotted_but_metadata_survives() {
-  let _snapshot_lock = super::snapshot_test_lock();
-  let snapshot = {
-    deno_core::extension!(
-      test_ext,
-      lazy_loaded_esm =
-        ["custom:lazy_mod" = { source = "export const value = 'lazy';" },]
-    );
+#[op2(fast)]
+fn op_fast_probe(a: i32) -> i32 {
+  a + 1
+}
 
-    let runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
-      extensions: vec![test_ext::init()],
+deno_core::extension!(fast_probe_ext, ops = [op_fast_probe]);
+
+/// Functions captured by JS baked into a snapshot keep their fast-call
+/// overloads: the overload `Foreign` points at the `CFunction` in the op
+/// context, which `OpCtx::external_references` registers, so the reference
+/// resolves to the loading runtime's op context. The snapshot is taken without
+/// op metrics and loaded with them, so the fast call reaching the metrics
+/// variant also shows that the slot is resolved against the new op context.
+#[test]
+fn fast_calls_survive_snapshot() {
+  super::isolated_snapshot_test!();
+  let snapshot = {
+    let mut runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
+      extensions: vec![fast_probe_ext::init()],
       ..Default::default()
     });
-
+    runtime
+      .execute_script(
+        "a.js",
+        "globalThis.probe = ((op) => (x) => op(x))(Deno.core.ops.op_fast_probe)",
+      )
+      .unwrap();
     runtime.snapshot()
   };
-
   let snapshot = Box::leak(snapshot);
 
-  // The source is already embedded in the residual source table passed to the
-  // runtime below. Keep its external-string slot for snapshot index alignment,
-  // but do not duplicate its bytes in the snapshot sidecar.
-  {
-    let (_, sidecar) = crate::runtime::snapshot::deconstruct(snapshot);
-    assert_eq!(
-      sidecar.snapshot_data.external_strings.last().copied(),
-      Some(&[][..])
-    );
-  }
-
-  // When loading from the snapshot, the lazy ESM module should NOT
-  // be in the module map (not compiled/instantiated), but the metadata
-  // should be present in known_lazy_esm.
-  deno_core::extension!(
-    test_ext,
-    lazy_loaded_esm =
-      ["custom:lazy_mod" = { source = "export const value = 'lazy';" },]
-  );
-
+  let sources = Rc::new(RefCell::new(vec![]));
+  let sources_clone = sources.clone();
   let mut runtime = JsRuntime::new(RuntimeOptions {
     startup_snapshot: Some(snapshot),
-    extensions: vec![test_ext::init()],
+    extensions: vec![fast_probe_ext::init()],
+    op_metrics_factory_fn: Some(Box::new(move |_, _, op| {
+      if op.name != "op_fast_probe" {
+        return None;
+      }
+      let sources = sources_clone.clone();
+      Some(Rc::new(move |_, event, source| {
+        if event == OpMetricsEvent::Dispatched {
+          sources.borrow_mut().push(source);
+        }
+      }))
+    })),
     ..Default::default()
   });
-
-  // Verify: module is NOT in the module map
-  {
-    let module_map = runtime.main_realm().0.module_map();
-    assert!(
-      module_map
-        .get_id("custom:lazy_mod", RequestedModuleType::None)
-        .is_none(),
-      "lazy_loaded_esm module should NOT be in the snapshot module map"
-    );
-  }
-
-  // Verify: module IS known as a lazy ESM
-  {
-    let module_map = runtime.main_realm().0.module_map();
-    assert!(
-      module_map.has_lazy_esm_source("custom:lazy_mod"),
-      "lazy_loaded_esm module should be in known_lazy_esm metadata"
-    );
-  }
-
-  // Verify: the module can be loaded on first access
   runtime
     .execute_script(
-      "test.js",
+      "check.js",
       r#"
-      const mod = Deno.core.createLazyLoader("custom:lazy_mod")();
-      if (mod.value !== "lazy") throw new Error("expected 'lazy', got " + mod.value);
-      Deno.core.print("lazy ESM survived snapshot without being snapshotted\n");
+      let sum = 0;
+      for (let i = 0; i < 200_000; i++) sum += probe(i);
+      if (sum !== 200_000 * 200_001 / 2) throw new Error(`bad sum ${sum}`);
       "#,
     )
     .unwrap();
+  let sources = sources.borrow();
+  let fast = sources
+    .iter()
+    .filter(|s| **s == OpMetricsSource::Fast)
+    .count();
+  assert_eq!(sources.first(), Some(&OpMetricsSource::Slow));
+  assert!(fast > 0, "no fast call in {} calls", sources.len());
+}
 
-  // After loading, the module IS in the module map
-  {
-    let module_map = runtime.main_realm().0.module_map();
-    assert!(
-      module_map
-        .get_id("custom:lazy_mod", RequestedModuleType::None)
-        .is_some(),
-      "lazy_loaded_esm module should now be in the module map after loading"
-    );
+struct FastProbeObj {
+  value: std::cell::Cell<i32>,
+}
+
+// SAFETY: holds no GC references.
+unsafe impl GarbageCollected for FastProbeObj {
+  fn trace(&self, _visitor: &mut v8::cppgc::Visitor) {}
+
+  fn get_name(&self) -> &'static std::ffi::CStr {
+    c"FastProbeObj"
+  }
+}
+
+#[op2]
+impl FastProbeObj {
+  #[constructor]
+  #[cppgc]
+  fn new(value: i32) -> FastProbeObj {
+    FastProbeObj {
+      value: std::cell::Cell::new(value),
+    }
+  }
+
+  #[fast]
+  #[getter]
+  fn value(&self) -> i32 {
+    self.value.get()
+  }
+
+  #[fast]
+  #[setter]
+  fn value(&self, value: i32) {
+    self.value.set(value)
+  }
+}
+
+deno_core::extension!(fast_accessor_ext, objects = [FastProbeObj]);
+
+/// `#[fast]` getters and setters of objects baked into a snapshot get fast
+/// calls too: TurboFan inlines the accessor call and turns it into a fast API
+/// call, through the overload registered by `OpCtx::external_references`.
+/// The snapshot holds the class only: the snapshot creator cannot serialize
+/// cppgc-wrapped instances.
+#[test]
+fn fast_accessors_survive_snapshot() {
+  super::isolated_snapshot_test!();
+  let snapshot = {
+    let mut runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
+      extensions: vec![fast_accessor_ext::init()],
+      ..Default::default()
+    });
+    runtime
+      .execute_script(
+        "a.js",
+        "globalThis.FastProbeObj = Deno.core.ops.FastProbeObj",
+      )
+      .unwrap();
+    runtime.snapshot()
+  };
+  let snapshot = Box::leak(snapshot);
+
+  let sources = Rc::new(RefCell::new(vec![]));
+  let sources_clone = sources.clone();
+  let mut runtime = JsRuntime::new(RuntimeOptions {
+    startup_snapshot: Some(snapshot),
+    extensions: vec![fast_accessor_ext::init()],
+    op_metrics_factory_fn: Some(Box::new(move |_, _, op| {
+      if op.name != "value" {
+        return None;
+      }
+      let accessor = op.accessor_type;
+      let sources = sources_clone.clone();
+      Some(Rc::new(move |_, event, source| {
+        if event == OpMetricsEvent::Dispatched {
+          sources.borrow_mut().push((accessor, source));
+        }
+      }))
+    })),
+    ..Default::default()
+  });
+  runtime
+    .execute_script(
+      "check.js",
+      r#"
+      // Inside a function: TurboFan did not inline the accessors of a
+      // top-level loop compiled on stack replacement.
+      function run(obj) {
+        let sum = 0;
+        for (let i = 0; i < 50_000; i++) {
+          obj.value = i;
+          sum += obj.value;
+        }
+        return sum;
+      }
+      const obj = new FastProbeObj(0);
+      for (let k = 0; k < 10; k++) {
+        const sum = run(obj);
+        if (sum !== 49_999 * 50_000 / 2) throw new Error(`bad sum ${sum}`);
+      }
+      "#,
+    )
+    .unwrap();
+  let sources = sources.borrow();
+  for (accessor, kind) in [
+    (AccessorType::Getter, "getter"),
+    (AccessorType::Setter, "setter"),
+  ] {
+    let calls = sources.iter().filter(|(a, _)| *a == accessor);
+    let fast = calls
+      .clone()
+      .filter(|(_, s)| *s == OpMetricsSource::Fast)
+      .count();
+    assert_eq!(calls.count(), 500_000, "{kind}");
+    assert!(fast > 0, "no fast {kind} call");
   }
 }

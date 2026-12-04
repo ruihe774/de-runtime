@@ -3,16 +3,31 @@
 use std::path::Path;
 
 use de_transpile::MediaType;
+use de_transpile::Options;
 use deno_core::ModuleCodeString;
 use deno_core::ModuleName;
 use deno_core::SourceMapData;
 use deno_error::JsErrorBox;
 
+/// The `extension_transpiler` of the snapshot: the runtime's own sources are
+/// ES modules written in TypeScript or JavaScript; their types are stripped.
+///
+/// The name is the specifier (`ext:<ext>/x.js`), which stays `.js` for a `.ts`
+/// file on purpose (stack traces keep the names). It therefore cannot say what
+/// the file is, and the on-disk path is deliberately not passed down (it would
+/// put build-machine paths into the snapshot). Every `ext:` source is parsed as
+/// TypeScript instead, which accepts the plain JavaScript ones as well.
 pub fn maybe_transpile_source(
   name: ModuleName,
   source: ModuleCodeString,
 ) -> Result<(ModuleCodeString, Option<SourceMapData>), JsErrorBox> {
   let media_type = MediaType::from_path(Path::new(&name));
+  let media_type = match media_type {
+    MediaType::JavaScript | MediaType::Mjs if name.starts_with("ext:") => {
+      MediaType::TypeScript
+    }
+    other => other,
+  };
 
   match media_type {
     MediaType::TypeScript => {}
@@ -27,11 +42,12 @@ pub fn maybe_transpile_source(
 
   let transpiled = de_transpile::transpile(
     &name,
-    &source,
+    source.as_str(),
     media_type,
-    &de_transpile::Options {
-      decorators: de_transpile::Decorators::Preserve,
+    &Options {
       source_map: cfg!(debug_assertions),
+      ascii_only: true,
+      ..Default::default()
     },
   )
   .map_err(JsErrorBox::from_err)?;
@@ -39,4 +55,50 @@ pub fn maybe_transpile_source(
   let maybe_source_map: Option<SourceMapData> =
     transpiled.source_map.map(|sm| sm.into_bytes().into());
   Ok((transpiled.code.into(), maybe_source_map))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn transpile(name: &'static str, source: &'static str) -> String {
+    let (code, _) = maybe_transpile_source(
+      ModuleName::from_static(name),
+      ModuleCodeString::from_static(source),
+    )
+    .unwrap();
+    code.as_str().to_string()
+  }
+
+  #[test]
+  fn strips_types_of_ext_sources_named_js() {
+    let code = transpile(
+      "ext:deno_test/x.js",
+      "export function f(a: number, b?: string): any { return a; }\n\
+       class C { declare x: number; }\n",
+    );
+    assert!(!code.contains(": number"), "{code}");
+    assert!(!code.contains("b?"), "{code}");
+    assert!(!code.contains("declare"), "{code}");
+  }
+
+  #[test]
+  fn plain_javascript_ext_sources_still_transpile() {
+    let code = transpile("ext:deno_test/x.js", "export const a = 1;\n");
+    assert!(code.contains("export const a = 1"), "{code}");
+  }
+
+  #[test]
+  fn output_is_ascii() {
+    // The snapshot only accepts 7-bit ASCII sources.
+    let code =
+      transpile("ext:deno_test/x.js", "export const s = \"\\u00e9\";\n");
+    assert!(code.is_ascii(), "{code}");
+  }
+
+  #[test]
+  fn other_javascript_is_left_alone() {
+    let code = transpile("file:///x.js", "const a = 1 /* kept */;\n");
+    assert_eq!(code, "const a = 1 /* kept */;\n");
+  }
 }

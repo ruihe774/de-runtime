@@ -31,14 +31,13 @@ import {
   quiet,
   rest,
   runGitDiff,
-  runPy,
   TestExpectation,
   updateManifest,
   wptreport,
 } from "./runner/utils.ts";
 import { pooledMap } from "@std/async/pool";
 import { blue, bold, green, red, yellow } from "@std/fmt/colors";
-import { writeAll, writeAllSync } from "@std/io/write-all";
+import { writeAllSync } from "@std/io/write-all";
 import { saveExpectation } from "./runner/utils.ts";
 
 class TestFilter {
@@ -179,9 +178,13 @@ function prune() {
 }
 
 function isLeafExpectation(e: unknown): e is boolean | TestExpectation {
-  return typeof e === "boolean" ||
-    (typeof e === "object" && e !== null && !Array.isArray(e) &&
-      ("expectedFailures" in e || "ignore" in e || "flaky" in e));
+  return (
+    typeof e === "boolean" ||
+    (typeof e === "object" &&
+      e !== null &&
+      !Array.isArray(e) &&
+      ("expectedFailures" in e || "ignore" in e || "flaky" in e))
+  );
 }
 
 interface TestToRun {
@@ -233,10 +236,7 @@ Options:
   const startTime = Date.now();
   const expectation = getExpectation();
   const filter = new TestFilter(rest);
-  const tests = discoverTestsToRun(
-    filter,
-    expectation,
-  );
+  const tests = discoverTestsToRun(filter, expectation);
   assertAllExpectationsHaveTests(expectation, tests, filter);
   const cores = navigator.hardwareConcurrency;
   console.log(`Going to run ${tests.length} test files on ${cores} cores.`);
@@ -260,11 +260,13 @@ Options:
           inspectBrk,
           getTestTimeout(test),
         );
-        const isFlaky = typeof test.expectation === "object" &&
-          test.expectation !== null && test.expectation.flaky === true;
+        const isFlaky =
+          typeof test.expectation === "object" &&
+          test.expectation !== null &&
+          test.expectation.flaky === true;
         if (isFlaky) {
-          const isFileLevelFailure = result.status !== 0 ||
-            result.harnessStatus === null;
+          const isFileLevelFailure =
+            result.status !== 0 || result.harnessStatus === null;
           const analysis = analyzeTestResult(result, test.expectation);
           const hasFailed = isFileLevelFailure || analysis.failedCount > 0;
           if (hasFailed) {
@@ -281,14 +283,14 @@ Options:
                 inspectBrk,
                 getTestTimeout(test),
               );
-              const retryFileLevelFailure = retryResult.status !== 0 ||
-                retryResult.harnessStatus === null;
+              const retryFileLevelFailure =
+                retryResult.status !== 0 || retryResult.harnessStatus === null;
               const retryAnalysis = analyzeTestResult(
                 retryResult,
                 test.expectation,
               );
-              const retryFailed = retryFileLevelFailure ||
-                retryAnalysis.failedCount > 0;
+              const retryFailed =
+                retryFileLevelFailure || retryAnalysis.failedCount > 0;
               if (!retryFailed) {
                 console.log(
                   yellow(
@@ -324,7 +326,7 @@ Options:
         file: result.test.path,
         name:
           Object.fromEntries(result.test.options.script_metadata ?? []).title ??
-            null,
+          null,
         cases: result.result.cases.map((case_) => ({
           name: case_.name,
           passed: case_.passed,
@@ -379,11 +381,12 @@ async function generateWptReport(
   const runInfo = await generateRunInfo();
   const reportResults = [];
   for (const { test, result } of results) {
-    const status = result.status !== 0
-      ? "CRASH"
-      : result.harnessStatus?.status === 0
-      ? "OK"
-      : "ERROR";
+    const status =
+      result.status !== 0
+        ? "CRASH"
+        : result.harnessStatus?.status === 0
+          ? "OK"
+          : "ERROR";
     let message;
     if (result.harnessStatus === null && result.status === 0) {
       // If the only error is the event loop running out of tasks, using stderr
@@ -420,15 +423,16 @@ async function generateWptReport(
       message: escapeLoneSurrogates(message),
       duration: result.duration,
       expected: status === "OK" ? undefined : "OK",
-      "known_intermittent": [],
+      // deno-lint-ignore camelcase
+      known_intermittent: [],
     };
     reportResults.push(reportResult);
   }
   return {
-    "run_info": runInfo,
-    "time_start": startTime,
-    "time_end": endTime,
-    "results": reportResults,
+    run_info: runInfo,
+    time_start: startTime,
+    time_end: endTime,
+    results: reportResults,
   };
 }
 
@@ -457,7 +461,8 @@ function assertAllExpectationsHaveTests(
       if (isLeafExpectation(expectation) && key !== "ignore") {
         // Skip ignored tests — they are intentionally excluded from testsToRun
         if (
-          !noIgnore && typeof expectation === "object" &&
+          !noIgnore &&
+          typeof expectation === "object" &&
           (expectation as TestExpectation).ignore === true
         ) {
           continue;
@@ -586,7 +591,8 @@ function newExpectation(
   const flakyTests = new Set<string>();
   for (const { test } of results) {
     if (
-      typeof test.expectation === "object" && test.expectation !== null &&
+      typeof test.expectation === "object" &&
+      test.expectation !== null &&
       test.expectation.flaky === true
     ) {
       flakyTests.add(test.path);
@@ -671,10 +677,7 @@ function reportFinal(
       failedCount,
       expectedFailedButPassed,
       expectedFailedAndFailedCount,
-    } = analyzeTestResult(
-      result,
-      test.expectation,
-    );
+    } = analyzeTestResult(result, test.expectation);
     if (result.status !== 0 || result.harnessStatus === null) {
       if (test.expectation === false) {
         finalExpectedFailedAndFailedCount += 1;
@@ -713,9 +716,7 @@ function reportFinal(
     console.log(`\nfile failures:\n`);
   }
   for (const result of finalFailedFiles) {
-    console.log(
-      `        ${JSON.stringify(result)}`,
-    );
+    console.log(`        ${JSON.stringify(result)}`);
   }
   if (finalExpectedFailedButPassedTests.length > 0) {
     console.log(`\nexpected test failures that passed:\n`);
@@ -732,8 +733,8 @@ function reportFinal(
     console.log(`        ${JSON.stringify(result)}`);
   }
 
-  const failed = (finalFailedCount > 0) ||
-    (finalExpectedFailedButPassedFiles.length > 0);
+  const failed =
+    finalFailedCount > 0 || finalExpectedFailedButPassedFiles.length > 0;
 
   console.log(
     `final result: ${
@@ -762,14 +763,15 @@ function analyzeTestResult(
   expectedFailedButPassedCount: number;
   expectedFailedAndFailedCount: number;
 } {
-  const isFlaky = typeof expectation === "object" &&
-    expectation.flaky === true;
+  const isFlaky = typeof expectation === "object" && expectation.flaky === true;
   const failed = result.cases.filter(
     (t) => !getExpectFailForCase(expectation, t.name) && !t.passed,
   );
-  const expectedFailedButPassed = isFlaky ? [] : result.cases.filter(
-    (t) => getExpectFailForCase(expectation, t.name) && t.passed,
-  );
+  const expectedFailedButPassed = isFlaky
+    ? []
+    : result.cases.filter(
+        (t) => getExpectFailForCase(expectation, t.name) && t.passed,
+      );
   const expectedFailedButPassedCount = expectedFailedButPassed.length;
   const failedCount = failed.length + expectedFailedButPassedCount;
   const expectedFailedAndFailedCount = result.cases.filter(
@@ -799,9 +801,10 @@ function reportVariation(
     }
 
     const expectFail = expectation === false;
-    const failReason = result.status !== 0
-      ? "runner failed during test"
-      : "the event loop run out of tasks during the test";
+    const failReason =
+      result.status !== 0
+        ? "runner failed during test"
+        : "the event loop run out of tasks during the test";
     console.log(
       `file result: ${
         expectFail ? yellow("failed (expected)") : red("failed")
@@ -845,9 +848,9 @@ function reportVariation(
   console.log(
     `file result: ${
       failedCount > 0 ? red("failed") : green("ok")
-    }. ${passedCount} passed; ${failedCount} failed; ${expectedFailedAndFailedCount} expected failure; total ${totalCount} (${
-      formatDuration(result.duration)
-    })`,
+    }. ${passedCount} passed; ${failedCount} failed; ${expectedFailedAndFailedCount} expected failure; total ${totalCount} (${formatDuration(
+      result.duration,
+    )})`,
   );
 }
 
@@ -858,7 +861,9 @@ function createReportTestCase(expectation: boolean | TestExpectation) {
     switch (status) {
       case 0:
         if (expectFail) {
-          simpleMessage += green("ok") + " " +
+          simpleMessage +=
+            green("ok") +
+            " " +
             red("(previously failed—update expectations.json)");
         } else {
           simpleMessage += green("ok");
@@ -910,11 +915,9 @@ function discoverTestsToRun(
   ) {
     for (const [key, entry] of Object.entries(parentFolder)) {
       if (Array.isArray(entry)) {
-        for (
-          const [path, options] of entry.slice(
-            1,
-          ) as ManifestTestVariation[]
-        ) {
+        for (const [path, options] of entry.slice(
+          1,
+        ) as ManifestTestVariation[]) {
           // Test keys ending with ".html" include their own html boilerplate.
           // Test keys ending with ".js" will have the necessary boilerplate generated and
           // the manifest path will contain the full path to the generated html test file.
@@ -964,7 +967,8 @@ function discoverTestsToRun(
                 "test entry's `ignore` key must be a boolean",
               );
               if (
-                (expectation as TestExpectation).ignore === true && !noIgnore
+                (expectation as TestExpectation).ignore === true &&
+                !noIgnore
               ) {
                 continue;
               }

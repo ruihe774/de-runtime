@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Module loader details: `with { type: "text" | "bytes" }`, redirects and
 // content types of remote modules. Serves its own modules from a local server.
 import { assert, assertEquals, toFileUrl } from "./assert.ts";
@@ -7,17 +8,31 @@ const server = Deno.serve({ port: 0, onListen() {} }, (req) => {
   const js = { "content-type": "text/javascript" };
   switch (url.pathname) {
     case "/start.js": // redirects: relative imports resolve against /real/
-      return new Response(null, { status: 302, headers: { location: "/real/mod.js" } });
+      return new Response(null, {
+        status: 302,
+        headers: { location: "/real/mod.js" },
+      });
     case "/real/mod.js":
-      return new Response('import { dep } from "./dep.js"; export default dep;', { headers: js });
+      return new Response(
+        'import { dep } from "./dep.js"; export default dep;',
+        { headers: js },
+      );
     case "/real/dep.js":
-      return new Response('export const dep = "from real/dep.js";', { headers: js });
+      return new Response('export const dep = "from real/dep.js";', {
+        headers: js,
+      });
     case "/page.html": // not a module
-      return new Response("export const x = 1;", { headers: { "content-type": "text/html" } });
+      return new Response("export const x = 1;", {
+        headers: { "content-type": "text/html" },
+      });
     case "/plain.js": // text/plain falls back to the extension
-      return new Response("export default 'plain ok';", { headers: { "content-type": "text/plain" } });
+      return new Response("export default 'plain ok';", {
+        headers: { "content-type": "text/plain" },
+      });
     case "/data.txt":
-      return new Response("\ufeffremote text", { headers: { "content-type": "text/plain" } });
+      return new Response("\ufeffremote text", {
+        headers: { "content-type": "text/plain" },
+      });
     // What the download sends (esm.sh and others pick a build from it).
     case "/user-agent.js":
       return new Response(
@@ -40,10 +55,7 @@ assertEquals(
 // A 404 is "Module not found", like a missing local module.
 let notFound = "";
 await import(`${base}/missing.js`).catch((e) => (notFound = String(e)));
-assertEquals(
-  notFound,
-  `TypeError: Module not found "${base}/missing.js".`,
-);
+assertEquals(notFound, `TypeError: Module not found "${base}/missing.js".`);
 
 let error = "";
 await import(`${base}/page.html`).catch((e) => (error = String(e)));
@@ -61,7 +73,9 @@ assertEquals(
 );
 // `bytes` needs --unstable-raw-imports.
 let bytesError = "";
-await import(textUrl, { with: { type: "bytes" } }).catch((e) => (bytesError = String(e)));
+await import(textUrl, { with: { type: "bytes" } }).catch(
+  (e) => (bytesError = String(e)),
+);
 assert(bytesError.includes("not a valid module type"), bytesError);
 
 Deno.removeSync(dir, { recursive: true });

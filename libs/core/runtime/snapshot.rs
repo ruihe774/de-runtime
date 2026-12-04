@@ -127,9 +127,6 @@ pub struct CreateSnapshotOptions {
   /// Passed to: [`RuntimeOptions::startup_snapshot`]
   pub startup_snapshot: Option<&'static [u8]>,
 
-  /// Passed to [`RuntimeOptions::skip_op_registration`] while initializing the snapshot runtime.
-  pub skip_op_registration: bool,
-
   /// Extensions to include within the generated snapshot.
   ///
   /// Passed to [`RuntimeOptions::extensions`]
@@ -152,11 +149,6 @@ pub struct CreateSnapshotOutput {
   /// Any files marked as LoadedFromFsDuringSnapshot are collected here and should be
   /// printed as 'cargo:rerun-if-changed' lines from your build script.
   pub files_loaded_during_snapshot: Vec<PathBuf>,
-
-  /// Specifiers of `lazy_loaded_esm` / `lazy_loaded_js` files whose source
-  /// was compiled into the snapshot during snapshot creation. Callers can use
-  /// this to avoid re-embedding those sources in the final binary.
-  pub consumed_lazy_specifiers: Vec<String>,
 
   /// The resulting snapshot file's bytes.
   pub output: Box<[u8]>,
@@ -218,7 +210,6 @@ pub fn create_snapshot(
     startup_snapshot: create_snapshot_options.startup_snapshot,
     extensions: create_snapshot_options.extensions,
     extension_transpiler: create_snapshot_options.extension_transpiler,
-    skip_op_registration: create_snapshot_options.skip_op_registration,
     ..Default::default()
   });
 
@@ -241,7 +232,6 @@ pub fn create_snapshot(
     with_runtime_cb(&mut js_runtime);
   }
 
-  let consumed_lazy_specifiers = js_runtime.consumed_lazy_specifiers();
   let mut snapshot = js_runtime.snapshot();
   if let Some(warmup_script) = warmup_script {
     let leaked_snapshot = Box::leak(snapshot);
@@ -255,7 +245,6 @@ pub fn create_snapshot(
     let mut js_runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
       startup_snapshot: Some(leaked_snapshot),
       extensions: warmup_exts,
-      skip_op_registration: true,
       ..Default::default()
     });
 
@@ -294,7 +283,6 @@ pub fn create_snapshot(
 
   Ok(CreateSnapshotOutput {
     files_loaded_during_snapshot,
-    consumed_lazy_specifiers,
     output: snapshot,
   })
 }

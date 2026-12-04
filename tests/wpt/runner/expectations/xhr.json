@@ -125,7 +125,6 @@
   "idlharness.any.html": {
     "expectedFailures": [
       "FormData interface object length",
-      "FormData interface: existence and properties of interface object",
       "FormData interface: operation append(USVString, Blob, optional USVString)",
       "FormData interface: operation append(USVString, USVString)",
       "FormData interface: operation set(USVString, Blob, optional USVString)",
@@ -246,7 +245,6 @@
   "idlharness.any.worker.html": {
     "expectedFailures": [
       "FormData interface object length",
-      "FormData interface: existence and properties of interface object",
       "FormData interface: operation append(USVString, Blob, optional USVString)",
       "FormData interface: operation append(USVString, USVString)",
       "FormData interface: operation set(USVString, Blob, optional USVString)",

@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 import { assert, assertEquals } from "./assert.ts";
 
 // Removed rather than stubbed: these subcommands do not exist.
@@ -34,7 +35,10 @@ const accepted = listener.accept().then(async (conn) => {
   await conn.write(buf);
   conn.close();
 });
-const conn = await Deno.connect({ port: (listener.addr as Deno.NetAddr).port, hostname: "127.0.0.1" });
+const conn = await Deno.connect({
+  port: (listener.addr as Deno.NetAddr).port,
+  hostname: "127.0.0.1",
+});
 await conn.write(new TextEncoder().encode("ping"));
 const echoed = new Uint8Array(4);
 await conn.read(echoed);

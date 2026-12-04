@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Raw HTTP/1.x exercises for `Deno.serve` (the fork's Rust H1 path).
 //
 // The requests are written as raw bytes over 127.0.0.1 so the test controls
@@ -99,8 +100,8 @@ class ConnReader {
 
     const status = Number(match[2]);
     // Interim and bodyless responses carry no payload; HEAD never does.
-    const noBody = method === "HEAD" || status < 200 || status === 204 ||
-      status === 304;
+    const noBody =
+      method === "HEAD" || status < 200 || status === 204 || status === 304;
 
     let body: Uint8Array;
     if (noBody) {
@@ -214,7 +215,10 @@ async function rawRequestWithBody(
 }
 
 function serve(
-  handler: (req: Request, info: Deno.ServeHandlerInfo) => Response | Promise<Response>,
+  handler: (
+    req: Request,
+    info: Deno.ServeHandlerInfo,
+  ) => Response | Promise<Response>,
   options: Partial<Deno.ServeTcpOptions> = {},
 ): Promise<Deno.HttpServer & { port: number }> {
   let resolvePort!: (port: number) => void;
@@ -230,8 +234,9 @@ function serve(
     },
     handler,
   );
-  return portPromise.then((port) =>
-    Object.assign(server, { port }) as Deno.HttpServer & { port: number }
+  return portPromise.then(
+    (port) =>
+      Object.assign(server, { port }) as Deno.HttpServer & { port: number },
   );
 }
 
@@ -248,11 +253,11 @@ function serveZeroArg(
         resolvePort(port);
       },
     },
-    // deno-lint-ignore no-unused-vars
     handler as () => Response,
   );
-  return portPromise.then((port) =>
-    Object.assign(server, { port }) as Deno.HttpServer & { port: number }
+  return portPromise.then(
+    (port) =>
+      Object.assign(server, { port }) as Deno.HttpServer & { port: number },
   );
 }
 
@@ -302,7 +307,7 @@ const server = await serve(
       }
       case "/trailers": {
         return new Response("trailing", {
-          headers: { "trailer": "x-checksum", "x-custom": "1" },
+          headers: { trailer: "x-checksum", "x-custom": "1" },
         });
       }
       case "/no-transform":
@@ -454,7 +459,10 @@ for (const method of [
 }
 
 // Automatic compression chosen from Accept-Encoding.
-for (const [encoding, expected] of [["br", "br"], ["gzip", "gzip"]] as const) {
+for (const [encoding, expected] of [
+  ["br", "br"],
+  ["gzip", "gzip"],
+] as const) {
   const res = await rawRequest(
     server.port,
     `GET / HTTP/1.1\r\nHost: x\r\nAccept-Encoding: ${encoding}\r\nConnection: close\r\n\r\n`,
@@ -577,10 +585,7 @@ for (const code of [204, 304]) {
 
 // HTTP/1.0 request: the response is close-delimited and uses HTTP/1.0.
 {
-  const res = await rawRequest(
-    server.port,
-    "GET / HTTP/1.0\r\n\r\n",
-  );
+  const res = await rawRequest(server.port, "GET / HTTP/1.0\r\n\r\n");
   assertEquals(res.version, "HTTP/1.0");
   assertEquals(res.status, 200);
   assertEquals(res.bodyText, bigText);

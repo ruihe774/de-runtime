@@ -272,7 +272,7 @@ fn stdio_fd(fd: i32) -> StdFile {
 
 deno_core::extension!(deno_io,
   deps = [ deno_web ],
-  lazy_loaded_js = [ "12_io.js" ],
+  esm = [ "ext:deno_io/12_io.js" = "12_io.ts" ],
   options = {
     stdio: Option<Stdio>,
   },
@@ -597,6 +597,7 @@ pub struct StdFileResourceInner {
   cell_async_task_queue: Rc<TaskQueue>,
   handle: ResourceHandleFd,
   maybe_path: Option<PathBuf>,
+  maybe_resolved_path: Option<PathBuf>,
 }
 
 impl Drop for StdFileResourceInner {
@@ -703,7 +704,14 @@ impl StdFileResourceInner {
       cell: RefCell::new(Some(fs_file)),
       cell_async_task_queue: Default::default(),
       maybe_path,
+      maybe_resolved_path: None,
     }
+  }
+
+  /// Sets the resolved path of the file, see `File::maybe_resolved_path()`.
+  pub fn with_resolved_path(mut self, resolved_path: Option<PathBuf>) -> Self {
+    self.maybe_resolved_path = resolved_path;
+    self
   }
 
   fn with_sync<F, R>(&self, action: F) -> FsResult<R>
@@ -933,6 +941,10 @@ impl StdFileResourceInner {
 impl crate::fs::File for StdFileResourceInner {
   fn maybe_path(&self) -> Option<&Path> {
     self.maybe_path.as_deref()
+  }
+
+  fn maybe_resolved_path(&self) -> Option<&Path> {
+    self.maybe_resolved_path.as_deref()
   }
 
   fn write_sync(self: Rc<Self>, buf: &[u8]) -> FsResult<usize> {
@@ -1454,6 +1466,7 @@ impl crate::fs::File for StdFileResourceInner {
         cell_async_task_queue: Default::default(),
         handle: self.handle,
         maybe_path: self.maybe_path.clone(),
+        maybe_resolved_path: self.maybe_resolved_path.clone(),
       })),
       None => Err(FsError::FileBusy),
     }
@@ -1693,10 +1706,30 @@ pub fn stat_extra(file: &std::fs::File, fsstat: &mut FsStat) -> FsResult<()> {
   }
 }
 
+fn unix_time_to_system_time(secs: i64, nanos: u32) -> std::time::SystemTime {
+  let nanos = std::time::Duration::from_nanos(nanos as u64);
+  if secs >= 0 {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64) + nanos
+  } else {
+    std::time::UNIX_EPOCH - std::time::Duration::from_secs(secs.unsigned_abs())
+      + nanos
+  }
+}
+
+pub fn file_times(
+  atime_secs: i64,
+  atime_nanos: u32,
+  mtime_secs: i64,
+  mtime_nanos: u32,
+) -> std::fs::FileTimes {
+  std::fs::FileTimes::new()
+    .set_accessed(unix_time_to_system_time(atime_secs, atime_nanos))
+    .set_modified(unix_time_to_system_time(mtime_secs, mtime_nanos))
+}
+
 #[cfg(test)]
 mod tests {
-  #[cfg(unix)]
-  use std::io::Write as _;
+  #![allow(clippy::disallowed_methods, reason = "tests use the real fs")]
   use std::path::PathBuf;
   use std::rc::Rc;
   use std::sync::atomic::AtomicU64;
@@ -1742,6 +1775,7 @@ mod tests {
       .read(true)
       .write(true)
       .create(true)
+      .truncate(false)
       .open(path)
       .unwrap()
   }
@@ -2235,7 +2269,7 @@ mod tests {
     let (write_side, mut read_side) = tokio::io::duplex(64);
     let writer: Rc<WriteOnlyResource<_>> =
       Rc::new(WriteOnlyResource::from(write_side));
-    let _ = writer.borrow_mut();
+    drop(writer.borrow_mut());
     assert_eq!(writer.clone().write(b"hello").await.unwrap(), 5);
     writer.clone().shutdown().await.unwrap();
     let mut buf = [0u8; 5];
@@ -2360,25 +2394,4 @@ mod tests {
     let mut inner = Rc::try_unwrap(reader).ok().unwrap().into_inner();
     inner.write_all(b"x").await.unwrap();
   }
-}
-
-fn unix_time_to_system_time(secs: i64, nanos: u32) -> std::time::SystemTime {
-  let nanos = std::time::Duration::from_nanos(nanos as u64);
-  if secs >= 0 {
-    std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64) + nanos
-  } else {
-    std::time::UNIX_EPOCH - std::time::Duration::from_secs(secs.unsigned_abs())
-      + nanos
-  }
-}
-
-pub fn file_times(
-  atime_secs: i64,
-  atime_nanos: u32,
-  mtime_secs: i64,
-  mtime_nanos: u32,
-) -> std::fs::FileTimes {
-  std::fs::FileTimes::new()
-    .set_accessed(unix_time_to_system_time(atime_secs, atime_nanos))
-    .set_modified(unix_time_to_system_time(mtime_secs, mtime_nanos))
 }

@@ -4,16 +4,13 @@
 
 ## Usage Example
 
-From javascript, include the extension's source:
+From javascript, import the extension's modules:
 
 ```javascript
-import { core } from "ext:core/mod.js";
-
-const webidl = core.loadExtScript("ext:deno_webidl/00_webidl.js");
-const net = core.loadExtScript("ext:deno_net/01_net.js");
-const tls = core.loadExtScript("ext:deno_net/02_tls.js");
-const loadQuic = core.createLazyLoader("ext:deno_net/03_quic.js");
-const quic = loadQuic();
+import * as webidl from "ext:deno_webidl/00_webidl.js";
+import * as net from "ext:deno_net/01_net.js";
+import * as tls from "ext:deno_net/02_tls.js";
+import * as quic from "ext:deno_net/03_quic.js";
 ```
 
 Then from rust, provide:

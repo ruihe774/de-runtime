@@ -1,3 +1,4 @@
+// deno-lint-ignore-file no-console
 // Fixed vectors and provider-boundary failures for the aws-lc crypto paths.
 // No external tools, services, or randomly generated expected results at runtime.
 import { assert, assertEquals, assertRejects } from "./assert.ts";
@@ -10,11 +11,14 @@ const hex = (value: string) => {
 const base64 = (value: string) =>
   Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 const toHex = (value: ArrayBuffer | Uint8Array): string =>
-  Array.from(new Uint8Array(value), (b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  Array.from(new Uint8Array(value), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 const text = (value: string) => new TextEncoder().encode(value);
 const base64url = (value: Uint8Array): string =>
-  btoa(String.fromCharCode(...value)).replaceAll("+", "-").replaceAll("/", "_")
+  btoa(String.fromCharCode(...value))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
     .replaceAll("=", "");
 
 // Length-preserving mutations keep the surrounding DER syntactically valid,
@@ -30,25 +34,23 @@ function replaceDerBytes(data: Uint8Array, before: string, after: string) {
 // NIST SP 800-38A F.2: first plaintext block, with WebCrypto's mandatory
 // PKCS#7 padding. The extra block (and empty-message answers) were checked
 // with `openssl enc -aes-{128,192,256}-cbc -K KEY -iv IV -nosalt`.
-for (
-  const [keyHex, ciphertext, emptyCiphertext] of [
-    [
-      "2b7e151628aed2a6abf7158809cf4f3c",
-      "7649abac8119b246cee98e9b12e9197d8964e0b149c10b7b682e6e39aaeb731c",
-      "c84af0b613435d5d9182801a9bd9320b",
-    ],
-    [
-      "8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b",
-      "4f021db243bc633d7178183a9fa071e8a647f1643b94812a175a13c8fa2014b2",
-      "848a6fa7d2b3567bf57371a1a030e9de",
-    ],
-    [
-      "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
-      "f58c4c04d6e5f1ba779eabfb5f7bfbd6485a5c81519cf378fa36d42b8547edc0",
-      "7e9248e5d829ca7593f0c549db2f5b8c",
-    ],
-  ]
-) {
+for (const [keyHex, ciphertext, emptyCiphertext] of [
+  [
+    "2b7e151628aed2a6abf7158809cf4f3c",
+    "7649abac8119b246cee98e9b12e9197d8964e0b149c10b7b682e6e39aaeb731c",
+    "c84af0b613435d5d9182801a9bd9320b",
+  ],
+  [
+    "8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b",
+    "4f021db243bc633d7178183a9fa071e8a647f1643b94812a175a13c8fa2014b2",
+    "848a6fa7d2b3567bf57371a1a030e9de",
+  ],
+  [
+    "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+    "f58c4c04d6e5f1ba779eabfb5f7bfbd6485a5c81519cf378fa36d42b8547edc0",
+    "7e9248e5d829ca7593f0c549db2f5b8c",
+  ],
+]) {
   const key = await subtle.importKey("raw", hex(keyHex), "AES-CBC", false, [
     "encrypt",
     "decrypt",
@@ -57,12 +59,10 @@ for (
     name: "AES-CBC",
     iv: hex("000102030405060708090a0b0c0d0e0f"),
   };
-  for (
-    const [plaintext, expected] of [
-      ["6bc1bee22e409f96e93d7e117393172a", ciphertext],
-      ["", emptyCiphertext],
-    ]
-  ) {
+  for (const [plaintext, expected] of [
+    ["6bc1bee22e409f96e93d7e117393172a", ciphertext],
+    ["", emptyCiphertext],
+  ]) {
     assertEquals(
       toHex(await subtle.encrypt(algorithm, key, hex(plaintext))),
       expected,
@@ -75,13 +75,11 @@ for (
   // Corrupt the preceding CBC block so the final padding byte becomes 0x11.
   const badPadding = hex(ciphertext);
   badPadding[15] ^= 1;
-  for (
-    const invalid of [
-      badPadding,
-      new Uint8Array(0),
-      hex(ciphertext).subarray(1),
-    ]
-  ) {
+  for (const invalid of [
+    badPadding,
+    new Uint8Array(0),
+    hex(ciphertext).subarray(1),
+  ]) {
     await assertRejects(
       () => subtle.decrypt(algorithm, key, invalid),
       "OperationError",
@@ -91,22 +89,17 @@ for (
 
 // GCM specification's empty-message cases, including AES-192, exercise
 // zero-length output buffers and tag-only decrypts through EVP.
-for (
-  const [keyLength, tag] of [
-    [16, "58e2fccefa7e3061367f1d57a4e7455a"],
-    [24, "cd33b28ac773f74ba00ed1f312572435"],
-    [32, "530f8afbc74536b9a963b4f1c4cb738b"],
-  ] as const
-) {
+for (const [keyLength, tag] of [
+  [16, "58e2fccefa7e3061367f1d57a4e7455a"],
+  [24, "cd33b28ac773f74ba00ed1f312572435"],
+  [32, "530f8afbc74536b9a963b4f1c4cb738b"],
+] as const) {
   const key = await subtle.importKey(
     "raw",
     new Uint8Array(keyLength),
     "AES-GCM",
     false,
-    [
-      "encrypt",
-      "decrypt",
-    ],
+    ["encrypt", "decrypt"],
   );
   const algorithm = { name: "AES-GCM", iv: new Uint8Array(12) };
   assertEquals(
@@ -124,10 +117,7 @@ for (
     hex("feffe9928665731c6d6a8f9467308308"),
     "AES-GCM",
     false,
-    [
-      "encrypt",
-      "decrypt",
-    ],
+    ["encrypt", "decrypt"],
   );
   const iv = hex("cafebabefacedbad");
   const additionalData = hex("feedfacedeadbeeffeedfacedeadbeefabaddad2");
@@ -156,14 +146,12 @@ for (
     wrongIv[0] ^= 1;
     const wrongTag = expected.slice();
     wrongTag[wrongTag.length - 1] ^= 1;
-    for (
-      const [params, data] of [
-        [{ ...algorithm, additionalData: wrongAad }, expected],
-        [{ ...algorithm, iv: wrongIv }, expected],
-        [algorithm, wrongTag],
-        [algorithm, new Uint8Array(tagLength / 8 - 1)],
-      ] as const
-    ) {
+    for (const [params, data] of [
+      [{ ...algorithm, additionalData: wrongAad }, expected],
+      [{ ...algorithm, iv: wrongIv }, expected],
+      [algorithm, wrongTag],
+      [algorithm, new Uint8Array(tagLength / 8 - 1)],
+    ] as const) {
       await assertRejects(
         () => subtle.decrypt(params, key, data),
         "OperationError",
@@ -193,10 +181,7 @@ for (
     hex("2b7e151628aed2a6abf7158809cf4f3c"),
     "AES-CTR",
     false,
-    [
-      "encrypt",
-      "decrypt",
-    ],
+    ["encrypt", "decrypt"],
   );
   const algorithm = {
     name: "AES-CTR",
@@ -224,10 +209,7 @@ for (
     new Uint8Array(24),
     "AES-KW",
     false,
-    [
-      "wrapKey",
-      "unwrapKey",
-    ],
+    ["wrapKey", "unwrapKey"],
   );
   for (const size of [1, 8, 15, 17]) {
     const key = await subtle.importKey(
@@ -262,37 +244,35 @@ for (
 // RFC 6979 A.2.5-A.2.7, message "sample": independent verification for
 // cross curve/hash combinations that use EVP, not the fixed safe-API pairs.
 // P-521 integers are left-padded to WebCrypto's 66-byte coordinates.
-for (
-  const [namedCurve, hash, width, x, y, r, s] of [
-    [
-      "P-256",
-      "SHA-512",
-      32,
-      "60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6",
-      "7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299",
-      "8496A60B5E9B47C825488827E0495B0E3FA109EC4568FD3F8D1097678EB97F00",
-      "2362AB1ADBE2B8ADF9CB9EDAB740EA6049C028114F2460F96554F61FAE3302FE",
-    ],
-    [
-      "P-384",
-      "SHA-1",
-      48,
-      "EC3A4E415B4E19A4568618029F427FA5DA9A8BC4AE92E02E06AAE5286B300C64DEF8F0EA9055866064A254515480BC13",
-      "8015D9B72D7D57244EA8EF9AC0C621896708A59367F9DFB9F54CA84B3F1C9DB1288B231C3AE0D4FE7344FD2533264720",
-      "EC748D839243D6FBEF4FC5C4859A7DFFD7F3ABDDF72014540C16D73309834FA37B9BA002899F6FDA3A4A9386790D4EB2",
-      "A3BCFA947BEEF4732BF247AC17F71676CB31A847B9FF0CBC9C9ED4C1A5B3FACF26F49CA031D4857570CCB5CA4424A443",
-    ],
-    [
-      "P-521",
-      "SHA-1",
-      66,
-      "1894550D0785932E00EAA23B694F213F8C3121F86DC97A04E5A7167DB4E5BCD371123D46E45DB6B5D5370A7F20FB633155D38FFA16D2BD761DCAC474B9A2F5023A4",
-      "0493101C962CD4D2FDDF782285E64584139C2F91B47F87FF82354D6630F746A28A0DB25741B5B34A828008B22ACC23F924FAAFBD4D33F81EA66956DFEAA2BFDFCF5",
-      "0343B6EC45728975EA5CBA6659BBB6062A5FF89EEA58BE3C80B619F322C87910FE092F7D45BB0F8EEE01ED3F20BABEC079D202AE677B243AB40B5431D497C55D75D",
-      "0E7B0E675A9B24413D448B8CC119D2BF7B2D2DF032741C096634D6D65D0DBE3D5694625FB9E8104D3B842C1B0E2D0B98BEA19341E8676AEF66AE4EBA3D5475D5D16",
-    ],
-  ] as const
-) {
+for (const [namedCurve, hash, width, x, y, r, s] of [
+  [
+    "P-256",
+    "SHA-512",
+    32,
+    "60FED4BA255A9D31C961EB74C6356D68C049B8923B61FA6CE669622E60F29FB6",
+    "7903FE1008B8BC99A41AE9E95628BC64F2F1B20C2D7E9F5177A3C294D4462299",
+    "8496A60B5E9B47C825488827E0495B0E3FA109EC4568FD3F8D1097678EB97F00",
+    "2362AB1ADBE2B8ADF9CB9EDAB740EA6049C028114F2460F96554F61FAE3302FE",
+  ],
+  [
+    "P-384",
+    "SHA-1",
+    48,
+    "EC3A4E415B4E19A4568618029F427FA5DA9A8BC4AE92E02E06AAE5286B300C64DEF8F0EA9055866064A254515480BC13",
+    "8015D9B72D7D57244EA8EF9AC0C621896708A59367F9DFB9F54CA84B3F1C9DB1288B231C3AE0D4FE7344FD2533264720",
+    "EC748D839243D6FBEF4FC5C4859A7DFFD7F3ABDDF72014540C16D73309834FA37B9BA002899F6FDA3A4A9386790D4EB2",
+    "A3BCFA947BEEF4732BF247AC17F71676CB31A847B9FF0CBC9C9ED4C1A5B3FACF26F49CA031D4857570CCB5CA4424A443",
+  ],
+  [
+    "P-521",
+    "SHA-1",
+    66,
+    "1894550D0785932E00EAA23B694F213F8C3121F86DC97A04E5A7167DB4E5BCD371123D46E45DB6B5D5370A7F20FB633155D38FFA16D2BD761DCAC474B9A2F5023A4",
+    "0493101C962CD4D2FDDF782285E64584139C2F91B47F87FF82354D6630F746A28A0DB25741B5B34A828008B22ACC23F924FAAFBD4D33F81EA66956DFEAA2BFDFCF5",
+    "0343B6EC45728975EA5CBA6659BBB6062A5FF89EEA58BE3C80B619F322C87910FE092F7D45BB0F8EEE01ED3F20BABEC079D202AE677B243AB40B5431D497C55D75D",
+    "0E7B0E675A9B24413D448B8CC119D2BF7B2D2DF032741C096634D6D65D0DBE3D5694625FB9E8104D3B842C1B0E2D0B98BEA19341E8676AEF66AE4EBA3D5475D5D16",
+  ],
+] as const) {
   const pad = (value: string) => value.padStart(width * 2, "0");
   const point = hex("04" + pad(x) + pad(y));
   const key = await subtle.importKey(
@@ -321,14 +301,12 @@ for (
     ),
     false,
   );
-  for (
-    const invalid of [
-      signature.subarray(1),
-      new Uint8Array([...signature, 0]),
-      new Uint8Array(width * 2),
-      new Uint8Array(width * 2).fill(255),
-    ]
-  ) {
+  for (const invalid of [
+    signature.subarray(1),
+    new Uint8Array([...signature, 0]),
+    new Uint8Array(width * 2),
+    new Uint8Array(width * 2).fill(255),
+  ]) {
     assertEquals(
       await subtle.verify(algorithm, key, invalid, text("sample")),
       false,
@@ -354,7 +332,10 @@ for (
       ),
     "DataError",
   );
-  for (const [format, data] of [["raw", offCurve], ["spki", spki]] as const) {
+  for (const [format, data] of [
+    ["raw", offCurve],
+    ["spki", spki],
+  ] as const) {
     await assertRejects(
       () =>
         subtle.importKey(format, data, { name: "ECDSA", namedCurve }, true, [
@@ -577,9 +558,11 @@ const pssSignatures = [
   }
   const tampered = ciphertext.slice();
   tampered[0] ^= 1;
-  for (
-    const invalid of [tampered, ciphertext.subarray(1), new Uint8Array(129)]
-  ) {
+  for (const invalid of [
+    tampered,
+    ciphertext.subarray(1),
+    new Uint8Array(129),
+  ]) {
     await assertRejects(
       () => subtle.decrypt(params, privateKey, invalid),
       "OperationError",
@@ -629,13 +612,10 @@ for (const hash of ["SHA-256", "SHA-384", "SHA-512"]) {
 // 65536, preserving lengths and canonical positive-integer encodings.
 {
   const algorithm = { name: "RSA-PSS", hash: "SHA-256" };
-  for (
-    const [format, data, usage] of [["spki", spki, "verify"], [
-      "pkcs8",
-      pkcs8,
-      "sign",
-    ]] as const
-  ) {
+  for (const [format, data, usage] of [
+    ["spki", spki, "verify"],
+    ["pkcs8", pkcs8, "sign"],
+  ] as const) {
     await assertRejects(
       () =>
         subtle.importKey(
@@ -643,9 +623,7 @@ for (const hash of ["SHA-256", "SHA-384", "SHA-512"]) {
           replaceDerBytes(data, "0203010001", "0203010000"),
           algorithm,
           true,
-          [
-            usage,
-          ],
+          [usage],
         ),
       "DataError",
     );
@@ -670,16 +648,14 @@ for (const hash of ["SHA-256", "SHA-384", "SHA-512"]) {
       "DataError",
     );
   }
-  for (
-    const publicExponent of [
-      new Uint8Array(0),
-      hex("00"),
-      hex("01"),
-      hex("02"),
-      hex("04"),
-      hex("0100000001"),
-    ]
-  ) {
+  for (const publicExponent of [
+    new Uint8Array(0),
+    hex("00"),
+    hex("01"),
+    hex("02"),
+    hex("04"),
+    hex("0100000001"),
+  ]) {
     await assertRejects(
       () =>
         subtle.generateKey(

@@ -94,6 +94,13 @@ LC_ALL=C LANG=C unix_only check "web apis: locale propagation" 0 "ok" \
   -- run -A web_apis.ts en-US-u-va-posix
 check "web locks"                0 "ok"            -- run locks.js
 check "geometry"                 0 "ok"            -- run geometry.js
+check "globals are data properties" 0 "ok"         -- run global_properties.js
+check "runtime modules: clone opt-outs, hooks" 0 "ok" -- run -A runtime_modules.ts
+check "cppgc constructors require new" 0 "ok"      -- run constructor_requires_new.js
+check "unsupported transport is a TypeError" 0 "ok" -- run -A --unstable-net unsupported_transport.ts
+check "webtransport datagram options reject NaN" 0 "ok" -- run --unstable-net --allow-net=localhost:1 webtransport_datagram_options.ts
+check "webtransport varint boundaries" 0 "ok"    -- run webtransport_varint.ts
+check "webtransport streams: FIN, reset, release" 0 "ok" -- run --unstable-net -A webtransport_streams.ts
 check "console: inspect and formatting" 0 'plain 1 { a: 1 }
 s|1|1|1.9
 {"a":1}
@@ -111,6 +118,7 @@ load
 timer
 beforeunload
 unload" -- run events.js
+check "primordials: serialization ignores patched methods" 0 "ok" -- run --allow-net primordial_tamper.js
 check "events: load handler throws" 1 "load boom" -- run events_throw.js load
 check "events: beforeunload handler throws" 1 "beforeunload boom" -- run events_throw.js beforeunload
 check "events: unload handler throws" 1 "unload boom" -- run events_throw.js unload
@@ -129,6 +137,7 @@ check "npm: is rejected"         1 "not supported" -- run "data:text/javascript,
 check "eval"                     0 "3"            -- eval -p "1 + 2"
 check "eval args"                0 "x y"          -- eval "console.log(Deno.args.join(' '))" x y
 check "websocket: abort closes cleanly" 0 "ok"       -- run -A websocket_abort.ts
+check "built-ins ignore patched globals (WebTransport, WebSocket)" 0 "ok" -- run -A --unstable-net primordials_patched.ts
 check "http: raw HTTP/1 serving"  0 "ok"            -- run -A http_raw.ts
 check "crypto: key import/export" 0 "ok"            -- run -A crypto_keys.ts
 check "crypto: vectors and rejections" 0 "ok"       -- run crypto_vectors.ts
@@ -171,7 +180,7 @@ check "hint: CommonJS" 1 "de-runtime runs ES modules only: CommonJS" -- run "dat
 check "hint: removed API" 1 "Deno.openKv() is not available: de-runtime does not include Deno KV" \
   -- run "data:text/javascript,await Deno.openKv()"
 check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaught (in promise) Error: boom x 1
-  throw new Error(\`boom \${shape.name} \${id}\`, { cause: new TypeError(\"inner\") });
+  throw new Error(\`boom \${shape.name} \${id}\`, {
         ^
     at fail ($HERE_URL/uncaught.ts:7:9)" -- run uncaught.ts
 check "uncaught error: cause chain" 1 "Caused by: TypeError: inner" -- run uncaught.ts
@@ -184,6 +193,39 @@ unix_only check "heap limit from system memory" 0 "ok"       -- run -A heap_limi
 unix_only check "symlinked entry keeps its path" 0 "/bin/tool.js true bin | /bin/tool.js true bin" -- run -A symlink_entry.js
 check "command: output/status/spawn/stdio/kill" 0 "ok" -- run -A process.js
 check "command: run permission denied" 0 "ok" -- run command_denied.js
+check "ops: internal ops stay hidden after the fast-op upgrade" 0 "ok" -- run --no-prompt internal_ops_hidden.js
+fd_target="$DE_RUNTIME_DIR/fd_target.txt"; echo content > "$fd_target"
+check "fd ops: stat re-checks read (deny-read)" 0 "ok" -- run --allow-read --allow-write --deny-read="$fd_target" fd_permissions.js deny-read "$fd_target"
+# The file is opened through a symlink; a deny rule naming either the symlink path
+# or its target must still apply to later fd-based calls. Before check_opened_file
+# the re-check used the canonical path only, so a rule naming the symlink was missed.
+mkdir -p "$DE_RUNTIME_DIR/real" && echo content > "$DE_RUNTIME_DIR/real/secret.txt" && ln -s real "$DE_RUNTIME_DIR/link"
+unix_only check "fd ops: stat re-checks the opened path (deny-read on the symlink)" 0 "ok" -- run --allow-read --allow-write --deny-read="$DE_RUNTIME_DIR/link/secret.txt" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
+# The rule must name the canonical target: the resolved path of the open file is canonical,
+# while mktemp's directory can itself sit behind a symlink (/var -> /private/var on macOS).
+fd_real_target="$(cd "$DE_RUNTIME_DIR/real" && pwd -P)/secret.txt"
+unix_only check "fd ops: stat re-checks the resolved path (deny-read on the target)" 0 "ok" -- run --allow-read --allow-write --deny-read="$fd_real_target" fd_permissions.js deny-read "$DE_RUNTIME_DIR/link/secret.txt"
+check "fd ops: utime re-checks write (deny-write)" 0 "ok" -- run --allow-read --allow-write --deny-write="$fd_target" fd_permissions.js deny-write "$fd_target"
+check "fd ops: allowed without deny rules" 0 "ok" -- run --allow-read --allow-write fd_permissions.js allow "$fd_target"
+# Deno.x.symbols.chmod/chown on a read-only FsFile; "denied" must run first, while the mode is still 644.
+fd_mode_target="$DE_RUNTIME_DIR/fd_mode_target.txt"; echo content > "$fd_mode_target"; chmod 644 "$fd_mode_target"
+unix_only check "fd ops: chmod/chown re-check write (deny-write)" 0 "ok" \
+  -- run --allow-read --allow-write --deny-write="$fd_mode_target" fd_chmod_chown.js denied "$fd_mode_target"
+unix_only check "fd ops: chmod/chown via Deno.x.symbols" 0 "ok" \
+  -- run --allow-read --allow-write fd_chmod_chown.js allowed "$fd_mode_target"
+# Native-API ports of upstream's node:-based permission specs (tests/specs/permission, skipped by the specs runner).
+check "perm: kill(self, 0) needs no --allow-run" 0 "ok" -- run perm_kill_self.js
+unix_only check "perm: unix socket needs --allow-net (--deny-net)" 0 "ok" \
+  -- run --allow-read --allow-write --deny-net unix_net_perm.js deny-net "$DE_RUNTIME_DIR"
+unix_only check "perm: unix socket needs fs access (no permissions)" 0 "ok" \
+  -- run --no-prompt unix_net_perm.js no-perms "$DE_RUNTIME_DIR"
+linux_only check "perm: abstract unix socket needs only --allow-net" 0 "ok" \
+  -- run --no-prompt --allow-net unix_net_perm.js abstract "$DE_RUNTIME_DIR"
+check "perm: deny-net applies after name resolution" 0 "ok" \
+  -- run --allow-net --deny-net=127.0.0.1,[::1] deny_net_bind.js
+unix_only check "perm: deny-net applies to numeric address aliases" 0 "ok" \
+  -- run --allow-net --deny-net=127.0.0.1,[::1] deny_net_bind.js numeric
+check "perm: worker import permissions" 0 "ok" -- run -A --unstable-worker-options worker_import_perm.js
 check "command: no ipc stdio" 0 "ok" -- run -A command_no_ipc.js
 unix_only check "signals: listener delivery and removal" 0 "ok" -- run -A signals.js
 check "import map as a file: URL" 0 "hello ts 42 2 from-import-map data-url <b>x</b>" \
@@ -211,7 +253,7 @@ check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-ra
 #   check "loader: decorators (TC39)" 0 "decorator class Greeter
 #   hello" -- run decorators.ts
 check "loader: auto-accessors rejected for now" 1 "Auto-accessors (\`accessor\` fields of the TC39 decorators proposal) are not supported by this build (waiting for their lowering in oxc, oxc-project/oxc#9170) at $HERE_URL/accessor.ts:5:3" -- run accessor.ts
-check "loader: decorators (TC39) rejected for now" 1 "TC39 decorators are not supported by this build (waiting for standard-decorator lowering in oxc, oxc-project/oxc#9170) at $HERE_URL/decorators.ts:12:1" -- run decorators.ts
+check "loader: decorators (TC39) rejected for now" 1 "TC39 decorators are not supported by this build (waiting for standard-decorator lowering in oxc, oxc-project/oxc#9170) at $HERE_URL/decorators.ts:13:1" -- run decorators.ts
 # Transpile behaviour corpus (tests/smoke/transpile): type stripping, enums, JSX, source maps. Output must not depend on the transpiler.
 check "transpile: type annotations, overloads, declare, !:, satisfies" 0 "ok types" -- run transpile/types.ts
 check "transpile: type-only imports/exports elided, side-effect imports kept" 0 "ok imports" -- run transpile/imports.ts
@@ -272,7 +314,7 @@ again true" y -- run prompt_access.js
 check_pty "prompt: n denies the API call (and remembers)" 1 "read NotCapable" n -- run prompt_access.js
 check_pty "prompt: --allow-read needs none" 0 "read true" "" -- run --allow-read prompt_access.js
 DENO_TRACE_PERMISSIONS=1 check_pty "prompt: DENO_TRACE_PERMISSIONS=1 shows the stack" 0 \
-  "└─ $HERE_URL/prompt_access.js:3:" y -- run prompt_access.js
+  "└─ $HERE_URL/prompt_access.js:4:" y -- run prompt_access.js
 check_absent_pty() {
   local name=$1 unwanted=$2; shift 3
   local out
@@ -319,6 +361,7 @@ paused in script: true
 evaluated: 43
 child: resumed 42
 exit code: 0" -- run -A inspector.js
+check "inspector: Network profiling" 0 "Network profiling passed" -- run -A inspector_network.js
 check "inspector: --inspect announces the URL" 0 "Debugger listening on ws://127.0.0.1:" -- run --inspect=127.0.0.1:0 hello.js
 check_absent "inspector: --inspect-publish-uid=http keeps it off stderr" "Debugger listening" \
   -- run --inspect=127.0.0.1:0 --inspect-publish-uid=http hello.js
