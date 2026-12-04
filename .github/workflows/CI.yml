@@ -72,8 +72,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      # JS/TS formatting (dprint, as upstream) and lint (deno lint + the
-      # primordials plugin); run with a plain deno, not de-runtime.
+      # JS/TS formatting (`bun fmt`) and lint (deno lint + the
+      # primordials plugin); lint runs with a plain deno, not de-runtime.
       # Run in triage job because the parallel lint job takes long.
       - uses: denoland/setup-deno@v2
         with:
