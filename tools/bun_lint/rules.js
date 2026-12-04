@@ -129,8 +129,6 @@ export function describeRules(options) {
  * that no longer has one, so this list only shrinks.
  */
 export const ALLOWED_FILE_WIDE_ANY = [
-  "ext/http/00_serve.ts",
-  "ext/process/40_process.ts",
   "ext/web/02_event.ts",
   "ext/web/03_abort_signal.ts",
   "ext/web/06_streams.ts",

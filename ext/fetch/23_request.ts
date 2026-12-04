@@ -877,7 +877,7 @@ function getCachedAbortSignal(request: Request) {
 // For testing
 internals.getCachedAbortSignal = getCachedAbortSignal;
 
-export type { RequestInit };
+export type { InnerRequest, RequestInit };
 export {
   abortRequest,
   cacheRequestHeaders,

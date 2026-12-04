@@ -185,6 +185,13 @@ function listenTls({
   alpnProtocols = undefined,
   reusePort = false,
   tcpBacklog = 511,
+}: TlsKeyOptions & {
+  port?: number | string | undefined;
+  hostname?: string | undefined;
+  transport?: string | undefined;
+  alpnProtocols?: string[] | undefined;
+  reusePort?: boolean | undefined;
+  tcpBacklog?: number | undefined;
 }) {
   if (transport !== "tcp") {
     throw new TypeError(`Unsupported transport: '${transport}'`);
@@ -290,6 +297,7 @@ internals.resolverSymbol = resolverSymbol;
 internals.serverNameSymbol = serverNameSymbol;
 internals.createTlsKeyResolver = createTlsKeyResolver;
 
+export type { TlsKeyOptions };
 export {
   connectTls,
   hasTlsKeyPairOptions,

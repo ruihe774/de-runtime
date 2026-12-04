@@ -76,20 +76,20 @@ interface Addr {
 
 /** The options of `Deno.listen`, `listenDatagram` and `connect`, unvalidated. */
 interface NetArgs {
-  transport?: string;
-  hostname?: string;
-  port?: unknown;
-  path?: string;
-  cid?: number;
-  reusePort?: boolean;
-  reuseAddress?: boolean;
-  loadBalanced?: boolean;
-  tcpBacklog?: number;
-  loopback?: boolean;
-  signal?: AbortSignal;
-  autoSelectFamily?: boolean;
-  autoSelectFamilyAttemptDelay?: number;
-  [listenOptionApiName]?: string;
+  transport?: string | undefined;
+  hostname?: string | undefined;
+  port?: number | string | undefined;
+  path?: string | undefined;
+  cid?: number | undefined;
+  reusePort?: boolean | undefined;
+  reuseAddress?: boolean | undefined;
+  loadBalanced?: boolean | undefined;
+  tcpBacklog?: number | undefined;
+  loopback?: boolean | undefined;
+  signal?: AbortSignal | undefined;
+  autoSelectFamily?: boolean | undefined;
+  autoSelectFamilyAttemptDelay?: number | undefined;
+  [listenOptionApiName]?: string | undefined;
 }
 
 async function write(rid: number, data: Uint8Array) {

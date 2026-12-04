@@ -287,6 +287,10 @@ class AbortSignal extends EventTarget {
   // `[add]` and `[remove]` don't ref and unref the timer because they can
   // only be used by Deno internals, which use it to essentially cancel async
   // ops which would block the event loop.
+  // The implementations read `arguments` (their `length` is 0); this is the typed signature.
+  override addEventListener(
+    ...args: Parameters<EventTarget["addEventListener"]>
+  ): void;
   override addEventListener() {
     FunctionPrototypeApply(super.addEventListener, this, arguments);
     if (listenerCount(this, "abort") > 0) {
@@ -313,6 +317,9 @@ class AbortSignal extends EventTarget {
     }
   }
 
+  override removeEventListener(
+    ...args: Parameters<EventTarget["removeEventListener"]>
+  ): void;
   override removeEventListener() {
     FunctionPrototypeApply(super.removeEventListener, this, arguments);
     if (listenerCount(this, "abort") === 0) {
