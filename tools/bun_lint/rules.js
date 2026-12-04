@@ -128,10 +128,7 @@ export function describeRules(options) {
  * JS). The rule `deno-internal/no-file-wide-any` forbids it everywhere else and reports a listed file
  * that no longer has one, so this list only shrinks.
  */
-export const ALLOWED_FILE_WIDE_ANY = [
-  "ext/web/06_streams.ts",
-  "ext/webidl/00_webidl.ts",
-];
+export const ALLOWED_FILE_WIDE_ANY = ["ext/web/06_streams.ts"];
 
 const ENABLED_DENO_RULES = [
   "adjacent-overload-signatures",

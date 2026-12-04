@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 // Adapted from https://github.com/jsdom/webidl-conversions.
 // Copyright Domenic Denicola. Licensed under BSD-2-Clause License.
 // Original license at https://github.com/jsdom/webidl-conversions/blob/master/LICENSE.md.
@@ -120,7 +118,7 @@ function toNumber(value: unknown) {
   return Number(value);
 }
 
-function type(V: any) {
+function type(V: unknown) {
   if (V === null) {
     return "Null";
   }
@@ -150,7 +148,7 @@ function type(V: any) {
 }
 
 // Round x to the nearest integer, choosing the even integer if it lies halfway between two.
-function evenRound(x: any) {
+function evenRound(x: number): number {
   // There are four cases for numbers with fractional part being .5:
   //
   // case |     x     | floor(x) | round(x) | expected | x <> 0 | x % 1 | x & 1 |   example
@@ -171,15 +169,15 @@ function evenRound(x: any) {
   return censorNegativeZero(MathRound(x));
 }
 
-function integerPart(n: any) {
+function integerPart(n: number): number {
   return censorNegativeZero(MathTrunc(n));
 }
 
-function sign(x: any) {
+function sign(x: number) {
   return x < 0 ? -1 : 1;
 }
 
-function modulo(x: any, y: any) {
+function modulo(x: number, y: number) {
   // https://tc39.github.io/ecma262/#eqn-modulo
   // Note that http://stackoverflow.com/a/4467559/3191 does NOT work for large modulos
   const signMightNotMatch = x % y;
@@ -189,13 +187,13 @@ function modulo(x: any, y: any) {
   return signMightNotMatch;
 }
 
-function censorNegativeZero(x: any) {
+function censorNegativeZero(x: number): number {
   return x === 0 ? 0 : x;
 }
 
 function createIntegerConversion(
   bitLength: number,
-  typeOpts: { unsigned?: boolean; [key: string]: any },
+  typeOpts: { unsigned?: boolean },
 ) {
   const isSigned = !typeOpts.unsigned;
 
@@ -216,10 +214,10 @@ function createIntegerConversion(
   const twoToOneLessThanTheBitLength = MathPow(2, bitLength - 1);
 
   return (
-    V: any,
+    V: unknown,
     prefix: string | undefined,
     context: string | undefined,
-    opts: any,
+    opts?: ConverterOptions,
   ) => {
     let x = toNumber(V);
     x = censorNegativeZero(x);
@@ -283,10 +281,10 @@ function createLongLongConversion(
   const asBigIntN = unsigned ? BigIntAsUintN : BigIntAsIntN;
 
   return (
-    V: any,
+    V: unknown,
     prefix: string | undefined,
     context: string | undefined,
-    opts: any,
+    opts?: ConverterOptions,
   ) => {
     let x = toNumber(V);
     x = censorNegativeZero(x);
@@ -369,8 +367,8 @@ interface Converters extends RegisteredConverters {
   Float32Array: Converter<Float32Array>;
   Float64Array: Converter<Float64Array>;
   BufferSource: Converter<ArrayBuffer | ArrayBufferView>;
-  Function: Converter<any>;
-  VoidFunction: Converter<any>;
+  Function: Converter<CallbackFunction>;
+  VoidFunction: Converter<CallbackFunction>;
   "UVString?": Converter<string | null>;
   "sequence<double>": Converter<number[]>;
   "sequence<unrestricted double>": Converter<number[]>;
@@ -388,7 +386,7 @@ interface Converters extends RegisteredConverters {
 // An array, as upstream has it; only the named properties are used.
 const converters = [] as unknown as Converters;
 
-converters.any = (V: any) => {
+converters.any = (V: unknown) => {
   return V;
 };
 
@@ -419,10 +417,10 @@ converters["unsigned long long"] = createLongLongConversion(64, {
 });
 
 converters.float = (
-  V: any,
+  V: unknown,
   prefix: string | undefined,
   context: string | undefined,
-  _opts: any,
+  _opts?: ConverterOptions,
 ) => {
   const x = toNumber(V);
 
@@ -454,10 +452,10 @@ converters.float = (
 };
 
 converters["unrestricted float"] = (
-  V: any,
+  V: unknown,
   _prefix: string | undefined,
   _context: string | undefined,
-  _opts: any,
+  _opts?: ConverterOptions,
 ) => {
   const x = toNumber(V);
 
@@ -473,10 +471,10 @@ converters["unrestricted float"] = (
 };
 
 converters.double = (
-  V: any,
+  V: unknown,
   prefix: string | undefined,
   context: string | undefined,
-  _opts: any,
+  _opts?: ConverterOptions,
 ) => {
   const x = toNumber(V);
 
@@ -493,10 +491,10 @@ converters.double = (
 };
 
 converters["unrestricted double"] = (
-  V: any,
+  V: unknown,
   _prefix: string | undefined,
   _context: string | undefined,
-  _opts: any,
+  _opts?: ConverterOptions,
 ) => {
   const x = toNumber(V);
 
@@ -508,10 +506,10 @@ converters["unrestricted double?"] = createNullableConverter(
 );
 
 converters.DOMString = function (
-  V: any,
+  V: unknown,
   _prefix: string | undefined,
   _context: string | undefined,
-  opts: any,
+  opts?: ConverterOptions,
 ) {
   if (typeof V === "string") {
     return V;
@@ -539,10 +537,10 @@ function isByteString(input: string) {
 }
 
 converters.ByteString = (
-  V: any,
+  V: unknown,
   prefix: string | undefined,
   context: string | undefined,
-  opts: any,
+  opts?: ConverterOptions,
 ) => {
   const x = converters.DOMString(V, prefix, context, opts);
   if (!isByteString(x)) {
@@ -557,26 +555,26 @@ converters.ByteString = (
 };
 
 converters.USVString = (
-  V: any,
+  V: unknown,
   prefix: string | undefined,
   context: string | undefined,
-  opts: any,
+  opts?: ConverterOptions,
 ) => {
   const S = converters.DOMString(V, prefix, context, opts);
   return StringPrototypeToWellFormed(S);
 };
 
 converters.object = (
-  V: any,
+  V: unknown,
   prefix: string | undefined,
   context: string | undefined,
-  _opts: any,
+  _opts?: ConverterOptions,
 ) => {
   if (type(V) !== "Object") {
     throw makeException(TypeError, "is not an object", prefix, context);
   }
 
-  return V;
+  return V as object;
 };
 
 // Not exported, but used in Function and VoidFunction.
@@ -584,22 +582,22 @@ converters.object = (
 // Neither Function nor VoidFunction is defined with [TreatNonObjectAsNull], so
 // handling for that is omitted.
 function convertCallbackFunction(
-  V: any,
+  V: unknown,
   prefix: string | undefined,
   context: string | undefined,
-  _opts: any,
+  _opts?: ConverterOptions,
 ) {
   if (typeof V !== "function") {
     throw makeException(TypeError, "is not a function", prefix, context);
   }
-  return V;
+  return V as CallbackFunction;
 }
 
 converters.ArrayBuffer = (
-  V: any,
+  V: unknown,
   prefix: string | undefined = undefined,
   context: string | undefined = undefined,
-  opts: any = EMPTY_OPTS,
+  opts: ConverterOptions = EMPTY_OPTS,
 ) => {
   if (!isArrayBuffer(V)) {
     if (opts.allowShared && !isSharedArrayBuffer(V)) {
@@ -617,10 +615,10 @@ converters.ArrayBuffer = (
 };
 
 converters.DataView = (
-  V: any,
+  V: unknown,
   prefix: string | undefined = undefined,
   context: string | undefined = undefined,
-  opts: any = EMPTY_OPTS,
+  opts: ConverterOptions = EMPTY_OPTS,
 ) => {
   if (!isDataView(V)) {
     throw makeException(TypeError, "is not a DataView", prefix, context);
@@ -628,7 +626,7 @@ converters.DataView = (
 
   if (
     !opts.allowShared &&
-    isSharedArrayBuffer(DataViewPrototypeGetBuffer(V as any))
+    isSharedArrayBuffer(DataViewPrototypeGetBuffer(V as DataView))
   ) {
     throw makeException(
       TypeError,
@@ -662,10 +660,10 @@ ArrayPrototypeForEach(
       : "a";
     // The typed-array names are dynamic keys, so the registry is indexed untyped here.
     (converters as unknown as Record<string, Converter>)[name] = (
-      V: any,
+      V: unknown,
       prefix: string | undefined = undefined,
       context: string | undefined = undefined,
-      opts: any = EMPTY_OPTS,
+      opts: ConverterOptions = EMPTY_OPTS,
     ) => {
       if (TypedArrayPrototypeGetSymbolToStringTag(V) !== name) {
         throw makeException(
@@ -677,7 +675,7 @@ ArrayPrototypeForEach(
       }
       if (
         !opts.allowShared &&
-        isSharedArrayBuffer(TypedArrayPrototypeGetBuffer(V))
+        isSharedArrayBuffer(TypedArrayPrototypeGetBuffer(V as Uint8Array))
       ) {
         throw makeException(
           TypeError,
@@ -695,10 +693,10 @@ ArrayPrototypeForEach(
 // Common definitions
 
 converters.ArrayBufferView = (
-  V: any,
+  V: unknown,
   prefix: string | undefined = undefined,
   context: string | undefined = undefined,
-  opts: any = EMPTY_OPTS,
+  opts: ConverterOptions = EMPTY_OPTS,
 ) => {
   if (!ArrayBufferIsView(V)) {
     throw makeException(
@@ -709,11 +707,11 @@ converters.ArrayBufferView = (
       "ERR_INVALID_ARG_TYPE",
     );
   }
-  let buffer: any;
+  let buffer: ArrayBufferLike;
   if (isTypedArray(V)) {
-    buffer = TypedArrayPrototypeGetBuffer(V as any);
+    buffer = TypedArrayPrototypeGetBuffer(V as Uint8Array);
   } else {
-    buffer = DataViewPrototypeGetBuffer(V as any);
+    buffer = DataViewPrototypeGetBuffer(V as DataView);
   }
   if (!opts.allowShared && isSharedArrayBuffer(buffer)) {
     throw makeException(
@@ -728,17 +726,17 @@ converters.ArrayBufferView = (
 };
 
 converters.BufferSource = (
-  V: any,
+  V: unknown,
   prefix: string | undefined = undefined,
   context: string | undefined = undefined,
-  opts: any = EMPTY_OPTS,
+  opts: ConverterOptions = EMPTY_OPTS,
 ) => {
   if (ArrayBufferIsView(V)) {
-    let buffer: any;
+    let buffer: ArrayBufferLike;
     if (isTypedArray(V)) {
-      buffer = TypedArrayPrototypeGetBuffer(V as any);
+      buffer = TypedArrayPrototypeGetBuffer(V as Uint8Array);
     } else {
-      buffer = DataViewPrototypeGetBuffer(V as any);
+      buffer = DataViewPrototypeGetBuffer(V as DataView);
     }
     if (!opts.allowShared && isSharedArrayBuffer(buffer)) {
       throw makeException(
@@ -749,7 +747,7 @@ converters.BufferSource = (
       );
     }
 
-    return V;
+    return V as ArrayBufferView;
   }
 
   if (!opts.allowShared && !isArrayBuffer(V)) {
@@ -771,7 +769,7 @@ converters.BufferSource = (
     );
   }
 
-  return V;
+  return V as ArrayBuffer;
 };
 
 converters.DOMTimeStamp = converters["unsigned long long"];
@@ -839,7 +837,7 @@ function requiredArguments(
         }
         formatted = `${joined}and "${argNames[n - 1]}"`;
       }
-      const err: any = new TypeError(
+      const err: TypeError & { code?: string } = new TypeError(
         `The ${formatted} argument${n === 1 ? "" : "s"} must be specified`,
       );
       err.code = "ERR_MISSING_ARGS";
@@ -848,7 +846,7 @@ function requiredArguments(
     const errMsg = `${prefix ? prefix + ": " : ""}${required} argument${
       required === 1 ? "" : "s"
     } required, but only ${length} present`;
-    const err: any = new TypeError(errMsg);
+    const err: TypeError & { code?: string } = new TypeError(errMsg);
     err.code = "ERR_MISSING_ARGS";
     throw err;
   }
@@ -877,7 +875,7 @@ function createDictionaryConverter<T = Record<string, unknown>>(
     return a.key < b.key ? -1 : 1;
   });
 
-  const defaultValues: Record<PropertyKey, any> = { __proto__: null };
+  const defaultValues: Record<PropertyKey, unknown> = { __proto__: null };
   // Parallel arrays of pre-resolved primitive defaults so that the
   // `V === undefined || V === null` fast path can skip the spec-shaped
   // `ObjectAssign(dict, defaultValues)` -- which has to walk enumerable
@@ -906,7 +904,7 @@ function createDictionaryConverter<T = Record<string, unknown>>(
         imvType === "undefined"
       ) {
         // The upstream code passes `{}` as `prefix` here; keep it as is.
-        const v = member.converter(idlMemberValue, {} as any);
+        const v = member.converter(idlMemberValue, {} as never);
         defaultValues[member.key] = v;
         ArrayPrototypePush(primitiveDefaultKeys, member.key);
         ArrayPrototypePush(primitiveDefaultValues, v);
@@ -914,7 +912,10 @@ function createDictionaryConverter<T = Record<string, unknown>>(
         ObjectDefineProperty(defaultValues, member.key, {
           __proto__: null,
           get() {
-            return member.converter(idlMemberValue, member.defaultValue as any);
+            return member.converter(
+              idlMemberValue,
+              member.defaultValue as never,
+            );
           },
           enumerable: true,
         });
@@ -931,10 +932,10 @@ function createDictionaryConverter<T = Record<string, unknown>>(
   }
 
   return function (
-    V: any,
+    V: unknown,
     prefix: string | undefined,
     context: string | undefined,
-    opts: any,
+    opts?: ConverterOptions,
   ) {
     if (V === undefined || V === null) {
       if (hasRequiredKey) {
@@ -947,7 +948,7 @@ function createDictionaryConverter<T = Record<string, unknown>>(
         err.code = "ERR_INVALID_ARG_TYPE";
         throw err;
       }
-      const idlDict: Record<PropertyKey, any> = { __proto__: null };
+      const idlDict: Record<PropertyKey, unknown> = { __proto__: null };
       // Fast path: copy primitive defaults via explicit loop (faster than
       // ObjectAssign over a __proto__: null source). For non-primitive
       // defaults the getter on `defaultValues` still needs to fire to
@@ -960,7 +961,7 @@ function createDictionaryConverter<T = Record<string, unknown>>(
       } else {
         ObjectAssign(idlDict, defaultValues);
       }
-      return idlDict;
+      return idlDict as T;
     }
 
     if (typeof V !== "object" && typeof V !== "function") {
@@ -974,11 +975,11 @@ function createDictionaryConverter<T = Record<string, unknown>>(
       throw err;
     }
 
-    const idlDict: Record<PropertyKey, any> = { __proto__: null };
+    const idlDict: Record<PropertyKey, unknown> = { __proto__: null };
     for (let i = 0; i < allMembers.length; ++i) {
       const member = allMembers[i]!;
       const key = member.key;
-      const esMemberValue = V[key];
+      const esMemberValue = (V as Record<PropertyKey, unknown>)[key];
 
       if (esMemberValue !== undefined) {
         const memberContext = context
@@ -1002,7 +1003,7 @@ function createDictionaryConverter<T = Record<string, unknown>>(
       }
     }
 
-    return idlDict;
+    return idlDict as T;
   };
 }
 
@@ -1014,15 +1015,15 @@ function createEnumConverter<const Member extends string>(
   const E = new SafeSet<string>(values);
 
   return function (
-    V: any,
+    V: unknown,
     prefix: string | undefined = undefined,
     _context: string | undefined = undefined,
-    _opts: any = EMPTY_OPTS,
+    _opts: ConverterOptions = EMPTY_OPTS,
   ) {
     const S = String(V);
 
     if (!E.has(S)) {
-      const err: any = new TypeError(
+      const err: TypeError & { code?: string } = new TypeError(
         `${
           prefix ? prefix + ": " : ""
         }The provided value '${S}' is not a valid enum value of type ${name}`,
@@ -1040,10 +1041,10 @@ function createNullableConverter<T>(
   converter: Converter<T>,
 ): Converter<T | null> {
   return (
-    V: any,
+    V: unknown,
     prefix: string | undefined = undefined,
     context: string | undefined = undefined,
-    opts: any = EMPTY_OPTS,
+    opts: ConverterOptions = EMPTY_OPTS,
   ) => {
     // FIXME: If Type(V) is not Object, and the conversion to an IDL value is
     // being performed due to V being assigned to an attribute whose type is a
@@ -1059,10 +1060,10 @@ function createNullableConverter<T>(
 // https://heycam.github.io/webidl/#es-sequence
 function createSequenceConverter<T>(converter: Converter<T>): Converter<T[]> {
   return function (
-    V: any,
+    V: unknown,
     prefix: string | undefined = undefined,
     context: string | undefined = undefined,
-    opts: any = EMPTY_OPTS,
+    opts: ConverterOptions = EMPTY_OPTS,
   ) {
     if (type(V) !== "Object") {
       throw makeException(
@@ -1072,7 +1073,9 @@ function createSequenceConverter<T>(converter: Converter<T>): Converter<T[]> {
         context,
       );
     }
-    const iter = V?.[SymbolIterator]?.();
+    const iter = (
+      V as Record<symbol, (() => IteratorLike) | undefined> | null | undefined
+    )?.[SymbolIterator]?.();
     if (iter === undefined) {
       throw makeException(
         TypeError,
@@ -1109,8 +1112,8 @@ function createSequenceConverter<T>(converter: Converter<T>): Converter<T[]> {
 }
 
 // https://tc39.es/ecma262/#sec-getmethod
-function getMethod(V: any, P: PropertyKey) {
-  const func = V[P];
+function getMethod(V: unknown, P: PropertyKey) {
+  const func = (V as Record<PropertyKey, unknown>)[P];
   if (func === undefined || func === null) {
     return undefined;
   }
@@ -1138,7 +1141,7 @@ function isAsyncSequence(obj: unknown) {
 // https://tc39.es/ecma262/#sec-createasyncfromsynciterator
 // Manual %AsyncFromSyncIteratorPrototype% so we never go through yield* /
 // user-visible @@iterator lookup (primordials-safe).
-function createAsyncFromSyncIterator(syncIterator: any) {
+function createAsyncFromSyncIterator(syncIterator: SyncIteratorLike) {
   // Capture [[NextMethod]] as in GetIteratorDirect / Iterator Record.
   const nextMethod = syncIterator.next;
   return {
@@ -1199,10 +1202,10 @@ function createAsyncSequenceConverter(
   converter: Converter,
 ): Converter<AsyncSequenceValue> {
   return function (
-    V: any,
+    V: unknown,
     prefix: string | undefined = undefined,
     context: string | undefined = undefined,
-    opts: any = EMPTY_OPTS,
+    opts: ConverterOptions = EMPTY_OPTS,
   ) {
     // 1. If V is not an Object, then throw a TypeError.
     if (type(V) !== "Object") {
@@ -1321,15 +1324,37 @@ function createAsyncSequenceConverter(
   };
 }
 
+// A callback function value, as converted by `converters.Function`.
+type CallbackFunction = (...args: never[]) => unknown;
+
+type Pair = Record<PropertyKey, unknown>;
+
+// The state of an iterator made by mixinPairIterable.
+interface PairIteratorInternal {
+  target: Record<PropertyKey, Pair[]>;
+  kind: string;
+  index: number;
+}
+
+// A synchronous iterator, as wrapped by createAsyncFromSyncIterator.
+interface SyncIteratorLike {
+  next: () => { done?: unknown; value?: unknown };
+}
+
+// What the sequence conversion needs of an iterator.
+interface IteratorLike {
+  next?: (() => { done?: unknown; value?: unknown } | undefined) | undefined;
+}
+
 function createRecordConverter<K extends PropertyKey, V>(
   keyConverter: Converter<K>,
   valueConverter: Converter<V>,
 ): Converter<Record<K, V>> {
   return (
-    V: any,
+    V: unknown,
     prefix: string | undefined,
     context: string | undefined,
-    opts: any,
+    opts?: ConverterOptions,
   ) => {
     if (type(V) !== "Object") {
       throw makeException(
@@ -1339,19 +1364,20 @@ function createRecordConverter<K extends PropertyKey, V>(
         context,
       );
     }
-    const result: Record<PropertyKey, any> = { __proto__: null };
+    const result: Record<PropertyKey, unknown> = { __proto__: null };
     // Fast path for common case (not a Proxy)
     if (!core.isProxy(V)) {
-      for (const key in V) {
-        if (!ObjectHasOwn(V, key)) {
+      const object = V as Record<string, unknown>;
+      for (const key in object) {
+        if (!ObjectHasOwn(object, key)) {
           continue;
         }
         const typedKey = keyConverter(key, prefix, context, opts);
-        const value = V[key];
+        const value = object[key];
         const typedValue = valueConverter(value, prefix, context, opts);
         result[typedKey] = typedValue;
       }
-      return result;
+      return result as Record<K, V>;
     }
     // Slow path if Proxy (e.g: in WPT tests)
     const keys = ReflectOwnKeys(V);
@@ -1365,7 +1391,7 @@ function createRecordConverter<K extends PropertyKey, V>(
         result[typedKey] = typedValue;
       }
     }
-    return result;
+    return result as Record<K, V>;
   };
 }
 
@@ -1373,14 +1399,14 @@ function createPromiseConverter<T>(
   converter: Converter<T>,
 ): Converter<Promise<T>> {
   return (
-    V: any,
+    V: unknown,
     prefix: string | undefined,
     context: string | undefined,
-    opts: any,
+    opts?: ConverterOptions,
   ) =>
     // should be able to handle thenables
     // see: https://github.com/web-platform-tests/wpt/blob/a31d3ba53a79412793642366f3816c9a63f0cf57/streams/writable-streams/close.any.js#L207
-    (typeof V?.then === "function"
+    (typeof (V as { then?: unknown } | null | undefined)?.then === "function"
       ? PromisePrototypeThen(PromiseResolve(V), (V) =>
           converter(V, prefix, context, opts),
         )
@@ -1388,7 +1414,7 @@ function createPromiseConverter<T>(
 }
 
 function invokeCallbackFunction<T>(
-  callable: (this: unknown, ...args: any[]) => unknown,
+  callable: (this: unknown, ...args: never[]) => unknown,
   args: unknown[],
   thisArg: unknown,
   returnValueConverter: Converter<T>,
@@ -1443,15 +1469,18 @@ function createInterfaceConverter<T extends object = object>(
   prototype: object,
 ): Converter<T> {
   return (
-    V: any,
+    V: unknown,
     prefix: string | undefined,
     context: string | undefined,
-    _opts: any,
+    _opts?: ConverterOptions,
   ) => {
-    if (!ObjectPrototypeIsPrototypeOf(prototype, V) || V[brand] !== brand) {
+    if (
+      !ObjectPrototypeIsPrototypeOf(prototype, V as object) ||
+      (V as { [brand]?: unknown })[brand] !== brand
+    ) {
       throw makeException(TypeError, `is not of type ${name}`, prefix, context);
     }
-    return V;
+    return V as T;
   };
 }
 
@@ -1462,20 +1491,29 @@ function createBranded(Type: { prototype: object }) {
   return t;
 }
 
-function assertBranded(self: any, prototype: object, interfaceName?: string) {
-  if (!ObjectPrototypeIsPrototypeOf(prototype, self) || self[brand] !== brand) {
+function assertBranded(
+  self: unknown,
+  prototype: object,
+  interfaceName?: string,
+) {
+  if (
+    !ObjectPrototypeIsPrototypeOf(prototype, self as object) ||
+    (self as { [brand]?: unknown })[brand] !== brand
+  ) {
     const message =
       interfaceName === undefined
         ? "Illegal invocation"
         : `Value of "this" must be of type ${interfaceName}`;
-    const err: any = new TypeError(message);
+    const err: TypeError & { code?: string } = new TypeError(message);
     err.code = "ERR_INVALID_THIS";
     throw err;
   }
 }
 
 function illegalConstructor() {
-  const err: any = new TypeError("Illegal constructor");
+  const err: TypeError & { code?: string } = new TypeError(
+    "Illegal constructor",
+  );
   // Match Node's convention of attaching `code: 'ERR_ILLEGAL_CONSTRUCTOR'`
   // to TypeErrors thrown when end-user code attempts to construct a Web
   // Platform interface that disallows direct construction (parallel to
@@ -1506,7 +1544,7 @@ const globalIteratorPrototype = ObjectGetPrototypeOf(ArrayIteratorPrototype);
 
 function mixinPairIterable(
   name: string,
-  prototype: any,
+  prototype: { prototype: object },
   dataSymbol: PropertyKey,
   keyKey: PropertyKey,
   valueKey: PropertyKey,
@@ -1519,22 +1557,27 @@ function mixinPairIterable(
     },
   });
   define(iteratorPrototype, {
-    next(this: any) {
-      const internal = this == null ? undefined : this[_iteratorInternal];
+    next(this: unknown) {
+      const internal =
+        this == null
+          ? undefined
+          : (this as Record<symbol, PairIteratorInternal | undefined>)[
+              _iteratorInternal
+            ];
       if (!internal) {
-        const err: any = new TypeError(
+        const err: TypeError & { code?: string } = new TypeError(
           `Value of "this" must be of type ${name}Iterator`,
         );
         err.code = "ERR_INVALID_THIS";
         throw err;
       }
       const { target, kind, index } = internal;
-      const values = target[dataSymbol];
+      const values = target[dataSymbol]!;
       const len = values.length;
       if (index >= len) {
         return { value: undefined, done: true };
       }
-      const pair = values[index];
+      const pair = values[index]!;
       internal.index = index + 1;
       let result;
       switch (kind) {
@@ -1554,15 +1597,20 @@ function mixinPairIterable(
     // 'b' }`). Picked up by Deno's `util.inspect` via the privateCustomInspect
     // path so `node:util.inspect` returns the same shape.
     [SymbolFor("Deno.privateCustomInspect")](
-      this: any,
+      this: unknown,
       inspect: (value: unknown, options: unknown) => string,
-      inspectOptions: any,
+      inspectOptions: { breakLength?: unknown } | null | undefined,
     ) {
-      const internal = this == null ? undefined : this[_iteratorInternal];
+      const internal =
+        this == null
+          ? undefined
+          : (this as Record<symbol, PairIteratorInternal | undefined>)[
+              _iteratorInternal
+            ];
       const label = `${name} Iterator`;
       if (!internal) return `${label} {}`;
       const { target, kind, index } = internal;
-      const values = target[dataSymbol];
+      const values = target[dataSymbol]!;
       const remaining = ArrayPrototypeSlice(values, index);
       const items = ArrayPrototypeMap(remaining, (pair) => {
         if (kind === "key") return inspect(pair[keyKey], inspectOptions);
@@ -1607,13 +1655,17 @@ function mixinPairIterable(
       assertBranded(this, prototype.prototype, name);
       return createDefaultIterator(this, "value");
     },
-    forEach(this: any, idlCallback: any, thisArg: unknown = undefined) {
+    forEach(
+      this: Record<PropertyKey, Pair[]>,
+      idlCallback: unknown,
+      thisArg: unknown = undefined,
+    ) {
       assertBranded(this, prototype.prototype, name);
       // Match Node: a missing/non-function callback throws
       // `TypeError [ERR_INVALID_ARG_TYPE]` rather than a generic
       // `ERR_MISSING_ARGS` / "Function failed to convert" error.
       if (typeof idlCallback !== "function") {
-        const err: any = new TypeError(
+        const err: TypeError & { code?: string } = new TypeError(
           `The "callback" argument must be of type function. Received ${
             idlCallback === null
               ? "null"
@@ -1629,11 +1681,14 @@ function mixinPairIterable(
       // should pass through the caller-provided `this`, not default to
       // `globalThis`, and Node's test suite asserts the callback's `this`
       // is `undefined` when no `thisArg` is given.
-      idlCallback = FunctionPrototypeBind(idlCallback, thisArg);
-      const pairs = this[dataSymbol];
+      const callback = FunctionPrototypeBind(
+        idlCallback as (...args: unknown[]) => unknown,
+        thisArg,
+      );
+      const pairs = this[dataSymbol]!;
       for (let i = 0; i < pairs.length; i++) {
-        const entry = pairs[i];
-        idlCallback(entry[valueKey], entry[keyKey], this);
+        const entry = pairs[i]!;
+        callback(entry[valueKey], entry[keyKey], this);
       }
     },
   };
@@ -1678,7 +1733,10 @@ function mixinPairIterable(
   return ObjectDefineProperties(prototype.prototype, properties);
 }
 
-function configureInterface(interface_: any) {
+function configureInterface(interface_: {
+  readonly prototype: object;
+  readonly name: string;
+}) {
   configureProperties(interface_);
   configureProperties(interface_.prototype);
   ObjectDefineProperty(interface_.prototype, SymbolToStringTag, {
@@ -1690,7 +1748,7 @@ function configureInterface(interface_: any) {
   });
 }
 
-function configureProperties(obj: any) {
+function configureProperties(obj: object) {
   const descriptors = ObjectGetOwnPropertyDescriptors(obj);
   for (const key in descriptors) {
     if (!ObjectHasOwn(descriptors, key)) {
@@ -1719,7 +1777,15 @@ function configureProperties(obj: any) {
   }
 }
 
-const setlikeInner = SymbolFor("setlike_set");
+declare const setlikeInnerSym: unique symbol;
+const setlikeInner: typeof setlikeInnerSym = SymbolFor(
+  "setlike_set",
+) as typeof setlikeInnerSym;
+
+// An object that wraps a Set (see setlikeObjectWrap).
+interface SetlikeHost {
+  [setlikeInner](): Set<unknown>;
+}
 
 // Ref: https://webidl.spec.whatwg.org/#es-setlike
 function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
@@ -1728,7 +1794,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
       __proto__: null,
       configurable: true,
       enumerable: true,
-      get(this: any) {
+      get(this: SetlikeHost) {
         return this[setlikeInner]().size;
       },
     },
@@ -1737,8 +1803,10 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
       configurable: true,
       enumerable: false,
       writable: true,
-      value(this: any) {
-        return this[setlikeInner]()[SymbolIterator]();
+      value(this: SetlikeHost) {
+        return (
+          this[setlikeInner]() as unknown as { [key: symbol]: () => unknown }
+        )[SymbolIterator]!();
       },
     },
     entries: {
@@ -1746,7 +1814,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
       configurable: true,
       enumerable: true,
       writable: true,
-      value(this: any) {
+      value(this: SetlikeHost) {
         return SetPrototypeEntries(this[setlikeInner]());
       },
     },
@@ -1755,7 +1823,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
       configurable: true,
       enumerable: true,
       writable: true,
-      value() {
+      value(this: SetlikeHost) {
         return SetPrototypeKeys(this[setlikeInner]());
       },
     },
@@ -1764,7 +1832,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
       configurable: true,
       enumerable: true,
       writable: true,
-      value() {
+      value(this: SetlikeHost) {
         return SetPrototypeValues(this[setlikeInner]());
       },
     },
@@ -1773,7 +1841,11 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
       configurable: true,
       enumerable: true,
       writable: true,
-      value(this: any, callbackfn: any, thisArg: unknown) {
+      value(
+        this: SetlikeHost,
+        callbackfn: (value: unknown, key: unknown, set: Set<unknown>) => void,
+        thisArg: unknown,
+      ) {
         return SetPrototypeForEach(this[setlikeInner](), callbackfn, thisArg);
       },
     },
@@ -1782,7 +1854,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
       configurable: true,
       enumerable: true,
       writable: true,
-      value(this: any, value: unknown) {
+      value(this: SetlikeHost, value: unknown) {
         return SetPrototypeHas(this[setlikeInner](), value);
       },
     },
@@ -1795,7 +1867,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
         configurable: true,
         enumerable: true,
         writable: true,
-        value(this: any, value: unknown) {
+        value(this: SetlikeHost, value: unknown) {
           return SetPrototypeAdd(this[setlikeInner](), value);
         },
       },
@@ -1804,7 +1876,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
         configurable: true,
         enumerable: true,
         writable: true,
-        value(this: any, value: unknown) {
+        value(this: SetlikeHost, value: unknown) {
           return SetPrototypeDelete(this[setlikeInner](), value);
         },
       },
@@ -1813,7 +1885,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
         configurable: true,
         enumerable: true,
         writable: true,
-        value() {
+        value(this: SetlikeHost) {
           return SetPrototypeClear(this[setlikeInner]());
         },
       },
