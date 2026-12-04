@@ -25,7 +25,9 @@ function running(cmdline) {
       const argv = cmd.split("\0").filter(Boolean);
       argv[0] = argv[0]?.slice(argv[0].lastIndexOf("/") + 1);
       if (argv.join(" ") === cmdline && state !== "Z") pids.add(e.name);
-    } catch { /* exited meanwhile */ }
+    } catch {
+      /* exited meanwhile */
+    }
   }
   return pids;
 }
@@ -88,8 +90,8 @@ for (const c of cases) {
     stderr: "piped",
   }).output();
   const seconds = (performance.now() - start) / 1000;
-  const out = new TextDecoder().decode(stdout) +
-    new TextDecoder().decode(stderr);
+  const out =
+    new TextDecoder().decode(stdout) + new TextDecoder().decode(stderr);
   const problems = [];
   if (code !== c.code) problems.push(`exit code ${code}, want ${c.code}`);
   for (const s of c.out) {
@@ -111,7 +113,12 @@ for (const c of cases) {
     failures++;
     console.log(`FAIL ${c.name}`);
     for (const p of problems) console.log(`     ${p}`);
-    console.log(out.split("\n").map((l) => `     | ${l}`).join("\n"));
+    console.log(
+      out
+        .split("\n")
+        .map((l) => `     | ${l}`)
+        .join("\n"),
+    );
   } else {
     console.log(`ok   ${c.name} (${seconds.toFixed(1)}s)`);
   }

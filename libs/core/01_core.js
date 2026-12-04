@@ -29,12 +29,8 @@
     TypedArrayPrototypeGetSymbolToStringTag,
     TypeError,
   } = window.__bootstrap.primordials;
-  const {
-    ops,
-    hasPromise,
-    promiseIdSymbol,
-    registerErrorClass,
-  } = window.Deno.core;
+  const { ops, hasPromise, promiseIdSymbol, registerErrorClass } =
+    window.Deno.core;
   const {
     __setLeakTracingEnabled,
     __isLeakTracingEnabled,
@@ -121,9 +117,7 @@
   // core/infra collaborative code
   delete window.__infra;
 
-  __initializeCoreMethods(
-    submitLeakTrace,
-  );
+  __initializeCoreMethods(submitLeakTrace);
 
   function submitLeakTrace(id) {
     const error = new Error();
@@ -204,9 +198,8 @@
   }
 
   function runImmediates() {
-    const queue = outstandingQueue.head !== null
-      ? outstandingQueue
-      : immediateQueue;
+    const queue =
+      outstandingQueue.head !== null ? outstandingQueue : immediateQueue;
     let immediate = queue.head;
     if (queue !== outstandingQueue) {
       queue.head = queue.tail = null;
@@ -805,16 +798,20 @@
 
   const consoleStringifyArg = (arg) => {
     if (
-      typeof arg === "string" || typeof arg === "boolean" ||
-      typeof arg === "number" || arg === null || arg === undefined
+      typeof arg === "string" ||
+      typeof arg === "boolean" ||
+      typeof arg === "number" ||
+      arg === null ||
+      arg === undefined
     ) {
       return arg;
     }
     const tag = TypedArrayPrototypeGetSymbolToStringTag(arg);
     if (op_is_typed_array(arg)) {
-      return `${tag}(${TypedArrayPrototypeGetLength(arg)}) [${
-        TypedArrayPrototypeJoin(TypedArrayPrototypeSlice(arg, 0, 10), ", ")
-      }]`;
+      return `${tag}(${TypedArrayPrototypeGetLength(arg)}) [${TypedArrayPrototypeJoin(
+        TypedArrayPrototypeSlice(arg, 0, 10),
+        ", ",
+      )}]`;
     }
     if (tag !== undefined) {
       tag + " " + JSON.stringify(arg, undefined, 2);
@@ -1026,12 +1023,7 @@
     runMicrotasks: () => op_run_microtasks(),
     hasTickScheduled,
     setHasTickScheduled,
-    compileFunction: (
-      source,
-      specifier,
-      hostDefinedOptions,
-      params,
-    ) => {
+    compileFunction: (source, specifier, hostDefinedOptions, params) => {
       const [result, error] = op_compile_function(
         source,
         specifier,
@@ -1051,11 +1043,7 @@
       }
       return [result, null];
     },
-    evalContext: (
-      source,
-      specifier,
-      hostDefinedOptions,
-    ) => {
+    evalContext: (source, specifier, hostDefinedOptions) => {
       const [result, error] = op_eval_context(
         source,
         specifier,
@@ -1084,11 +1072,7 @@
     decode: (buffer) => op_decode(buffer),
     structuredClone: (value, deserializers) =>
       op_structured_clone(value, deserializers ?? cloneableDeserializers),
-    serialize: (
-      value,
-      options,
-      errorCallback,
-    ) => {
+    serialize: (value, options, errorCallback) => {
       return op_serialize(
         value,
         options?.hostObjects,
@@ -1138,10 +1122,7 @@
     isWeakSet: (value) => op_is_weak_set(value),
     memoryUsage: () => op_memory_usage(),
     setWasmStreamingCallback: (fn) => op_set_wasm_streaming_callback(fn),
-    abortWasmStreaming: (
-      rid,
-      error,
-    ) => op_abort_wasm_streaming(rid, error),
+    abortWasmStreaming: (rid, error) => op_abort_wasm_streaming(rid, error),
     destructureError: (error) => op_destructure_error(error),
     opNames: () => op_op_names(),
     eventLoopHasMoreWork: () => op_event_loop_has_more_work(),
@@ -1150,7 +1131,7 @@
     setHandledPromiseRejectionHandler: (handler) =>
       op_set_handled_promise_rejection_handler(handler),
     setUnhandledPromiseRejectionHandler: (handler) =>
-      unhandledPromiseRejectionHandler = handler,
+      (unhandledPromiseRejectionHandler = handler),
     reportUnhandledException: (e) => op_dispatch_exception(e, false),
     reportUnhandledPromiseRejection: (e) => op_dispatch_exception(e, true),
     createTimer: __timers.createTimer,
@@ -1196,7 +1177,7 @@
   setQueueMicrotask(queueMicrotask);
   // SharedArrayBuffer may be hidden from the global (V8 per-context flag).
   // Use it when present so startup does not cross the op boundary.
-  const SharedArrayBuffer = globalThis.SharedArrayBuffer ??
-    op_get_shared_array_buffer_constructor();
+  const SharedArrayBuffer =
+    globalThis.SharedArrayBuffer ?? op_get_shared_array_buffer_constructor();
   setSharedArrayBuffer(SharedArrayBuffer);
 })(globalThis);

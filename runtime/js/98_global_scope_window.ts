@@ -57,9 +57,10 @@ function getNavigatorPlatform(arch: string, platform: string) {
       return "AIX";
 
     default:
-      return `${StringPrototypeToUpperCase(platform[0])}${
-        StringPrototypeSlice(platform, 1)
-      } ${arch}`;
+      return `${StringPrototypeToUpperCase(platform[0])}${StringPrototypeSlice(
+        platform,
+        1,
+      )} ${arch}`;
   }
 }
 
@@ -106,7 +107,7 @@ const numCpus = memoizeLazy(() => op_bootstrap_numcpus());
 const userAgent = memoizeLazy(() => op_bootstrap_user_agent());
 const language = memoizeLazy(() => op_bootstrap_language());
 const platform = memoizeLazy(() =>
-  getNavigatorPlatform(core.build.arch, core.build.os)
+  getNavigatorPlatform(core.build.arch, core.build.os),
 );
 
 ObjectDefineProperties(Navigator.prototype, {

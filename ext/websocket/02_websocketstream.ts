@@ -151,14 +151,13 @@ class WebSocketStream {
 
     if (
       options.protocols.length !==
-        SetPrototypeGetSize(
-          new SafeSet(
-            ArrayPrototypeMap(
-              options.protocols,
-              (p) => StringPrototypeToLowerCase(p),
-            ),
+      SetPrototypeGetSize(
+        new SafeSet(
+          ArrayPrototypeMap(options.protocols, (p) =>
+            StringPrototypeToLowerCase(p),
           ),
-        )
+        ),
+      )
     ) {
       throw new DOMException(
         "Can't supply multiple times the same protocol.",
@@ -234,7 +233,7 @@ class WebSocketStream {
                   await op_ws_send_text_async(this[_rid], chunk);
                 } else if (
                   TypedArrayPrototypeGetSymbolToStringTag(chunk) ===
-                    "Uint8Array"
+                  "Uint8Array"
                 ) {
                   await op_ws_send_binary_async(this[_rid], chunk);
                 } else {
@@ -317,8 +316,8 @@ class WebSocketStream {
                 this[_closed].state === "pending"
               ) {
                 if (
-                  DateNow() - await this[_closeSent].promise <=
-                    CLOSE_RESPONSE_TIMEOUT
+                  DateNow() - (await this[_closeSent].promise) <=
+                  CLOSE_RESPONSE_TIMEOUT
                 ) {
                   return pull(controller);
                 }
@@ -330,23 +329,27 @@ class WebSocketStream {
             };
             const readable = new ReadableStream({
               start: (controller: any) => {
-                PromisePrototypeThen(this.closed, () => {
-                  try {
-                    controller.close();
-                  } catch (_) {
+                PromisePrototypeThen(
+                  this.closed,
+                  () => {
+                    try {
+                      controller.close();
+                    } catch (_) {
+                      // needed to ignore warnings & assertions
+                    }
+                    try {
+                      PromisePrototypeCatch(
+                        writableStreamClose(writable),
+                        () => {},
+                      );
+                    } catch (_) {
+                      // needed to ignore warnings & assertions
+                    }
+                  },
+                  () => {
                     // needed to ignore warnings & assertions
-                  }
-                  try {
-                    PromisePrototypeCatch(
-                      writableStreamClose(writable),
-                      () => {},
-                    );
-                  } catch (_) {
-                    // needed to ignore warnings & assertions
-                  }
-                }, () => {
-                  // needed to ignore warnings & assertions
-                });
+                  },
+                );
 
                 PromisePrototypeThen(this[_closeSent].promise, () => {
                   if (this[_closed].state === "pending") {
@@ -456,11 +459,7 @@ class WebSocketStream {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(WebSocketStreamPrototype, this),
-        keys: [
-          "closed",
-          "opened",
-          "url",
-        ],
+        keys: ["closed", "opened", "url"],
       }),
       inspectOptions,
     );
@@ -475,8 +474,10 @@ function validateCloseCodeAndReason(closeInfo: any) {
 
   if (
     closeInfo.closeCode &&
-    !(closeInfo.closeCode === 1000 ||
-      (3000 <= closeInfo.closeCode && closeInfo.closeCode < 5000))
+    !(
+      closeInfo.closeCode === 1000 ||
+      (3000 <= closeInfo.closeCode && closeInfo.closeCode < 5000)
+    )
   ) {
     throw new DOMException(
       "The close code must be either 1000 or in the range of 3000 to 4999.",
@@ -538,12 +539,7 @@ class WebSocketError extends DOMException {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(WebSocketErrorPrototype, this),
-        keys: [
-          "message",
-          "name",
-          "closeCode",
-          "reason",
-        ],
+        keys: ["message", "name", "closeCode", "reason"],
       }),
       inspectOptions,
     );

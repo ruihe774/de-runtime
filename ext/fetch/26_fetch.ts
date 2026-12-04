@@ -318,9 +318,10 @@ function parseContentTypeForCdp(headerList: HeaderList) {
   }
   if (raw === null) return { mimeType: "", charset: "" };
   const semi = StringPrototypeIndexOf(raw, ";");
-  const mimeType = semi === -1
-    ? StringPrototypeTrim(raw)
-    : StringPrototypeTrim(StringPrototypeSlice(raw, 0, semi));
+  const mimeType =
+    semi === -1
+      ? StringPrototypeTrim(raw)
+      : StringPrototypeTrim(StringPrototypeSlice(raw, 0, semi));
   let charset = "";
   if (semi !== -1) {
     const rest = StringPrototypeSlice(raw, semi + 1);
@@ -333,7 +334,8 @@ function parseContentTypeForCdp(headerList: HeaderList) {
         charset = StringPrototypeTrim(StringPrototypeSlice(p, 8));
         // Strip optional surrounding quotes.
         if (
-          charset.length >= 2 && charset[0] === '"' &&
+          charset.length >= 2 &&
+          charset[0] === '"' &&
           charset[charset.length - 1] === '"'
         ) {
           charset = StringPrototypeSlice(charset, 1, charset.length - 1);
@@ -389,7 +391,8 @@ function inspectResponseBody(
           });
           if (finished) return;
         } while (
-          value !== null && TypedArrayPrototypeGetByteLength(value) === 0
+          value !== null &&
+          TypedArrayPrototypeGetByteLength(value) === 0
         );
         if (value === null) {
           controller.close();
@@ -609,8 +612,8 @@ async function mainFetch(
     );
     // Only declare static bodies UTF-8 when strict decoding succeeded, even
     // if Content-Type claims UTF-8. Keep a leading BOM as part of the payload.
-    let requestCharset = parseContentTypeForCdp(req.headerList).charset ||
-      undefined;
+    let requestCharset =
+      parseContentTypeForCdp(req.headerList).charset || undefined;
     if (reqBody !== null && postDataText === undefined) {
       requestCharset = undefined;
     } else if (requestCharset === undefined && postDataText !== undefined) {
@@ -707,7 +710,8 @@ async function mainFetch(
   // Skip when we're about to follow a redirect: the 30x response becomes
   // the `redirectResponse` on the next hop's `requestWillBeSent` instead
   // of its own `responseReceived`, matching Chrome DevTools' contract.
-  const willFollowRedirect = redirectStatus(resp.status) &&
+  const willFollowRedirect =
+    redirectStatus(resp.status) &&
     req.redirectMode === "follow" &&
     ArrayPrototypeSome(
       resp.headers,
@@ -933,9 +937,7 @@ function fetch(input: unknown, init: unknown = undefined) {
     // 10.
     function onabort() {
       locallyAborted = true;
-      reject(
-        abortFetch(request, responseObject, requestObject.signal.reason),
-      );
+      reject(abortFetch(request, responseObject, requestObject.signal.reason));
     }
     requestObject.signal[abortSignal.add](onabort);
 
@@ -957,11 +959,7 @@ function fetch(input: unknown, init: unknown = undefined) {
           // 12.2.
           if (response.aborted) {
             reject(
-              abortFetch(
-                request,
-                responseObject,
-                requestObject.signal.reason,
-              ),
+              abortFetch(request, responseObject, requestObject.signal.reason),
             );
             requestObject.signal[abortSignal.remove](onabort);
             return;
@@ -993,8 +991,8 @@ function fetch(input: unknown, init: unknown = undefined) {
     // handled, the wrapper below reports it to the caller.
     PromisePrototypeCatch(result, () => {});
     return (async function fetch() {
-    await opPromise;
-    return result;
+      await opPromise;
+      return result;
     })();
   }
   return result;
@@ -1099,39 +1097,41 @@ function handleWasmStreaming(source: any, rid: number) {
       // streaming resource. This is wrapped in an async IIFE (rather than a
       // `.then`/`.catch` pair) so that nothing thrown while handling the
       // result can escape as an unhandled rejection.
-      PromisePrototypeThen((async () => {
-        let feedError;
-        try {
-          await op_pipe(streamRid, rid, undefined);
-        } catch (err) {
-          feedError = err;
-        }
-        if (resourceBacking) {
-          releaseReadableStreamResourceBacking(stream, resourceBacking);
-        } else if (closeStreamRid) {
-          core.tryClose(streamRid);
-        }
+      PromisePrototypeThen(
+        (async () => {
+          let feedError;
+          try {
+            await op_pipe(streamRid, rid, undefined);
+          } catch (err) {
+            feedError = err;
+          }
+          if (resourceBacking) {
+            releaseReadableStreamResourceBacking(stream, resourceBacking);
+          } else if (closeStreamRid) {
+            core.tryClose(streamRid);
+          }
 
-        // If the request was aborted, the body stream was errored with the
-        // abort reason (e.g. an AbortError). Surface that reason rather than
-        // the op's generic cancellation error, and don't try to close an
-        // already-errored stream (which would assert).
-        const storedError = resourceBacking
-          ? getReadableStreamStoredError(stream)
-          : undefined;
-        if (storedError !== undefined) {
-          // 2.8
-          core.abortWasmStreaming(rid, storedError);
-        } else if (feedError !== undefined) {
-          // 2.8
-          if (resourceBacking) readableStreamError(stream, feedError);
-          core.abortWasmStreaming(rid, feedError);
-        } else {
-          // 2.7
-          if (resourceBacking) readableStreamClose(stream);
-          core.close(rid);
-        }
-      })());
+          // If the request was aborted, the body stream was errored with the
+          // abort reason (e.g. an AbortError). Surface that reason rather than
+          // the op's generic cancellation error, and don't try to close an
+          // already-errored stream (which would assert).
+          const storedError = resourceBacking
+            ? getReadableStreamStoredError(stream)
+            : undefined;
+          if (storedError !== undefined) {
+            // 2.8
+            core.abortWasmStreaming(rid, storedError);
+          } else if (feedError !== undefined) {
+            // 2.8
+            if (resourceBacking) readableStreamError(stream, feedError);
+            core.abortWasmStreaming(rid, feedError);
+          } else {
+            // 2.7
+            if (resourceBacking) readableStreamClose(stream);
+            core.close(rid);
+          }
+        })(),
+      );
     } else {
       // 2.7
       core.close(rid);

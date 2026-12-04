@@ -253,15 +253,18 @@ const probes: Record<
 const pathWithoutDeno = (() => {
   const delimiter = Deno.build.os === "windows" ? ";" : ":";
   const exe = Deno.build.os === "windows" ? "deno.exe" : "deno";
-  return (Deno.env.get("PATH") ?? "").split(delimiter).filter((dir) => {
-    if (!dir) return true;
-    try {
-      Deno.statSync(`${dir}/${exe}`);
-      return false;
-    } catch {
-      return true;
-    }
-  }).join(delimiter);
+  return (Deno.env.get("PATH") ?? "")
+    .split(delimiter)
+    .filter((dir) => {
+      if (!dir) return true;
+      try {
+        Deno.statSync(`${dir}/${exe}`);
+        return false;
+      } catch {
+        return true;
+      }
+    })
+    .join(delimiter);
 })();
 // Test names to skip per file (keys relative to the repository root).
 const skipByFile = new Map<string, string[]>();
@@ -279,9 +282,9 @@ for (const [cap, entry] of Object.entries(expectations.conditional)) {
 }
 
 if (Deno.build.os === "windows") {
-  for (
-    const [file, names] of Object.entries(expectations.windows?.skip ?? {})
-  ) {
+  for (const [file, names] of Object.entries(
+    expectations.windows?.skip ?? {},
+  )) {
     skipByFile.set(file, [...(skipByFile.get(file) ?? []), ...names]);
   }
 }
@@ -300,9 +303,10 @@ function collect(target: string): string[] {
 
 async function runFile(file: string): Promise<FileResult> {
   const base = file.slice(file.lastIndexOf("/") + 1);
-  const profileFlags = opts.profile === "unit"
-    ? [...UNIT_FLAGS, ...(UNIT_FILE_FLAGS[base] ?? [])]
-    : [];
+  const profileFlags =
+    opts.profile === "unit"
+      ? [...UNIT_FLAGS, ...(UNIT_FILE_FLAGS[base] ?? [])]
+      : [];
   const args = [
     "run",
     "-A",
@@ -326,7 +330,12 @@ async function runFile(file: string): Promise<FileResult> {
   });
   // On a timeout the runner's whole process group is killed, so that a
   // process a test started cannot keep the output pipes (and the wait) open.
-  const { stdout: out, stderr: err, status, timedOut } = await runWithTimeout(
+  const {
+    stdout: out,
+    stderr: err,
+    status,
+    timedOut,
+  } = await runWithTimeout(
     opts.bin,
     {
       args,
@@ -395,9 +404,9 @@ async function runFile(file: string): Promise<FileResult> {
 // processes always run from the repository root.
 const cwd = Deno.cwd().replaceAll("\\", "/");
 const cwdUrl = `file://${cwd.startsWith("/") ? "" : "/"}${cwd}/`;
-const allFiles = targets.flatMap(collect).map((f) =>
-  fileUrlToPath(new URL(f, cwdUrl))
-);
+const allFiles = targets
+  .flatMap(collect)
+  .map((f) => fileUrlToPath(new URL(f, cwdUrl)));
 const skipped = opts.noSkip
   ? []
   : allFiles.filter((f) => rel(f) in expectations.files);
@@ -487,14 +496,15 @@ function judge(r: FileResult): Verdict {
       r.running ?? "(no test running)"
     }`;
   } else if (r.exitedWith !== undefined) {
-    v.incomplete = `Deno.exit(${r.exitedWith}) in a test with ` +
+    v.incomplete =
+      `Deno.exit(${r.exitedWith}) in a test with ` +
       `sanitizeExit: false ended the run in: ${r.running}`;
   } else if (r.running) {
     v.incomplete = `process ended (${exit}) in: ${r.running}${stderrTail}`;
   } else if (!r.summary) {
     // A crash or an exit after the last test (in an afterAll hook, say).
-    v.incomplete = `process ended (${exit}) without the runner's summary` +
-      stderrTail;
+    v.incomplete =
+      `process ended (${exit}) without the runner's summary` + stderrTail;
   } else {
     const s = r.summary;
     if (s.only) {
@@ -506,10 +516,11 @@ function judge(r: FileResult): Verdict {
     const want = s.failed > 0 || s.only || s.errors > 0 ? 1 : 0;
     const counted = s.passed + s.failed + s.ignored;
     if (r.exitCode !== want) {
-      v.incomplete = `${exit} after the summary, expected exit code ${want}` +
-        stderrTail;
+      v.incomplete =
+        `${exit} after the summary, expected exit code ${want}` + stderrTail;
     } else if (counted !== r.tests.length || s.errors !== r.errors.length) {
-      v.incomplete = `the summary counts ${counted} tests and ${s.errors} ` +
+      v.incomplete =
+        `the summary counts ${counted} tests and ${s.errors} ` +
         `errors, but ${r.tests.length} and ${r.errors.length} were reported`;
     }
   }
@@ -517,8 +528,12 @@ function judge(r: FileResult): Verdict {
 }
 
 function bad(v: Verdict) {
-  return v.unexpectedFailures.length > 0 || v.unexpectedPasses.length > 0 ||
-    v.fileFailures.length > 0 || v.incomplete !== undefined;
+  return (
+    v.unexpectedFailures.length > 0 ||
+    v.unexpectedPasses.length > 0 ||
+    v.fileFailures.length > 0 ||
+    v.incomplete !== undefined
+  );
 }
 
 function report(r: FileResult) {
@@ -550,9 +565,11 @@ function report(r: FileResult) {
     console.log(indent(`FAILED ${t.name}\n${indent(t.error ?? "")}`));
   }
   for (const t of v.unexpectedPasses) {
-    console.log(indent(
-      `UNEXPECTED PASS ${t.name}\n${indent("remove it from the expectations")}`,
-    ));
+    console.log(
+      indent(
+        `UNEXPECTED PASS ${t.name}\n${indent("remove it from the expectations")}`,
+      ),
+    );
   }
   if (!opts.quiet) {
     // Every test result, for diffing against another implementation.
@@ -561,7 +578,10 @@ function report(r: FileResult) {
 }
 
 function indent(s: string, by = "    ") {
-  return s.split("\n").map((l) => by + l).join("\n");
+  return s
+    .split("\n")
+    .map((l) => by + l)
+    .join("\n");
 }
 
 const verdicts = results.map((r) => ({ r, v: judge(r) }));

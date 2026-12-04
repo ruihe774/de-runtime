@@ -2,11 +2,8 @@
 
 import { primordials } from "ext:core/mod.js";
 import { ImageData } from "ext:core/ops";
-const {
-  ObjectDefineProperty,
-  ObjectPrototypeIsPrototypeOf,
-  SymbolFor,
-} = primordials;
+const { ObjectDefineProperty, ObjectPrototypeIsPrototypeOf, SymbolFor } =
+  primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
@@ -26,13 +23,7 @@ ObjectDefineProperty(
         createFilteredInspectProxy({
           object: this,
           evaluate: ObjectPrototypeIsPrototypeOf(ImageDataPrototype, this),
-          keys: [
-            "data",
-            "width",
-            "height",
-            "pixelFormat",
-            "colorSpace",
-          ],
+          keys: ["data", "width", "height", "pixelFormat", "colorSpace"],
         }),
         inspectOptions,
       );

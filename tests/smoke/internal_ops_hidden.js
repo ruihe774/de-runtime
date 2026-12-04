@@ -12,17 +12,17 @@ const onlyVisible = () =>
 assert(core.ops[hidden] === undefined, "hidden op should start undefined");
 assert(onlyVisible(), `unexpected ops: ${Object.keys(core.ops)}`);
 // Each denied call goes through a permission-checked op.
-for (
-  const fn of [
-    () => new Deno.Command("id").outputSync(),
-    () => Deno.readTextFileSync("/etc/hostname"),
-    () => Deno.env.get("HOME"),
-    () => Deno.writeTextFileSync("x", "x"),
-  ]
-) {
+for (const fn of [
+  () => new Deno.Command("id").outputSync(),
+  () => Deno.readTextFileSync("/etc/hostname"),
+  () => Deno.env.get("HOME"),
+  () => Deno.writeTextFileSync("x", "x"),
+]) {
   try {
     fn();
-  } catch { /* NotCapable */ }
+  } catch {
+    /* NotCapable */
+  }
 }
 assert(core.ops[hidden] === undefined, "hidden op must not be re-exposed");
 assert(onlyVisible(), `unexpected ops: ${Object.keys(core.ops)}`);

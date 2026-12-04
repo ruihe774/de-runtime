@@ -199,8 +199,8 @@ class Location {
       [SymbolFor("Deno.privateCustomInspect")]: {
         __proto__: null,
         value: function (inspect: Inspect, inspectOptions: unknown) {
-          return `${this.constructor.name} ${
-            inspect({
+          return `${this.constructor.name} ${inspect(
+            {
               hash: this.hash,
               host: this.host,
               hostname: this.hostname,
@@ -210,8 +210,9 @@ class Location {
               port: this.port,
               protocol: this.protocol,
               search: this.search,
-            }, inspectOptions)
-          }`;
+            },
+            inspectOptions,
+          )}`;
         },
       },
     });
@@ -370,8 +371,8 @@ ObjectDefineProperties(WorkerLocation.prototype, {
   [SymbolFor("Deno.privateCustomInspect")]: {
     __proto__: null,
     value: function (inspect: Inspect, inspectOptions: unknown) {
-      return `${this.constructor.name} ${
-        inspect({
+      return `${this.constructor.name} ${inspect(
+        {
           hash: this.hash,
           host: this.host,
           hostname: this.hostname,
@@ -381,8 +382,9 @@ ObjectDefineProperties(WorkerLocation.prototype, {
           port: this.port,
           protocol: this.protocol,
           search: this.search,
-        }, inspectOptions)
-      }`;
+        },
+        inspectOptions,
+      )}`;
     },
   },
 });

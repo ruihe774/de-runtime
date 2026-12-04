@@ -21,9 +21,9 @@ const localeWorker = new Worker(
   "data:text/javascript,postMessage([navigator.language,...navigator.languages].join('|'))",
   { type: "module" },
 );
-const workerLocale = new Promise<string>((
-  r,
-) => (localeWorker.onmessage = (e) => r(e.data)));
+const workerLocale = new Promise<string>(
+  (r) => (localeWorker.onmessage = (e) => r(e.data)),
+);
 assertEquals(
   await workerLocale,
   [navigator.language, ...navigator.languages].join("|"),
@@ -63,20 +63,19 @@ assertEquals(timeoutSignal.reason.name, "TimeoutError");
 
 // streams, blob, compression, message channel
 const chunks: number[] = [];
-for await (
-  const c of new ReadableStream({
-    start(c) {
-      c.enqueue(1);
-      c.enqueue(2);
-      c.close();
-    },
-  })
-) chunks.push(c);
+for await (const c of new ReadableStream({
+  start(c) {
+    c.enqueue(1);
+    c.enqueue(2);
+    c.close();
+  },
+}))
+  chunks.push(c);
 assertEquals(chunks, [1, 2]);
 assertEquals(await new Blob(["a", "b"]).text(), "ab");
-const gz = new Blob(["compress me"]).stream().pipeThrough(
-  new CompressionStream("gzip"),
-);
+const gz = new Blob(["compress me"])
+  .stream()
+  .pipeThrough(new CompressionStream("gzip"));
 assertEquals(
   await new Response(gz.pipeThrough(new DecompressionStream("gzip"))).text(),
   "compress me",

@@ -12,32 +12,37 @@ const encode = (text: string, format: CompressionFormat) =>
     new Blob([text]).stream().pipeThrough(new CompressionStream(format)),
   ).bytes();
 
-const server = Deno.serve({
-  port: 0,
-  hostname: "127.0.0.1",
-  cert: Deno.readTextFileSync(new URL("localhost.crt", tls)),
-  key: Deno.readTextFileSync(new URL("localhost.key", tls)),
-  onListen() {},
-}, async (req) => {
-  const js = { "content-type": "text/javascript" };
-  switch (new URL(req.url).pathname) {
-    case "/mod.js":
-      return new Response("export default 'tls ok';", { headers: js });
-    case "/gzip.js":
-      return new Response(await encode("export default 'gzip ok';", "gzip"), {
-        headers: { ...js, "content-encoding": "gzip" },
-      });
-    case "/deflate.js":
-      return new Response(
-        await encode("export default 'deflate ok';", "deflate"),
-        { headers: { ...js, "content-encoding": "deflate" } },
-      );
-    case "/to_http.js":
-      return new Response('import "http://localhost:1/x.js";', { headers: js });
-    default:
-      return new Response("not found", { status: 404 });
-  }
-});
+const server = Deno.serve(
+  {
+    port: 0,
+    hostname: "127.0.0.1",
+    cert: Deno.readTextFileSync(new URL("localhost.crt", tls)),
+    key: Deno.readTextFileSync(new URL("localhost.key", tls)),
+    onListen() {},
+  },
+  async (req) => {
+    const js = { "content-type": "text/javascript" };
+    switch (new URL(req.url).pathname) {
+      case "/mod.js":
+        return new Response("export default 'tls ok';", { headers: js });
+      case "/gzip.js":
+        return new Response(await encode("export default 'gzip ok';", "gzip"), {
+          headers: { ...js, "content-encoding": "gzip" },
+        });
+      case "/deflate.js":
+        return new Response(
+          await encode("export default 'deflate ok';", "deflate"),
+          { headers: { ...js, "content-encoding": "deflate" } },
+        );
+      case "/to_http.js":
+        return new Response('import "http://localhost:1/x.js";', {
+          headers: js,
+        });
+      default:
+        return new Response("not found", { status: 404 });
+    }
+  },
+);
 const port = server.addr.port;
 
 async function run(flags: string[], source: string) {

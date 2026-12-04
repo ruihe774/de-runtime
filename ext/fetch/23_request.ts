@@ -84,11 +84,7 @@ function processUrlList(
  */
 
 type HeadersGuard =
-  | "immutable"
-  | "request"
-  | "request-no-cors"
-  | "response"
-  | "none";
+  "immutable" | "request" | "request-no-cors" | "response" | "none";
 
 interface InnerRequest {
   method: string;
@@ -258,19 +254,19 @@ function cloneInnerRequest(
 // method => normalized method
 const KNOWN_METHODS = {
   __proto__: null,
-  "DELETE": "DELETE",
-  "delete": "DELETE",
-  "GET": "GET",
-  "get": "GET",
-  "HEAD": "HEAD",
-  "head": "HEAD",
-  "OPTIONS": "OPTIONS",
-  "options": "OPTIONS",
-  "PATCH": "PATCH",
-  "POST": "POST",
-  "post": "POST",
-  "PUT": "PUT",
-  "put": "PUT",
+  DELETE: "DELETE",
+  delete: "DELETE",
+  GET: "GET",
+  get: "GET",
+  HEAD: "HEAD",
+  head: "HEAD",
+  OPTIONS: "OPTIONS",
+  options: "OPTIONS",
+  PATCH: "PATCH",
+  POST: "POST",
+  post: "POST",
+  PUT: "PUT",
+  put: "PUT",
 } as { [method: string]: string | null | undefined };
 
 function validateAndNormalizeMethod(m: string): string {
@@ -394,14 +390,9 @@ class Request {
     // 5.
     if (typeof input === "string") {
       const parsedURL = new URL(input, baseURL);
-      request = newInnerRequest(
-        "GET",
-        parsedURL.href,
-        () => [],
-        null,
-        true,
-      );
-    } else { // 6.
+      request = newInnerRequest("GET", parsedURL.href, () => [], null, true);
+    } else {
+      // 6.
       if (!ObjectPrototypeIsPrototypeOf(RequestPrototype, input)) {
         throw new TypeError("Unreachable");
       }
@@ -429,8 +420,8 @@ class Request {
           });
         }
         if (
-          (parsedReferrer.protocol === "about:" &&
-            parsedReferrer.pathname === "client")
+          parsedReferrer.protocol === "about:" &&
+          parsedReferrer.pathname === "client"
         ) {
           request.referrer = "client";
         } else {
@@ -465,7 +456,8 @@ class Request {
     // If request's cache mode is "only-if-cached" and request's mode is not
     // "same-origin", then throw a TypeError.
     if (
-      request.cacheMode === "only-if-cached" && request.mode !== "same-origin"
+      request.cacheMode === "only-if-cached" &&
+      request.mode !== "same-origin"
     ) {
       throw new TypeError(
         'Request cache mode "only-if-cached" can only be used with same-origin mode',
@@ -496,8 +488,8 @@ class Request {
     if (init.method !== undefined) {
       const method = init.method;
       // fast path: check for known methods
-      request.method = KNOWN_METHODS[method] ??
-        validateAndNormalizeMethod(method);
+      request.method =
+        KNOWN_METHODS[method] ?? validateAndNormalizeMethod(method);
     }
 
     // 26.
@@ -535,11 +527,8 @@ class Request {
     // 33.
     if (init.headers || ObjectKeys(init).length > 0) {
       const headerList = headerListFromHeaders(this[_headers]);
-      const headers = init.headers ?? ArrayPrototypeSlice(
-        headerList,
-        0,
-        headerList.length,
-      );
+      const headers =
+        init.headers ?? ArrayPrototypeSlice(headerList, 0, headerList.length);
       if (headerList.length !== 0) {
         ArrayPrototypeSplice(headerList, 0, headerList.length);
       }
@@ -555,8 +544,7 @@ class Request {
     // 35.
     if (
       (request.method === "GET" || request.method === "HEAD") &&
-      ((init.body !== undefined && init.body !== null) ||
-        inputBody !== null)
+      ((init.body !== undefined && init.body !== null) || inputBody !== null)
     ) {
       throw new TypeError("Request with GET/HEAD method cannot have body");
     }
@@ -697,13 +685,7 @@ class Request {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(RequestPrototype, this),
-        keys: [
-          "bodyUsed",
-          "headers",
-          "method",
-          "redirect",
-          "url",
-        ],
+        keys: ["bodyUsed", "headers", "method", "redirect", "url"],
       }),
       inspectOptions,
     );
@@ -755,47 +737,29 @@ webidl.converters["RequestInfo_DOMString"] = (
 };
 webidl.converters["RequestRedirect"] = webidl.createEnumConverter(
   "RequestRedirect",
-  [
-    "follow",
-    "error",
-    "manual",
-  ],
+  ["follow", "error", "manual"],
 );
-webidl.converters["RequestCache"] = webidl.createEnumConverter(
-  "RequestCache",
-  [
-    "default",
-    "no-store",
-    "reload",
-    "no-cache",
-    "force-cache",
-    "only-if-cached",
-  ],
-);
+webidl.converters["RequestCache"] = webidl.createEnumConverter("RequestCache", [
+  "default",
+  "no-store",
+  "reload",
+  "no-cache",
+  "force-cache",
+  "only-if-cached",
+]);
 webidl.converters["RequestCredentials"] = webidl.createEnumConverter(
   "RequestCredentials",
-  [
-    "omit",
-    "same-origin",
-    "include",
-  ],
+  ["omit", "same-origin", "include"],
 );
-webidl.converters["RequestMode"] = webidl.createEnumConverter(
-  "RequestMode",
-  [
-    "navigate",
-    "same-origin",
-    "no-cors",
-    "cors",
-  ],
-);
+webidl.converters["RequestMode"] = webidl.createEnumConverter("RequestMode", [
+  "navigate",
+  "same-origin",
+  "no-cors",
+  "cors",
+]);
 webidl.converters["RequestPriority"] = webidl.createEnumConverter(
   "RequestPriority",
-  [
-    "auto",
-    "low",
-    "high",
-  ],
+  ["auto", "low", "high"],
 );
 webidl.converters["ReferrerPolicy"] = webidl.createEnumConverter(
   "ReferrerPolicy",
@@ -855,10 +819,7 @@ function cacheRequestHeaders(request: Request | null | undefined): void {
   }
 }
 
-function fromInnerRequest(
-  inner: InnerRequest,
-  guard: HeadersGuard,
-): Request {
+function fromInnerRequest(inner: InnerRequest, guard: HeadersGuard): Request {
   const request = new Request(_brand);
   request[_request] = inner;
   request[_headersGuard] = guard;

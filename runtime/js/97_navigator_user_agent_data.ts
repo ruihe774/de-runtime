@@ -125,9 +125,8 @@ class NavigatorUAData {
   get brands() {
     webidl.assertBranded(this, NavigatorUADataPrototype);
     // Return fresh frozen records so callers can't mutate shared state.
-    return ArrayPrototypeMap(
-      lowEntropyBrands(),
-      (b) => ObjectFreeze({ brand: b.brand, version: b.version }),
+    return ArrayPrototypeMap(lowEntropyBrands(), (b) =>
+      ObjectFreeze({ brand: b.brand, version: b.version }),
     );
   }
 
@@ -193,11 +192,7 @@ class NavigatorUAData {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(NavigatorUADataPrototype, this),
-        keys: [
-          "brands",
-          "mobile",
-          "platform",
-        ],
+        keys: ["brands", "mobile", "platform"],
       }),
       inspectOptions,
     );

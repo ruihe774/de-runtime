@@ -10,9 +10,9 @@ function check(pattern, text, expected) {
   if (ok !== expected) {
     failed++;
     console.error(
-      `FAIL: ${JSON.stringify(pattern)} vs ${
-        JSON.stringify(text)
-      }: expected ${expected}`,
+      `FAIL: ${JSON.stringify(pattern)} vs ${JSON.stringify(
+        text,
+      )}: expected ${expected}`,
     );
   }
 }
@@ -26,23 +26,22 @@ try {
   if (!String(e.message).includes("Could not find [UNORDERED_END]")) failed++;
 }
 
-for (
-  const [p, t, e] of [
-    ["foobarbaz", "foobarbaz", true],
-    ["[WILDCARD]", "foobarbaz", true],
-    ["foobar", "foobarbaz", false],
-    ["foo[WILDCARD]baz", "foobarbaz", true],
-    ["foo[WILDCARD]baz", "foobazbar", false],
-    ["foo[WILDCARD]baz[WILDCARD]qux", "foobarbazqatqux", true],
-    ["foo[WILDCARD]", "foobar", true],
-    ["foo[WILDCARD]baz[WILDCARD]", "foobarbazqat", true],
-    ["foo[WILDCARD]\nbaz[WILDCARD]\n", "foobar\nbazqat\n", true],
-    ["foo[WILDCARD]\nbaz[WILDCARD]\n", "foobar\r\nbazqat\r\n", true],
-    ["foo[WILDCARD]\r\nbaz[WILDCARD]\n", "foobar\nbazqat\r\n", true],
-    ["foo[WILDCARD]\r\nbaz[WILDCARD]\r\n", "foobar\nbazqat\n", true],
-    ["foo[WILDCARD]\r\nbaz[WILDCARD]\r\n", "foobar\r\nbazqat\r\n", true],
-  ]
-) check(p, t, e);
+for (const [p, t, e] of [
+  ["foobarbaz", "foobarbaz", true],
+  ["[WILDCARD]", "foobarbaz", true],
+  ["foobar", "foobarbaz", false],
+  ["foo[WILDCARD]baz", "foobarbaz", true],
+  ["foo[WILDCARD]baz", "foobazbar", false],
+  ["foo[WILDCARD]baz[WILDCARD]qux", "foobarbazqatqux", true],
+  ["foo[WILDCARD]", "foobar", true],
+  ["foo[WILDCARD]baz[WILDCARD]", "foobarbazqat", true],
+  ["foo[WILDCARD]\nbaz[WILDCARD]\n", "foobar\nbazqat\n", true],
+  ["foo[WILDCARD]\nbaz[WILDCARD]\n", "foobar\r\nbazqat\r\n", true],
+  ["foo[WILDCARD]\r\nbaz[WILDCARD]\n", "foobar\nbazqat\r\n", true],
+  ["foo[WILDCARD]\r\nbaz[WILDCARD]\r\n", "foobar\nbazqat\n", true],
+  ["foo[WILDCARD]\r\nbaz[WILDCARD]\r\n", "foobar\r\nbazqat\r\n", true],
+])
+  check(p, t, e);
 
 const multiline = "[WILDCARD]\nfoo:\n[WILDCARD]baz[WILDCARD]";
 const build = (input, lead) =>

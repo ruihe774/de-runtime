@@ -170,10 +170,7 @@
   }
 
   // Create copies of configurable value properties of the global object
-  [
-    "Proxy",
-    "globalThis",
-  ].forEach((name) => {
+  ["Proxy", "globalThis"].forEach((name) => {
     primordials[name] = globalThis[name];
   });
 
@@ -181,22 +178,14 @@
   primordials[isNaN.name] = isNaN;
 
   // Create copies of URI handling functions
-  [
-    decodeURI,
-    decodeURIComponent,
-    encodeURI,
-    encodeURIComponent,
-  ].forEach((fn) => {
-    primordials[fn.name] = fn;
-  });
+  [decodeURI, decodeURIComponent, encodeURI, encodeURIComponent].forEach(
+    (fn) => {
+      primordials[fn.name] = fn;
+    },
+  );
 
   // Create copies of the namespace objects
-  [
-    "JSON",
-    "Math",
-    "Proxy",
-    "Reflect",
-  ].forEach((name) => {
+  ["JSON", "Math", "Proxy", "Reflect"].forEach((name) => {
     copyPropsRenamed(globalThis[name], primordials, name);
   });
 
@@ -249,9 +238,7 @@
   // Create copies of intrinsic objects that require a valid `this` to call
   // static methods.
   // Refs: https://www.ecma-international.org/ecma-262/#sec-promise.all
-  [
-    "Promise",
-  ].forEach((name) => {
+  ["Promise"].forEach((name) => {
     const original = globalThis[name];
     primordials[name] = original;
     copyPropsRenamedBound(original, primordials, name);
@@ -382,14 +369,10 @@
   const copyProps = (src, dest) => {
     ArrayPrototypeForEach(ReflectOwnKeys(src), (key) => {
       if (!ReflectGetOwnPropertyDescriptor(dest, key)) {
-        ReflectDefineProperty(
-          dest,
-          key,
-          {
-            __proto__: null,
-            ...ReflectGetOwnPropertyDescriptor(src, key),
-          },
-        );
+        ReflectDefineProperty(dest, key, {
+          __proto__: null,
+          ...ReflectGetOwnPropertyDescriptor(src, key),
+        });
       }
     });
   };
@@ -536,15 +519,12 @@
 
   const arrayToSafePromiseIterable = (array) =>
     new SafeArrayIterator(
-      ArrayPrototypeMap(
-        array,
-        (p) => {
-          if (ObjectPrototypeIsPrototypeOf(PromisePrototype, p)) {
-            return new SafePromise((c, d) => PromisePrototypeThen(p, c, d));
-          }
-          return p;
-        },
-      ),
+      ArrayPrototypeMap(array, (p) => {
+        if (ObjectPrototypeIsPrototypeOf(PromisePrototype, p)) {
+          return new SafePromise((c, d) => PromisePrototypeThen(p, c, d));
+        }
+        return p;
+      }),
     );
 
   /**
@@ -558,7 +538,7 @@
     // Wrapping on a new Promise is necessary to not expose the SafePromise
     // prototype to user-land.
     new Promise((a, b) =>
-      SafePromise.all(arrayToSafePromiseIterable(values)).then(a, b)
+      SafePromise.all(arrayToSafePromiseIterable(values)).then(a, b),
     );
 
   // /**
@@ -572,7 +552,7 @@
     // Wrapping on a new Promise is necessary to not expose the SafePromise
     // prototype to user-land.
     new Promise((a, b) =>
-      SafePromise.allSettled(arrayToSafePromiseIterable(values)).then(a, b)
+      SafePromise.allSettled(arrayToSafePromiseIterable(values)).then(a, b),
     );
 
   // /**
@@ -589,7 +569,7 @@
     // Wrapping on a new Promise is necessary to not expose the SafePromise
     // prototype to user-land.
     new Promise((a, b) =>
-      SafePromise.any(arrayToSafePromiseIterable(values)).then(a, b)
+      SafePromise.any(arrayToSafePromiseIterable(values)).then(a, b),
     );
 
   // /**
@@ -603,7 +583,7 @@
     // Wrapping on a new Promise is necessary to not expose the SafePromise
     // prototype to user-land.
     new Promise((a, b) =>
-      SafePromise.race(arrayToSafePromiseIterable(values)).then(a, b)
+      SafePromise.race(arrayToSafePromiseIterable(values)).then(a, b),
     );
 
   /**
@@ -621,7 +601,7 @@
     new Promise((a, b) =>
       new SafePromise((a, b) => PromisePrototypeThen(thisPromise, a, b))
         .finally(onFinally)
-        .then(a, b)
+        .then(a, b),
     );
 
   // Create getter and setter for `queueMicrotask`, it hasn't been bound yet.

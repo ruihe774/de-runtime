@@ -6,18 +6,7 @@ const subtle = crypto.subtle;
 const message = new Uint8Array([1, 2, 3]);
 // One Attribute: OID 1.2.3 with a SET containing NULL.
 const attributes = new Uint8Array([
-  0xa0,
-  0x0a,
-  0x30,
-  0x08,
-  0x06,
-  0x02,
-  0x2a,
-  0x03,
-  0x31,
-  0x02,
-  0x05,
-  0x00,
+  0xa0, 0x0a, 0x30, 0x08, 0x06, 0x02, 0x2a, 0x03, 0x31, 0x02, 0x05, 0x00,
 ]);
 
 function der(tag: number, contents: Uint8Array) {
@@ -70,11 +59,7 @@ function publicBits(spki: ArrayBuffer): Uint8Array {
   return bitString.contents;
 }
 
-function v2(
-  pkcs8: ArrayBuffer,
-  bits: Uint8Array,
-  withAttributes = false,
-) {
+function v2(pkcs8: ArrayBuffer, bits: Uint8Array, withAttributes = false) {
   const key = fields(pkcs8);
   return der(
     0x30,
@@ -112,23 +97,21 @@ function assertBytes(actual: ArrayBuffer, expected: ArrayBuffer) {
 }
 
 for (const name of ["RSASSA-PKCS1-v1_5", "RSA-PSS", "RSA-OAEP"]) {
-  const usages: KeyUsage[] = name === "RSA-OAEP"
-    ? ["encrypt", "decrypt"]
-    : ["sign", "verify"];
-  const privateUsages: KeyUsage[] = name === "RSA-OAEP"
-    ? ["decrypt"]
-    : ["sign"];
+  const usages: KeyUsage[] =
+    name === "RSA-OAEP" ? ["encrypt", "decrypt"] : ["sign", "verify"];
+  const privateUsages: KeyUsage[] =
+    name === "RSA-OAEP" ? ["decrypt"] : ["sign"];
   const algorithm = {
     name,
     modulusLength: 1024,
     publicExponent: new Uint8Array([1, 0, 1]),
     hash: "SHA-256",
   };
-  const pair = await subtle.generateKey(
+  const pair = (await subtle.generateKey(
     algorithm,
     true,
     usages,
-  ) as CryptoKeyPair;
+  )) as CryptoKeyPair;
   const pkcs8 = await subtle.exportKey("pkcs8", pair.privateKey);
   const bits = publicBits(await subtle.exportKey("spki", pair.publicKey));
   for (const invalid of malformedEnvelopes(pkcs8, bits)) {
@@ -179,18 +162,16 @@ for (const name of ["RSASSA-PKCS1-v1_5", "RSA-PSS", "RSA-OAEP"]) {
 
 for (const namedCurve of ["P-256", "P-384", "P-521"]) {
   for (const name of ["ECDSA", "ECDH"]) {
-    const usages: KeyUsage[] = name === "ECDSA"
-      ? ["sign", "verify"]
-      : ["deriveBits"];
-    const privateUsages: KeyUsage[] = name === "ECDSA"
-      ? ["sign"]
-      : ["deriveBits"];
+    const usages: KeyUsage[] =
+      name === "ECDSA" ? ["sign", "verify"] : ["deriveBits"];
+    const privateUsages: KeyUsage[] =
+      name === "ECDSA" ? ["sign"] : ["deriveBits"];
     const algorithm = { name, namedCurve };
-    const pair = await subtle.generateKey(
+    const pair = (await subtle.generateKey(
       algorithm,
       true,
       usages,
-    ) as CryptoKeyPair;
+    )) as CryptoKeyPair;
     const pkcs8 = await subtle.exportKey("pkcs8", pair.privateKey);
     const bits = publicBits(await subtle.exportKey("spki", pair.publicKey));
     for (const invalid of malformedEnvelopes(pkcs8, bits)) {

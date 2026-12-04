@@ -29,9 +29,7 @@ function bytes(length: number, start = 0): Uint8Array {
 }
 
 function fromHex(hex: string): Uint8Array {
-  return Uint8Array.from(
-    hex.match(/../g)!.map((pair) => parseInt(pair, 16)),
-  );
+  return Uint8Array.from(hex.match(/../g)!.map((pair) => parseInt(pair, 16)));
 }
 
 function toHex(bytes: ArrayBuffer | Uint8Array): string {
@@ -51,13 +49,10 @@ function rsaModulusLength(jwk: JsonWebKey): number {
 // ---------------------------------------------------------------------------
 for (const name of ["AES-CBC", "AES-CTR", "AES-GCM"]) {
   for (const length of [16, 24, 32]) {
-    const key = await subtle.importKey(
-      "raw",
-      bytes(length),
-      { name },
-      true,
-      ["encrypt", "decrypt"],
-    );
+    const key = await subtle.importKey("raw", bytes(length), { name }, true, [
+      "encrypt",
+      "decrypt",
+    ]);
     assertEquals(key.type, "secret");
     assertEquals(key.algorithm.name, name);
     assertEquals((key.algorithm as AesKeyAlgorithm).length, length * 8);
@@ -113,10 +108,7 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
     typeof hash === "string" ? hash : hash.name,
   );
   const signature = await subtle.sign("HMAC", key, bytes(8));
-  assertEquals(
-    signature.byteLength,
-    typeof hash === "string" ? 32 : 48,
-  );
+  assertEquals(signature.byteLength, typeof hash === "string" ? 32 : 48);
 }
 {
   // ArrayBuffer (not a view) is also accepted as keyData.
@@ -144,9 +136,7 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
       bytes(16),
       { name: "HMAC", hash: "SHA-256" },
       true,
-      [
-        "encrypt",
-      ],
+      ["encrypt"],
     ),
     "HMAC bad usage",
   );
@@ -179,13 +169,9 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
     "oct bad use",
   );
   await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...valid, key_ops: ["sign"] },
-      alg,
-      true,
-      ["encrypt"],
-    ),
+    subtle.importKey("jwk", { ...valid, key_ops: ["sign"] }, alg, true, [
+      "encrypt",
+    ]),
     "oct bad key_ops",
   );
   await rejects(
@@ -197,23 +183,11 @@ for (const hash of ["SHA-256", { name: "SHA-384" }]) {
     "oct missing k",
   );
   await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...valid, k: "////" },
-      alg,
-      true,
-      ["encrypt"],
-    ),
+    subtle.importKey("jwk", { ...valid, k: "////" }, alg, true, ["encrypt"]),
     "oct bad length",
   );
   await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...valid, k: "@@@@" },
-      alg,
-      true,
-      ["encrypt"],
-    ),
+    subtle.importKey("jwk", { ...valid, k: "@@@@" }, alg, true, ["encrypt"]),
     "oct bad base64",
   );
 }
@@ -281,9 +255,9 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
     modulusLength: 1024,
     publicExponent: new Uint8Array([1, 0, 1]),
   };
-  const pair = await subtle.generateKey(algorithm, true, [
+  const pair = (await subtle.generateKey(algorithm, true, [
     ...usages,
-  ]) as CryptoKeyPair;
+  ])) as CryptoKeyPair;
   assertEquals(pair.publicKey.type, "public");
   assertEquals(pair.privateKey.type, "private");
 
@@ -306,11 +280,11 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
     assertEquals(error.name, "OperationError");
   }
   // Multiples of 128 outside the safe API's fixed size list still work.
-  const unusualSize = await subtle.generateKey(
+  const unusualSize = (await subtle.generateKey(
     { ...algorithm, modulusLength: 1152, publicExponent: new Uint8Array([3]) },
     true,
     [...usages],
-  ) as CryptoKeyPair;
+  )) as CryptoKeyPair;
   assertEquals(
     (unusualSize.publicKey.algorithm as RsaKeyAlgorithm).modulusLength,
     1152,
@@ -372,7 +346,7 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
 
 // RSA JWK validation errors.
 {
-  const pair = await subtle.generateKey(
+  const pair = (await subtle.generateKey(
     {
       name: "RSASSA-PKCS1-v1_5",
       hash: "SHA-256",
@@ -381,7 +355,7 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
     },
     true,
     ["sign", "verify"],
-  ) as CryptoKeyPair;
+  )) as CryptoKeyPair;
   const pub = await subtle.exportKey("jwk", pair.publicKey);
   const priv = await subtle.exportKey("jwk", pair.privateKey);
   const alg = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
@@ -395,23 +369,15 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
     "rsa use",
   );
   await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...pub, key_ops: ["bogus"] },
-      alg,
-      true,
-      ["verify"],
-    ),
+    subtle.importKey("jwk", { ...pub, key_ops: ["bogus"] }, alg, true, [
+      "verify",
+    ]),
     "rsa key_ops invalid",
   );
   await rejects(
-    subtle.importKey(
-      "jwk",
-      { ...pub, key_ops: ["sign"] },
-      alg,
-      true,
-      ["verify"],
-    ),
+    subtle.importKey("jwk", { ...pub, key_ops: ["sign"] }, alg, true, [
+      "verify",
+    ]),
     "rsa key_ops mismatch",
   );
   await rejects(
@@ -487,19 +453,17 @@ for (const { name, hash, usages, pubUsage, privUsage } of rsaConfigs) {
 // ---------------------------------------------------------------------------
 for (const namedCurve of ["P-256", "P-384", "P-521"]) {
   for (const name of ["ECDSA", "ECDH"]) {
-    const usages = name === "ECDSA"
-      ? ["sign", "verify"]
-      : ["deriveKey", "deriveBits"];
+    const usages =
+      name === "ECDSA" ? ["sign", "verify"] : ["deriveKey", "deriveBits"];
     const pubUsages = name === "ECDSA" ? ["verify"] : [];
-    const privUsages = name === "ECDSA"
-      ? ["sign"]
-      : ["deriveKey", "deriveBits"];
+    const privUsages =
+      name === "ECDSA" ? ["sign"] : ["deriveKey", "deriveBits"];
     const algorithm = { name, namedCurve };
-    const pair = await subtle.generateKey(
+    const pair = (await subtle.generateKey(
       algorithm,
       true,
       usages,
-    ) as CryptoKeyPair;
+    )) as CryptoKeyPair;
 
     const pubJwk = await subtle.exportKey("jwk", pair.publicKey);
     const privJwk = await subtle.exportKey("jwk", pair.privateKey);
@@ -558,12 +522,10 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
       invalidPoint[0] = prefix;
       const invalidSpki = new Uint8Array(spki.slice(0));
       invalidSpki[invalidSpki.length - point.length] = prefix;
-      for (
-        const [format, data] of [
-          ["raw", invalidPoint],
-          ["spki", invalidSpki],
-        ] as const
-      ) {
+      for (const [format, data] of [
+        ["raw", invalidPoint],
+        ["spki", invalidSpki],
+      ] as const) {
         const error = await rejects(
           subtle.importKey(format, data, algorithm, true, pubUsages),
           `${name} ${namedCurve} ${format} invalid point prefix ${prefix}`,
@@ -571,12 +533,10 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
         assertEquals(error.name, "DataError");
       }
     }
-    for (
-      const invalidPoint of [
-        point.subarray(0, point.length - 1),
-        new Uint8Array([...point, 0]),
-      ]
-    ) {
+    for (const invalidPoint of [
+      point.subarray(0, point.length - 1),
+      new Uint8Array([...point, 0]),
+    ]) {
       const error = await rejects(
         subtle.importKey("raw", invalidPoint, algorithm, true, pubUsages),
         `${name} ${namedCurve} invalid point length`,
@@ -596,11 +556,11 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
 
 // EC JWK/algorithm validation errors.
 {
-  const pair = await subtle.generateKey(
+  const pair = (await subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
     true,
     ["sign", "verify"],
-  ) as CryptoKeyPair;
+  )) as CryptoKeyPair;
   const pub = await subtle.exportKey("jwk", pair.publicKey);
   const alg = { name: "ECDSA", namedCurve: "P-256" };
   await rejects(
@@ -654,15 +614,13 @@ for (const namedCurve of ["P-256", "P-384", "P-521"]) {
 // ---------------------------------------------------------------------------
 // OKP: Ed25519 / X25519.
 // ---------------------------------------------------------------------------
-for (
-  const [name, privUsages, pubUsages] of [
-    ["Ed25519", ["sign"], ["verify"]],
-    ["X25519", ["deriveKey", "deriveBits"], []],
-  ] as const
-) {
-  const pair = await subtle.generateKey({ name }, true, [
+for (const [name, privUsages, pubUsages] of [
+  ["Ed25519", ["sign"], ["verify"]],
+  ["X25519", ["deriveKey", "deriveBits"], []],
+] as const) {
+  const pair = (await subtle.generateKey({ name }, true, [
     ...new Set([...privUsages, ...pubUsages]),
-  ]) as CryptoKeyPair;
+  ])) as CryptoKeyPair;
   const pubJwk = await subtle.exportKey("jwk", pair.publicKey);
   const privJwk = await subtle.exportKey("jwk", pair.privateKey);
   const spki = await subtle.exportKey("spki", pair.publicKey);
@@ -773,7 +731,7 @@ await rejects(
   ) as CryptoKey;
   assertEquals(sync.type, "secret");
   // RSA public/private material exports SPKI/PKCS#8 DER.
-  const rsa = await subtle.generateKey(
+  const rsa = (await subtle.generateKey(
     {
       name: "RSASSA-PKCS1-v1_5",
       hash: "SHA-256",
@@ -782,7 +740,7 @@ await rejects(
     },
     true,
     ["sign", "verify"],
-  ) as CryptoKeyPair;
+  )) as CryptoKeyPair;
   const rsaPub = CryptoKey.exportNodeMaterial(rsa.publicKey);
   assertEquals(rsaPub.type, "public");
   assert(rsaPub.data.length > 0);
@@ -791,17 +749,17 @@ await rejects(
   assert(rsaPriv.data.length > 0);
 
   // EC and OKP material, including the okp PKCS#8 wrapper.
-  const ec = await subtle.generateKey(
+  const ec = (await subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
     true,
     ["sign", "verify"],
-  ) as CryptoKeyPair;
+  )) as CryptoKeyPair;
   assertEquals(CryptoKey.exportNodeMaterial(ec.publicKey).type, "public");
   assertEquals(CryptoKey.exportNodeMaterial(ec.privateKey).type, "private");
-  const ed = await subtle.generateKey({ name: "Ed25519" }, true, [
+  const ed = (await subtle.generateKey({ name: "Ed25519" }, true, [
     "sign",
     "verify",
-  ]) as CryptoKeyPair;
+  ])) as CryptoKeyPair;
   assertEquals(CryptoKey.exportNodeMaterial(ed.publicKey).type, "public");
   assertEquals(CryptoKey.exportNodeMaterial(ed.privateKey).type, "private");
   // Non-keys and algorithms without node material are rejected.
@@ -899,18 +857,16 @@ await rejects(
     );
     assertEquals(error.name, "NotSupportedError");
   }
-  for (
-    const name of [
-      "SHA3-256",
-      "SHA3-384",
-      "SHA3-512",
-      "cSHAKE128",
-      "cSHAKE256",
-      "TurboSHAKE128",
-      "KT128",
-      "KangarooTwelve",
-    ]
-  ) {
+  for (const name of [
+    "SHA3-256",
+    "SHA3-384",
+    "SHA3-512",
+    "cSHAKE128",
+    "cSHAKE256",
+    "TurboSHAKE128",
+    "KT128",
+    "KangarooTwelve",
+  ]) {
     const error = await rejects(
       // deno-lint-ignore no-explicit-any
       subtle.digest(name as any, bytes(4)),
@@ -923,9 +879,7 @@ await rejects(
     bytes(16),
     { name: "PBKDF2" },
     false,
-    [
-      "deriveBits",
-    ],
+    ["deriveBits"],
   );
   const argonError = await rejects(
     // deno-lint-ignore no-explicit-any
@@ -939,9 +893,7 @@ await rejects(
       bytes(16),
       { name: "HMAC", hash: "SHA3-256" },
       true,
-      [
-        "sign",
-      ],
+      ["sign"],
     ),
     "HMAC with SHA3-256 hash import",
   );
@@ -974,10 +926,7 @@ await rejects(
         true,
       );
     }
-    assertEquals(
-      supports(operation, { name: "AES-GCM", iv: bytes(0) }),
-      false,
-    );
+    assertEquals(supports(operation, { name: "AES-GCM", iv: bytes(0) }), false);
     assertEquals(
       supports(operation, { name: "AES-GCM", iv: bytes(32), tagLength: 17 }),
       false,
@@ -1104,25 +1053,23 @@ await rejects(
   // AES-KW known answers: RFC 3394 §4.1 (128-bit KEK), §4.2 (192-bit
   // KEK, the case the safe aws_lc_rs key_wrap API cannot express) and
   // §4.6 (256-bit KEK, 256-bit key).
-  for (
-    const [kekHex, keyHex, wrappedHex] of [
-      [
-        "000102030405060708090a0b0c0d0e0f",
-        "00112233445566778899aabbccddeeff",
-        "1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5",
-      ],
-      [
-        "000102030405060708090a0b0c0d0e0f1011121314151617",
-        "00112233445566778899aabbccddeeff",
-        "96778b25ae6ca435f92b5b97c050aed2468ab8a17ad84e5d",
-      ],
-      [
-        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
-        "00112233445566778899aabbccddeeff000102030405060708090a0b0c0d0e0f",
-        "28c9f404c4b810f4cbccb35cfb87f8263f5786e2d80ed326cbc7f0e71a99f43bfb988b9b7a02dd21",
-      ],
-    ] as const
-  ) {
+  for (const [kekHex, keyHex, wrappedHex] of [
+    [
+      "000102030405060708090a0b0c0d0e0f",
+      "00112233445566778899aabbccddeeff",
+      "1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5",
+    ],
+    [
+      "000102030405060708090a0b0c0d0e0f1011121314151617",
+      "00112233445566778899aabbccddeeff",
+      "96778b25ae6ca435f92b5b97c050aed2468ab8a17ad84e5d",
+    ],
+    [
+      "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "00112233445566778899aabbccddeeff000102030405060708090a0b0c0d0e0f",
+      "28c9f404c4b810f4cbccb35cfb87f8263f5786e2d80ed326cbc7f0e71a99f43bfb988b9b7a02dd21",
+    ],
+  ] as const) {
     const katKek = await subtle.importKey(
       "raw",
       fromHex(kekHex),
@@ -1222,11 +1169,11 @@ await rejects(
   assertEquals(toHex(ctrKatBack), toHex(ctrKatPlain));
 
   for (const namedCurve of ["P-256", "P-384", "P-521"] as const) {
-    const pair = await subtle.generateKey(
+    const pair = (await subtle.generateKey(
       { name: "ECDSA", namedCurve },
       true,
       ["sign", "verify"],
-    ) as CryptoKeyPair;
+    )) as CryptoKeyPair;
     // Cross pairings the safe aws-lc signing constants cannot express:
     // P-256/SHA-512, P-384/SHA-1 and P-521/SHA-1 go through EVP.
     for (const hash of ["SHA-1", "SHA-512"] as const) {
@@ -1249,7 +1196,7 @@ await rejects(
 
   // 1024-bit RSA with exponent 3: keygen, sign/verify and OAEP all run
   // on keys below the safe API's 2048-bit floor.
-  const rsa = await subtle.generateKey(
+  const rsa = (await subtle.generateKey(
     {
       name: "RSASSA-PKCS1-v1_5",
       hash: "SHA-256",
@@ -1258,14 +1205,14 @@ await rejects(
     },
     true,
     ["sign", "verify"],
-  ) as CryptoKeyPair;
+  )) as CryptoKeyPair;
   const sig = await subtle.sign("RSASSA-PKCS1-v1_5", rsa.privateKey, bytes(8));
   assertEquals(sig.byteLength, 128);
   assert(
     await subtle.verify("RSASSA-PKCS1-v1_5", rsa.publicKey, sig, bytes(8)),
     "RSA-1024 verifies",
   );
-  const oaep = await subtle.generateKey(
+  const oaep = (await subtle.generateKey(
     {
       name: "RSA-OAEP",
       hash: "SHA-256",
@@ -1274,7 +1221,7 @@ await rejects(
     },
     true,
     ["encrypt", "decrypt"],
-  ) as CryptoKeyPair;
+  )) as CryptoKeyPair;
   const ct = await subtle.encrypt(
     { name: "RSA-OAEP", label: bytes(4) },
     oaep.publicKey,

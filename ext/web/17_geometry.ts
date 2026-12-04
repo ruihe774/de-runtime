@@ -12,11 +12,8 @@ import {
   op_geometry_matrix_set_matrix_value,
   op_geometry_matrix_to_string,
 } from "ext:core/ops";
-const {
-  ObjectDefineProperty,
-  ObjectPrototypeIsPrototypeOf,
-  SymbolFor,
-} = primordials;
+const { ObjectDefineProperty, ObjectPrototypeIsPrototypeOf, SymbolFor } =
+  primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";

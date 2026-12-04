@@ -231,11 +231,7 @@ class FormData {
    * @param {string} [filename]
    * @returns {void}
    */
-  set(
-    name: string,
-    valueOrBlobValue: string | Blob,
-    filename?: string,
-  ): void {
+  set(name: string, valueOrBlobValue: string | Blob, filename?: string): void {
     webidl.assertBranded(this, FormDataPrototype);
     const prefix = "Failed to execute 'set' on 'FormData'";
     webidl.requiredArguments(arguments.length, 2, prefix);
@@ -289,9 +285,10 @@ class FormData {
     inspectOptions: unknown,
   ) {
     if (ObjectPrototypeIsPrototypeOf(FormDataPrototype, this)) {
-      return `${this.constructor.name} ${
-        inspect(ObjectFromEntries(this as any), inspectOptions)
-      }`;
+      return `${this.constructor.name} ${inspect(
+        ObjectFromEntries(this as any),
+        inspectOptions,
+      )}`;
     } else {
       return `${this.constructor.name} ${inspect({}, inspectOptions)}`;
     }
@@ -327,9 +324,7 @@ const FORM_DETA_SERIALIZE_PATTERN = new SafeRegExp(/\r(?!\n)|(?<!\r)\n/g);
  * convert FormData to a Blob synchronous without reading all of the files
  * @param {globalThis.FormData} formData
  */
-function formDataToBlob(
-  formData: Iterable<[string, FormDataEntryValue]>,
-) {
+function formDataToBlob(formData: Iterable<[string, FormDataEntryValue]>) {
   const boundary = StringPrototypePadStart(
     StringPrototypeSlice(
       StringPrototypeReplaceAll(`${MathRandom()}${MathRandom()}`, ".", ""),
@@ -346,17 +341,20 @@ function formDataToBlob(
     if (typeof value === "string") {
       ArrayPrototypePush(
         chunks,
-        prefix + escape(name) + '"' + CRLF + CRLF +
-          StringPrototypeReplace(
-            value,
-            FORM_DETA_SERIALIZE_PATTERN,
-            CRLF,
-          ) + CRLF,
+        prefix +
+          escape(name) +
+          '"' +
+          CRLF +
+          CRLF +
+          StringPrototypeReplace(value, FORM_DETA_SERIALIZE_PATTERN, CRLF) +
+          CRLF,
       );
     } else {
       ArrayPrototypePush(
         chunks,
-        prefix + escape(name) + `"; filename="${escape(value.name, true)}"` +
+        prefix +
+          escape(name) +
+          `"; filename="${escape(value.name, true)}"` +
           CRLF +
           `Content-Type: ${value.type || "application/octet-stream"}\r\n\r\n`,
         value,
@@ -512,18 +510,14 @@ class MultipartParser {
 
     // RFC 2046 section 5.1.1 requires receivers to accept transport
     // padding on every boundary delimiter line.
-    while (
-      this.body[suffixIndex] === SPACE || this.body[suffixIndex] === TAB
-    ) {
+    while (this.body[suffixIndex] === SPACE || this.body[suffixIndex] === TAB) {
       suffixIndex++;
     }
 
     if (type === 2 && suffixIndex === this.body.length) {
       return { type, nextIndex: suffixIndex };
     }
-    if (
-      this.body[suffixIndex] === CR && this.body[suffixIndex + 1] === LF
-    ) {
+    if (this.body[suffixIndex] === CR && this.body[suffixIndex + 1] === LF) {
       return { type, nextIndex: suffixIndex + 2 };
     }
 
@@ -538,7 +532,8 @@ class MultipartParser {
     // Only consider boundary delimiters at the start of a line so that
     // boundary-looking bytes within the preamble are not accepted.
     for (let index = 0; index < this.body.length; index++) {
-      const isLineStart = index === 0 ||
+      const isLineStart =
+        index === 0 ||
         (this.body[index - 2] === CR && this.body[index - 1] === LF);
       if (!isLineStart) {
         continue;
@@ -582,10 +577,7 @@ class MultipartParser {
         if (headerByteLength > MAX_MULTIPART_PART_HEADER_SIZE) {
           throw new TypeError("Multipart part headers are too large");
         }
-        if (
-          isNewLine && this.body[i + 1] === CR &&
-          this.body[i + 2] === LF
-        ) {
+        if (isNewLine && this.body[i + 1] === CR && this.body[i + 2] === LF) {
           // end of the headers section
           headerText = decodeLatin1Bytes(
             TypedArrayPrototypeSubarray(this.body, headerStart, i + 1),
@@ -671,8 +663,10 @@ function formDataFromEntries(entries: FormDataEntry[]): FormData {
   return fd;
 }
 
-webidl.converters["FormData"] = webidl
-  .createInterfaceConverter("FormData", FormDataPrototype);
+webidl.converters["FormData"] = webidl.createInterfaceConverter(
+  "FormData",
+  FormDataPrototype,
+);
 
 export {
   FormData,

@@ -13,12 +13,7 @@ import {
   op_blob_revoke_object_url,
   op_blob_slice_part,
 } from "ext:core/ops";
-const {
-  isAnyArrayBuffer,
-  isArrayBuffer,
-  isDataView,
-  isTypedArray,
-} = core;
+const { isAnyArrayBuffer, isArrayBuffer, isDataView, isTypedArray } = core;
 const {
   ArrayBufferIsView,
   ArrayBufferPrototypeGetByteLength,
@@ -92,9 +87,7 @@ function convertLineEndingsToNative(s: string) {
     if (codePoint === "\r") {
       result += nativeLineEnding;
       position++;
-      if (
-        position < s.length && StringPrototypeCharAt(s, position) === "\n"
-      ) {
+      if (position < s.length && StringPrototypeCharAt(s, position) === "\n") {
         position++;
       }
     } else if (codePoint === "\n") {
@@ -157,23 +150,21 @@ function processBlobParts(
       size += ArrayBufferPrototypeGetByteLength(element);
     } else if (isTypedArray(element)) {
       const chunk = new Uint8Array(
-        TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ (element)),
-        TypedArrayPrototypeGetByteOffset(/** @type {Uint8Array} */ (element)),
-        TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ (element)),
+        TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ element),
+        TypedArrayPrototypeGetByteOffset(/** @type {Uint8Array} */ element),
+        TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ element),
       );
       size += TypedArrayPrototypeGetByteLength(
-        /** @type {Uint8Array} */ (element),
+        /** @type {Uint8Array} */ element,
       );
       ArrayPrototypePush(processedParts, BlobReference.fromUint8Array(chunk));
     } else if (isDataView(element)) {
       const chunk = new Uint8Array(
-        DataViewPrototypeGetBuffer(/** @type {DataView} */ (element)),
-        DataViewPrototypeGetByteOffset(/** @type {DataView} */ (element)),
-        DataViewPrototypeGetByteLength(/** @type {DataView} */ (element)),
+        DataViewPrototypeGetBuffer(/** @type {DataView} */ element),
+        DataViewPrototypeGetByteOffset(/** @type {DataView} */ element),
+        DataViewPrototypeGetByteLength(/** @type {DataView} */ element),
       );
-      size += DataViewPrototypeGetByteLength(
-        /** @type {DataView} */ (element),
-      );
+      size += DataViewPrototypeGetByteLength(/** @type {DataView} */ element);
       ArrayPrototypePush(processedParts, BlobReference.fromUint8Array(chunk));
     } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, element)) {
       ArrayPrototypePush(processedParts, element as Blob);
@@ -277,18 +268,11 @@ class Blob {
     );
     const opts: { type: string; endings: string } = webidl.converters[
       "BlobPropertyBag"
-    ](
-      options,
-      prefix,
-      "Argument 2",
-    );
+    ](options, prefix, "Argument 2");
 
     this[brand] = brand;
 
-    const { parts, size } = processBlobParts(
-      blobParts,
-      opts.endings,
-    );
+    const { parts, size } = processBlobParts(blobParts, opts.endings);
 
     this[_parts] = parts;
     this[_size] = size;
@@ -422,9 +406,8 @@ class Blob {
       /** @param {ReadableByteStreamController} controller */
       async pull(controller: ByteStreamController) {
         while (true) {
-          const { value, done } = await AsyncGeneratorPrototypeNext(
-            partIterator,
-          );
+          const { value, done } =
+            await AsyncGeneratorPrototypeNext(partIterator);
           if (done) {
             controller.close();
             controller.byobRequest?.respond(0);
@@ -456,9 +439,7 @@ class Blob {
     const partIterator = toIterator(this[_parts]);
     let offset = 0;
     while (true) {
-      const { value, done } = await AsyncGeneratorPrototypeNext(
-        partIterator,
-      );
+      const { value, done } = await AsyncGeneratorPrototypeNext(partIterator);
       if (done) break;
       const byteLength = TypedArrayPrototypeGetByteLength(value);
       if (byteLength > 0) {
@@ -502,12 +483,10 @@ class Blob {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(BlobPrototype, this) &&
+        evaluate:
+          ObjectPrototypeIsPrototypeOf(BlobPrototype, this) &&
           this[brand] === brand,
-        keys: [
-          "size",
-          "type",
-        ],
+        keys: ["size", "type"],
       }),
       inspectOptions,
     );
@@ -603,11 +582,7 @@ class File extends Blob {
     fileName = webidl.converters["USVString"](fileName, prefix, "Argument 2");
     const opts: { type: string; lastModified?: number } = webidl.converters[
       "FilePropertyBag"
-    ](
-      options,
-      prefix,
-      "Argument 3",
-    );
+    ](options, prefix, "Argument 3");
 
     super(fileBits, opts);
 
@@ -641,13 +616,10 @@ class File extends Blob {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(FilePrototype, this) &&
+        evaluate:
+          ObjectPrototypeIsPrototypeOf(FilePrototype, this) &&
           this[brand] === brand,
-        keys: [
-          "name",
-          "size",
-          "type",
-        ],
+        keys: ["name", "size", "type"],
       }),
       inspectOptions,
     );

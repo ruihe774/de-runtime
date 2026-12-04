@@ -45,10 +45,7 @@ const {
   WeakMapPrototypeGet,
   WeakMapPrototypeSet,
 } = primordials;
-const {
-  InterruptedPrototype,
-  isArrayBuffer,
-} = core;
+const { InterruptedPrototype, isArrayBuffer } = core;
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
@@ -113,10 +110,7 @@ class MessageChannel {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(MessageChannelPrototype, this),
-        keys: [
-          "port1",
-          "port2",
-        ],
+        keys: ["port1", "port2"],
       }),
       inspectOptions,
     );
@@ -223,10 +217,12 @@ function dispatchPortMessageData(
     // Passing `undefined` lets the MessageEvent constructor take its cheap
     // `ports == null` branch (a single frozen empty array, no iterator
     // validation) instead of allocating a filtered array per message.
-    ports: transferables.length === 0 ? undefined : ArrayPrototypeFilter(
-      transferables,
-      (t) => ObjectPrototypeIsPrototypeOf(MessagePortPrototype, t),
-    ),
+    ports:
+      transferables.length === 0
+        ? undefined
+        : ArrayPrototypeFilter(transferables, (t) =>
+            ObjectPrototypeIsPrototypeOf(MessagePortPrototype, t),
+          ),
   });
   setIsTrusted(event, true);
   target.dispatchEvent(event);
@@ -307,7 +303,7 @@ class MessagePort extends _MessagePortBase {
     if (
       transferOrOptions === undefined ||
       transferOrOptions === null ||
-      (arguments.length <= 1)
+      arguments.length <= 1
     ) {
       if (portClosed) return;
       // Honor markAsUncloneable for top-level postMessage values.
@@ -404,9 +400,7 @@ class MessagePort extends _MessagePortBase {
         if (portId === null) break;
         let data;
         try {
-          this[_dataPromise] = op_message_port_recv_message(
-            portId,
-          );
+          this[_dataPromise] = op_message_port_recv_message(portId);
           if (
             typeof this[nodeWorkerThreadCloseCb] === "function" &&
             !this[_refed]
@@ -446,9 +440,7 @@ class MessagePort extends _MessagePortBase {
     if (ref) {
       if (!this[_refed]) {
         refedMessagePortsCount++;
-        if (
-          this[_dataPromise]
-        ) {
+        if (this[_dataPromise]) {
           core.refOpPromise(this[_dataPromise]);
         }
         this[_refed] = true;
@@ -456,9 +448,7 @@ class MessagePort extends _MessagePortBase {
     } else if (!ref) {
       if (this[_refed]) {
         refedMessagePortsCount--;
-        if (
-          this[_dataPromise]
-        ) {
+        if (this[_dataPromise]) {
           core.unrefOpPromise(this[_dataPromise]);
         }
         this[_refed] = false;
@@ -541,12 +531,7 @@ class MessagePort extends _MessagePortBase {
           onmessageerror: (this as any).onmessageerror,
         },
         evaluate: ObjectPrototypeIsPrototypeOf(MessagePortPrototype, this),
-        keys: [
-          "active",
-          "refed",
-          "onmessage",
-          "onmessageerror",
-        ],
+        keys: ["active", "refed", "onmessage", "onmessageerror"],
       }),
       inspectOptions,
     );
@@ -572,16 +557,20 @@ webidl.configureInterface(MessagePort);
 const MessagePortPrototype = MessagePort.prototype;
 setMessagePortPrototype(MessagePortPrototype);
 
-core.registerTransferableResource("MessagePort", (port: MessagePort) => {
-  const id = takeMessagePortId(port);
-  if (id === null) {
-    throw new DOMException(
-      "Can not transfer disentangled message port",
-      "DataCloneError",
-    );
-  }
-  return id;
-}, (id: number) => createMessagePort(id));
+core.registerTransferableResource(
+  "MessagePort",
+  (port: MessagePort) => {
+    const id = takeMessagePortId(port);
+    if (id === null) {
+      throw new DOMException(
+        "Can not transfer disentangled message port",
+        "DataCloneError",
+      );
+    }
+    return id;
+  },
+  (id: number) => createMessagePort(id),
+);
 
 /**
  * @returns {[number, number]}
@@ -596,9 +585,7 @@ function opCreateEntangledMessagePort() {
  */
 const emptyTransferables = ObjectFreeze([]);
 
-function deserializeJsMessageData(
-  messageData: any,
-): [any, readonly object[]] {
+function deserializeJsMessageData(messageData: any): [any, readonly object[]] {
   // Raw fast path: the receive op handed us the serialized buffer directly
   // (a typed array) instead of a `{ data, transferables }` object, because the
   // message carried no transferables. This is the hot path and avoids a
@@ -707,7 +694,7 @@ const serializeErrorCb = (err: string) => {
 // Strings are encoded as raw UTF-16 code units so JS string semantics are
 // preserved exactly, including lone surrogates. Bigints, objects, functions and
 // symbols are not fast primitives.
-const FAST_MARKER = 0xFE;
+const FAST_MARKER = 0xfe;
 const FAST_UNDEFINED = 0;
 const FAST_NULL = 1;
 const FAST_FALSE = 2;
@@ -759,10 +746,10 @@ function fastSerialize(value: unknown) {
         const b = new Uint8Array(6);
         b[0] = FAST_MARKER;
         b[1] = FAST_INT32;
-        b[2] = value & 0xFF;
-        b[3] = (value >>> 8) & 0xFF;
-        b[4] = (value >>> 16) & 0xFF;
-        b[5] = (value >>> 24) & 0xFF;
+        b[2] = value & 0xff;
+        b[3] = (value >>> 8) & 0xff;
+        b[4] = (value >>> 16) & 0xff;
+        b[5] = (value >>> 24) & 0xff;
         return b;
       }
       const b = new Uint8Array(10);
@@ -783,10 +770,10 @@ function fastSerialize(value: unknown) {
       const b = new Uint8Array(6 + length);
       b[0] = FAST_MARKER;
       b[1] = FAST_STRING_LATIN1;
-      b[2] = length & 0xFF;
-      b[3] = (length >>> 8) & 0xFF;
-      b[4] = (length >>> 16) & 0xFF;
-      b[5] = (length >>> 24) & 0xFF;
+      b[2] = length & 0xff;
+      b[3] = (length >>> 8) & 0xff;
+      b[4] = (length >>> 16) & 0xff;
+      b[5] = (length >>> 24) & 0xff;
       let latin1 = true;
       for (let i = 0, j = 6; i < length; i++, j++) {
         const code = StringPrototypeCharCodeAt(value, i);
@@ -800,13 +787,13 @@ function fastSerialize(value: unknown) {
       const b2 = new Uint8Array(6 + length * 2);
       b2[0] = FAST_MARKER;
       b2[1] = FAST_STRING;
-      b2[2] = length & 0xFF;
-      b2[3] = (length >>> 8) & 0xFF;
-      b2[4] = (length >>> 16) & 0xFF;
-      b2[5] = (length >>> 24) & 0xFF;
+      b2[2] = length & 0xff;
+      b2[3] = (length >>> 8) & 0xff;
+      b2[4] = (length >>> 16) & 0xff;
+      b2[5] = (length >>> 24) & 0xff;
       for (let i = 0, j = 6; i < length; i++, j += 2) {
         const code = StringPrototypeCharCodeAt(value, i);
-        b2[j] = code & 0xFF;
+        b2[j] = code & 0xff;
         b2[j + 1] = code >>> 8;
       }
       return b2;
@@ -830,8 +817,9 @@ function fastDeserialize(buffer: any) {
       return true;
     case FAST_INT32:
       // Bitwise OR yields a signed 32-bit integer, restoring negatives.
-      return buffer[2] | (buffer[3] << 8) | (buffer[4] << 16) |
-        (buffer[5] << 24);
+      return (
+        buffer[2] | (buffer[3] << 8) | (buffer[4] << 16) | (buffer[5] << 24)
+      );
     case FAST_DOUBLE:
       fastF64Bytes[0] = buffer[2];
       fastF64Bytes[1] = buffer[3];
@@ -846,8 +834,12 @@ function fastDeserialize(buffer: any) {
       // Strings are capped at FAST_STRING_MAX code units on encode, so a
       // single `apply` is always well within the argument limit. Pre-size and
       // index-assign rather than push, to avoid array growth on this hot path.
-      const length = (buffer[2] | (buffer[3] << 8) | (buffer[4] << 16) |
-        (buffer[5] << 24)) >>> 0;
+      const length =
+        (buffer[2] |
+          (buffer[3] << 8) |
+          (buffer[4] << 16) |
+          (buffer[5] << 24)) >>>
+        0;
       const codes = new Array(length);
       for (let i = 0, j = 6; i < length; i++, j++) {
         codes[i] = buffer[j];
@@ -855,8 +847,12 @@ function fastDeserialize(buffer: any) {
       return ReflectApply(StringFromCharCode, null, codes);
     }
     case FAST_STRING: {
-      const length = (buffer[2] | (buffer[3] << 8) | (buffer[4] << 16) |
-        (buffer[5] << 24)) >>> 0;
+      const length =
+        (buffer[2] |
+          (buffer[3] << 8) |
+          (buffer[4] << 16) |
+          (buffer[5] << 24)) >>>
+        0;
       const codes = new Array(length);
       for (let i = 0, j = 6; i < length; i++, j += 2) {
         codes[i] = buffer[j] | (buffer[j + 1] << 8);
@@ -916,10 +912,7 @@ function serializeJsMessageData(data: unknown, transferables: any[]) {
   for (let i = 0, j = 0; i < transferables.length; i++) {
     const t = transferables[i];
     if (isArrayBuffer(t)) {
-      if (
-        ArrayBufferPrototypeGetByteLength(t) === 0 &&
-        isDetachedBuffer(t)
-      ) {
+      if (ArrayBufferPrototypeGetByteLength(t) === 0 && isDetachedBuffer(t)) {
         throw new DOMException(
           `ArrayBuffer at index ${j} is already detached`,
           "DataCloneError",
@@ -975,19 +968,18 @@ function serializeJsMessageData(data: unknown, transferables: any[]) {
   };
 }
 
-webidl.converters.StructuredSerializeOptions = webidl
-  .createDictionaryConverter(
-    "StructuredSerializeOptions",
-    [
-      {
-        key: "transfer",
-        converter: webidl.converters["sequence<object>"],
-        get defaultValue() {
-          return [];
-        },
+webidl.converters.StructuredSerializeOptions = webidl.createDictionaryConverter(
+  "StructuredSerializeOptions",
+  [
+    {
+      key: "transfer",
+      converter: webidl.converters["sequence<object>"],
+      get defaultValue() {
+        return [];
       },
-    ],
-  );
+    },
+  ],
+);
 
 // Per-instance "uncloneable" marker used by `worker_threads.markAsUncloneable`.
 // Unlike `kNotSerializable`, this is settable on individual objects (not just
@@ -1100,7 +1092,8 @@ function structuredClone(value: unknown, options?: any) {
   // Skip the check when the value itself is in the transfer list, since
   // transferring is not the same as serializing.
   if (
-    value !== null && typeof value === "object" &&
+    value !== null &&
+    typeof value === "object" &&
     !ArrayPrototypeIncludes(options.transfer, value) &&
     isUncloneable(value)
   ) {

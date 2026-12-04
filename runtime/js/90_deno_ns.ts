@@ -69,12 +69,7 @@ const denoNs = {
   },
   memoryUsage: () => {
     op_runtime_memory_usage(usageBuffer);
-    const {
-      0: rss,
-      1: heapTotal,
-      2: heapUsed,
-      3: external,
-    } = usageBuffer;
+    const { 0: rss, 1: heapTotal, 2: heapUsed, 3: external } = usageBuffer;
     return {
       rss,
       heapTotal,

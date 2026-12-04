@@ -11,13 +11,15 @@ const {
  * original object, suitable for handing to `inspect()`. The returned value
  * carries the original object's class name and the listed keys as own
  * enumerable data properties. */
-function createFilteredInspectProxy(
-  { object, keys, evaluate }: {
-    object: object;
-    keys: PropertyKey[];
-    evaluate?: boolean;
-  },
-): object {
+function createFilteredInspectProxy({
+  object,
+  keys,
+  evaluate,
+}: {
+  object: object;
+  keys: PropertyKey[];
+  evaluate?: boolean;
+}): object {
   const cls = class {};
   if (object.constructor?.name) {
     ObjectDefineProperty(cls, "name", {

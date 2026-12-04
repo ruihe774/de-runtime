@@ -79,12 +79,7 @@ ObjectDefineProperty(
         createFilteredInspectProxy({
           object: this,
           evaluate: ObjectPrototypeIsPrototypeOf(CryptoKeyPrototype, this),
-          keys: [
-            "type",
-            "extractable",
-            "algorithm",
-            "usages",
-          ],
+          keys: ["type", "extractable", "algorithm", "usages"],
         }),
         inspectOptions,
       );
@@ -103,9 +98,8 @@ applyWebIdlInterfaceShape(CryptoKey);
 // algorithm, keyData }`; the static method `CryptoKey.fromCloneData(data)`
 // (`ext/crypto/node_interop.rs::from_clone_data`) parses the snapshot back
 // into a freshly-minted cppgc instance.
-core.registerCloneableResource(
-  "CryptoKey",
-  (data: unknown) => CryptoKey.fromCloneData(data),
+core.registerCloneableResource("CryptoKey", (data: unknown) =>
+  CryptoKey.fromCloneData(data),
 );
 
 // `SubtleCrypto.prototype.deriveBits` is a cppgc method declared with three
@@ -156,10 +150,12 @@ ObjectDefineProperty(SubtleCryptoPrototype, "deriveBits", {
 // success and error paths through a Promise, matching the legacy JS
 // async-fn shape.
 function makeAsyncForwarder(name: string, methodName: string, arity: number) {
-  const cppgc = (SubtleCryptoPrototype as unknown as Record<
-    string,
-    (...args: unknown[]) => unknown
-  >)[methodName]!;
+  const cppgc = (
+    SubtleCryptoPrototype as unknown as Record<
+      string,
+      (...args: unknown[]) => unknown
+    >
+  )[methodName]!;
   // The `name` parameter is captured in the wrapper's `Function.name`
   // slot via a property assignment because async-arrow `function.name`
   // would otherwise be `"makeAsyncForwarder"` from the surrounding fn.
@@ -271,11 +267,7 @@ function randomUUID(this: unknown) {
     uuidBatch = 0;
   }
   const start = uuidBatch++ * UUID_STRING_BYTES;
-  return StringPrototypeSlice(
-    uuidBatchData,
-    start,
-    start + UUID_STRING_BYTES,
-  );
+  return StringPrototypeSlice(uuidBatchData, start, start + UUID_STRING_BYTES);
 }
 
 ObjectDefineProperty(CryptoPrototype, "randomUUID", {

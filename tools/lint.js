@@ -33,9 +33,7 @@ async function lintJS() {
               "no-console",
               "guard-for-in",
             ],
-            exclude: [
-              "no-invalid-triple-slash-reference",
-            ],
+            exclude: ["no-invalid-triple-slash-reference"],
           },
         },
       }),
@@ -101,9 +99,8 @@ async function lintJS() {
 // only to them. Implemented as an internal Deno lint plugin (not the public
 // deno_lint rule) — see tools/lint_plugins/prefer_primordials.ts.
 async function lintBootstraps() {
-  const pluginPath = import.meta.resolve(
-    "./lint_plugins/prefer_primordials.ts",
-  );
+  const pluginPath = import.meta
+    .resolve("./lint_plugins/prefer_primordials.ts");
 
   // Create a temp deno.json config that only enables our plugin.
   const configPath = await Deno.makeTempFile({ suffix: ".json" });

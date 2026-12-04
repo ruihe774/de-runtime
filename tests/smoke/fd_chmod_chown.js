@@ -20,7 +20,11 @@ const syncResult = (fn) => {
     return e.name;
   }
 };
-const asyncResult = (p) => p.then(() => "ok", (e) => e.name);
+const asyncResult = (p) =>
+  p.then(
+    () => "ok",
+    (e) => e.name,
+  );
 
 const results = {
   chmodSync: syncResult(() => file[chmodSync](0o600)),

@@ -16,6 +16,12 @@ path = "lib.rs"
 httparse.workspace = true
 memchr.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "time"] }
+tokio = { workspace = true, features = [
+  "io-util",
+  "macros",
+  "net",
+  "rt",
+  "time",
+] }
 
 [dev-dependencies]

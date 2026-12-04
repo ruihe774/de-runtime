@@ -113,9 +113,7 @@ function setExitCode(value: unknown) {
     );
   }
   if (!NumberIsInteger(value)) {
-    throw new RangeError(
-      `Exit code must be an integer, got: ${value}`,
-    );
+    throw new RangeError(`Exit code must be an integer, got: ${value}`);
   }
   op_set_exit_code(value);
 }

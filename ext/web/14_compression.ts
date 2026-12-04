@@ -25,12 +25,7 @@ import {
 
 webidl.converters.CompressionFormat = webidl.createEnumConverter(
   "CompressionFormat",
-  [
-    "deflate",
-    "deflate-raw",
-    "gzip",
-    "brotli",
-  ],
+  ["deflate", "deflate-raw", "gzip", "brotli"],
 );
 
 // Convert a chunk to a BufferSource, attaching the Node.js-style error `code`
@@ -68,10 +63,7 @@ class CompressionStream {
     this.#transform = new TransformStream({
       transform(chunk: unknown, controller: TransformStreamDefaultController) {
         chunk = convertChunk(chunk, prefix);
-        const output = op_compression_write(
-          rid,
-          chunk,
-        );
+        const output = op_compression_write(rid, chunk);
         maybeEnqueue(controller, output);
       },
       flush(controller: TransformStreamDefaultController) {
@@ -107,10 +99,7 @@ class CompressionStream {
           CompressionStreamPrototype,
           this,
         ),
-        keys: [
-          "readable",
-          "writable",
-        ],
+        keys: ["readable", "writable"],
       }),
       inspectOptions,
     );
@@ -133,10 +122,7 @@ class DecompressionStream {
     this.#transform = new TransformStream({
       transform(chunk: unknown, controller: TransformStreamDefaultController) {
         chunk = convertChunk(chunk, prefix);
-        const output = op_compression_write(
-          rid,
-          chunk,
-        );
+        const output = op_compression_write(rid, chunk);
         maybeEnqueue(controller, output);
       },
       flush(controller: TransformStreamDefaultController) {
@@ -172,10 +158,7 @@ class DecompressionStream {
           DecompressionStreamPrototype,
           this,
         ),
-        keys: [
-          "readable",
-          "writable",
-        ],
+        keys: ["readable", "writable"],
       }),
       inspectOptions,
     );

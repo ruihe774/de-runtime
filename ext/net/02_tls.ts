@@ -72,7 +72,11 @@ async function connectTls({
   // TODO(mmastrac): We only expose this feature via symbol for now. This should actually be a feature
   // in Deno.connectTls, however.
   const serverName = arguments[0][serverNameSymbol] ?? null;
-  const { 0: rid, 1: localAddr, 2: remoteAddr } = await op_net_connect_tls(
+  const {
+    0: rid,
+    1: localAddr,
+    2: remoteAddr,
+  } = await op_net_connect_tls(
     { hostname, port },
     { caCerts, alpnProtocols, serverName, unsafelyDisableHostnameVerification },
     keyPair,
@@ -97,9 +101,11 @@ class TlsListener extends Listener {
   }
 
   override async accept() {
-    const { 0: rid, 1: localAddr, 2: remoteAddr } = await op_net_accept_tls(
-      this.#rid,
-    );
+    const {
+      0: rid,
+      1: localAddr,
+      2: remoteAddr,
+    } = await op_net_accept_tls(this.#rid);
     localAddr.transport = "tcp";
     remoteAddr.transport = "tcp";
     return new TlsConn(rid, remoteAddr, localAddr);
@@ -115,18 +121,14 @@ function hasTlsKeyPairOptions(options: any) {
   if (options[resolverSymbol] !== undefined) {
     return true;
   }
-  return (options.cert !== undefined || options.key !== undefined);
+  return options.cert !== undefined || options.key !== undefined;
 }
 
 /**
  * Loads a TLS keypair from one of the various options. If no key material is provided,
  * returns a special Null keypair.
  */
-function loadTlsKeyPair(api: string, {
-  keyFormat,
-  cert,
-  key,
-}: any) {
+function loadTlsKeyPair(api: string, { keyFormat, cert, key }: any) {
   // TODO(mmastrac): remove this temporary symbol when the API lands
   if (arguments[1][resolverSymbol] !== undefined) {
     return createTlsKeyResolver(arguments[1][resolverSymbol]);
@@ -214,14 +216,21 @@ function startTlsInternal(
     unsafelyDisableHostnameVerification,
   }: any,
 ) {
-  const { 0: rid, 1: localAddr, 2: remoteAddr } = op_tls_start({
-    rid: conn[internalRidSymbol],
-    hostname,
-    caCerts,
-    alpnProtocols,
-    rejectUnauthorized,
-    unsafelyDisableHostnameVerification,
-  }, keyPair);
+  const {
+    0: rid,
+    1: localAddr,
+    2: remoteAddr,
+  } = op_tls_start(
+    {
+      rid: conn[internalRidSymbol],
+      hostname,
+      caCerts,
+      alpnProtocols,
+      rejectUnauthorized,
+      unsafelyDisableHostnameVerification,
+    },
+    keyPair,
+  );
   return new TlsConn(rid, remoteAddr, localAddr);
 }
 

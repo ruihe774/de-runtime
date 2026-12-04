@@ -223,11 +223,7 @@ class BroadcastChannel extends EventTarget {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(BroadcastChannelPrototype, this),
-        keys: [
-          "name",
-          "onmessage",
-          "onmessageerror",
-        ],
+        keys: ["name", "onmessage", "onmessageerror"],
       }),
       inspectOptions,
     );

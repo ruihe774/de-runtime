@@ -135,15 +135,19 @@ async function connect(inspectorUrl) {
     for (;;) {
       const i = events.findIndex((e) => e.method === method && filter(e));
       if (i >= 0) return events.splice(i, 1)[0];
-      await new Promise((resolve) => wake = resolve);
+      await new Promise((resolve) => (wake = resolve));
     }
   }
   async function evaluate(expression, sessionId) {
-    const reply = await send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    }, sessionId);
+    const reply = await send(
+      "Runtime.evaluate",
+      {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      },
+      sessionId,
+    );
     assert(!reply.exceptionDetails, JSON.stringify(reply.exceptionDetails));
     return reply.result.value;
   }
@@ -152,7 +156,8 @@ async function connect(inspectorUrl) {
     for (let i = 0; i < events.length;) {
       const e = events[i];
       if (
-        e.method === method && e.params.requestId === requestId &&
+        e.method === method &&
+        e.params.requestId === requestId &&
         e.sessionId === sessionId
       ) {
         taken.push(events.splice(i, 1)[0]);
@@ -167,10 +172,12 @@ async function connect(inspectorUrl) {
 
 function assertNoTerminal(client, requestId, sessionId) {
   assert(
-    !client.events.some((e) =>
-      e.sessionId === sessionId && e.params.requestId === requestId &&
-      (e.method === "Network.loadingFinished" ||
-        e.method === "Network.loadingFailed")
+    !client.events.some(
+      (e) =>
+        e.sessionId === sessionId &&
+        e.params.requestId === requestId &&
+        (e.method === "Network.loadingFinished" ||
+          e.method === "Network.loadingFailed"),
     ),
     `Duplicate terminal event for ${requestId}`,
   );
@@ -188,7 +195,8 @@ function takeProgress(client, requestId, sessionId, streaming = false) {
       `Unexpected progress payload: ${JSON.stringify(params)}`,
     );
     assert(
-      typeof params.timestamp === "number" && params.dataLength > 0 &&
+      typeof params.timestamp === "number" &&
+        params.dataLength > 0 &&
         params.encodedDataLength > 0,
       `Invalid progress counts: ${JSON.stringify(params)}`,
     );
@@ -217,10 +225,7 @@ async function finishBody(client, requestId, expected, sessionId) {
     { requestId },
     sessionId,
   );
-  assert(
-    body.body === expected && !body.base64Encoded,
-    JSON.stringify(body),
-  );
+  assert(body.body === expected && !body.base64Encoded, JSON.stringify(body));
 }
 
 try {
@@ -236,7 +241,9 @@ try {
   const fetchText = (path) =>
     `fetch(${JSON.stringify(url + path)}).then(r => r.text())`;
   const waitForBody = async (path, sessionId) => {
-    const { params: { requestId, initiator } } = await event(
+    const {
+      params: { requestId, initiator },
+    } = await event(
       "Network.requestWillBeSent",
       (e) => e.sessionId === sessionId && e.params.request.url === url + path,
     );
@@ -253,7 +260,7 @@ try {
   await send("Runtime.runIfWaitingForDebugger");
   assert((await stdout.read()).value.includes("ready"), "Target did not start");
   assert(
-    await evaluate(fetchText("/before")) === "recorded body",
+    (await evaluate(fetchText("/before"))) === "recorded body",
     "Fetch failed before enable",
   );
   assertQuiet();
@@ -265,17 +272,19 @@ try {
   await send("Network.enable");
   // The synchronous start of fetch() runs while Runtime.evaluate is being dispatched.
   assert(
-    await evaluate(fetchText("/main")) === "recorded body",
+    (await evaluate(fetchText("/main"))) === "recorded body",
     "Main fetch failed",
   );
   await waitForBody("/main");
   assertQuiet();
 
   assert(
-    await evaluate(fetchText("/redirect")) === "recorded body",
+    (await evaluate(fetchText("/redirect"))) === "recorded body",
     "Redirected fetch failed",
   );
-  const { params: { requestId: redirectId } } = await event(
+  const {
+    params: { requestId: redirectId },
+  } = await event(
     "Network.requestWillBeSent",
     (e) => e.params.request.url === url + "/redirect",
   );
@@ -291,36 +300,39 @@ try {
   );
   await finishBody(main, redirectId, "recorded body");
   assert(
-    await evaluate(fetchText("/redirect-none")) === "redirect body",
+    (await evaluate(fetchText("/redirect-none"))) === "redirect body",
     "A redirect without Location lost its body",
   );
-  const { params: { requestId: noLocationId } } = await event(
+  const {
+    params: { requestId: noLocationId },
+  } = await event(
     "Network.requestWillBeSent",
     (e) => e.params.request.url === url + "/redirect-none",
   );
   await finishBody(main, noLocationId, "redirect body");
 
-  for (
-    const path of [
-      "/redirect-scheme",
-      "/redirect-invalid",
-      "/redirect-loop",
-      "/redirect-denied",
-      "/redirect-bad-port",
-      "/redirect-stream",
-    ]
-  ) {
-    const init = path === "/redirect-stream"
-      ? `, { method: "POST", body: new ReadableStream({ start(c) {
+  for (const path of [
+    "/redirect-scheme",
+    "/redirect-invalid",
+    "/redirect-loop",
+    "/redirect-denied",
+    "/redirect-bad-port",
+    "/redirect-stream",
+  ]) {
+    const init =
+      path === "/redirect-stream"
+        ? `, { method: "POST", body: new ReadableStream({ start(c) {
           c.enqueue(new TextEncoder().encode("streamed")); c.close();
         } }) }`
-      : "";
+        : "";
     assert(
       await evaluate(`fetch(${JSON.stringify(url + path)}${init})
         .then(() => false, () => true)`),
       `Invalid redirect succeeded for ${path}`,
     );
-    const { params: { requestId } } = await event(
+    const {
+      params: { requestId },
+    } = await event(
       "Network.requestWillBeSent",
       (e) => e.params.request.url === url + path,
     );
@@ -339,7 +351,7 @@ try {
   const uploadCases = [
     { name: "unicode", text: uploadText },
     { name: "empty", text: "" },
-    { name: "bom", text: String.fromCharCode(0xFEFF) + "text" },
+    { name: "bom", text: String.fromCharCode(0xfeff) + "text" },
     { name: "unicode-bytes", text: uploadText, asBytes: true },
     { name: "binary", bytes: [255, 0, 128] },
     {
@@ -351,18 +363,21 @@ try {
   for (const test of uploadCases) {
     const path = "/upload/" + test.name;
     const bytes = test.bytes ?? [...new TextEncoder().encode(test.text)];
-    const body = test.bytes || test.asBytes
-      ? `new Uint8Array(${JSON.stringify(bytes)})`
-      : JSON.stringify(test.text);
+    const body =
+      test.bytes || test.asBytes
+        ? `new Uint8Array(${JSON.stringify(bytes)})`
+        : JSON.stringify(test.text);
     const expected = JSON.stringify(bytes);
     assert(
-      await evaluate(`fetch(${JSON.stringify(url + path)}, {
+      (await evaluate(`fetch(${JSON.stringify(url + path)}, {
         method: "POST", body: ${body},
         headers: ${JSON.stringify(test.headers ?? {})},
-      }).then(r => r.text())`) === expected,
+      }).then(r => r.text())`)) === expected,
       `Inspector changed the uploaded bytes for ${test.name}`,
     );
-    const { params: { requestId, request } } = await event(
+    const {
+      params: { requestId, request },
+    } = await event(
       "Network.requestWillBeSent",
       (e) => e.params.request.url === url + path,
     );
@@ -388,11 +403,13 @@ try {
   const second = await connect(match[1]);
   await second.send("Network.enable");
   assert(
-    await evaluate(fetchText("/both")) === "recorded body",
+    (await evaluate(fetchText("/both"))) === "recorded body",
     "Fetch with two inspector clients failed",
   );
   const bothId = await waitForBody("/both");
-  const { params: { requestId: secondId } } = await second.event(
+  const {
+    params: { requestId: secondId },
+  } = await second.event(
     "Network.requestWillBeSent",
     (e) => e.params.request.url === url + "/both",
   );
@@ -400,23 +417,25 @@ try {
   await finishBody(second, secondId, "recorded body");
 
   assert(
-    await evaluate(`(async () => {
-      globalThis.chunkReader = (await fetch(${
-      JSON.stringify(url + "/chunks")
-    })).body.getReader();
+    (await evaluate(`(async () => {
+      globalThis.chunkReader = (await fetch(${JSON.stringify(
+        url + "/chunks",
+      )})).body.getReader();
       let text = "";
       while (text.length < 6) {
         text += new TextDecoder().decode((await chunkReader.read()).value);
       }
       return text;
-    })()`) === "first ",
+    })()`)) === "first ",
     "Could not consume the controlled response prefix",
   );
   // Flush the second connection too before inspecting its buffered progress.
   await second.evaluate("undefined");
   let chunkId;
   for (const client of [main, second]) {
-    const { params: { requestId } } = await client.event(
+    const {
+      params: { requestId },
+    } = await client.event(
       "Network.requestWillBeSent",
       (e) => e.params.request.url === url + "/chunks",
     );
@@ -447,7 +466,7 @@ try {
   chunkController.enqueue(new TextEncoder().encode("second"));
   chunkController.close();
   assert(
-    await evaluate(`(async () => {
+    (await evaluate(`(async () => {
       let text = "";
       for (;;) {
         const { value, done } = await chunkReader.read();
@@ -456,7 +475,7 @@ try {
       }
       delete globalThis.chunkReader;
       return text;
-    })()`) === "second",
+    })()`)) === "second",
     "Could not consume the controlled response suffix",
   );
   for (const client of [main, second]) {
@@ -492,7 +511,9 @@ try {
   );
 
   const waitForFailure = async (path) => {
-    const { params: { requestId } } = await event(
+    const {
+      params: { requestId },
+    } = await event(
       "Network.requestWillBeSent",
       (e) => e.params.request.url === url + path,
     );
@@ -514,9 +535,9 @@ try {
         const ac = new AbortController();
         let timer;
         try {
-          const response = await fetch(${
-        JSON.stringify(url + path)
-      }, { signal: ac.signal });
+          const response = await fetch(${JSON.stringify(
+            url + path,
+          )}, { signal: ac.signal });
           let cancel;
           if (${JSON.stringify(path)} === "/cancel-pending") {
             const reader = response.body.getReader();
@@ -544,9 +565,9 @@ try {
     assert(
       await evaluate(`(async () => {
         const ac = new AbortController();
-        const response = await fetch(${
-        JSON.stringify(url + path)
-      }, { signal: ac.signal });
+        const response = await fetch(${JSON.stringify(
+          url + path,
+        )}, { signal: ac.signal });
         const reader = response.body.getReader();
         const reason = ${JSON.stringify(path)} === "/abort-reason"
           ? { toString() { throw new Error("must not escape instrumentation"); } }
@@ -585,11 +606,13 @@ try {
   await waitForFailure("/error");
 
   await evaluate(
-    `fetch(${
-      JSON.stringify(url + "/unread")
-    }).then(response => { globalThis.unreadResponse = response; })`,
+    `fetch(${JSON.stringify(
+      url + "/unread",
+    )}).then(response => { globalThis.unreadResponse = response; })`,
   );
-  const { params: { requestId: unreadId } } = await event(
+  const {
+    params: { requestId: unreadId },
+  } = await event(
     "Network.requestWillBeSent",
     (e) => e.params.request.url === url + "/unread",
   );
@@ -602,15 +625,16 @@ try {
   });
   assert(buffered.bufferedData === "", "Inspector read an unconsumed response");
   assert(
-    !events.some((e) =>
-      e.params.requestId === unreadId &&
-      (e.method === "Network.dataReceived" ||
-        e.method === "Network.loadingFinished")
+    !events.some(
+      (e) =>
+        e.params.requestId === unreadId &&
+        (e.method === "Network.dataReceived" ||
+          e.method === "Network.loadingFinished"),
     ),
     "Inspector drained an unconsumed response",
   );
   assert(
-    await evaluate(`(async () => {
+    (await evaluate(`(async () => {
       const reader = unreadResponse.body.getReader({ mode: "byob" });
       let text = "";
       for (;;) {
@@ -620,7 +644,7 @@ try {
       }
       delete globalThis.unreadResponse;
       return text;
-    })()`) === "recorded body",
+    })()`)) === "recorded body",
     "BYOB response consumption failed",
   );
   await event(
@@ -628,7 +652,8 @@ try {
     (e) => e.params.requestId === unreadId,
   );
   const captured = takeProgress(main, unreadId, undefined, true)
-    .map((e) => atob(e.params.data)).join("");
+    .map((e) => atob(e.params.data))
+    .join("");
   assert(captured === "recorded body", "Incorrect streamed response capture");
   assertNoTerminal(main, unreadId);
   const denied = await evaluate(
@@ -639,19 +664,18 @@ try {
 
   const wsUrl = `ws://${host}/socket`;
   assert(
-    await evaluate(`new Promise((resolve, reject) => {
+    (await evaluate(`new Promise((resolve, reject) => {
     const ws = new WebSocket(${JSON.stringify(wsUrl)});
     ws.binaryType = "arraybuffer";
     ws.onopen = () => ws.send(new Uint8Array([1, 2, 3]));
     ws.onmessage = (e) => { ws.close(); resolve(new Uint8Array(e.data).join(",")); };
     ws.onerror = reject;
-  })`) === "1,2,3",
+  })`)) === "1,2,3",
     "WebSocket echo failed",
   );
-  const { params: { requestId } } = await event(
-    "Network.webSocketCreated",
-    (e) => e.params.url === wsUrl,
-  );
+  const {
+    params: { requestId },
+  } = await event("Network.webSocketCreated", (e) => e.params.url === wsUrl);
   const onClient = (e) => e.params.requestId === requestId;
   const handshake = await event(
     "Network.webSocketHandshakeResponseReceived",
@@ -686,7 +710,7 @@ try {
   for (const type of viewTypes) {
     const length = type === "DataView" ? "8" : `8 / ${type}.BYTES_PER_ELEMENT`;
     assert(
-      await evaluate(`new Promise((resolve, reject) => {
+      (await evaluate(`new Promise((resolve, reject) => {
         const ws = new WebSocket(${JSON.stringify(wsUrl)});
         ws.binaryType = "arraybuffer";
         ws.onopen = () => {
@@ -699,14 +723,15 @@ try {
         };
         ws.onmessage = e => { ws.close(); resolve(new Uint8Array(e.data).join(",")); };
         ws.onerror = reject;
-      })`) === "1,2,3,4,5,6,7,8",
+      })`)) === "1,2,3,4,5,6,7,8",
       `${type} WebSocket echo failed`,
     );
-    const { params: { requestId } } = await event(
-      "Network.webSocketCreated",
-      (e) => e.params.url === wsUrl,
-    );
-    const { params: { response } } = await event(
+    const {
+      params: { requestId },
+    } = await event("Network.webSocketCreated", (e) => e.params.url === wsUrl);
+    const {
+      params: { response },
+    } = await event(
       "Network.webSocketFrameSent",
       (e) => e.params.requestId === requestId,
     );
@@ -723,7 +748,7 @@ try {
 
   await send("Network.disable");
   assert(
-    await evaluate(fetchText("/after")) === "recorded body",
+    (await evaluate(fetchText("/after"))) === "recorded body",
     "Fetch failed after disable",
   );
   assertQuiet();
@@ -733,16 +758,18 @@ try {
     waitForDebuggerOnStart: true,
     flatten: true,
   });
-  const workerSource = `await ${
-    fetchText("/worker")
-  }; setInterval(() => {}, 1000);`;
+  const workerSource = `await ${fetchText(
+    "/worker",
+  )}; setInterval(() => {}, 1000);`;
   const workerUrl = `data:text/javascript,${encodeURIComponent(workerSource)}`;
   await evaluate(
-    `globalThis.worker = new Worker(${
-      JSON.stringify(workerUrl)
-    }, { type: "module" }); undefined`,
+    `globalThis.worker = new Worker(${JSON.stringify(
+      workerUrl,
+    )}, { type: "module" }); undefined`,
   );
-  const { params: { sessionId } } = await event("Target.attachedToTarget");
+  const {
+    params: { sessionId },
+  } = await event("Target.attachedToTarget");
   await send("Network.enable", {}, sessionId);
   await send("Runtime.runIfWaitingForDebugger", {}, sessionId);
   await waitForBody("/worker", sessionId);

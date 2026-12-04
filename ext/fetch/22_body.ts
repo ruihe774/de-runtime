@@ -98,8 +98,7 @@ class InnerBody {
    */
   constructor(stream?: any) {
     /** @type {ReadableStream<Uint8Array> | { body: Uint8Array | string, consumed: boolean }} */
-    this.streamOrStatic = stream ??
-      { body: new Uint8Array(), consumed: false };
+    this.streamOrStatic = stream ?? { body: new Uint8Array(), consumed: false };
     /** @type {null | Uint8Array | string | Blob | FormData} */
     this.source = null;
     /** @type {null | number} */
@@ -158,13 +157,12 @@ class InnerBody {
    */
   unusable() {
     if (
-      ObjectPrototypeIsPrototypeOf(
-        ReadableStreamPrototype,
-        this.streamOrStatic,
-      )
+      ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, this.streamOrStatic)
     ) {
-      return this.streamOrStatic.locked ||
-        isReadableStreamDisturbed(this.streamOrStatic);
+      return (
+        this.streamOrStatic.locked ||
+        isReadableStreamDisturbed(this.streamOrStatic)
+      );
     }
     return this.streamOrStatic.consumed;
   }
@@ -174,10 +172,7 @@ class InnerBody {
    */
   consumed() {
     if (
-      ObjectPrototypeIsPrototypeOf(
-        ReadableStreamPrototype,
-        this.streamOrStatic,
-      )
+      ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, this.streamOrStatic)
     ) {
       return isReadableStreamDisturbed(this.streamOrStatic);
     }
@@ -191,10 +186,7 @@ class InnerBody {
   consume() {
     if (this.unusable()) throw new TypeError("Body already consumed");
     if (
-      ObjectPrototypeIsPrototypeOf(
-        ReadableStreamPrototype,
-        this.streamOrStatic,
-      )
+      ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, this.streamOrStatic)
     ) {
       readableStreamThrowIfErrored(this.stream);
       return PromisePrototypeCatch(
@@ -217,10 +209,7 @@ class InnerBody {
 
   cancel(error?: unknown) {
     if (
-      ObjectPrototypeIsPrototypeOf(
-        ReadableStreamPrototype,
-        this.streamOrStatic,
-      )
+      ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, this.streamOrStatic)
     ) {
       this.streamOrStatic.cancel(error);
     } else {
@@ -230,10 +219,7 @@ class InnerBody {
 
   error(error?: unknown) {
     if (
-      ObjectPrototypeIsPrototypeOf(
-        ReadableStreamPrototype,
-        this.streamOrStatic,
-      )
+      ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, this.streamOrStatic)
     ) {
       errorReadableStream(this.streamOrStatic, error);
     } else {
@@ -250,7 +236,8 @@ class InnerBody {
       !ObjectPrototypeIsPrototypeOf(
         ReadableStreamPrototype,
         this.streamOrStatic,
-      ) && !this.streamOrStatic.consumed
+      ) &&
+      !this.streamOrStatic.consumed
     ) {
       second = new InnerBody({
         body: this.streamOrStatic.body,
@@ -272,10 +259,7 @@ class InnerBody {
   createProxy() {
     let proxyStreamOrStatic;
     if (
-      ObjectPrototypeIsPrototypeOf(
-        ReadableStreamPrototype,
-        this.streamOrStatic,
-      )
+      ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, this.streamOrStatic)
     ) {
       proxyStreamOrStatic = createProxy(this.streamOrStatic);
     } else {
@@ -295,24 +279,20 @@ class InnerBody {
  * @param {symbol} mimeTypeSymbol
  * @returns {void}
  */
-function mixinBody(
-  prototype: any,
-  bodySymbol: symbol,
-  mimeTypeSymbol: symbol,
-) {
+function mixinBody(prototype: any, bodySymbol: symbol, mimeTypeSymbol: symbol) {
   async function consumeBody(
     object: any,
     type: "ArrayBuffer" | "Blob" | "FormData" | "JSON" | "text" | "bytes",
   ) {
     webidl.assertBranded(object, prototype);
 
-    const body = object[bodySymbol] !== null
-      ? await object[bodySymbol].consume()
-      : new Uint8Array();
+    const body =
+      object[bodySymbol] !== null
+        ? await object[bodySymbol].consume()
+        : new Uint8Array();
 
-    const mimeType = type === "Blob" || type === "FormData"
-      ? object[mimeTypeSymbol]
-      : null;
+    const mimeType =
+      type === "Blob" || type === "FormData" ? object[mimeTypeSymbol] : null;
     return packageData(body, type, mimeType);
   }
 
@@ -475,10 +455,10 @@ function packageData(
           // TODO(@AaronO): pass as-is with StringOrBuffer in op-layer
           const entries = parseUrlEncoded(chunkToU8(bytes));
           return formDataFromEntries(
-            ArrayPrototypeMap(
-              entries,
-              (x: any) => ({ name: x[0], value: x[1] }),
-            ) as { name: string; value: string }[],
+            ArrayPrototypeMap(entries, (x: any) => ({
+              name: x[0],
+              value: x[1],
+            })) as { name: string; value: string }[],
           );
         }
         throw new TypeError("Body can not be decoded as form data");
@@ -541,9 +521,7 @@ function extractBody(object: any) {
     source = res;
     length = res.size;
     contentType = res.type;
-  } else if (
-    ObjectPrototypeIsPrototypeOf(URLSearchParamsPrototype, object)
-  ) {
+  } else if (ObjectPrototypeIsPrototypeOf(URLSearchParamsPrototype, object)) {
     // TODO(@satyarohith): not sure what primordial here.
     // deno-lint-ignore deno-internal/prefer-primordials
     source = object.toString();
@@ -584,12 +562,15 @@ function extractBody(object: any) {
     // consumers can acquire a BYOB reader. This matches undici's behavior in
     // Node, where `stream.Readable` bodies go through `Readable.toWeb()`.
     const original = object.value;
-    const readableState = (original !== null && typeof original === "object")
-      ? original._readableState
-      : undefined;
+    const readableState =
+      original !== null && typeof original === "object"
+        ? original._readableState
+        : undefined;
     if (
-      typeof readableState === "object" && readableState !== null &&
-      !readableState.objectMode && !readableState.encoding
+      typeof readableState === "object" &&
+      readableState !== null &&
+      !readableState.objectMode &&
+      !readableState.encoding
     ) {
       const iter = object.open();
       stream = new ReadableStream({
@@ -630,8 +611,8 @@ function extractBody(object: any) {
   return { body, contentType };
 }
 
-webidl.converters["async_sequence<Uint8Array>"] = webidl
-  .createAsyncSequenceConverter(webidl.converters.Uint8Array);
+webidl.converters["async_sequence<Uint8Array>"] =
+  webidl.createAsyncSequenceConverter(webidl.converters.Uint8Array);
 
 webidl.converters["BodyInit_DOMString"] = (
   V: any,

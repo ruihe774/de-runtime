@@ -137,11 +137,7 @@ class Worker extends EventTarget {
   constructor(rawSpecifier: unknown, options: any = EMPTY_OPTIONS) {
     super();
     let specifier = String(rawSpecifier);
-    const {
-      deno,
-      name,
-      type = "classic",
-    } = options;
+    const { deno, name, type = "classic" } = options;
 
     const workerType = webidl.converters["WorkerType"](type);
 
@@ -151,9 +147,10 @@ class Worker extends EventTarget {
     );
     if (unsupported.length > 0) {
       core.print(
-        `Warning: ${
-          ArrayPrototypeJoin(unsupported, ", ")
-        } option(s) are not supported for web Workers and will be ignored.\n`,
+        `Warning: ${ArrayPrototypeJoin(
+          unsupported,
+          ", ",
+        )} option(s) are not supported for web Workers and will be ignored.\n`,
         true,
       );
     }
@@ -161,7 +158,8 @@ class Worker extends EventTarget {
     if (
       StringPrototypeStartsWith(specifier, "./") ||
       StringPrototypeStartsWith(specifier, "../") ||
-      StringPrototypeStartsWith(specifier, "/") || workerType === "classic"
+      StringPrototypeStartsWith(specifier, "/") ||
+      workerType === "classic"
     ) {
       const baseUrl = getLocationHref();
       if (baseUrl != null) {
@@ -256,20 +254,23 @@ class Worker extends EventTarget {
       }
 
       switch (type) {
-        case 1: { // TerminalError
+        case 1: {
+          // TerminalError
           this.#status = "CLOSED";
           if (!this.#handleError(data)) {
             throw new Error("Unhandled error in child worker.");
           }
           break;
         }
-        case 2: { // Error
+        case 2: {
+          // Error
           if (!this.#handleError(data)) {
             throw new Error("Unhandled error in child worker.");
           }
           break;
         }
-        case 3: { // Close
+        case 3: {
+          // Close
           log(`Host got "close" message from worker: ${this.#name}`);
           this.#status = "CLOSED";
           return;
@@ -303,10 +304,12 @@ class Worker extends EventTarget {
       // Passing `undefined` lets the MessageEvent constructor take its cheap
       // `ports == null` branch (a single frozen empty array, no iterator
       // validation) instead of allocating a filtered array per message.
-      ports: transferables.length === 0 ? undefined : ArrayPrototypeFilter(
-        transferables,
-        (t) => ObjectPrototypeIsPrototypeOf(MessagePortPrototype, t),
-      ),
+      ports:
+        transferables.length === 0
+          ? undefined
+          : ArrayPrototypeFilter(transferables, (t) =>
+              ObjectPrototypeIsPrototypeOf(MessagePortPrototype, t),
+            ),
     });
     setIsTrusted(event, true);
     this.dispatchEvent(event);
@@ -356,7 +359,7 @@ class Worker extends EventTarget {
     if (
       transferOrOptions === undefined ||
       transferOrOptions === null ||
-      (arguments.length <= 1)
+      arguments.length <= 1
     ) {
       op_host_post_message_raw(
         this.#id,
@@ -406,11 +409,7 @@ class Worker extends EventTarget {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(WorkerPrototype, this),
-        keys: [
-          "onerror",
-          "onmessage",
-          "onmessageerror",
-        ],
+        keys: ["onerror", "onmessage", "onmessageerror"],
       }),
       inspectOptions,
     );

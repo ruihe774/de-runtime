@@ -4,7 +4,7 @@ import { assert, assertEquals } from "./assert.ts";
 // A registered listener receives a signal raised against this process.
 {
   let resolveReceived;
-  const received = new Promise((resolve) => resolveReceived = resolve);
+  const received = new Promise((resolve) => (resolveReceived = resolve));
   const listener = () => resolveReceived();
   Deno.addSignalListener("SIGUSR1", listener);
   Deno.kill(Deno.pid, "SIGUSR1");
@@ -21,7 +21,7 @@ import { assert, assertEquals } from "./assert.ts";
   Deno.removeSignalListener("SIGUSR2", removed);
 
   let resolveReceived;
-  const received = new Promise((resolve) => resolveReceived = resolve);
+  const received = new Promise((resolve) => (resolveReceived = resolve));
   const confirmation = () => resolveReceived();
   Deno.addSignalListener("SIGUSR2", confirmation);
   Deno.kill(Deno.pid, "SIGUSR2");

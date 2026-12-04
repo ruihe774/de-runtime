@@ -74,11 +74,7 @@ const _customInspect: typeof customInspectSym = SymbolFor(
 type Header = [string, string];
 type HeaderList = Header[];
 type HeadersGuard =
-  | "immutable"
-  | "request"
-  | "request-no-cors"
-  | "response"
-  | "none";
+  "immutable" | "request" | "request-no-cors" | "response" | "none";
 interface HeaderTarget {
   header(name: string): string | null;
   headerList: HeaderList;
@@ -308,8 +304,10 @@ function fillHeaderList(
   }
 
   if (
-    typeof object === "object" && object !== null &&
-    object[SymbolIterator] === undefined && !core.isProxy(object)
+    typeof object === "object" &&
+    object !== null &&
+    object[SymbolIterator] === undefined &&
+    !core.isProxy(object)
   ) {
     for (const key in object) {
       if (!ObjectHasOwn(object, key)) {
@@ -442,9 +440,8 @@ class Headers {
         const seenHeaderIndex = seenHeaders[name];
         if (seenHeaderIndex !== undefined) {
           const entryValue = entries[seenHeaderIndex]![1];
-          entries[seenHeaderIndex]![1] = entryValue.length > 0
-            ? entryValue + "\x2C\x20" + value
-            : value;
+          entries[seenHeaderIndex]![1] =
+            entryValue.length > 0 ? entryValue + "\x2C\x20" + value : value;
         } else {
           seenHeaders[name] = entries.length; // store header index in entries array
           ArrayPrototypePush(entries, [name, value]);
@@ -452,16 +449,13 @@ class Headers {
       }
     }
 
-    ArrayPrototypeSort(
-      entries,
-      (a: Header, b: Header) => {
-        const akey = a[0];
-        const bkey = b[0];
-        if (akey > bkey) return 1;
-        if (akey < bkey) return -1;
-        return 0;
-      },
-    );
+    ArrayPrototypeSort(entries, (a: Header, b: Header) => {
+      const akey = a[0];
+      const bkey = b[0];
+      if (akey > bkey) return 1;
+      if (akey < bkey) return -1;
+      return 0;
+    });
 
     this[_iterableHeadersCache] = entries;
 
@@ -541,8 +535,10 @@ class Headers {
     const prefix = "Failed to execute 'get' on 'Headers'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     if (
-      name === "authorization" || name === "content-type" ||
-      name === "accept" || name === "host"
+      name === "authorization" ||
+      name === "content-type" ||
+      name === "accept" ||
+      name === "host"
     ) {
       const headerGet = this[_headerGet];
       if (headerGet !== null) {
@@ -684,9 +680,9 @@ class Headers {
   ) {
     if (ObjectPrototypeIsPrototypeOf(HeadersPrototype, this)) {
       const headers: Record<string, string> = {};
-      for (
-        const entry of new SafeArrayIterator(ArrayFrom(this as any) as Header[])
-      ) {
+      for (const entry of new SafeArrayIterator(
+        ArrayFrom(this as any) as Header[],
+      )) {
         const name = entry[0];
         let value = entry[1];
         if (ObjectHasOwn(headers, name)) {

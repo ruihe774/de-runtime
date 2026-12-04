@@ -347,9 +347,7 @@ export namespace core {
   function isArrayBufferView(value: unknown): value is ArrayBufferView;
   function isAsyncFunction(
     value: unknown,
-  ): value is (
-    ...args: unknown[]
-  ) => Promise<unknown> | AsyncGeneratorFunction;
+  ): value is (...args: unknown[]) => Promise<unknown> | AsyncGeneratorFunction;
   function isBigIntObject(value: unknown): value is BigInt;
   function isBooleanObject(value: unknown): value is Boolean;
   function isBoxedPrimitive(
@@ -592,8 +590,7 @@ export namespace primordials {
   export const ReflectApply: typeof Reflect.apply;
   export const ReflectConstruct: typeof Reflect.construct;
   export const ReflectGet: typeof Reflect.get;
-  export const ReflectGetOwnPropertyDescriptor:
-    typeof Reflect.getOwnPropertyDescriptor;
+  export const ReflectGetOwnPropertyDescriptor: typeof Reflect.getOwnPropertyDescriptor;
   export const ReflectGetPrototypeOf: typeof Reflect.getPrototypeOf;
   export const ReflectHas: typeof Reflect.has;
   export const ReflectIsExtensible: typeof Reflect.isExtensible;
@@ -614,9 +611,7 @@ export namespace primordials {
   export const ArrayOf: typeof Array.of;
   export const ArrayOfApply: StaticApply<typeof Array.of>;
   export const ArrayPrototypeAt: UncurryThis<typeof Array.prototype.at>;
-  export const ArrayPrototypeConcat: UncurryThis<
-    typeof Array.prototype.concat
-  >;
+  export const ArrayPrototypeConcat: UncurryThis<typeof Array.prototype.concat>;
   export const ArrayPrototypeCopyWithin: UncurryThis<
     typeof Array.prototype.copyWithin
   >;
@@ -662,15 +657,11 @@ export namespace primordials {
   export const ArrayPrototypeEntries: UncurryThis<
     typeof Array.prototype.entries
   >;
-  export const ArrayPrototypeValues: UncurryThis<
-    typeof Array.prototype.values
-  >;
+  export const ArrayPrototypeValues: UncurryThis<typeof Array.prototype.values>;
   export const ArrayPrototypeForEach: UncurryThis<
     typeof Array.prototype.forEach
   >;
-  export const ArrayPrototypeFilter: UncurryThis<
-    typeof Array.prototype.filter
-  >;
+  export const ArrayPrototypeFilter: UncurryThis<typeof Array.prototype.filter>;
   export const ArrayPrototypeFlat: UncurryThis<typeof Array.prototype.flat>;
   export const ArrayPrototypeFlatMap: UncurryThis<
     typeof Array.prototype.flatMap
@@ -678,9 +669,7 @@ export namespace primordials {
   export const ArrayPrototypeMap: UncurryThis<typeof Array.prototype.map>;
   export const ArrayPrototypeEvery: UncurryThis<typeof Array.prototype.every>;
   export const ArrayPrototypeSome: UncurryThis<typeof Array.prototype.some>;
-  export const ArrayPrototypeReduce: UncurryThis<
-    typeof Array.prototype.reduce
-  >;
+  export const ArrayPrototypeReduce: UncurryThis<typeof Array.prototype.reduce>;
   export const ArrayPrototypeReduceRight: UncurryThis<
     typeof Array.prototype.reduceRight
   >;
@@ -720,14 +709,12 @@ export namespace primordials {
   export const BigInt64ArrayLength: typeof BigInt64Array.length;
   export const BigInt64ArrayName: typeof BigInt64Array.name;
   export const BigInt64ArrayPrototype: typeof BigInt64Array.prototype;
-  export const BigInt64ArrayBYTES_PER_ELEMENT:
-    typeof BigInt64Array.BYTES_PER_ELEMENT;
+  export const BigInt64ArrayBYTES_PER_ELEMENT: typeof BigInt64Array.BYTES_PER_ELEMENT;
   export const BigUint64Array: typeof globalThis.BigUint64Array;
   export const BigUint64ArrayLength: typeof BigUint64Array.length;
   export const BigUint64ArrayName: typeof BigUint64Array.name;
   export const BigUint64ArrayPrototype: typeof BigUint64Array.prototype;
-  export const BigUint64ArrayBYTES_PER_ELEMENT:
-    typeof BigUint64Array.BYTES_PER_ELEMENT;
+  export const BigUint64ArrayBYTES_PER_ELEMENT: typeof BigUint64Array.BYTES_PER_ELEMENT;
   export const Boolean: typeof globalThis.Boolean;
   export const BooleanLength: typeof Boolean.length;
   export const BooleanName: typeof Boolean.name;
@@ -745,12 +732,8 @@ export namespace primordials {
   export const DataViewPrototypeGetBuffer: (
     view: DataView,
   ) => ArrayBuffer | SharedArrayBuffer;
-  export const DataViewPrototypeGetByteLength: (
-    view: DataView,
-  ) => number;
-  export const DataViewPrototypeGetByteOffset: (
-    view: DataView,
-  ) => number;
+  export const DataViewPrototypeGetByteLength: (view: DataView) => number;
+  export const DataViewPrototypeGetByteOffset: (view: DataView) => number;
   export const DataViewPrototypeGetInt8: UncurryThis<
     typeof DataView.prototype.getInt8
   >;
@@ -833,12 +816,8 @@ export namespace primordials {
   export const DatePrototypeToUTCString: UncurryThis<
     typeof Date.prototype.toUTCString
   >;
-  export const DatePrototypeGetDate: UncurryThis<
-    typeof Date.prototype.getDate
-  >;
-  export const DatePrototypeSetDate: UncurryThis<
-    typeof Date.prototype.setDate
-  >;
+  export const DatePrototypeGetDate: UncurryThis<typeof Date.prototype.getDate>;
+  export const DatePrototypeSetDate: UncurryThis<typeof Date.prototype.setDate>;
   export const DatePrototypeGetDay: UncurryThis<typeof Date.prototype.getDay>;
   export const DatePrototypeGetFullYear: UncurryThis<
     typeof Date.prototype.getFullYear
@@ -876,12 +855,8 @@ export namespace primordials {
   export const DatePrototypeSetSeconds: UncurryThis<
     typeof Date.prototype.setSeconds
   >;
-  export const DatePrototypeGetTime: UncurryThis<
-    typeof Date.prototype.getTime
-  >;
-  export const DatePrototypeSetTime: UncurryThis<
-    typeof Date.prototype.setTime
-  >;
+  export const DatePrototypeGetTime: UncurryThis<typeof Date.prototype.getTime>;
+  export const DatePrototypeSetTime: UncurryThis<typeof Date.prototype.setTime>;
   export const DatePrototypeGetTimezoneOffset: UncurryThis<
     typeof Date.prototype.getTimezoneOffset
   >;
@@ -930,9 +905,7 @@ export namespace primordials {
   export const DatePrototypeSetUTCSeconds: UncurryThis<
     typeof Date.prototype.setUTCSeconds
   >;
-  export const DatePrototypeValueOf: UncurryThis<
-    typeof Date.prototype.valueOf
-  >;
+  export const DatePrototypeValueOf: UncurryThis<typeof Date.prototype.valueOf>;
   export const DatePrototypeToJSON: UncurryThis<typeof Date.prototype.toJSON>;
   export const DatePrototypeToLocaleString: UncurryThis<
     typeof Date.prototype.toLocaleString
@@ -959,8 +932,7 @@ export namespace primordials {
   export const FinalizationRegistry: typeof globalThis.FinalizationRegistry;
   export const FinalizationRegistryLength: typeof FinalizationRegistry.length;
   export const FinalizationRegistryName: typeof FinalizationRegistry.name;
-  export const FinalizationRegistryPrototype:
-    typeof FinalizationRegistry.prototype;
+  export const FinalizationRegistryPrototype: typeof FinalizationRegistry.prototype;
   export const FinalizationRegistryPrototypeRegister: UncurryThis<
     typeof FinalizationRegistry.prototype.register
   >;
@@ -971,14 +943,12 @@ export namespace primordials {
   export const Float32ArrayLength: typeof Float32Array.length;
   export const Float32ArrayName: typeof Float32Array.name;
   export const Float32ArrayPrototype: typeof Float32Array.prototype;
-  export const Float32ArrayBYTES_PER_ELEMENT:
-    typeof Float32Array.BYTES_PER_ELEMENT;
+  export const Float32ArrayBYTES_PER_ELEMENT: typeof Float32Array.BYTES_PER_ELEMENT;
   export const Float64Array: typeof globalThis.Float64Array;
   export const Float64ArrayLength: typeof Float64Array.length;
   export const Float64ArrayName: typeof Float64Array.name;
   export const Float64ArrayPrototype: typeof Float64Array.prototype;
-  export const Float64ArrayBYTES_PER_ELEMENT:
-    typeof Float64Array.BYTES_PER_ELEMENT;
+  export const Float64ArrayBYTES_PER_ELEMENT: typeof Float64Array.BYTES_PER_ELEMENT;
   export const Function: typeof globalThis.Function;
   export const FunctionLength: typeof Function.length;
   export const FunctionName: typeof Function.name;
@@ -1064,10 +1034,8 @@ export namespace primordials {
   export const ObjectLength: typeof Object.length;
   export const ObjectName: typeof Object.name;
   export const ObjectAssign: typeof Object.assign;
-  export const ObjectGetOwnPropertyDescriptor:
-    typeof Object.getOwnPropertyDescriptor;
-  export const ObjectGetOwnPropertyDescriptors:
-    typeof Object.getOwnPropertyDescriptors;
+  export const ObjectGetOwnPropertyDescriptor: typeof Object.getOwnPropertyDescriptor;
+  export const ObjectGetOwnPropertyDescriptors: typeof Object.getOwnPropertyDescriptors;
   export const ObjectGetOwnPropertyNames: typeof Object.getOwnPropertyNames;
   export const ObjectGetOwnPropertySymbols: typeof Object.getOwnPropertySymbols;
   export const ObjectHasOwn: typeof Object.hasOwn;
@@ -1169,9 +1137,7 @@ export namespace primordials {
     typeof String.prototype.anchor
   >;
   export const StringPrototypeBig: UncurryThis<typeof String.prototype.big>;
-  export const StringPrototypeBlink: UncurryThis<
-    typeof String.prototype.blink
-  >;
+  export const StringPrototypeBlink: UncurryThis<typeof String.prototype.blink>;
   export const StringPrototypeBold: UncurryThis<typeof String.prototype.bold>;
   export const StringPrototypeCharAt: UncurryThis<
     typeof String.prototype.charAt
@@ -1197,9 +1163,7 @@ export namespace primordials {
   export const StringPrototypeFontsize: UncurryThis<
     typeof String.prototype.fontsize
   >;
-  export const StringPrototypeFixed: UncurryThis<
-    typeof String.prototype.fixed
-  >;
+  export const StringPrototypeFixed: UncurryThis<typeof String.prototype.fixed>;
   export const StringPrototypeIncludes: UncurryThis<
     typeof String.prototype.includes
   >;
@@ -1216,9 +1180,7 @@ export namespace primordials {
   export const StringPrototypeLocaleCompare: UncurryThis<
     typeof String.prototype.localeCompare
   >;
-  export const StringPrototypeMatch: UncurryThis<
-    typeof String.prototype.match
-  >;
+  export const StringPrototypeMatch: UncurryThis<typeof String.prototype.match>;
   export const StringPrototypeMatchAll: UncurryThis<
     typeof String.prototype.matchAll
   >;
@@ -1235,11 +1197,7 @@ export namespace primordials {
     typeof String.prototype.repeat
   >;
   export const StringPrototypeReplace: {
-    (
-      string: string,
-      pattern: string | RegExp,
-      replacement: string,
-    ): string;
+    (string: string, pattern: string | RegExp, replacement: string): string;
     (
       string: string,
       pattern: string | RegExp,
@@ -1249,12 +1207,8 @@ export namespace primordials {
   export const StringPrototypeSearch: UncurryThis<
     typeof String.prototype.search
   >;
-  export const StringPrototypeSlice: UncurryThis<
-    typeof String.prototype.slice
-  >;
-  export const StringPrototypeSmall: UncurryThis<
-    typeof String.prototype.small
-  >;
+  export const StringPrototypeSlice: UncurryThis<typeof String.prototype.slice>;
+  export const StringPrototypeSmall: UncurryThis<typeof String.prototype.small>;
   export const StringPrototypeSplit: (
     self: string,
     separator: string | RegExp,
@@ -1306,11 +1260,7 @@ export namespace primordials {
     typeof String.prototype.valueOf
   >;
   export const StringPrototypeReplaceAll: {
-    (
-      string: string,
-      pattern: string | RegExp,
-      replacement: string,
-    ): string;
+    (string: string, pattern: string | RegExp, replacement: string): string;
     (
       string: string,
       pattern: string | RegExp,
@@ -1394,14 +1344,12 @@ export namespace primordials {
   export const Uint16ArrayLength: typeof Uint16Array.length;
   export const Uint16ArrayName: typeof Uint16Array.name;
   export const Uint16ArrayPrototype: typeof Uint16Array.prototype;
-  export const Uint16ArrayBYTES_PER_ELEMENT:
-    typeof Uint16Array.BYTES_PER_ELEMENT;
+  export const Uint16ArrayBYTES_PER_ELEMENT: typeof Uint16Array.BYTES_PER_ELEMENT;
   export const Uint32Array: typeof globalThis.Uint32Array;
   export const Uint32ArrayLength: typeof Uint32Array.length;
   export const Uint32ArrayName: typeof Uint32Array.name;
   export const Uint32ArrayPrototype: typeof Uint32Array.prototype;
-  export const Uint32ArrayBYTES_PER_ELEMENT:
-    typeof Uint32Array.BYTES_PER_ELEMENT;
+  export const Uint32ArrayBYTES_PER_ELEMENT: typeof Uint32Array.BYTES_PER_ELEMENT;
   export const Uint8Array: typeof globalThis.Uint8Array;
   export const Uint8ArrayLength: typeof Uint8Array.length;
   export const Uint8ArrayName: typeof Uint8Array.name;
@@ -1411,8 +1359,7 @@ export namespace primordials {
   export const Uint8ClampedArrayLength: typeof Uint8ClampedArray.length;
   export const Uint8ClampedArrayName: typeof Uint8ClampedArray.name;
   export const Uint8ClampedArrayPrototype: typeof Uint8ClampedArray.prototype;
-  export const Uint8ClampedArrayBYTES_PER_ELEMENT:
-    typeof Uint8ClampedArray.BYTES_PER_ELEMENT;
+  export const Uint8ClampedArrayBYTES_PER_ELEMENT: typeof Uint8ClampedArray.BYTES_PER_ELEMENT;
   export const WeakMap: typeof globalThis.WeakMap;
   export const WeakMapLength: typeof WeakMap.length;
   export const WeakMapName: typeof WeakMap.name;
@@ -1449,9 +1396,7 @@ export namespace primordials {
   export const PromiseReject: typeof Promise.reject;
   export const PromiseAllSettled: typeof Promise.allSettled;
   export const PromiseAny: typeof Promise.any;
-  export const PromisePrototypeThen: UncurryThis<
-    typeof Promise.prototype.then
-  >;
+  export const PromisePrototypeThen: UncurryThis<typeof Promise.prototype.then>;
   export const PromisePrototypeCatch: UncurryThis<
     typeof Promise.prototype.catch
   >;
@@ -1491,9 +1436,7 @@ export namespace primordials {
   export const TypedArrayPrototypeGetByteOffset: (
     array: TypedArrayView,
   ) => number;
-  export const TypedArrayPrototypeGetLength: (
-    array: TypedArrayView,
-  ) => number;
+  export const TypedArrayPrototypeGetLength: (array: TypedArrayView) => number;
   export const TypedArrayPrototypeGetSymbolToStringTag: (
     v: unknown,
   ) => string | undefined;

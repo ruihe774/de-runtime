@@ -100,8 +100,8 @@ class ConnReader {
 
     const status = Number(match[2]);
     // Interim and bodyless responses carry no payload; HEAD never does.
-    const noBody = method === "HEAD" || status < 200 || status === 204 ||
-      status === 304;
+    const noBody =
+      method === "HEAD" || status < 200 || status === 204 || status === 304;
 
     let body: Uint8Array;
     if (noBody) {
@@ -234,8 +234,9 @@ function serve(
     },
     handler,
   );
-  return portPromise.then((port) =>
-    Object.assign(server, { port }) as Deno.HttpServer & { port: number }
+  return portPromise.then(
+    (port) =>
+      Object.assign(server, { port }) as Deno.HttpServer & { port: number },
   );
 }
 
@@ -254,8 +255,9 @@ function serveZeroArg(
     },
     handler as () => Response,
   );
-  return portPromise.then((port) =>
-    Object.assign(server, { port }) as Deno.HttpServer & { port: number }
+  return portPromise.then(
+    (port) =>
+      Object.assign(server, { port }) as Deno.HttpServer & { port: number },
   );
 }
 
@@ -305,7 +307,7 @@ const server = await serve(
       }
       case "/trailers": {
         return new Response("trailing", {
-          headers: { "trailer": "x-checksum", "x-custom": "1" },
+          headers: { trailer: "x-checksum", "x-custom": "1" },
         });
       }
       case "/no-transform":
@@ -381,8 +383,7 @@ const server = await serve(
 {
   const bytes = new Uint8Array(256);
   for (let i = 0; i < bytes.length; i++) bytes[i] = i;
-  const head =
-    `POST /echo-bytes HTTP/1.1\r\nHost: x\r\nContent-Length: ${bytes.length}\r\nConnection: close\r\n\r\n`;
+  const head = `POST /echo-bytes HTTP/1.1\r\nHost: x\r\nContent-Length: ${bytes.length}\r\nConnection: close\r\n\r\n`;
   const reader = await connect(server.port);
   const out = new Uint8Array(head.length + bytes.length);
   out.set(encoder.encode(head));
@@ -406,18 +407,16 @@ const server = await serve(
 }
 
 // Methods (including an unknown one).
-for (
-  const method of [
-    "GET",
-    "POST",
-    "PUT",
-    "DELETE",
-    "OPTIONS",
-    "TRACE",
-    "PATCH",
-    "PROPFIND",
-  ]
-) {
+for (const method of [
+  "GET",
+  "POST",
+  "PUT",
+  "DELETE",
+  "OPTIONS",
+  "TRACE",
+  "PATCH",
+  "PROPFIND",
+]) {
   const res = await rawRequest(
     server.port,
     `${method} /method HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`,
@@ -460,7 +459,10 @@ for (
 }
 
 // Automatic compression chosen from Accept-Encoding.
-for (const [encoding, expected] of [["br", "br"], ["gzip", "gzip"]] as const) {
+for (const [encoding, expected] of [
+  ["br", "br"],
+  ["gzip", "gzip"],
+] as const) {
   const res = await rawRequest(
     server.port,
     `GET / HTTP/1.1\r\nHost: x\r\nAccept-Encoding: ${encoding}\r\nConnection: close\r\n\r\n`,
@@ -499,12 +501,10 @@ for (const [encoding, expected] of [["br", "br"], ["gzip", "gzip"]] as const) {
 }
 
 // Large flat/byte responses cross the internal write buffer boundary.
-for (
-  const [path, first, length] of [
-    ["/big-flat", "q", 200_000],
-    ["/big-bytes", "A", 200_000],
-  ] as const
-) {
+for (const [path, first, length] of [
+  ["/big-flat", "q", 200_000],
+  ["/big-bytes", "A", 200_000],
+] as const) {
   const res = await rawRequest(
     server.port,
     `GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`,
@@ -585,10 +585,7 @@ for (const code of [204, 304]) {
 
 // HTTP/1.0 request: the response is close-delimited and uses HTTP/1.0.
 {
-  const res = await rawRequest(
-    server.port,
-    "GET / HTTP/1.0\r\n\r\n",
-  );
+  const res = await rawRequest(server.port, "GET / HTTP/1.0\r\n\r\n");
   assertEquals(res.version, "HTTP/1.0");
   assertEquals(res.status, 200);
   assertEquals(res.bodyText, bigText);

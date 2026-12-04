@@ -28,7 +28,10 @@ if (mode === "deny-read") {
     "statSync must be denied",
   );
   assert(
-    (await file.stat().then(() => "ok", (e) => e.name)) === "NotCapable",
+    (await file.stat().then(
+      () => "ok",
+      (e) => e.name,
+    )) === "NotCapable",
     "stat must be denied",
   );
 } else if (mode === "deny-write") {
@@ -37,7 +40,10 @@ if (mode === "deny-read") {
     "utimeSync must be denied",
   );
   assert(
-    (await file.utime(0, 0).then(() => "ok", (e) => e.name)) === "NotCapable",
+    (await file.utime(0, 0).then(
+      () => "ok",
+      (e) => e.name,
+    )) === "NotCapable",
     "utime must be denied",
   );
   assert(Deno.statSync(target).mtime.getTime() !== 0, "mtime changed");

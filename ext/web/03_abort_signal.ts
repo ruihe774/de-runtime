@@ -196,10 +196,7 @@ class AbortSignal extends EventTarget {
   }
 
   [signalAbort](
-    reason: any = new DOMException(
-      "The signal has been aborted",
-      "AbortError",
-    ),
+    reason: any = new DOMException("The signal has been aborted", "AbortError"),
   ) {
     if (this.aborted) {
       return;
@@ -335,14 +332,13 @@ class AbortSignal extends EventTarget {
             // dependent of this timer still has listeners.
             let allInactive = true;
             if (sourceSignal[dependentSignals] !== null) {
-              for (
-                const depRef of new SafeSetIterator(
-                  sourceSignal[dependentSignals],
-                )
-              ) {
+              for (const depRef of new SafeSetIterator(
+                sourceSignal[dependentSignals],
+              )) {
                 const dep = WeakRefPrototypeDeref(depRef);
                 if (
-                  dep !== undefined && dep !== this &&
+                  dep !== undefined &&
+                  dep !== this &&
                   listenerCount(dep, "abort") > 0
                 ) {
                   allInactive = false;
@@ -366,13 +362,10 @@ class AbortSignal extends EventTarget {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(AbortSignalPrototype, this) &&
+        evaluate:
+          ObjectPrototypeIsPrototypeOf(AbortSignalPrototype, this) &&
           this[webidl.brand] === webidl.brand,
-        keys: [
-          "aborted",
-          "reason",
-          "onabort",
-        ],
+        keys: ["aborted", "reason", "onabort"],
       }),
       inspectOptions,
     );
@@ -411,9 +404,7 @@ class AbortController {
         evaluate:
           ObjectPrototypeIsPrototypeOf(AbortControllerPrototype, this) &&
           this[webidl.brand] === webidl.brand,
-        keys: [
-          "signal",
-        ],
+        keys: ["signal"],
       }),
       inspectOptions,
     );
@@ -467,11 +458,9 @@ function createDependentAbortSignal(signals: any, prefix: string) {
         weak: resultRef,
       });
     } else {
-      for (
-        const sourceSignalRef of new SafeSetIterator(
-          signal[sourceSignals],
-        )
-      ) {
+      for (const sourceSignalRef of new SafeSetIterator(
+        signal[sourceSignals],
+      )) {
         const sourceSignal = WeakRefPrototypeDeref(sourceSignalRef);
         if (sourceSignal === undefined) continue;
         assert(sourceSignal[abortReason] === undefined);
@@ -479,11 +468,9 @@ function createDependentAbortSignal(signals: any, prefix: string) {
 
         // Check if already tracking this source
         let alreadyTracked = false;
-        for (
-          const existingRef of new SafeSetIterator(
-            resultSignal[sourceSignals],
-          )
-        ) {
+        for (const existingRef of new SafeSetIterator(
+          resultSignal[sourceSignals],
+        )) {
           if (WeakRefPrototypeDeref(existingRef) === sourceSignal) {
             alreadyTracked = true;
             break;

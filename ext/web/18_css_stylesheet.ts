@@ -7,11 +7,8 @@
 
 import { primordials } from "ext:core/mod.js";
 import { CSSRule, CSSStyleSheet } from "ext:core/ops";
-const {
-  ObjectDefineProperty,
-  ObjectPrototypeIsPrototypeOf,
-  SymbolFor,
-} = primordials;
+const { ObjectDefineProperty, ObjectPrototypeIsPrototypeOf, SymbolFor } =
+  primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
@@ -20,30 +17,26 @@ const CSSRulePrototype = CSSRule.prototype;
 const CSSStyleSheetPrototype = CSSStyleSheet.prototype;
 
 function defineCustomInspect(prototype: object, keys: string[]) {
-  ObjectDefineProperty(
-    prototype,
-    SymbolFor("Deno.privateCustomInspect"),
-    {
-      __proto__: null,
-      value: function customInspect(
-        this: object,
-        inspect: (value: unknown, options: unknown) => unknown,
-        inspectOptions: unknown,
-      ) {
-        return inspect(
-          createFilteredInspectProxy({
-            object: this,
-            evaluate: ObjectPrototypeIsPrototypeOf(prototype, this),
-            keys,
-          }),
-          inspectOptions,
-        );
-      },
-      enumerable: false,
-      writable: true,
-      configurable: true,
+  ObjectDefineProperty(prototype, SymbolFor("Deno.privateCustomInspect"), {
+    __proto__: null,
+    value: function customInspect(
+      this: object,
+      inspect: (value: unknown, options: unknown) => unknown,
+      inspectOptions: unknown,
+    ) {
+      return inspect(
+        createFilteredInspectProxy({
+          object: this,
+          evaluate: ObjectPrototypeIsPrototypeOf(prototype, this),
+          keys,
+        }),
+        inspectOptions,
+      );
     },
-  );
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  });
 }
 
 defineCustomInspect(CSSRulePrototype, ["cssText"]);

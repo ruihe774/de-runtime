@@ -84,7 +84,8 @@ function parseMimeType(input: string): MimeType | null {
 
   // 9.
   if (
-    subtype === "" || !RegExpPrototypeTest(HTTP_TOKEN_CODE_POINT_RE, subtype)
+    subtype === "" ||
+    !RegExpPrototypeTest(HTTP_TOKEN_CODE_POINT_RE, subtype)
   ) {
     return null;
   }
@@ -103,10 +104,8 @@ function parseMimeType(input: string): MimeType | null {
     position++;
 
     // 11.2.
-    const res1 = collectSequenceOfCodepoints(
-      input,
-      position,
-      (c) => ArrayPrototypeIncludes(HTTP_WHITESPACE, c),
+    const res1 = collectSequenceOfCodepoints(input, position, (c) =>
+      ArrayPrototypeIncludes(HTTP_WHITESPACE, c),
     );
     position = res1.position;
 
@@ -143,7 +142,8 @@ function parseMimeType(input: string): MimeType | null {
 
       // 11.8.2.
       position++;
-    } else { // 11.9.
+    } else {
+      // 11.9.
       // 11.9.1.
       const res = collectSequenceOfCodepoints(
         input,
@@ -168,10 +168,7 @@ function parseMimeType(input: string): MimeType | null {
     if (
       parameterName !== "" &&
       RegExpPrototypeTest(HTTP_TOKEN_CODE_POINT_RE, parameterName) &&
-      RegExpPrototypeTest(
-        HTTP_QUOTED_STRING_TOKEN_POINT_RE,
-        parameterValue,
-      ) &&
+      RegExpPrototypeTest(HTTP_QUOTED_STRING_TOKEN_POINT_RE, parameterValue) &&
       !MapPrototypeHas(mimeType.parameters, parameterName)
     ) {
       MapPrototypeSet(mimeType.parameters, parameterName, parameterValue);
@@ -225,10 +222,7 @@ function extractMimeType(headerValues: string[] | null) {
   for (let i = 0; i < headerValues.length; ++i) {
     const value = headerValues[i]!;
     const temporaryMimeType = parseMimeType(value);
-    if (
-      temporaryMimeType === null ||
-      essence(temporaryMimeType) == "*/*"
-    ) {
+    if (temporaryMimeType === null || essence(temporaryMimeType) == "*/*") {
       continue;
     }
     mimeType = temporaryMimeType;
@@ -257,8 +251,11 @@ function extractMimeType(headerValues: string[] | null) {
  * @returns {boolean}
  */
 function isXML(mimeType: MimeType) {
-  return StringPrototypeEndsWith(mimeType.subtype, "+xml") ||
-    essence(mimeType) === "text/xml" || essence(mimeType) === "application/xml";
+  return (
+    StringPrototypeEndsWith(mimeType.subtype, "+xml") ||
+    essence(mimeType) === "text/xml" ||
+    essence(mimeType) === "application/xml"
+  );
 }
 
 /**
@@ -308,86 +305,62 @@ const ImageTypePatternTable: [Uint8Array, Uint8Array, Uint8Array, string][] = [
   // A Windows Icon signature.
   [
     new Uint8Array([0x00, 0x00, 0x01, 0x00]),
-    new Uint8Array([0xFF, 0xFF, 0xFF, 0xFF]),
+    new Uint8Array([0xff, 0xff, 0xff, 0xff]),
     new Uint8Array(),
     "image/x-icon",
   ],
   // A Windows Cursor signature.
   [
     new Uint8Array([0x00, 0x00, 0x02, 0x00]),
-    new Uint8Array([0xFF, 0xFF, 0xFF, 0xFF]),
+    new Uint8Array([0xff, 0xff, 0xff, 0xff]),
     new Uint8Array(),
     "image/x-icon",
   ],
   // The string "BM", a BMP signature.
   [
-    new Uint8Array([0x42, 0x4D]),
-    new Uint8Array([0xFF, 0xFF]),
+    new Uint8Array([0x42, 0x4d]),
+    new Uint8Array([0xff, 0xff]),
     new Uint8Array(),
     "image/bmp",
   ],
   // The string "GIF87a", a GIF signature.
   [
     new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x37, 0x61]),
-    new Uint8Array([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+    new Uint8Array([0xff, 0xff, 0xff, 0xff, 0xff, 0xff]),
     new Uint8Array(),
     "image/gif",
   ],
   // The string "GIF89a", a GIF signature.
   [
     new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),
-    new Uint8Array([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+    new Uint8Array([0xff, 0xff, 0xff, 0xff, 0xff, 0xff]),
     new Uint8Array(),
     "image/gif",
   ],
   // The string "RIFF" followed by four bytes followed by the string "WEBPVP".
   [
     new Uint8Array([
-      0x52,
-      0x49,
-      0x46,
-      0x46,
-      0x00,
-      0x00,
-      0x00,
-      0x00,
-      0x57,
-      0x45,
-      0x42,
-      0x50,
-      0x56,
-      0x50,
+      0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+      0x56, 0x50,
     ]),
     new Uint8Array([
-      0xFF,
-      0xFF,
-      0xFF,
-      0xFF,
-      0x00,
-      0x00,
-      0x00,
-      0x00,
-      0xFF,
-      0xFF,
-      0xFF,
-      0xFF,
-      0xFF,
-      0xFF,
+      0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff,
+      0xff, 0xff,
     ]),
     new Uint8Array(),
     "image/webp",
   ],
   // An error-checking byte followed by the string "PNG" followed by CR LF SUB LF, the PNG signature.
   [
-    new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
-    new Uint8Array([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    new Uint8Array([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]),
     new Uint8Array(),
     "image/png",
   ],
   // The JPEG Start of Image marker followed by the indicator byte of another marker.
   [
-    new Uint8Array([0xFF, 0xD8, 0xFF]),
-    new Uint8Array([0xFF, 0xFF, 0xFF]),
+    new Uint8Array([0xff, 0xd8, 0xff]),
+    new Uint8Array([0xff, 0xff, 0xff]),
     new Uint8Array(),
     "image/jpeg",
   ],
@@ -425,10 +398,7 @@ function imageTypePatternMatchingAlgorithm(input: Uint8Array) {
  * @param {Uint8Array} byteSequence
  * @returns {string | null}
  */
-function sniffImage(
-  mimeTypeString: MimeType | null,
-  byteSequence: Uint8Array,
-) {
+function sniffImage(mimeTypeString: MimeType | null, byteSequence: Uint8Array) {
   // NOTE: Do we need to implement the "supplied MIME type" detection exactly?
   // https://mimesniff.spec.whatwg.org/#supplied-mime-type-detection-algorithm
 

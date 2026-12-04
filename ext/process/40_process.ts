@@ -168,17 +168,11 @@ class Process {
     }
 
     if (res.stdoutRid && res.stdoutRid > 0) {
-      this.stdout = new FsFile(
-        res.stdoutRid,
-        fsFileConstructorKey,
-      );
+      this.stdout = new FsFile(res.stdoutRid, fsFileConstructorKey);
     }
 
     if (res.stderrRid && res.stderrRid > 0) {
-      this.stderr = new FsFile(
-        res.stderrRid,
-        fsFileConstructorKey,
-      );
+      this.stderr = new FsFile(res.stderrRid, fsFileConstructorKey);
     }
   }
 
@@ -246,35 +240,42 @@ function run({
 
 const illegalConstructorKey = Symbol("illegalConstructorKey");
 
-function spawnChildInner(command: string | URL, apiName: string, {
-  args = [],
-  cwd = undefined,
-  clearEnv = false,
-  env = EMPTY_OPTIONS,
-  uid = undefined,
-  gid = undefined,
-  signal = undefined,
-  stdin = "null",
-  stdout = "piped",
-  stderr = "piped",
-  windowsRawArguments = false,
-  detached = false,
-}: SpawnOptions = EMPTY_OPTIONS) {
-  const child = op_spawn_child({
-    cmd: pathFromURL(command),
-    args: ArrayPrototypeMap(args, String),
-    cwd: cwd === undefined ? undefined : pathFromURL(cwd),
-    clearEnv,
-    env: ObjectEntries(env),
-    uid,
-    gid,
-    stdin,
-    stdout,
-    stderr,
-    windowsRawArguments,
-    extraStdio: [],
-    detached,
-  }, apiName);
+function spawnChildInner(
+  command: string | URL,
+  apiName: string,
+  {
+    args = [],
+    cwd = undefined,
+    clearEnv = false,
+    env = EMPTY_OPTIONS,
+    uid = undefined,
+    gid = undefined,
+    signal = undefined,
+    stdin = "null",
+    stdout = "piped",
+    stderr = "piped",
+    windowsRawArguments = false,
+    detached = false,
+  }: SpawnOptions = EMPTY_OPTIONS,
+) {
+  const child = op_spawn_child(
+    {
+      cmd: pathFromURL(command),
+      args: ArrayPrototypeMap(args, String),
+      cwd: cwd === undefined ? undefined : pathFromURL(cwd),
+      clearEnv,
+      env: ObjectEntries(env),
+      uid,
+      gid,
+      stdin,
+      stdout,
+      stderr,
+      windowsRawArguments,
+      extraStdio: [],
+      detached,
+    },
+    apiName,
+  );
   return new ChildProcess(illegalConstructorKey, {
     ...child,
     signal,
@@ -285,17 +286,11 @@ function spawnChild(
   command: string | URL,
   options: SpawnOptions = EMPTY_OPTIONS,
 ) {
-  return spawnChildInner(
-    command,
-    "Deno.Command().spawn()",
-    options,
-  );
+  return spawnChildInner(command, "Deno.Command().spawn()", options);
 }
 
 function collectOutput(readableStream: any) {
-  if (
-    !(ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, readableStream))
-  ) {
+  if (!ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, readableStream)) {
     return null;
   }
 
@@ -371,15 +366,18 @@ class ChildProcess {
     return this.#stderr;
   }
 
-  constructor(key: unknown = null, {
-    signal,
-    rid,
-    pid,
-    stdinRid,
-    stdoutRid,
-    stderrRid,
-    extraPipeRids,
-  }: ChildResource = null as unknown as ChildResource) {
+  constructor(
+    key: unknown = null,
+    {
+      signal,
+      rid,
+      pid,
+      stdinRid,
+      stdoutRid,
+      stderrRid,
+      extraPipeRids,
+    }: ChildResource = null as unknown as ChildResource,
+  ) {
     if (key !== illegalConstructorKey) {
       throw new TypeError("Illegal constructor");
     }
@@ -433,17 +431,17 @@ class ChildProcess {
 
   async output() {
     if (this.#stdout?.locked) {
-      throw new TypeError(
-        "Cannot collect output: 'stdout' is locked",
-      );
+      throw new TypeError("Cannot collect output: 'stdout' is locked");
     }
     if (this.#stderr?.locked) {
-      throw new TypeError(
-        "Cannot collect output: 'stderr' is locked",
-      );
+      throw new TypeError("Cannot collect output: 'stderr' is locked");
     }
 
-    const { 0: status, 1: stdout, 2: stderr } = await SafePromiseAll([
+    const {
+      0: status,
+      1: stdout,
+      2: stderr,
+    } = await SafePromiseAll([
       this.#status,
       collectOutput(this.#stdout),
       collectOutput(this.#stderr),
@@ -529,19 +527,22 @@ class ReadableStreamWithCollectors extends ReadableStream {
   }
 }
 
-function spawnInner(command: string | URL, {
-  args = [],
-  cwd = undefined,
-  clearEnv = false,
-  env = EMPTY_OPTIONS,
-  uid = undefined,
-  gid = undefined,
-  signal = undefined,
-  stdin = "null",
-  stdout = "piped",
-  stderr = "piped",
-  windowsRawArguments = false,
-}: SpawnOptions = EMPTY_OPTIONS) {
+function spawnInner(
+  command: string | URL,
+  {
+    args = [],
+    cwd = undefined,
+    clearEnv = false,
+    env = EMPTY_OPTIONS,
+    uid = undefined,
+    gid = undefined,
+    signal = undefined,
+    stdin = "null",
+    stdout = "piped",
+    stderr = "piped",
+    windowsRawArguments = false,
+  }: SpawnOptions = EMPTY_OPTIONS,
+) {
   if (stdin === "piped") {
     throw new TypeError(
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
@@ -551,21 +552,24 @@ function spawnInner(command: string | URL, {
   // just to immediately collect all data has significant overhead that
   // causes RSS growth in tight loops. Reading directly from the resource
   // IDs avoids that overhead.
-  const child = op_spawn_child({
-    cmd: pathFromURL(command),
-    args: ArrayPrototypeMap(args, String),
-    cwd: cwd === undefined ? undefined : pathFromURL(cwd),
-    clearEnv,
-    env: ObjectEntries(env),
-    uid,
-    gid,
-    stdin,
-    stdout,
-    stderr,
-    windowsRawArguments,
-    extraStdio: [],
-    detached: false,
-  }, "Deno.Command().output()");
+  const child = op_spawn_child(
+    {
+      cmd: pathFromURL(command),
+      args: ArrayPrototypeMap(args, String),
+      cwd: cwd === undefined ? undefined : pathFromURL(cwd),
+      clearEnv,
+      env: ObjectEntries(env),
+      uid,
+      gid,
+      stdin,
+      stdout,
+      stderr,
+      windowsRawArguments,
+      extraStdio: [],
+      detached: false,
+    },
+    "Deno.Command().output()",
+  );
 
   const stdoutRid = child.stdoutRid;
   const stderrRid = child.stderrRid;
@@ -617,21 +621,24 @@ function spawnInner(command: string | URL, {
   );
 }
 
-function spawnSyncInner(command: string | URL, {
-  args = [],
-  cwd = undefined,
-  clearEnv = false,
-  env = EMPTY_OPTIONS,
-  uid = undefined,
-  gid = undefined,
-  stdin = "null",
-  stdout = "piped",
-  stderr = "piped",
-  windowsRawArguments = false,
-  [kInputOption]: input,
-  [kTimeoutOption]: timeout,
-  [kKillSignalOption]: killSignal,
-}: SpawnOptions = EMPTY_OPTIONS) {
+function spawnSyncInner(
+  command: string | URL,
+  {
+    args = [],
+    cwd = undefined,
+    clearEnv = false,
+    env = EMPTY_OPTIONS,
+    uid = undefined,
+    gid = undefined,
+    stdin = "null",
+    stdout = "piped",
+    stderr = "piped",
+    windowsRawArguments = false,
+    [kInputOption]: input,
+    [kTimeoutOption]: timeout,
+    [kKillSignalOption]: killSignal,
+  }: SpawnOptions = EMPTY_OPTIONS,
+) {
   if (stdin === "piped") {
     throw new TypeError(
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
@@ -765,8 +772,10 @@ function spawnAndWaitSync(
         "Passing 'args' in options is not allowed when args are passed as a separate argument",
       );
     }
-    return new Command(command, { ...options, args: argsOrOptions })
-      .outputSync();
+    return new Command(command, {
+      ...options,
+      args: argsOrOptions,
+    }).outputSync();
   }
   return new Command(command, argsOrOptions).outputSync();
 }

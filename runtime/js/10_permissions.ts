@@ -139,7 +139,7 @@ function cache(
   ) {
     key += `-${desc.path}&`;
   } else if (
-    ((desc.name === "net") || desc.name === "import") &&
+    (desc.name === "net" || desc.name === "import") &&
     ReflectHas(desc, "host")
   ) {
     key += `-${desc.host}&`;
@@ -174,14 +174,15 @@ function cache(
 }
 
 function isValidDescriptor(desc: any): desc is PermissionDescriptor {
-  return typeof desc === "object" && desc !== null &&
-    ArrayPrototypeIncludes(permissionNames, desc.name);
+  return (
+    typeof desc === "object" &&
+    desc !== null &&
+    ArrayPrototypeIncludes(permissionNames, desc.name)
+  );
 }
 
 function formDescriptor(desc: PermissionDescriptor): void {
-  if (
-    desc.name === "read" || desc.name === "write" || desc.name === "ffi"
-  ) {
+  if (desc.name === "read" || desc.name === "write" || desc.name === "ffi") {
     desc.path = pathFromURL(desc.path);
   } else if (desc.name === "run") {
     desc.command = pathFromURL(desc.command);
@@ -265,15 +266,13 @@ const permissions = new Permissions(illegalConstructorKey);
 function serializePermissions(permissions: any) {
   if (typeof permissions == "object" && permissions != null) {
     const serializedPermissions: any = { __proto__: null };
-    for (
-      const key of new SafeArrayIterator([
-        "read",
-        "write",
-        "run",
-        "ffi",
-        "import",
-      ])
-    ) {
+    for (const key of new SafeArrayIterator([
+      "read",
+      "write",
+      "run",
+      "ffi",
+      "import",
+    ])) {
       if (ArrayIsArray(permissions[key])) {
         serializedPermissions[key] = ArrayPrototypeMap(
           permissions[key],
@@ -283,9 +282,7 @@ function serializePermissions(permissions: any) {
         serializedPermissions[key] = permissions[key];
       }
     }
-    for (
-      const key of new SafeArrayIterator(["env", "net", "sys"])
-    ) {
+    for (const key of new SafeArrayIterator(["env", "net", "sys"])) {
       if (ArrayIsArray(permissions[key])) {
         serializedPermissions[key] = ArrayPrototypeSlice(permissions[key]);
       } else {

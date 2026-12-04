@@ -76,10 +76,12 @@ async function checkHandshake(fragment: boolean, reject: boolean) {
       });
       connections.push(client);
       // Attach rejection handlers immediately; cleanup closes these sockets.
-      tasks.push(Promise.allSettled([
-        relay(inbound, backend, fragment),
-        relay(backend, inbound),
-      ]));
+      tasks.push(
+        Promise.allSettled([
+          relay(inbound, backend, fragment),
+          relay(backend, inbound),
+        ]),
+      );
       // Client-first awaits reproduce the upstream test's hang on an acceptor
       // error: the server keeps the TCP socket open without completing TLS.
       if (reject) {

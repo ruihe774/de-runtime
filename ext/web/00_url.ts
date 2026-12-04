@@ -66,12 +66,7 @@ const SET_USERNAME = 8;
  * @returns {string}
  */
 function opUrlReparse(href: string, setter: number, value: string) {
-  const status = op_url_reparse(
-    href,
-    setter,
-    value,
-    componentsBuf,
-  );
+  const status = op_url_reparse(href, setter, value, componentsBuf);
   return getSerialization(status, href);
 }
 
@@ -84,11 +79,7 @@ function opUrlParse(href: string, maybeBase?: string) {
   if (maybeBase === undefined) {
     return op_url_parse(href, componentsBuf);
   }
-  return op_url_parse_with_base(
-    href,
-    maybeBase,
-    componentsBuf,
-  );
+  return op_url_parse_with_base(href, maybeBase, componentsBuf);
 }
 
 /**
@@ -104,8 +95,7 @@ function getSerialization(status: number, href: string, maybeBase?: string) {
     return op_url_get_serialization();
   } else {
     throw new TypeError(
-      `Invalid URL: '${href}'` +
-        (maybeBase ? ` with base '${maybeBase}'` : ""),
+      `Invalid URL: '${href}'` + (maybeBase ? ` with base '${maybeBase}'` : ""),
     );
   }
 }
@@ -137,7 +127,8 @@ class URLSearchParams {
     }
 
     if (
-      init !== null && (typeof init === "object" || typeof init === "function")
+      init !== null &&
+      (typeof init === "object" || typeof init === "function")
     ) {
       // Object overloads: either iterable of pairs or a record.
       const method = init[SymbolIterator];
@@ -405,9 +396,8 @@ class URLSearchParams {
 
   sort() {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
-    ArrayPrototypeSort(
-      this[_list],
-      (a, b) => (a[0] === b[0] ? 0 : a[0] > b[0] ? 1 : -1),
+    ArrayPrototypeSort(this[_list], (a, b) =>
+      a[0] === b[0] ? 0 : a[0] > b[0] ? 1 : -1,
     );
     this.#updateUrlSearch();
   }
@@ -438,10 +428,7 @@ class URLSearchParams {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
     return (this as unknown as { [key: symbol]: InspectMethod })[
       SymbolFor("Deno.privateCustomInspect")
-    ]!(
-      inspect,
-      inspectOptions,
-    );
+    ]!(inspect, inspectOptions);
   }
 
   [SymbolFor("Deno.privateCustomInspect")](
@@ -449,9 +436,7 @@ class URLSearchParams {
     inspectOptions?: InspectOptions,
   ) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
-    if (
-      typeof inspectOptions?.depth === "number" && inspectOptions.depth < 0
-    ) {
+    if (typeof inspectOptions?.depth === "number" && inspectOptions.depth < 0) {
       return "[Object]";
     }
     const entries = this[_list];
@@ -537,9 +522,9 @@ function isSimpleSpecialHostCanonical(
       const code = StringPrototypeCharCodeAt(host, i);
       if (code === 0x2e) {
         if (
-          partLen === 0 || part > 255 ||
-          (partLen > 1 &&
-            StringPrototypeCharCodeAt(host, i - partLen) === 0x30)
+          partLen === 0 ||
+          part > 255 ||
+          (partLen > 1 && StringPrototypeCharCodeAt(host, i - partLen) === 0x30)
         ) {
           return false;
         }
@@ -552,9 +537,12 @@ function isSimpleSpecialHostCanonical(
       partLen++;
       if (partLen > 3) return false;
     }
-    return dots === 3 && partLen !== 0 && part <= 255 &&
-      (partLen === 1 ||
-        StringPrototypeCharCodeAt(host, end - partLen) !== 0x30);
+    return (
+      dots === 3 &&
+      partLen !== 0 &&
+      part <= 255 &&
+      (partLen === 1 || StringPrototypeCharCodeAt(host, end - partLen) !== 0x30)
+    );
   }
 
   if (isAsciiDigit(StringPrototypeCharCodeAt(host, start))) {
@@ -567,8 +555,10 @@ function isSimpleSpecialHostCanonical(
   for (let i = start; i < end; i++) {
     const code = StringPrototypeCharCodeAt(host, i);
     if (
-      !isAsciiLowerAlpha(code) && !isAsciiDigit(code) &&
-      code !== 0x2e && code !== 0x2d
+      !isAsciiLowerAlpha(code) &&
+      !isAsciiDigit(code) &&
+      code !== 0x2e &&
+      code !== 0x2d
     ) {
       return false;
     }
@@ -593,14 +583,20 @@ function isSimpleSpecialHostCanonical(
       return false;
     }
   }
-  return labelLen !== 0 && !finalLabelAllDigits &&
-    !(labelLen >= 2 &&
+  return (
+    labelLen !== 0 &&
+    !finalLabelAllDigits &&
+    !(
+      labelLen >= 2 &&
       StringPrototypeCharCodeAt(host, labelStart) === 0x30 &&
-      StringPrototypeCharCodeAt(host, labelStart + 1) === 0x78);
+      StringPrototypeCharCodeAt(host, labelStart + 1) === 0x78
+    )
+  );
 }
 
 function isSimpleSpecialPathCode(code: number) {
-  return isAsciiLowerAlpha(code) ||
+  return (
+    isAsciiLowerAlpha(code) ||
     isAsciiUpperAlpha(code) ||
     isAsciiDigit(code) ||
     code === 0x2f ||
@@ -620,7 +616,8 @@ function isSimpleSpecialPathCode(code: number) {
     code === 0x3b ||
     code === 0x3d ||
     code === 0x3a ||
-    code === 0x40;
+    code === 0x40
+  );
 }
 
 // Keep in sync with parse_simple_special_url() in ext/web/url.rs.
@@ -644,8 +641,11 @@ function parseSimpleSpecialUrl(href: string) {
     const code = StringPrototypeCharCodeAt(href, pathStart);
     if (code === 0x2f) break;
     if (
-      isAsciiLowerAlpha(code) || isAsciiDigit(code) ||
-      code === 0x2e || code === 0x2d || code === 0x3a
+      isAsciiLowerAlpha(code) ||
+      isAsciiDigit(code) ||
+      code === 0x2e ||
+      code === 0x2d ||
+      code === 0x3a
     ) {
       pathStart++;
       continue;
@@ -661,9 +661,7 @@ function parseSimpleSpecialUrl(href: string) {
     if (i === hostStart || i + 1 === pathStart) return false;
     hostEnd = i;
     port = 0;
-    if (
-      i + 2 < pathStart && StringPrototypeCharCodeAt(href, i + 1) === 0x30
-    ) {
+    if (i + 2 < pathStart && StringPrototypeCharCodeAt(href, i + 1) === 0x30) {
       return false;
     }
     for (let j = i + 1; j < pathStart; j++) {
@@ -683,7 +681,8 @@ function parseSimpleSpecialUrl(href: string) {
   for (let i = pathStart; i < len; i++) {
     const code = StringPrototypeCharCodeAt(href, i);
     if (
-      code === 0x2e && i > pathStart &&
+      code === 0x2e &&
+      i > pathStart &&
       StringPrototypeCharCodeAt(href, i - 1) === 0x2f &&
       (i + 1 === len ||
         StringPrototypeCharCodeAt(href, i + 1) === 0x2f ||
@@ -735,11 +734,7 @@ class URL {
   #fragmentStart!: number;
 
   [_updateUrlSearch](value: string) {
-    this.#serialization = opUrlReparse(
-      this.#serialization,
-      SET_SEARCH,
-      value,
-    );
+    this.#serialization = opUrlReparse(this.#serialization, SET_SEARCH, value);
     this.#updateComponents();
   }
 
@@ -868,10 +863,7 @@ class URL {
   ) {
     return (this as unknown as { [key: symbol]: InspectMethod })[
       SymbolFor("Deno.privateCustomInspect")
-    ]!(
-      inspect,
-      inspectOptions,
-    );
+    ]!(inspect, inspectOptions);
   }
 
   #updateSearchParams() {
@@ -913,11 +905,7 @@ class URL {
     webidl.requiredArguments(arguments.length, 1, prefix);
     value = webidl.converters.DOMString(value, prefix, "Argument 1");
     try {
-      this.#serialization = opUrlReparse(
-        this.#serialization,
-        SET_HASH,
-        value,
-      );
+      this.#serialization = opUrlReparse(this.#serialization, SET_HASH, value);
       this.#updateComponents();
     } catch {
       /* pass */
@@ -942,11 +930,7 @@ class URL {
     webidl.requiredArguments(arguments.length, 1, prefix);
     value = webidl.converters.DOMString(value, prefix, "Argument 1");
     try {
-      this.#serialization = opUrlReparse(
-        this.#serialization,
-        SET_HOST,
-        value,
-      );
+      this.#serialization = opUrlReparse(this.#serialization, SET_HOST, value);
       this.#updateComponents();
     } catch {
       /* pass */
@@ -1010,8 +994,11 @@ class URL {
       this.#schemeEnd,
     );
     if (
-      scheme === "http" || scheme === "https" || scheme === "ftp" ||
-      scheme === "ws" || scheme === "wss"
+      scheme === "http" ||
+      scheme === "https" ||
+      scheme === "ftp" ||
+      scheme === "ws" ||
+      scheme === "wss"
     ) {
       return `${scheme}://${this.host}`;
     }
@@ -1111,7 +1098,7 @@ class URL {
     } else {
       return StringPrototypeSlice(
         this.#serialization,
-        this.#hostEnd + 1, /* : */
+        this.#hostEnd + 1 /* : */,
         this.#pathStart,
       );
     }
@@ -1124,11 +1111,7 @@ class URL {
     webidl.requiredArguments(arguments.length, 1, prefix);
     value = webidl.converters.DOMString(value, prefix, "Argument 1");
     try {
-      this.#serialization = opUrlReparse(
-        this.#serialization,
-        SET_PORT,
-        value,
-      );
+      this.#serialization = opUrlReparse(this.#serialization, SET_PORT, value);
       this.#updateComponents();
     } catch {
       /* pass */
@@ -1142,7 +1125,7 @@ class URL {
     return StringPrototypeSlice(
       this.#serialization,
       0,
-      this.#schemeEnd + 1, /* : */
+      this.#schemeEnd + 1 /* : */,
     );
   }
 
@@ -1168,8 +1151,8 @@ class URL {
   get search() {
     webidl.assertBranded(this, URLPrototype);
     // https://github.com/servo/rust-url/blob/1d307ae51a28fecc630ecec03380788bfb03a643/url/src/quirks.rs#L249
-    const afterPath = this.#queryStart || this.#fragmentStart ||
-      this.#serialization.length;
+    const afterPath =
+      this.#queryStart || this.#fragmentStart || this.#serialization.length;
     const afterQuery = this.#fragmentStart || this.#serialization.length;
     return trim(
       StringPrototypeSlice(this.#serialization, afterPath, afterQuery),
@@ -1268,34 +1251,33 @@ function parseUrlEncoded(bytes: Uint8Array): [string, string][] {
   return op_url_parse_search_params(null, bytes);
 }
 
-webidl
-  .converters[
-    "sequence<sequence<USVString>> or record<USVString, USVString> or USVString"
-  ] = (
-    V: Record<symbol, unknown> | null,
-    prefix?: string,
-    context?: string,
-    opts?: unknown,
-  ) => {
-    // Union for (sequence<sequence<USVString>> or record<USVString, USVString> or USVString)
-    if (webidl.type(V) === "Object" && V !== null) {
-      if (V[SymbolIterator] !== undefined) {
-        return webidl.converters["sequence<sequence<USVString>>"](
-          V,
-          prefix,
-          context,
-          opts,
-        );
-      }
-      return webidl.converters["record<USVString, USVString>"](
+webidl.converters[
+  "sequence<sequence<USVString>> or record<USVString, USVString> or USVString"
+] = (
+  V: Record<symbol, unknown> | null,
+  prefix?: string,
+  context?: string,
+  opts?: unknown,
+) => {
+  // Union for (sequence<sequence<USVString>> or record<USVString, USVString> or USVString)
+  if (webidl.type(V) === "Object" && V !== null) {
+    if (V[SymbolIterator] !== undefined) {
+      return webidl.converters["sequence<sequence<USVString>>"](
         V,
         prefix,
         context,
         opts,
       );
     }
-    return webidl.converters.USVString(V, prefix, context, opts);
-  };
+    return webidl.converters["record<USVString, USVString>"](
+      V,
+      prefix,
+      context,
+      opts,
+    );
+  }
+  return webidl.converters.USVString(V, prefix, context, opts);
+};
 
 export {
   parseUrlEncoded,

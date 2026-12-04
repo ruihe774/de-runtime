@@ -16,9 +16,10 @@ function denied(hostname) {
   }
 }
 
-const names = Deno.args[0] === "numeric"
-  ? ["2130706433", "0x7f000001"]
-  : ["127.0.0.1", "::1", "localhost"];
+const names =
+  Deno.args[0] === "numeric"
+    ? ["2130706433", "0x7f000001"]
+    : ["127.0.0.1", "::1", "localhost"];
 for (const name of names) {
   assert(denied(name) === "denied", `${name}: ${denied(name)}`);
 }

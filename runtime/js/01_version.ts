@@ -1,9 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 import { primordials } from "ext:core/mod.js";
-const {
-  ObjectFreeze,
-} = primordials;
+const { ObjectFreeze } = primordials;
 
 const version = {
   deno: "",

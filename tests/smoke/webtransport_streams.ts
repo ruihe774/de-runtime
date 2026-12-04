@@ -29,9 +29,9 @@ const listener = server.listen({
 
 const ABORTED = 121;
 let abortPrefixReceived: () => void;
-const abortPrefix = new Promise<void>((r) => abortPrefixReceived = r);
+const abortPrefix = new Promise<void>((r) => (abortPrefixReceived = r));
 let abortErrorReceived: (error: unknown) => void;
-const abortError = new Promise<unknown>((r) => abortErrorReceived = r);
+const abortError = new Promise<unknown>((r) => (abortErrorReceived = r));
 
 (async () => {
   let index = 0;

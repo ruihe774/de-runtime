@@ -7,18 +7,16 @@ import { assert, assertEquals, assertRejects } from "./assert.ts";
 
 // Web API types are not serializable; the marker is installed by
 // 00_not_serializable.ts (streams from 13_message_port.ts).
-for (
-  const value of [
-    new ReadableStream(),
-    new WritableStream(),
-    new TransformStream(),
-    new URL("http://a/"),
-    new URLSearchParams("a=1"),
-    new Headers(),
-    new Request("http://a/"),
-    new Response(),
-  ]
-) {
+for (const value of [
+  new ReadableStream(),
+  new WritableStream(),
+  new TransformStream(),
+  new URL("http://a/"),
+  new URLSearchParams("a=1"),
+  new Headers(),
+  new Request("http://a/"),
+  new Response(),
+]) {
   const name = value.constructor.name;
   let error: Error | undefined;
   try {

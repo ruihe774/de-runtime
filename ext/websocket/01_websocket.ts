@@ -17,11 +17,7 @@ import {
   op_ws_send_ping,
   op_ws_send_text,
 } from "ext:core/ops";
-const {
-  isAnyArrayBuffer,
-  isArrayBuffer,
-  internalRidSymbol,
-} = core;
+const { isAnyArrayBuffer, isArrayBuffer, internalRidSymbol } = core;
 const {
   ObjectCreate,
   ArrayBufferIsView,
@@ -269,12 +265,9 @@ class WebSocket extends EventTarget {
     const prefix = "Failed to construct 'WebSocket'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     url = webidl.converters.USVString(url, prefix, "Argument 1");
-    initOrProtocols = webidl.converters
-      ["WebSocketInit or sequence<DOMString> or DOMString"](
-        initOrProtocols,
-        prefix,
-        "Argument 2",
-      );
+    initOrProtocols = webidl.converters[
+      "WebSocketInit or sequence<DOMString> or DOMString"
+    ](initOrProtocols, prefix, "Argument 2");
 
     let wsURL;
 
@@ -311,9 +304,9 @@ class WebSocket extends EventTarget {
     if (wsURL.username !== "" || wsURL.password !== "") {
       urlCredentials = forgivingBase64Encode(
         core.encode(
-          `${decodeURIComponent(wsURL.username)}:${
-            decodeURIComponent(wsURL.password)
-          }`,
+          `${decodeURIComponent(wsURL.username)}:${decodeURIComponent(
+            wsURL.password,
+          )}`,
         ),
       );
       wsURL.username = "";
@@ -392,11 +385,11 @@ class WebSocket extends EventTarget {
 
     if (
       protocols.length !==
-        SetPrototypeGetSize(
-          new SafeSet(
-            ArrayPrototypeMap(protocols, (p) => StringPrototypeToLowerCase(p)),
-          ),
-        )
+      SetPrototypeGetSize(
+        new SafeSet(
+          ArrayPrototypeMap(protocols, (p) => StringPrototypeToLowerCase(p)),
+        ),
+      )
     ) {
       throw new DOMException(
         "Cannot supply the same protocol multiple times",
@@ -411,10 +404,7 @@ class WebSocket extends EventTarget {
           RegExpPrototypeExec(HTTP_TOKEN_CODE_POINT_RE, protocol) === null,
       )
     ) {
-      throw new DOMException(
-        "Invalid protocol value",
-        "SyntaxError",
-      );
+      throw new DOMException("Invalid protocol value", "SyntaxError");
     }
 
     const cancelRid = op_ws_check_permission_and_cancel_handle(
@@ -536,20 +526,17 @@ class WebSocket extends EventTarget {
         }
 
         if (this[_readyState] === CLOSING) {
-          PromisePrototypeThen(
-            op_ws_close(this[_rid]),
-            () => {
-              this[_readyState] = CLOSED;
+          PromisePrototypeThen(op_ws_close(this[_rid]), () => {
+            this[_readyState] = CLOSED;
 
-              const errEvent = new ErrorEvent("error");
-              this.dispatchEvent(errEvent);
+            const errEvent = new ErrorEvent("error");
+            this.dispatchEvent(errEvent);
 
-              emitWebSocketClosed(this);
-              const event = new CloseEvent("close");
-              this.dispatchEvent(event);
-              core.tryClose(this[_rid]);
-            },
-          );
+            emitWebSocketClosed(this);
+            const event = new CloseEvent("close");
+            this.dispatchEvent(event);
+            core.tryClose(this[_rid]);
+          });
         } else {
           this[_readyState] = OPEN;
           const event = new Event("open");
@@ -561,10 +548,10 @@ class WebSocket extends EventTarget {
       (err) => {
         this[_readyState] = CLOSED;
 
-        const errorEv = new ErrorEvent(
-          "error",
-          { error: err, message: ErrorPrototypeToString(err) },
-        );
+        const errorEv = new ErrorEvent("error", {
+          error: err,
+          message: ErrorPrototypeToString(err),
+        });
         this.dispatchEvent(errorEv);
 
         if (this[_cancelHandle]) {
@@ -669,10 +656,7 @@ class WebSocket extends EventTarget {
         this[_queueSend](data);
       } else {
         const string = String(data);
-        op_ws_send_text(
-          this[_rid],
-          string,
-        );
+        op_ws_send_text(this[_rid], string);
         emitWebSocketFrame(this, "frameSent", 1, string);
       }
     } else {
@@ -730,27 +714,20 @@ class WebSocket extends EventTarget {
     } else if (this[_readyState] === OPEN) {
       this[_readyState] = CLOSING;
 
-      PromisePrototypeCatch(
-        op_ws_close(
-          this[_rid],
-          code,
-          reason,
-        ),
-        (err) => {
-          this[_readyState] = CLOSED;
+      PromisePrototypeCatch(op_ws_close(this[_rid], code, reason), (err) => {
+        this[_readyState] = CLOSED;
 
-          const errorEv = new ErrorEvent("error", {
-            error: err,
-            message: ErrorPrototypeToString(err),
-          });
-          this.dispatchEvent(errorEv);
+        const errorEv = new ErrorEvent("error", {
+          error: err,
+          message: ErrorPrototypeToString(err),
+        });
+        this.dispatchEvent(errorEv);
 
-          emitWebSocketClosed(this);
-          const closeEv = new CloseEvent("close");
-          this.dispatchEvent(closeEv);
-          core.tryClose(this[_rid]);
-        },
-      );
+        emitWebSocketClosed(this);
+        const closeEv = new CloseEvent("close");
+        this.dispatchEvent(closeEv);
+        core.tryClose(this[_rid]);
+      });
     }
   }
 
@@ -759,10 +736,7 @@ class WebSocket extends EventTarget {
     while (this[_readyState] !== CLOSED) {
       const kind = await op_ws_next_event(rid);
       /* close the connection if read was cancelled, and we didn't get a close frame */
-      if (
-        (this[_readyState] == CLOSING) &&
-        kind <= 3 && this[_role] !== CLIENT
-      ) {
+      if (this[_readyState] == CLOSING && kind <= 3 && this[_role] !== CLIENT) {
         this[_readyState] = CLOSED;
 
         emitWebSocketClosed(this);
@@ -852,11 +826,7 @@ class WebSocket extends EventTarget {
 
           if (prevState === OPEN) {
             try {
-              await op_ws_close(
-                rid,
-                code,
-                reason,
-              );
+              await op_ws_close(rid, code, reason);
             } catch {
               // ignore failures
             }
@@ -902,10 +872,7 @@ class WebSocket extends EventTarget {
         emitWebSocketFrame(this, "frameSent", 2, ab);
       } else {
         const string = String(data);
-        op_ws_send_text(
-          this[_rid],
-          string,
-        );
+        op_ws_send_text(this[_rid], string);
         emitWebSocketFrame(this, "frameSent", 1, string);
       }
       ArrayPrototypeShift(queue);

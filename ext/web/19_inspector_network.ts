@@ -9,11 +9,8 @@ import {
   op_inspector_emit_network_event,
   op_inspector_network_enabled,
 } from "ext:core/ops";
-const {
-  JSONStringify,
-  ObjectAssign,
-  TypedArrayPrototypeGetByteLength,
-} = primordials;
+const { JSONStringify, ObjectAssign, TypedArrayPrototypeGetByteLength } =
+  primordials;
 import { bufferSourceAsUint8Array } from "ext:deno_web/06_streams.js";
 
 interface NetworkParams {
@@ -24,9 +21,10 @@ interface NetworkParams {
 
 function encodeNetworkData(data: unknown): string | undefined {
   if (data == null) return undefined;
-  const view = typeof data === "string"
-    ? core.encode(data)
-    : bufferSourceAsUint8Array(data as ArrayBufferView | ArrayBuffer);
+  const view =
+    typeof data === "string"
+      ? core.encode(data)
+      : bufferSourceAsUint8Array(data as ArrayBufferView | ArrayBuffer);
   return op_base64_encode_from_buffer(
     view,
     0,

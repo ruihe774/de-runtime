@@ -17,12 +17,8 @@ import {
   op_readable_stream_resource_write_error,
   op_readable_stream_resource_write_sync,
 } from "ext:core/ops";
-const {
-  isAnyArrayBuffer,
-  isArrayBuffer,
-  isSharedArrayBuffer,
-  isTypedArray,
-} = core;
+const { isAnyArrayBuffer, isArrayBuffer, isSharedArrayBuffer, isTypedArray } =
+  core;
 const {
   ArrayBuffer,
   ArrayBufferIsView,
@@ -144,14 +140,18 @@ type PipeOptions = {
 type ReadableStreamGetReaderOptions = { mode?: "byob" };
 type ReadableStreamIteratorOptions = { preventCancel: boolean };
 type ReadableStreamBYOBReaderReadOptions = { min: number };
-type ReadableStreamReadResult<R> = { done: false; value: R } | {
-  done: true;
-  value: undefined;
-};
-type ReadableStreamBYOBReadResult = { done: false; value: ArrayBufferView } | {
-  done: true;
-  value: ArrayBufferView | undefined;
-};
+type ReadableStreamReadResult<R> =
+  | { done: false; value: R }
+  | {
+      done: true;
+      value: undefined;
+    };
+type ReadableStreamBYOBReadResult =
+  | { done: false; value: ArrayBufferView }
+  | {
+      done: true;
+      value: ArrayBufferView | undefined;
+    };
 interface ReadRequest<R = any> {
   chunkSteps(chunk: R): void;
   closeSteps(): void;
@@ -193,8 +193,7 @@ type ResourceBacking = {
   owner: ResourceOwner | undefined;
 };
 type ReadableStreamGenericReader =
-  | ReadableStreamDefaultReader
-  | ReadableStreamBYOBReader;
+  ReadableStreamDefaultReader | ReadableStreamBYOBReader;
 
 class Deferred<T = any> {
   #promise: Promise<T>;
@@ -298,7 +297,7 @@ let _resolvedPromise: Promise<undefined> | undefined;
  * @returns {Promise<undefined>}
  */
 function resolvedPromise(): Promise<undefined> {
-  return _resolvedPromise ??= PromiseResolve(undefined);
+  return (_resolvedPromise ??= PromiseResolve(undefined));
 }
 
 /** @param {any} e */
@@ -327,8 +326,7 @@ function setPromiseIsHandledToTrue(promise: Promise<any>) {
 function transformPromiseWith<T, TResult1, TResult2>(
   promise: Promise<T>,
   fulfillmentHandler:
-    | ((value: T) => TResult1 | PromiseLike<TResult1>)
-    | undefined,
+    ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined,
   rejectionHandler?: (reason: any) => TResult2 | PromiseLike<TResult2>,
 ): Promise<TResult1 | TResult2> {
   return PromisePrototypeThen(
@@ -389,21 +387,22 @@ function uponPromise<T, TResult1, TResult2>(
   // the handlers with try/catch to catch assertion errors thrown by them.
   PromisePrototypeThen(
     promise,
-    onFulfilled && ((v) => {
-      try {
-        onFulfilled(v);
-      } catch (e) {
-        rethrowAssertionErrorRejection(e);
-      }
-    }),
+    onFulfilled &&
+      ((v) => {
+        try {
+          onFulfilled(v);
+        } catch (e) {
+          rethrowAssertionErrorRejection(e);
+        }
+      }),
     onRejected
       ? (e) => {
-        try {
-          onRejected(e);
-        } catch (err) {
-          rethrowAssertionErrorRejection(err);
+          try {
+            onRejected(e);
+          } catch (err) {
+            rethrowAssertionErrorRejection(err);
+          }
         }
-      }
       : rethrowAssertionErrorRejection,
   );
 }
@@ -815,9 +814,10 @@ function createWritableStream<W>(
  * @param {{ [_queue]: Queue<T>, [_queueTotalSize]: number }} container
  * @returns {T}
  */
-function dequeueValue<T>(
-  container: { [_queue]: Queue<T>; [_queueTotalSize]: number },
-): T {
+function dequeueValue<T>(container: {
+  [_queue]: Queue<T>;
+  [_queueTotalSize]: number;
+}): T {
   assert(container[_queue] && typeof container[_queueTotalSize] === "number");
   assert(container[_queue].size);
   const node = container[_queue].dequeueNode()!;
@@ -1052,8 +1052,11 @@ function isReadableStreamLocked(stream: ReadableStream): boolean {
 function isReadableStreamDefaultReader(
   value: any,
 ): value is ReadableStreamDefaultReader {
-  return !(typeof value !== "object" || value === null ||
-    !value[_readRequests]);
+  return !(
+    typeof value !== "object" ||
+    value === null ||
+    !value[_readRequests]
+  );
 }
 
 /**
@@ -1063,8 +1066,11 @@ function isReadableStreamDefaultReader(
 function isReadableStreamBYOBReader(
   value: unknown,
 ): value is ReadableStreamBYOBReader {
-  return !(typeof value !== "object" || value === null ||
-    !ReflectHas(value, _readIntoRequests));
+  return !(
+    typeof value !== "object" ||
+    value === null ||
+    !ReflectHas(value, _readIntoRequests)
+  );
 }
 
 /**
@@ -1092,11 +1098,9 @@ function extractStringErrorFromError(
 }
 
 // We don't want to leak resources associated with our sink, even if something bad happens
-const READABLE_STREAM_SOURCE_REGISTRY = new SafeFinalizationRegistry(
-  (rid) => {
-    op_readable_stream_resource_close(rid);
-  },
-);
+const READABLE_STREAM_SOURCE_REGISTRY = new SafeFinalizationRegistry((rid) => {
+  op_readable_stream_resource_close(rid);
+});
 
 class ResourceStreamResourceSink {
   rid: number | undefined;
@@ -1149,12 +1153,7 @@ async function readableStreamWriteChunkFn(
   } else if (res == 2) {
     // Full. If the channel is full, we perform an async await until we can write, and then return
     // to a synchronous loop.
-    if (
-      await op_readable_stream_resource_write_buf(
-        sink.rid,
-        chunk,
-      )
-    ) {
+    if (await op_readable_stream_resource_write_buf(sink.rid, chunk)) {
       return true;
     } else {
       await reader.cancel("resource closed");
@@ -1285,18 +1284,16 @@ function resourceForReadableStream(
   const reader = acquireReadableStreamDefaultReader(stream);
 
   // Allocate the resource
-  const rid = typeof length == "number"
-    ? op_readable_stream_resource_allocate_sized(length)
-    : op_readable_stream_resource_allocate();
+  const rid =
+    typeof length == "number"
+      ? op_readable_stream_resource_allocate_sized(length)
+      : op_readable_stream_resource_allocate();
 
   // Close the Reader we get from the ReadableStream when the resource is closed, ignoring any errors
   PromisePrototypeCatch(
-    PromisePrototypeThen(
-      op_readable_stream_resource_await_close(rid),
-      () => {
-        PromisePrototypeCatch(reader.cancel("resource closed"), () => {});
-      },
-    ),
+    PromisePrototypeThen(op_readable_stream_resource_await_close(rid), () => {
+      PromisePrototypeCatch(reader.cancel("resource closed"), () => {});
+    }),
     () => {},
   );
 
@@ -1589,7 +1586,8 @@ function getReadableStreamResourceBackingUnrefable(stream: ReadableStream) {
 async function readableStreamCollectIntoUint8Array(
   stream: ReadableStream<Uint8Array>,
 ) {
-  const resourceBacking = getReadableStreamResourceBacking(stream) ||
+  const resourceBacking =
+    getReadableStreamResourceBacking(stream) ||
     getReadableStreamResourceBackingUnrefable(stream);
   const reader = acquireReadableStreamDefaultReader(stream);
 
@@ -1819,9 +1817,8 @@ function writableStreamForRid(
   };
 
   const highWaterMark = bufferSize > 0 ? bufferSize : 1;
-  const sizeAlgorithm = bufferSize > 0
-    ? (chunk: any) => bufferSourceByteLength(chunk)
-    : () => 1;
+  const sizeAlgorithm =
+    bufferSize > 0 ? (chunk: any) => bufferSourceByteLength(chunk) : () => 1;
 
   initializeWritableStream(stream);
   setUpWritableStreamDefaultControllerFromUnderlyingSink(
@@ -1861,8 +1858,11 @@ function getReadableStreamStoredError(stream: ReadableStream): any {
  * @returns {value is WritableStream}
  */
 function isWritableStream(value: unknown): value is WritableStream {
-  return !(typeof value !== "object" || value === null ||
-    !ReflectHas(value, _controller));
+  return !(
+    typeof value !== "object" ||
+    value === null ||
+    !ReflectHas(value, _controller)
+  );
 }
 
 /**
@@ -1880,13 +1880,11 @@ function isWritableStreamLocked(stream: WritableStream): boolean {
  * @param {{ [_queue]: Queue<T | typeof _close>, [_queueTotalSize]: number }} container
  * @returns {T | typeof _close}
  */
-function peekQueueValue<T>(
-  container: { [_queue]: Queue<T | typeof _close>; [_queueTotalSize]: number },
-): T | typeof _close {
-  assert(
-    container[_queue] &&
-      typeof container[_queueTotalSize] === "number",
-  );
+function peekQueueValue<T>(container: {
+  [_queue]: Queue<T | typeof _close>;
+  [_queueTotalSize]: number;
+}): T | typeof _close {
+  assert(container[_queue] && typeof container[_queueTotalSize] === "number");
   assert(container[_queue].size);
   return container[_queue].peek()!;
 }
@@ -1909,9 +1907,8 @@ function readableByteStreamControllerCallPullIfNeeded(
   assert(controller[_pullAgain] === false);
   controller[_pulling] = true;
   /** @type {Promise<void>} */
-  const pullPromise: Promise<void> | undefined = controller[_pullAlgorithm](
-    controller,
-  );
+  const pullPromise: Promise<void> | undefined =
+    controller[_pullAlgorithm](controller);
   if (pullPromise === undefined) {
     // See readableStreamDefaultControllerCallPullIfNeeded: synchronous
     // internal pull algorithms return undefined and run the "upon
@@ -2014,7 +2011,8 @@ function readableByteStreamControllerClose(
   if (controller[_pendingPullIntos].size !== 0) {
     const firstPendingPullInto = controller[_pendingPullIntos].peek()!;
     if (
-      firstPendingPullInto.bytesFilled % firstPendingPullInto.elementSize !== 0
+      firstPendingPullInto.bytesFilled % firstPendingPullInto.elementSize !==
+      0
     ) {
       const e = new TypeError(
         "Insufficient bytes to fill elements in the given buffer",
@@ -2037,36 +2035,23 @@ function readableByteStreamControllerEnqueue(
 ) {
   /** @type {ReadableStream<ArrayBuffer>} */
   const stream = controller[_stream];
-  if (
-    controller[_closeRequested] ||
-    stream[_state] !== "readable"
-  ) {
+  if (controller[_closeRequested] || stream[_state] !== "readable") {
     return;
   }
 
   let buffer, byteLength, byteOffset;
   if (isTypedArray(chunk)) {
     buffer = TypedArrayPrototypeGetBuffer(chunk as any);
-    byteLength = TypedArrayPrototypeGetByteLength(
-      chunk as any,
-    );
-    byteOffset = TypedArrayPrototypeGetByteOffset(
-      chunk as any,
-    );
+    byteLength = TypedArrayPrototypeGetByteLength(chunk as any);
+    byteOffset = TypedArrayPrototypeGetByteOffset(chunk as any);
   } else {
     buffer = DataViewPrototypeGetBuffer(chunk as any);
-    byteLength = DataViewPrototypeGetByteLength(
-      chunk as any,
-    );
-    byteOffset = DataViewPrototypeGetByteOffset(
-      chunk as any,
-    );
+    byteLength = DataViewPrototypeGetByteLength(chunk as any);
+    byteOffset = DataViewPrototypeGetByteOffset(chunk as any);
   }
 
   if (isDetachedBuffer(buffer)) {
-    throw new TypeError(
-      "Chunk's buffer is detached and so cannot be enqueued",
-    );
+    throw new TypeError("Chunk's buffer is detached and so cannot be enqueued");
   }
   const transferredBuffer = ArrayBufferPrototypeTransferToFixedLength(
     buffer as ArrayBuffer,
@@ -2264,9 +2249,10 @@ function readableByteStreamControllerGetDesiredSize(
  * @param {{ [_queue]: any[], [_queueTotalSize]: number }} container
  * @returns {void}
  */
-function resetQueue(
-  container: { [_queue]: Queue<any>; [_queueTotalSize]: number },
-): void {
+function resetQueue(container: {
+  [_queue]: Queue<any>;
+  [_queueTotalSize]: number;
+}): void {
   container[_queue] = new Queue();
   container[_queueTotalSize] = 0;
 }
@@ -2279,9 +2265,7 @@ function readableByteStreamControllerHandleQueueDrain(
   controller: ReadableByteStreamController,
 ): void {
   assert(controller[_stream][_state] === "readable");
-  if (
-    controller[_queueTotalSize] === 0 && controller[_closeRequested]
-  ) {
+  if (controller[_queueTotalSize] === 0 && controller[_closeRequested]) {
     readableByteStreamControllerClearAlgorithms(controller);
     readableStreamClose(controller[_stream]);
   } else {
@@ -2379,9 +2363,8 @@ function readableStreamCancel<R>(
     }
   }
   /** @type {Promise<void>} */
-  const sourceCancelPromise: Promise<void> = stream[_controller][_cancelSteps](
-    reason,
-  );
+  const sourceCancelPromise: Promise<void> =
+    stream[_controller][_cancelSteps](reason);
   return PromisePrototypeThen(sourceCancelPromise, noop) as Promise<void>;
 }
 
@@ -2425,9 +2408,7 @@ function readableStreamDisturb<R>(stream: ReadableStream<R>): void {
 function readableStreamDefaultControllerCallPullIfNeeded(
   controller: ReadableStreamDefaultController<any>,
 ) {
-  const shouldPull = readableStreamDefaultcontrollerShouldCallPull(
-    controller,
-  );
+  const shouldPull = readableStreamDefaultcontrollerShouldCallPull(controller);
   if (shouldPull === false) {
     return;
   }
@@ -2510,9 +2491,7 @@ function readableStreamDefaultControllerClearAlgorithms(
 function readableStreamDefaultControllerClose(
   controller: ReadableStreamDefaultController<any>,
 ) {
-  if (
-    readableStreamDefaultControllerCanCloseOrEnqueue(controller) === false
-  ) {
+  if (readableStreamDefaultControllerCanCloseOrEnqueue(controller) === false) {
     return;
   }
   const stream = controller[_stream];
@@ -2533,9 +2512,7 @@ function readableStreamDefaultControllerEnqueue<R>(
   controller: ReadableStreamDefaultController<R>,
   chunk: R,
 ): void {
-  if (
-    readableStreamDefaultControllerCanCloseOrEnqueue(controller) === false
-  ) {
+  if (readableStreamDefaultControllerCanCloseOrEnqueue(controller) === false) {
     return;
   }
   const stream = controller[_stream];
@@ -2619,9 +2596,7 @@ function readableStreamDefaultcontrollerHasBackpressure(
 function readableStreamDefaultcontrollerShouldCallPull(
   controller: ReadableStreamDefaultController<any>,
 ): boolean {
-  if (
-    readableStreamDefaultControllerCanCloseOrEnqueue(controller) === false
-  ) {
+  if (readableStreamDefaultControllerCanCloseOrEnqueue(controller) === false) {
     return false;
   }
   if (controller[_started] === false) {
@@ -2634,9 +2609,7 @@ function readableStreamDefaultcontrollerShouldCallPull(
   ) {
     return true;
   }
-  const desiredSize = readableStreamDefaultControllerGetDesiredSize(
-    controller,
-  );
+  const desiredSize = readableStreamDefaultControllerGetDesiredSize(controller);
 
   if (desiredSize! > 0) {
     return true;
@@ -2819,12 +2792,8 @@ function readableByteStreamControllerPullInto(
     }
     elementSize = ctor.BYTES_PER_ELEMENT;
     buffer = TypedArrayPrototypeGetBuffer(view as any);
-    byteLength = TypedArrayPrototypeGetByteLength(
-      view as any,
-    );
-    byteOffset = TypedArrayPrototypeGetByteOffset(
-      view as any,
-    );
+    byteLength = TypedArrayPrototypeGetByteLength(view as any);
+    byteOffset = TypedArrayPrototypeGetByteOffset(view as any);
   }
 
   const minimumFill = min * elementSize;
@@ -2874,9 +2843,10 @@ function readableByteStreamControllerPullInto(
         pullIntoDescriptor,
       )
     ) {
-      const filledView = readableByteStreamControllerConvertPullIntoDescriptor(
-        pullIntoDescriptor,
-      );
+      const filledView =
+        readableByteStreamControllerConvertPullIntoDescriptor(
+          pullIntoDescriptor,
+        );
       readableByteStreamControllerHandleQueueDrain(controller);
       readIntoRequest.chunkSteps(filledView);
       return;
@@ -2921,9 +2891,9 @@ function readableByteStreamControllerRespond(
       );
     }
     if (
-      (firstDescriptor.bytesFilled + bytesWritten) >
-        // deno-lint-ignore deno-internal/prefer-primordials
-        firstDescriptor.byteLength
+      firstDescriptor.bytesFilled + bytesWritten >
+      // deno-lint-ignore deno-internal/prefer-primordials
+      firstDescriptor.byteLength
     ) {
       throw new RangeError('"bytesWritten" out of range');
     }
@@ -2947,7 +2917,7 @@ function readableByteStreamControllerRespondInReadableState(
   pullIntoDescriptor: PullIntoDescriptor,
 ): void {
   assert(
-    (pullIntoDescriptor.bytesFilled + bytesWritten) <=
+    pullIntoDescriptor.bytesFilled + bytesWritten <=
       // deno-lint-ignore deno-internal/prefer-primordials
       pullIntoDescriptor.byteLength,
   );
@@ -2970,12 +2940,11 @@ function readableByteStreamControllerRespondInReadableState(
     return;
   }
   readableByteStreamControllerShiftPendingPullInto(controller);
-  const remainderSize = pullIntoDescriptor.bytesFilled %
-    pullIntoDescriptor.elementSize;
+  const remainderSize =
+    pullIntoDescriptor.bytesFilled % pullIntoDescriptor.elementSize;
   if (remainderSize > 0) {
     // deno-lint-ignore deno-internal/prefer-primordials
-    const end = pullIntoDescriptor.byteOffset +
-      pullIntoDescriptor.bytesFilled;
+    const end = pullIntoDescriptor.byteOffset + pullIntoDescriptor.bytesFilled;
     readableByteStreamControllerEnqueueClonedChunkToQueue(
       controller,
       // deno-lint-ignore deno-internal/prefer-primordials
@@ -2989,9 +2958,7 @@ function readableByteStreamControllerRespondInReadableState(
     controller[_stream],
     pullIntoDescriptor,
   );
-  readableByteStreamControllerProcessPullIntoDescriptorsUsingQueue(
-    controller,
-  );
+  readableByteStreamControllerProcessPullIntoDescriptorsUsingQueue(controller);
 }
 
 /**
@@ -3083,9 +3050,8 @@ function readableByteStreamControllerCommitPullIntoDescriptor(
     );
     done = true;
   }
-  const filledView = readableByteStreamControllerConvertPullIntoDescriptor(
-    pullIntoDescriptor,
-  );
+  const filledView =
+    readableByteStreamControllerConvertPullIntoDescriptor(pullIntoDescriptor);
   if (pullIntoDescriptor.readerType === "default") {
     readableStreamFulfillReadRequest(stream, filledView, done);
   } else {
@@ -3107,12 +3073,8 @@ function readableByteStreamControllerRespondWithNewView(
   let buffer, byteLength, byteOffset;
   if (isTypedArray(view)) {
     buffer = TypedArrayPrototypeGetBuffer(view as any);
-    byteLength = TypedArrayPrototypeGetByteLength(
-      view as any,
-    );
-    byteOffset = TypedArrayPrototypeGetByteOffset(
-      view as any,
-    );
+    byteLength = TypedArrayPrototypeGetByteLength(view as any);
+    byteOffset = TypedArrayPrototypeGetByteOffset(view as any);
   } else {
     buffer = DataViewPrototypeGetBuffer(view as any);
     byteLength = DataViewPrototypeGetByteLength(view as any);
@@ -3188,11 +3150,11 @@ function readableByteStreamControllerFillPullIntoDescriptorFromQueue(
   let totalBytesToCopyRemaining = maxBytesToCopy;
   let ready = false;
   assert(pullIntoDescriptor.bytesFilled < pullIntoDescriptor.minimumFill);
-  const maxAlignedBytes = maxBytesFilled -
-    (maxBytesFilled % pullIntoDescriptor.elementSize);
+  const maxAlignedBytes =
+    maxBytesFilled - (maxBytesFilled % pullIntoDescriptor.elementSize);
   if (maxAlignedBytes >= pullIntoDescriptor.minimumFill) {
-    totalBytesToCopyRemaining = maxAlignedBytes -
-      pullIntoDescriptor.bytesFilled;
+    totalBytesToCopyRemaining =
+      maxAlignedBytes - pullIntoDescriptor.bytesFilled;
     ready = true;
   }
   const queue = controller[_queue];
@@ -3204,8 +3166,8 @@ function readableByteStreamControllerFillPullIntoDescriptorFromQueue(
       headOfQueue.byteLength,
     );
     // deno-lint-ignore deno-internal/prefer-primordials
-    const destStart = pullIntoDescriptor.byteOffset +
-      pullIntoDescriptor.bytesFilled;
+    const destStart =
+      pullIntoDescriptor.byteOffset + pullIntoDescriptor.bytesFilled;
 
     const destBuffer = new Uint8Array(
       // deno-lint-ignore deno-internal/prefer-primordials
@@ -3300,7 +3262,7 @@ function readableByteStreamControllerConvertPullIntoDescriptor(
   const elementSize = pullIntoDescriptor.elementSize;
   // deno-lint-ignore deno-internal/prefer-primordials
   assert(bytesFilled <= pullIntoDescriptor.byteLength);
-  assert((bytesFilled % elementSize) === 0);
+  assert(bytesFilled % elementSize === 0);
   const buffer = ArrayBufferPrototypeTransferToFixedLength(
     // deno-lint-ignore deno-internal/prefer-primordials
     pullIntoDescriptor.buffer as ArrayBuffer,
@@ -3526,18 +3488,23 @@ async function fastPipeTo(
     // otherwise surface the underlying resource error. We can't tell from here
     // whether the read (source) or write (sink) side failed, so we tear down
     // both ends, subject to the prevent* flags.
-    const error = signal !== undefined && signal.aborted
-      ? signal.reason
-      : annotateResourceStreamError(e);
+    const error =
+      signal !== undefined && signal.aborted
+        ? signal.reason
+        : annotateResourceStreamError(e);
     if (preventAbort === false) {
       try {
         await writableStreamDefaultWriterAbort(writer, error);
-      } catch { /* keep the original error */ }
+      } catch {
+        /* keep the original error */
+      }
     }
     if (preventCancel === false) {
       try {
         await readableStreamCancel(source, error);
-      } catch { /* keep the original error */ }
+      } catch {
+        /* keep the original error */
+      }
     }
     writableStreamDefaultWriterRelease(writer);
     readableStreamDefaultReaderRelease(reader);
@@ -3595,7 +3562,8 @@ function readableStreamPipeTo<T>(
   assert(isReadableStream(source));
   assert(isWritableStream(dest));
   assert(
-    typeof preventClose === "boolean" && typeof preventAbort === "boolean" &&
+    typeof preventClose === "boolean" &&
+      typeof preventAbort === "boolean" &&
       typeof preventCancel === "boolean",
   );
   assert(
@@ -3615,9 +3583,11 @@ function readableStreamPipeTo<T>(
   const srcBacking = getReadableStreamResourceBacking(source);
   const dstBacking = getWritableStreamResourceBacking(dest);
   if (
-    srcBacking && dstBacking &&
+    srcBacking &&
+    dstBacking &&
     (signal === undefined || !signal.aborted) &&
-    source[_state] === "readable" && dest[_state] === "writable"
+    source[_state] === "readable" &&
+    dest[_state] === "writable"
   ) {
     return fastPipeTo(
       source,
@@ -3654,7 +3624,8 @@ function readableStreamPipeTo<T>(
   // permanently disables the route and falls back to the generic writer
   // path, which surfaces the proper rejection.
   const bypassTS = dest[_identityBypassTS];
-  let bypassActive = bypassTS !== undefined &&
+  let bypassActive =
+    bypassTS !== undefined &&
     dest[_state] === "writable" &&
     bypassTS[_readable][_state] === "readable";
   /** @type {Deferred<void>} */
@@ -3803,21 +3774,17 @@ function readableStreamPipeTo<T>(
     pumping = false;
   }
 
-  isOrBecomesErrored(
-    source,
-    reader[_closedPromise].promise,
-    (storedError) => {
-      if (preventAbort === false) {
-        shutdownWithAction(
-          () => writableStreamAbort(dest, storedError),
-          true,
-          storedError,
-        );
-      } else {
-        shutdown(true, storedError);
-      }
-    },
-  );
+  isOrBecomesErrored(source, reader[_closedPromise].promise, (storedError) => {
+    if (preventAbort === false) {
+      shutdownWithAction(
+        () => writableStreamAbort(dest, storedError),
+        true,
+        storedError,
+      );
+    } else {
+      shutdown(true, storedError);
+    }
+  });
 
   isOrBecomesErrored(dest, writer[_closedPromise].promise, (storedError) => {
     if (preventCancel === false) {
@@ -3834,7 +3801,7 @@ function readableStreamPipeTo<T>(
   isOrBecomesClosed(source, reader[_closedPromise].promise, () => {
     if (preventClose === false) {
       shutdownWithAction(() =>
-        writableStreamDefaultWriterCloseWithErrorPropagation(writer)
+        writableStreamDefaultWriterCloseWithErrorPropagation(writer),
       );
     } else {
       shutdown();
@@ -3954,10 +3921,7 @@ function readableStreamPipeTo<T>(
       dest[_state] === "writable" &&
       writableStreamCloseQueuedOrInFlight(dest) === false
     ) {
-      uponFulfillment(
-        waitForWritesToFinish(),
-        () => finalize(isError, error),
-      );
+      uponFulfillment(waitForWritesToFinish(), () => finalize(isError, error));
     } else {
       finalize(isError, error);
     }
@@ -4315,15 +4279,14 @@ function readableByteStreamTee<R>(
           !reading ||
           !isReadableStreamBYOBReader(reader) ||
           (stream[_controller] as ReadableByteStreamController)[
-              _pendingPullIntos
-            ].size === 0
+            _pendingPullIntos
+          ].size === 0
         ) {
           return;
         }
-        const firstDescriptor =
-          (stream[_controller] as ReadableByteStreamController)[
-            _pendingPullIntos
-          ].peek()!;
+        const firstDescriptor = (
+          stream[_controller] as ReadableByteStreamController
+        )[_pendingPullIntos].peek()!;
         readableByteStreamControllerRespondInClosedState(
           stream[_controller] as ReadableByteStreamController,
           firstDescriptor,
@@ -4526,13 +4489,9 @@ function readableByteStreamTee<R>(
       if (chunk !== undefined) {
         let byteLength;
         if (isTypedArray(chunk)) {
-          byteLength = TypedArrayPrototypeGetByteLength(
-            chunk as any,
-          );
+          byteLength = TypedArrayPrototypeGetByteLength(chunk as any);
         } else {
-          byteLength = DataViewPrototypeGetByteLength(
-            chunk as any,
-          );
+          byteLength = DataViewPrototypeGetByteLength(chunk as any);
         }
         assert(byteLength === 0);
         if (!byobCanceled) {
@@ -4868,14 +4827,18 @@ function setUpReadableStreamDefaultController<R>(
     readableStreamDefaultControllerError(controller, error);
   const startResult = startAlgorithm(controller);
   const startPromise = PromiseResolve(startResult);
-  uponPromise(startPromise, () => {
-    controller[_started] = true;
-    assert(controller[_pulling] === false);
-    assert(controller[_pullAgain] === false);
-    readableStreamDefaultControllerCallPullIfNeeded(controller);
-  }, (r) => {
-    readableStreamDefaultControllerError(controller, r);
-  });
+  uponPromise(
+    startPromise,
+    () => {
+      controller[_started] = true;
+      assert(controller[_pulling] === false);
+      assert(controller[_pullAgain] === false);
+      readableStreamDefaultControllerCallPullIfNeeded(controller);
+    },
+    (r) => {
+      readableStreamDefaultControllerError(controller, r);
+    },
+  );
 }
 
 /**
@@ -4935,10 +4898,10 @@ function setUpReadableStreamBYOBReader(
     throw new TypeError("ReadableStream is locked");
   }
   if (
-    !(ObjectPrototypeIsPrototypeOf(
+    !ObjectPrototypeIsPrototypeOf(
       ReadableByteStreamControllerPrototype,
       stream[_controller],
-    ))
+    )
   ) {
     throw new TypeError("Cannot use a BYOB reader with a non-byte stream");
   }
@@ -5124,21 +5087,24 @@ function setUpWritableStreamDefaultController<W>(
   controller[_writeAlgorithm] = writeAlgorithm;
   controller[_closeAlgorithm] = closeAlgorithm;
   controller[_abortAlgorithm] = abortAlgorithm;
-  const backpressure = writableStreamDefaultControllerGetBackpressure(
-    controller,
-  );
+  const backpressure =
+    writableStreamDefaultControllerGetBackpressure(controller);
   writableStreamUpdateBackpressure(stream, backpressure);
   const startResult = startAlgorithm(controller);
   const startPromise = resolvePromiseWith(startResult);
-  uponPromise(startPromise, () => {
-    assert(stream[_state] === "writable" || stream[_state] === "erroring");
-    controller[_started] = true;
-    writableStreamDefaultControllerAdvanceQueueIfNeeded(controller);
-  }, (r) => {
-    assert(stream[_state] === "writable" || stream[_state] === "erroring");
-    controller[_started] = true;
-    writableStreamDealWithRejection(stream, r);
-  });
+  uponPromise(
+    startPromise,
+    () => {
+      assert(stream[_state] === "writable" || stream[_state] === "erroring");
+      controller[_started] = true;
+      writableStreamDefaultControllerAdvanceQueueIfNeeded(controller);
+    },
+    (r) => {
+      assert(stream[_state] === "writable" || stream[_state] === "erroring");
+      controller[_started] = true;
+      writableStreamDealWithRejection(stream, r);
+    },
+  );
 }
 
 /**
@@ -5400,23 +5366,27 @@ function transformStreamDefaultSinkAbortAlgorithm<I, O>(
   controller[_finishPromise] = new Deferred();
   const cancelPromise = controller[_cancelAlgorithm](reason);
   transformStreamDefaultControllerClearAlgorithms(controller);
-  transformPromiseWith(cancelPromise, () => {
-    if (readable[_state] === "errored") {
-      controller[_finishPromise]!.reject(readable[_storedError]);
-    } else {
+  transformPromiseWith(
+    cancelPromise,
+    () => {
+      if (readable[_state] === "errored") {
+        controller[_finishPromise]!.reject(readable[_storedError]);
+      } else {
+        readableStreamDefaultControllerError(
+          readable[_controller] as ReadableStreamDefaultController,
+          reason,
+        );
+        controller[_finishPromise]!.resolve(undefined);
+      }
+    },
+    (r) => {
       readableStreamDefaultControllerError(
         readable[_controller] as ReadableStreamDefaultController,
-        reason,
+        r,
       );
-      controller[_finishPromise]!.resolve(undefined);
-    }
-  }, (r) => {
-    readableStreamDefaultControllerError(
-      readable[_controller] as ReadableStreamDefaultController,
-      r,
-    );
-    controller[_finishPromise]!.reject(r);
-  });
+      controller[_finishPromise]!.reject(r);
+    },
+  );
   return controller[_finishPromise]!.promise;
 }
 
@@ -5437,22 +5407,26 @@ function transformStreamDefaultSinkCloseAlgorithm<I, O>(
   controller[_finishPromise] = new Deferred();
   const flushPromise = controller[_flushAlgorithm](controller);
   transformStreamDefaultControllerClearAlgorithms(controller);
-  transformPromiseWith(flushPromise, () => {
-    if (readable[_state] === "errored") {
-      controller[_finishPromise]!.reject(readable[_storedError]);
-    } else {
-      readableStreamDefaultControllerClose(
+  transformPromiseWith(
+    flushPromise,
+    () => {
+      if (readable[_state] === "errored") {
+        controller[_finishPromise]!.reject(readable[_storedError]);
+      } else {
+        readableStreamDefaultControllerClose(
+          readable[_controller] as ReadableStreamDefaultController,
+        );
+        controller[_finishPromise]!.resolve(undefined);
+      }
+    },
+    (r) => {
+      readableStreamDefaultControllerError(
         readable[_controller] as ReadableStreamDefaultController,
+        r,
       );
-      controller[_finishPromise]!.resolve(undefined);
-    }
-  }, (r) => {
-    readableStreamDefaultControllerError(
-      readable[_controller] as ReadableStreamDefaultController,
-      r,
-    );
-    controller[_finishPromise]!.reject(r);
-  });
+      controller[_finishPromise]!.reject(r);
+    },
+  );
   return controller[_finishPromise]!.promise;
 }
 
@@ -5507,22 +5481,26 @@ function transformStreamDefaultSourceCancelAlgorithm<I, O>(
   controller[_finishPromise] = new Deferred();
   const cancelPromise = controller[_cancelAlgorithm](reason);
   transformStreamDefaultControllerClearAlgorithms(controller);
-  transformPromiseWith(cancelPromise, () => {
-    if (writable[_state] === "errored") {
-      controller[_finishPromise]!.reject(writable[_storedError]);
-    } else {
-      writableStreamDefaultControllerErrorIfNeeded(
-        writable[_controller],
-        reason,
-      );
+  transformPromiseWith(
+    cancelPromise,
+    () => {
+      if (writable[_state] === "errored") {
+        controller[_finishPromise]!.reject(writable[_storedError]);
+      } else {
+        writableStreamDefaultControllerErrorIfNeeded(
+          writable[_controller],
+          reason,
+        );
+        transformStreamUnblockWrite(stream);
+        controller[_finishPromise]!.resolve(undefined);
+      }
+    },
+    (r) => {
+      writableStreamDefaultControllerErrorIfNeeded(writable[_controller], r);
       transformStreamUnblockWrite(stream);
-      controller[_finishPromise]!.resolve(undefined);
-    }
-  }, (r) => {
-    writableStreamDefaultControllerErrorIfNeeded(writable[_controller], r);
-    transformStreamUnblockWrite(stream);
-    controller[_finishPromise]!.reject(r);
-  });
+      controller[_finishPromise]!.reject(r);
+    },
+  );
   return controller[_finishPromise]!.promise;
 }
 
@@ -5663,7 +5641,8 @@ function writableStreamClose(stream: WritableStream): Promise<void> {
   stream[_closeRequest] = deferred;
   const writer = stream[_writer];
   if (
-    writer !== undefined && stream[_backpressure] === true &&
+    writer !== undefined &&
+    stream[_backpressure] === true &&
     state === "writable"
   ) {
     writer[_readyPromise].resolve(undefined);
@@ -5782,9 +5761,7 @@ function writableStreamDefaultControllerErrorIfNeeded(
 function writableStreamDefaultControllerGetBackpressure(
   controller: WritableStreamDefaultController,
 ): boolean {
-  const desiredSize = writableStreamDefaultControllerGetDesiredSize(
-    controller,
-  );
+  const desiredSize = writableStreamDefaultControllerGetDesiredSize(controller);
   return desiredSize <= 0;
 }
 
@@ -5831,11 +5808,15 @@ function writableStreamDefaultControllerProcessClose(
   assert(controller[_queue].size === 0);
   const sinkClosePromise = controller[_closeAlgorithm]();
   writableStreamDefaultControllerClearAlgorithms(controller);
-  uponPromise(sinkClosePromise, () => {
-    writableStreamFinishInFlightClose(stream);
-  }, (reason) => {
-    writableStreamFinishInFlightCloseWithError(stream, reason);
-  });
+  uponPromise(
+    sinkClosePromise,
+    () => {
+      writableStreamFinishInFlightClose(stream);
+    },
+    (reason) => {
+      writableStreamFinishInFlightCloseWithError(stream, reason);
+    },
+  );
 }
 
 /**
@@ -5865,9 +5846,8 @@ function writableStreamDefaultControllerProcessWrite<W>(
           writableStreamCloseQueuedOrInFlight(stream) === false &&
           state === "writable"
         ) {
-          const backpressure = writableStreamDefaultControllerGetBackpressure(
-            controller,
-          );
+          const backpressure =
+            writableStreamDefaultControllerGetBackpressure(controller);
           writableStreamUpdateBackpressure(stream, backpressure);
         }
         writableStreamDefaultControllerAdvanceQueueIfNeeded(controller);
@@ -5915,9 +5895,8 @@ function writableStreamDefaultControllerWrite<W>(
     writableStreamCloseQueuedOrInFlight(stream) === false &&
     stream[_state] === "writable"
   ) {
-    const backpressure = writableStreamDefaultControllerGetBackpressure(
-      controller,
-    );
+    const backpressure =
+      writableStreamDefaultControllerGetBackpressure(controller);
     writableStreamUpdateBackpressure(stream, backpressure);
   }
   writableStreamDefaultControllerAdvanceQueueIfNeeded(controller);
@@ -5960,7 +5939,8 @@ function writableStreamDefaultWriterCloseWithErrorPropagation(
   assert(stream !== undefined);
   const state = stream[_state];
   if (
-    writableStreamCloseQueuedOrInFlight(stream) === true || state === "closed"
+    writableStreamCloseQueuedOrInFlight(stream) === true ||
+    state === "closed"
   ) {
     return PromiseResolve(undefined);
   }
@@ -6032,17 +6012,9 @@ function writableStreamDefaultWriterRelease(
   const stream = writer[_stream];
   assert(stream !== undefined);
   assert(stream[_writer] === writer);
-  const releasedError = new TypeError(
-    "The writer has already been released.",
-  );
-  writableStreamDefaultWriterEnsureReadyPromiseRejected(
-    writer,
-    releasedError,
-  );
-  writableStreamDefaultWriterEnsureClosedPromiseRejected(
-    writer,
-    releasedError,
-  );
+  const releasedError = new TypeError("The writer has already been released.");
+  writableStreamDefaultWriterEnsureReadyPromiseRejected(writer, releasedError);
+  writableStreamDefaultWriterEnsureClosedPromiseRejected(writer, releasedError);
   stream[_writer] = undefined as any;
   writer[_stream] = undefined as any;
 }
@@ -6072,11 +6044,10 @@ function writableStreamDefaultWriterWrite<W>(
     return PromiseReject(stream[_storedError]);
   }
   if (
-    writableStreamCloseQueuedOrInFlight(stream) === true || state === "closed"
+    writableStreamCloseQueuedOrInFlight(stream) === true ||
+    state === "closed"
   ) {
-    return PromiseReject(
-      new TypeError("The stream is closing or is closed."),
-    );
+    return PromiseReject(new TypeError("The stream is closing or is closed."));
   }
   if (state === "erroring") {
     return PromiseReject(stream[_storedError]);
@@ -6111,13 +6082,17 @@ function writableStreamFinishErroring(stream: WritableStream) {
     return;
   }
   const promise = stream[_controller][_abortSteps](abortRequest.reason);
-  uponPromise(promise, () => {
-    abortRequest.deferred.resolve(undefined);
-    writableStreamRejectCloseAndClosedPromiseIfNeeded(stream);
-  }, (reason) => {
-    abortRequest.deferred.reject(reason);
-    writableStreamRejectCloseAndClosedPromiseIfNeeded(stream);
-  });
+  uponPromise(
+    promise,
+    () => {
+      abortRequest.deferred.resolve(undefined);
+      writableStreamRejectCloseAndClosedPromiseIfNeeded(stream);
+    },
+    (reason) => {
+      abortRequest.deferred.reject(reason);
+      writableStreamRejectCloseAndClosedPromiseIfNeeded(stream);
+    },
+  );
 }
 
 /** @param {WritableStream} stream */
@@ -6372,87 +6347,94 @@ function readableStreamAsyncIteratorNextSteps(
 
 /** @type {AsyncIterator<unknown>} */
 const readableStreamAsyncIteratorPrototype: AsyncIterator<unknown> =
-  ObjectSetPrototypeOf({
-    /** @returns {Promise<IteratorResult<unknown>>} */
-    next(): Promise<IteratorResult<unknown>> {
-      /** @type {ReadableStreamDefaultReader} */
-      const reader: ReadableStreamDefaultReader = this[_reader];
+  ObjectSetPrototypeOf(
+    {
+      /** @returns {Promise<IteratorResult<unknown>>} */
+      next(): Promise<IteratorResult<unknown>> {
+        /** @type {ReadableStreamDefaultReader} */
+        const reader: ReadableStreamDefaultReader = this[_reader];
 
-      // A prior next() is still in flight: chain after it so iteration results are
-      // delivered in call order (per the WebIDL default async iterator).
-      const ongoing = reader[_iteratorNext];
-      if (ongoing) {
-        return reader[_iteratorNext] = PromisePrototypeThen(
-          ongoing,
-          () => readableStreamAsyncIteratorNextSteps(reader),
-          () => readableStreamAsyncIteratorNextSteps(reader),
-        ) as Promise<IteratorResult<unknown>>;
-      }
+        // A prior next() is still in flight: chain after it so iteration results are
+        // delivered in call order (per the WebIDL default async iterator).
+        const ongoing = reader[_iteratorNext];
+        if (ongoing) {
+          return (reader[_iteratorNext] = PromisePrototypeThen(
+            ongoing,
+            () => readableStreamAsyncIteratorNextSteps(reader),
+            () => readableStreamAsyncIteratorNextSteps(reader),
+          ) as Promise<IteratorResult<unknown>>);
+        }
 
-      // Sync fast path: nothing in flight, stream readable, default (non-byte)
-      // controller with a chunk already queued. Mirrors
-      // ReadableStreamDefaultReader.read()'s fast path, skips allocating a
-      // Deferred, a ReadRequest object, and a microtask hop, and leaves
-      // _iteratorNext null so subsequent iterations stay on this path.
-      const stream = reader[_stream];
-      if (stream !== undefined && stream[_state] === "readable") {
-        const controller =
-          stream[_controller] as ReadableStreamDefaultController;
-        if (
-          controller[_pendingPullIntos] === undefined &&
-          controller[_queue].size !== 0
-        ) {
-          stream[_disturbed] = true;
-          const chunk = dequeueValue(controller);
-          if (controller[_closeRequested] && controller[_queue].size === 0) {
-            readableStreamDefaultControllerClearAlgorithms(controller);
-            readableStreamClose(stream);
-          } else {
-            readableStreamDefaultControllerCallPullIfNeeded(controller);
+        // Sync fast path: nothing in flight, stream readable, default (non-byte)
+        // controller with a chunk already queued. Mirrors
+        // ReadableStreamDefaultReader.read()'s fast path, skips allocating a
+        // Deferred, a ReadRequest object, and a microtask hop, and leaves
+        // _iteratorNext null so subsequent iterations stay on this path.
+        const stream = reader[_stream];
+        if (stream !== undefined && stream[_state] === "readable") {
+          const controller = stream[
+            _controller
+          ] as ReadableStreamDefaultController;
+          if (
+            controller[_pendingPullIntos] === undefined &&
+            controller[_queue].size !== 0
+          ) {
+            stream[_disturbed] = true;
+            const chunk = dequeueValue(controller);
+            if (controller[_closeRequested] && controller[_queue].size === 0) {
+              readableStreamDefaultControllerClearAlgorithms(controller);
+              readableStreamClose(stream);
+            } else {
+              readableStreamDefaultControllerCallPullIfNeeded(controller);
+            }
+            return PromiseResolve({ value: chunk, done: false });
           }
-          return PromiseResolve({ value: chunk, done: false });
         }
-      }
 
-      return reader[_iteratorNext] = readableStreamAsyncIteratorNextSteps(
-        reader,
-      );
-    },
-    /**
-     * @param {unknown} arg
-     * @returns {Promise<IteratorResult<unknown>>}
-     */
-    return(arg: any) {
-      /** @type {ReadableStreamDefaultReader} */
-      const reader: ReadableStreamDefaultReader = this[_reader];
-      const returnSteps = () => {
-        if (reader[_iteratorFinished]) {
-          return PromiseResolve({ value: arg, done: true });
-        }
-        reader[_iteratorFinished] = true;
+        return (reader[_iteratorNext] =
+          readableStreamAsyncIteratorNextSteps(reader));
+      },
+      /**
+       * @param {unknown} arg
+       * @returns {Promise<IteratorResult<unknown>>}
+       */
+      return(arg: any) {
+        /** @type {ReadableStreamDefaultReader} */
+        const reader: ReadableStreamDefaultReader = this[_reader];
+        const returnSteps = () => {
+          if (reader[_iteratorFinished]) {
+            return PromiseResolve({ value: arg, done: true });
+          }
+          reader[_iteratorFinished] = true;
 
-        if (reader[_stream] === undefined) {
-          return PromiseResolve({ value: undefined, done: true });
-        }
-        assert(reader[_readRequests].size === 0);
-        if (this[_preventCancel] === false) {
-          const result = readableStreamReaderGenericCancel(reader, arg);
+          if (reader[_stream] === undefined) {
+            return PromiseResolve({ value: undefined, done: true });
+          }
+          assert(reader[_readRequests].size === 0);
+          if (this[_preventCancel] === false) {
+            const result = readableStreamReaderGenericCancel(reader, arg);
+            readableStreamDefaultReaderRelease(reader);
+            return result;
+          }
           readableStreamDefaultReaderRelease(reader);
-          return result;
-        }
-        readableStreamDefaultReaderRelease(reader);
-        return PromiseResolve({ value: undefined, done: true });
-      };
+          return PromiseResolve({ value: undefined, done: true });
+        };
 
-      reader[_iteratorNext] = reader[_iteratorNext]
-        ? PromisePrototypeThen(reader[_iteratorNext], returnSteps, returnSteps)
-        : returnSteps();
-      return PromisePrototypeThen(
-        reader[_iteratorNext],
-        () => ({ value: arg, done: true }),
-      );
+        reader[_iteratorNext] = reader[_iteratorNext]
+          ? PromisePrototypeThen(
+              reader[_iteratorNext],
+              returnSteps,
+              returnSteps,
+            )
+          : returnSteps();
+        return PromisePrototypeThen(reader[_iteratorNext], () => ({
+          value: arg,
+          done: true,
+        }));
+      },
     },
-  }, asyncIteratorPrototype);
+    asyncIteratorPrototype,
+  );
 
 class ByteLengthQueuingStrategy {
   declare [_brand]: typeof _brand;
@@ -6489,10 +6471,7 @@ class ByteLengthQueuingStrategy {
           ByteLengthQueuingStrategyPrototype,
           this,
         ),
-        keys: [
-          "highWaterMark",
-          "size",
-        ],
+        keys: ["highWaterMark", "size"],
       }),
       inspectOptions,
     );
@@ -6552,10 +6531,7 @@ class CountQueuingStrategy {
           CountQueuingStrategyPrototype,
           this,
         ),
-        keys: [
-          "highWaterMark",
-          "size",
-        ],
+        keys: ["highWaterMark", "size"],
       }),
       inspectOptions,
     );
@@ -6589,8 +6565,7 @@ class ReadableStream<R = any> {
   declare [_brand]: typeof _brand;
   /** @type {ReadableStreamDefaultController | ReadableByteStreamController} */
   [_controller]!:
-    | ReadableStreamDefaultController
-    | ReadableByteStreamController;
+    ReadableStreamDefaultController | ReadableByteStreamController;
   /** @type {boolean} */
   [_detached]!: boolean;
   /** @type {boolean} */
@@ -6612,38 +6587,30 @@ class ReadableStream<R = any> {
    * @param {UnderlyingSource=} underlyingSource
    * @param {QueuingStrategy<R>=} strategy
    */
-  constructor(
-    underlyingSource: any = undefined,
-    strategy: any = undefined,
-  ) {
+  constructor(underlyingSource: any = undefined, strategy: any = undefined) {
     if (underlyingSource === _brand) {
       this[_brand] = _brand;
       return;
     }
 
     const prefix = "Failed to construct 'ReadableStream'";
-    underlyingSource = underlyingSource !== undefined
-      ? webidl.converters.object(
-        underlyingSource,
-        prefix,
-        "Argument 1",
-      )
-      : null;
-    strategy = strategy !== undefined
-      ? webidl.converters.QueuingStrategy(
-        strategy,
-        prefix,
-        "Argument 2",
-      )
-      : {};
+    underlyingSource =
+      underlyingSource !== undefined
+        ? webidl.converters.object(underlyingSource, prefix, "Argument 1")
+        : null;
+    strategy =
+      strategy !== undefined
+        ? webidl.converters.QueuingStrategy(strategy, prefix, "Argument 2")
+        : {};
 
-    const underlyingSourceDict = underlyingSource !== undefined
-      ? webidl.converters.UnderlyingSource(
-        underlyingSource,
-        prefix,
-        "underlyingSource",
-      )
-      : {};
+    const underlyingSourceDict =
+      underlyingSource !== undefined
+        ? webidl.converters.UnderlyingSource(
+            underlyingSource,
+            prefix,
+            "underlyingSource",
+          )
+        : {};
     this[_brand] = _brand;
 
     initializeReadableStream(this);
@@ -6676,11 +6643,7 @@ class ReadableStream<R = any> {
 
   static from(asyncIterable: any) {
     const prefix = "Failed to execute 'ReadableStream.from'";
-    webidl.requiredArguments(
-      arguments.length,
-      1,
-      prefix,
-    );
+    webidl.requiredArguments(arguments.length, 1, prefix);
     // https://streams.spec.whatwg.org/#rs-from
     // IDL: static ReadableStream from(async_sequence<any> asyncIterable);
     asyncIterable = webidl.converters["async_sequence<any>"](
@@ -6691,28 +6654,33 @@ class ReadableStream<R = any> {
     // Let iterator be the result of opening an async sequence asyncIterable.
     const iter = asyncIterable.open();
 
-    const stream = createReadableStream(noop, async () => {
-      // Let nextPromise be the result of getting the next value of iterator.
-      // deno-lint-ignore deno-internal/prefer-primordials
-      const res = await iter.next();
-      if (res.done) {
-        // end of iteration
-        readableStreamDefaultControllerClose(
-          stream[_controller] as ReadableStreamDefaultController,
-        );
-      } else {
-        // CreateAsyncFromSyncIterator (used for sync sources) already awaits
-        // yielded promises; do not await again here.
-        readableStreamDefaultControllerEnqueue(
-          stream[_controller] as ReadableStreamDefaultController,
-          res.value,
-        );
-      }
-    }, async (reason) => {
-      // Return the result of closing iterator with reason.
-      // deno-lint-ignore deno-internal/prefer-primordials
-      await iter.return(reason);
-    }, 0);
+    const stream = createReadableStream(
+      noop,
+      async () => {
+        // Let nextPromise be the result of getting the next value of iterator.
+        // deno-lint-ignore deno-internal/prefer-primordials
+        const res = await iter.next();
+        if (res.done) {
+          // end of iteration
+          readableStreamDefaultControllerClose(
+            stream[_controller] as ReadableStreamDefaultController,
+          );
+        } else {
+          // CreateAsyncFromSyncIterator (used for sync sources) already awaits
+          // yielded promises; do not await again here.
+          readableStreamDefaultControllerEnqueue(
+            stream[_controller] as ReadableStreamDefaultController,
+            res.value,
+          );
+        }
+      },
+      async (reason) => {
+        // Return the result of closing iterator with reason.
+        // deno-lint-ignore deno-internal/prefer-primordials
+        await iter.return(reason);
+      },
+      0,
+    );
     return stream;
   }
 
@@ -6841,9 +6809,7 @@ class ReadableStream<R = any> {
     const { preventClose, preventAbort, preventCancel, signal } =
       options as PipeOptions;
     if (isReadableStreamLocked(this)) {
-      return PromiseReject(
-        new TypeError("ReadableStream is already locked."),
-      );
+      return PromiseReject(new TypeError("ReadableStream is already locked."));
     }
     if (isWritableStreamLocked(destination)) {
       return PromiseReject(
@@ -6886,9 +6852,7 @@ class ReadableStream<R = any> {
       preventCancel = options.preventCancel;
     }
     /** @type {AsyncIterableIterator<R>} */
-    const iterator: any = ObjectCreate(
-      readableStreamAsyncIteratorPrototype,
-    );
+    const iterator: any = ObjectCreate(readableStreamAsyncIteratorPrototype);
     const reader = acquireReadableStreamDefaultReader(this);
     iterator[_reader] = reader;
     iterator[_preventCancel] = preventCancel;
@@ -6905,9 +6869,9 @@ class ReadableStream<R = any> {
       state: isBranded ? this[_state] : undefined,
       supportsBYOB: isBranded
         ? ObjectPrototypeIsPrototypeOf(
-          ReadableByteStreamControllerPrototype,
-          this[_controller],
-        )
+            ReadableByteStreamControllerPrototype,
+            this[_controller],
+          )
         : undefined,
     };
     ObjectDefineProperty(view, "constructor", {
@@ -7007,9 +6971,7 @@ class ReadableStreamDefaultReader<R = any> {
     }
     const stream = this[_stream];
     if (stream === undefined) {
-      return PromiseReject(
-        new TypeError("Reader has no associated stream."),
-      );
+      return PromiseReject(new TypeError("Reader has no associated stream."));
     }
     // Sync fast path: stream is readable, controller is the default (not
     // byte) variant, and there's already a chunk queued. Skips allocating a
@@ -7074,9 +7036,7 @@ class ReadableStreamDefaultReader<R = any> {
     }
 
     if (this[_stream] === undefined) {
-      return PromiseReject(
-        new TypeError("Reader has no associated stream."),
-      );
+      return PromiseReject(new TypeError("Reader has no associated stream."));
     }
     return readableStreamReaderGenericCancel(this, reason);
   }
@@ -7176,26 +7136,18 @@ class ReadableStreamBYOBReader {
     let buffer, byteLength;
     if (isTypedArray(view)) {
       buffer = TypedArrayPrototypeGetBuffer(view as any);
-      byteLength = TypedArrayPrototypeGetByteLength(
-        view as any,
-      );
+      byteLength = TypedArrayPrototypeGetByteLength(view as any);
     } else {
       buffer = DataViewPrototypeGetBuffer(view as any);
-      byteLength = DataViewPrototypeGetByteLength(
-        view as any,
-      );
+      byteLength = DataViewPrototypeGetByteLength(view as any);
     }
     if (byteLength === 0) {
-      return PromiseReject(
-        new TypeError("view must have non-zero byteLength"),
-      );
+      return PromiseReject(new TypeError("view must have non-zero byteLength"));
     }
 
     if (getArrayBufferByteLength(buffer) === 0) {
       if (isDetachedBuffer(buffer)) {
-        return PromiseReject(
-          new TypeError("view's buffer has been detached"),
-        );
+        return PromiseReject(new TypeError("view's buffer has been detached"));
       }
 
       return PromiseReject(
@@ -7221,9 +7173,7 @@ class ReadableStreamBYOBReader {
     }
 
     if (this[_stream] === undefined) {
-      return PromiseReject(
-        new TypeError("Reader has no associated stream."),
-      );
+      return PromiseReject(new TypeError("Reader has no associated stream."));
     }
     /** @type {Deferred<ReadableStreamBYOBReadResult>} */
     const promise: Deferred<ReadableStreamBYOBReadResult> = new Deferred();
@@ -7269,9 +7219,7 @@ class ReadableStreamBYOBReader {
     }
 
     if (this[_stream] === undefined) {
-      return PromiseReject(
-        new TypeError("Reader has no associated stream."),
-      );
+      return PromiseReject(new TypeError("Reader has no associated stream."));
     }
     return readableStreamReaderGenericCancel(this, reason);
   }
@@ -7468,14 +7416,10 @@ class ReadableByteStreamController {
     let buffer, byteLength;
     if (isTypedArray(chunk)) {
       buffer = TypedArrayPrototypeGetBuffer(chunk as any);
-      byteLength = TypedArrayPrototypeGetByteLength(
-        chunk as any,
-      );
+      byteLength = TypedArrayPrototypeGetByteLength(chunk as any);
     } else {
       buffer = DataViewPrototypeGetBuffer(chunk as any);
-      byteLength = DataViewPrototypeGetByteLength(
-        chunk as any,
-      );
+      byteLength = DataViewPrototypeGetByteLength(chunk as any);
     }
     if (byteLength === 0) {
       throw webidl.makeException(
@@ -7587,8 +7531,8 @@ class ReadableByteStreamController {
   [_releaseSteps]() {
     if (this[_pendingPullIntos].size !== 0) {
       /** @type {PullIntoDescriptor} */
-      const firstPendingPullInto: PullIntoDescriptor = this[_pendingPullIntos]
-        .peek()!;
+      const firstPendingPullInto: PullIntoDescriptor =
+        this[_pendingPullIntos].peek()!;
       firstPendingPullInto.readerType = "none";
       const newQueue = new Queue();
       newQueue.enqueue(firstPendingPullInto);
@@ -7861,10 +7805,7 @@ class TransformStream<I = any, O = any> {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(
-          TransformStreamPrototype,
-          this,
-        ),
+        evaluate: ObjectPrototypeIsPrototypeOf(TransformStreamPrototype, this),
         keys: ["readable", "writable"],
       }),
       inspectOptions,
@@ -7987,10 +7928,7 @@ class WritableStream<W = any> {
    * @param {UnderlyingSink<W>=} underlyingSink
    * @param {QueuingStrategy<W>=} strategy
    */
-  constructor(
-    underlyingSink: any = undefined,
-    strategy: any = undefined,
-  ) {
+  constructor(underlyingSink: any = undefined, strategy: any = undefined) {
     if (underlyingSink === _brand) {
       this[_brand] = _brand;
       return;
@@ -8003,13 +7941,10 @@ class WritableStream<W = any> {
         "Argument 1",
       );
     }
-    strategy = strategy !== undefined
-      ? webidl.converters.QueuingStrategy(
-        strategy,
-        prefix,
-        "Argument 2",
-      )
-      : {};
+    strategy =
+      strategy !== undefined
+        ? webidl.converters.QueuingStrategy(strategy, prefix, "Argument 2")
+        : {};
     this[_brand] = _brand;
     if (underlyingSink === undefined) {
       underlyingSink = null;
@@ -8097,10 +8032,7 @@ class WritableStream<W = any> {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(
-          WritableStreamPrototype,
-          this,
-        ),
+        evaluate: ObjectPrototypeIsPrototypeOf(WritableStreamPrototype, this),
         keys: ["locked"],
       }),
       inspectOptions,
@@ -8247,11 +8179,7 @@ class WritableStreamDefaultWriter<W = any> {
           WritableStreamDefaultWriterPrototype,
           this,
         ),
-        keys: [
-          "closed",
-          "desiredSize",
-          "ready",
-        ],
+        keys: ["closed", "desiredSize", "ready"],
       }),
       inspectOptions,
     );
@@ -8434,8 +8362,8 @@ function setUpCrossRealmTransformWritable(stream: WritableStream, port: any) {
   initializeWritableStream(stream);
   const controller = new WritableStreamDefaultController(_brand);
   let backpressurePromise:
-    | ReturnType<typeof PromiseWithResolvers<void>>
-    | undefined = PromiseWithResolvers<void>();
+    ReturnType<typeof PromiseWithResolvers<void>> | undefined =
+    PromiseWithResolvers<void>();
   port.addEventListener("message", (event: any) => {
     if (event.data.type === "pull") {
       if (backpressurePromise) {
@@ -8645,18 +8573,23 @@ core.registerTransferableResource(
   },
 );
 
-webidl.converters.ReadableStream = webidl
-  .createInterfaceConverter("ReadableStream", ReadableStream.prototype);
-webidl.converters.WritableStream = webidl
-  .createInterfaceConverter("WritableStream", WritableStream.prototype);
+webidl.converters.ReadableStream = webidl.createInterfaceConverter(
+  "ReadableStream",
+  ReadableStream.prototype,
+);
+webidl.converters.WritableStream = webidl.createInterfaceConverter(
+  "WritableStream",
+  WritableStream.prototype,
+);
 
 webidl.converters.ReadableStreamType = webidl.createEnumConverter(
   "ReadableStreamType",
   ["bytes"],
 );
 
-webidl.converters.UnderlyingSource = webidl
-  .createDictionaryConverter("UnderlyingSource", [
+webidl.converters.UnderlyingSource = webidl.createDictionaryConverter(
+  "UnderlyingSource",
+  [
     {
       key: "start",
       converter: webidl.converters.Function,
@@ -8681,9 +8614,11 @@ webidl.converters.UnderlyingSource = webidl
           enforceRange: true,
         }),
     },
-  ]);
-webidl.converters.UnderlyingSink = webidl
-  .createDictionaryConverter("UnderlyingSink", [
+  ],
+);
+webidl.converters.UnderlyingSink = webidl.createDictionaryConverter(
+  "UnderlyingSink",
+  [
     {
       key: "start",
       converter: webidl.converters.Function,
@@ -8704,9 +8639,11 @@ webidl.converters.UnderlyingSink = webidl
       key: "type",
       converter: webidl.converters.any,
     },
-  ]);
-webidl.converters.Transformer = webidl
-  .createDictionaryConverter("Transformer", [
+  ],
+);
+webidl.converters.Transformer = webidl.createDictionaryConverter(
+  "Transformer",
+  [
     {
       key: "start",
       converter: webidl.converters.Function,
@@ -8731,9 +8668,11 @@ webidl.converters.Transformer = webidl
       key: "writableType",
       converter: webidl.converters.any,
     },
-  ]);
-webidl.converters.QueuingStrategy = webidl
-  .createDictionaryConverter("QueuingStrategy", [
+  ],
+);
+webidl.converters.QueuingStrategy = webidl.createDictionaryConverter(
+  "QueuingStrategy",
+  [
     {
       key: "highWaterMark",
       converter: webidl.converters["unrestricted double"],
@@ -8742,18 +8681,21 @@ webidl.converters.QueuingStrategy = webidl
       key: "size",
       converter: webidl.converters.Function,
     },
-  ]);
-webidl.converters.QueuingStrategyInit = webidl
-  .createDictionaryConverter("QueuingStrategyInit", [
+  ],
+);
+webidl.converters.QueuingStrategyInit = webidl.createDictionaryConverter(
+  "QueuingStrategyInit",
+  [
     {
       key: "highWaterMark",
       converter: webidl.converters["unrestricted double"],
       required: true,
     },
-  ]);
+  ],
+);
 
-webidl.converters.ReadableStreamIteratorOptions = webidl
-  .createDictionaryConverter("ReadableStreamIteratorOptions", [
+webidl.converters.ReadableStreamIteratorOptions =
+  webidl.createDictionaryConverter("ReadableStreamIteratorOptions", [
     {
       key: "preventCancel",
       defaultValue: false,
@@ -8761,27 +8703,34 @@ webidl.converters.ReadableStreamIteratorOptions = webidl
     },
   ]);
 
-webidl.converters.ReadableStreamReaderMode = webidl
-  .createEnumConverter("ReadableStreamReaderMode", ["byob"]);
-webidl.converters.ReadableStreamGetReaderOptions = webidl
-  .createDictionaryConverter("ReadableStreamGetReaderOptions", [{
-    key: "mode",
-    converter: webidl.converters.ReadableStreamReaderMode,
-  }]);
+webidl.converters.ReadableStreamReaderMode = webidl.createEnumConverter(
+  "ReadableStreamReaderMode",
+  ["byob"],
+);
+webidl.converters.ReadableStreamGetReaderOptions =
+  webidl.createDictionaryConverter("ReadableStreamGetReaderOptions", [
+    {
+      key: "mode",
+      converter: webidl.converters.ReadableStreamReaderMode,
+    },
+  ]);
 
-webidl.converters.ReadableStreamBYOBReaderReadOptions = webidl
-  .createDictionaryConverter("ReadableStreamBYOBReaderReadOptions", [{
-    key: "min",
-    converter: (V, prefix, context, opts) =>
-      webidl.converters["unsigned long long"](V, prefix, context, {
-        ...opts,
-        enforceRange: true,
-      }),
-    defaultValue: 1,
-  }]);
+webidl.converters.ReadableStreamBYOBReaderReadOptions =
+  webidl.createDictionaryConverter("ReadableStreamBYOBReaderReadOptions", [
+    {
+      key: "min",
+      converter: (V, prefix, context, opts) =>
+        webidl.converters["unsigned long long"](V, prefix, context, {
+          ...opts,
+          enforceRange: true,
+        }),
+      defaultValue: 1,
+    },
+  ]);
 
-webidl.converters.ReadableWritablePair = webidl
-  .createDictionaryConverter("ReadableWritablePair", [
+webidl.converters.ReadableWritablePair = webidl.createDictionaryConverter(
+  "ReadableWritablePair",
+  [
     {
       key: "readable",
       converter: webidl.converters.ReadableStream,
@@ -8792,9 +8741,11 @@ webidl.converters.ReadableWritablePair = webidl
       converter: webidl.converters.WritableStream,
       required: true,
     },
-  ]);
-webidl.converters.StreamPipeOptions = webidl
-  .createDictionaryConverter("StreamPipeOptions", [
+  ],
+);
+webidl.converters.StreamPipeOptions = webidl.createDictionaryConverter(
+  "StreamPipeOptions",
+  [
     {
       key: "preventClose",
       defaultValue: false,
@@ -8811,7 +8762,8 @@ webidl.converters.StreamPipeOptions = webidl
       converter: webidl.converters.boolean,
     },
     { key: "signal", converter: webidl.converters.AbortSignal },
-  ]);
+  ],
+);
 
 webidl.converters["async_sequence<any>"] = webidl.createAsyncSequenceConverter(
   webidl.converters.any,
@@ -8971,8 +8923,11 @@ function isReadableStreamBYOBRequest(value: any) {
 }
 
 function isReadableByteStreamController(value: any) {
-  return !(typeof value !== "object" || value === null ||
-    !ReflectHas(value, _pendingPullIntos));
+  return !(
+    typeof value !== "object" ||
+    value === null ||
+    !ReflectHas(value, _pendingPullIntos)
+  );
 }
 
 function readableStreamDefaultControllerHasBackpressure(

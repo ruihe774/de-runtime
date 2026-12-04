@@ -282,8 +282,7 @@ export const HINT = {
   ObjectPattern: "Instead use the object pattern destructuring assignment",
   InstanceOf:
     "Instead use `ObjectPrototypeIsPrototypeOf` from the `primordials` object",
-  In:
-    "Instead use either `ObjectHasOwn` or `ReflectHas` from the `primordials` object",
+  In: "Instead use either `ObjectHasOwn` or `ReflectHas` from the `primordials` object",
 } as const;
 
 type Node = Deno.lint.Node;
@@ -487,7 +486,8 @@ function buildScopeTreeFixed(ast: Deno.lint.Program): Scope {
         for (const decl of node.declarations) {
           addBindingPattern(target, decl.id);
           if (
-            node.kind === "const" && decl.id.type === "Identifier" &&
+            node.kind === "const" &&
+            decl.id.type === "Identifier" &&
             decl.init
           ) {
             target.consts.set(decl.id.name, decl.init);
@@ -667,8 +667,10 @@ function insideVarDeclLhsOrMemberExprOrPropOrTypeRef(
       if (parent.type === "TSTypeReference") {
         if (rangeContains(parent.typeName.range, ident.range)) return true;
       } else if (
-        "computed" in parent && !parent.computed &&
-        "key" in parent && parent.key &&
+        "computed" in parent &&
+        !parent.computed &&
+        "key" in parent &&
+        parent.key &&
         rangeContains(parent.key.range, ident.range)
       ) {
         return true;
@@ -706,9 +708,7 @@ function insideParam(node: Node): boolean {
   return false;
 }
 
-function memberPropName(
-  member: Deno.lint.MemberExpression,
-): string | null {
+function memberPropName(member: Deno.lint.MemberExpression): string | null {
   if (member.computed) return null;
   if (member.property.type === "Identifier") return member.property.name;
   return null;
@@ -758,16 +758,8 @@ const plugin: Deno.lint.Plugin = {
             const name = node.name;
             const pos = node.range[0];
 
-            if (
-              GLOBAL_TARGETS.has(name) &&
-              !isShadowed(scopeRoot, name, pos)
-            ) {
-              report(
-                context,
-                node,
-                MSG.GlobalIntrinsic,
-                HINT.GlobalIntrinsic,
-              );
+            if (GLOBAL_TARGETS.has(name) && !isShadowed(scopeRoot, name, pos)) {
+              report(context, node, MSG.GlobalIntrinsic, HINT.GlobalIntrinsic);
             }
 
             if (
@@ -775,12 +767,7 @@ const plugin: Deno.lint.Plugin = {
               node.parent?.type === "NewExpression" &&
               (node.parent as Deno.lint.NewExpression).callee === node
             ) {
-              report(
-                context,
-                node,
-                MSG.UnsafeIntrinsic,
-                HINT.UnsafeIntrinsic,
-              );
+              report(context, node, MSG.UnsafeIntrinsic, HINT.UnsafeIntrinsic);
             }
 
             if (
@@ -788,12 +775,7 @@ const plugin: Deno.lint.Plugin = {
               node.parent?.type === "CallExpression" &&
               (node.parent as Deno.lint.CallExpression).callee === node
             ) {
-              report(
-                context,
-                node,
-                MSG.UnsafeIntrinsic,
-                HINT.UnsafeIntrinsic,
-              );
+              report(context, node, MSG.UnsafeIntrinsic, HINT.UnsafeIntrinsic);
             }
 
             if (
@@ -809,17 +791,14 @@ const plugin: Deno.lint.Plugin = {
               }
             }
 
-            if (
-              name === "ObjectDefineProperties" ||
-              name === "ObjectCreate"
-            ) {
+            if (name === "ObjectDefineProperties" || name === "ObjectCreate") {
               if (
                 node.parent?.type === "CallExpression" &&
                 (node.parent as Deno.lint.CallExpression).callee === node
               ) {
                 const arg = node.parent.arguments[1];
-                const descriptors = arg &&
-                  resolveObjectLiteral(scopeRoot, arg as Node);
+                const descriptors =
+                  arg && resolveObjectLiteral(scopeRoot, arg as Node);
                 if (descriptors) {
                   for (const prop of descriptors.properties) {
                     if (prop.type !== "Property") continue;
@@ -833,12 +812,7 @@ const plugin: Deno.lint.Plugin = {
           MemberExpression(node) {
             // Array literal method/property access
             if (node.object.type === "ArrayExpression") {
-              report(
-                context,
-                node,
-                MSG.GlobalIntrinsic,
-                HINT.GlobalIntrinsic,
-              );
+              report(context, node, MSG.GlobalIntrinsic, HINT.GlobalIntrinsic);
               return;
             }
 
@@ -847,19 +821,15 @@ const plugin: Deno.lint.Plugin = {
             // for global targets; method/getter checks still apply below. A
             // member expression used as a computed property is not part of the
             // chain, though: `obj[Symbol.iterator]` must still flag `Symbol`.
-            const isChainedObject = node.parent?.type === "MemberExpression" &&
+            const isChainedObject =
+              node.parent?.type === "MemberExpression" &&
               (node.parent as Deno.lint.MemberExpression).object === node;
             if (
               !isChainedObject &&
               node.object.type === "Identifier" &&
               GLOBAL_TARGETS.has(node.object.name)
             ) {
-              report(
-                context,
-                node,
-                MSG.GlobalIntrinsic,
-                HINT.GlobalIntrinsic,
-              );
+              report(context, node, MSG.GlobalIntrinsic, HINT.GlobalIntrinsic);
               return;
             }
 
@@ -870,19 +840,16 @@ const plugin: Deno.lint.Plugin = {
             // Only treat the callee case as a call (args still need getter
             // checks). Optional calls (`foo.bar?.()`) still look up methods on
             // the receiver prototype chain, so flag them for pollution resistance.
-            const isCallCallee = node.parent?.type === "CallExpression" &&
+            const isCallCallee =
+              node.parent?.type === "CallExpression" &&
               (node.parent as Deno.lint.CallExpression).callee === node;
 
             if (isCallCallee && METHOD_TARGETS.has(propName)) {
-              report(
-                context,
-                node,
-                MSG.GlobalIntrinsic,
-                HINT.GlobalIntrinsic,
-              );
+              report(context, node, MSG.GlobalIntrinsic, HINT.GlobalIntrinsic);
             }
 
-            const isAssignLeft = node.parent?.type === "AssignmentExpression" &&
+            const isAssignLeft =
+              node.parent?.type === "AssignmentExpression" &&
               (node.parent as Deno.lint.AssignmentExpression).left === node;
 
             if (
@@ -890,12 +857,7 @@ const plugin: Deno.lint.Plugin = {
               !isCallCallee &&
               GETTER_TARGETS.has(propName)
             ) {
-              report(
-                context,
-                node,
-                MSG.GlobalIntrinsic,
-                HINT.GlobalIntrinsic,
-              );
+              report(context, node, MSG.GlobalIntrinsic, HINT.GlobalIntrinsic);
             }
           },
 
@@ -904,8 +866,8 @@ const plugin: Deno.lint.Plugin = {
             if (!parent) return;
 
             // Default parameter object: `o = {}` or `{ o = {} }`
-            const isDefaultObject = parent.type === "AssignmentPattern" &&
-              parent.right === node;
+            const isDefaultObject =
+              parent.type === "AssignmentPattern" && parent.right === node;
 
             if (!isDefaultObject) return;
             if (!insideParam(node)) return;
@@ -923,33 +885,18 @@ const plugin: Deno.lint.Plugin = {
             // use iterator protocol unsafely.
             if (node.parent?.type === "ObjectExpression") return;
             if (node.argument.type === "NewExpression") return;
-            report(
-              context,
-              node,
-              MSG.Iterator,
-              HINT.SafeIterator,
-            );
+            report(context, node, MSG.Iterator, HINT.SafeIterator);
           },
 
           ForOfStatement(node) {
             if (node.right.type === "NewExpression") return;
-            report(
-              context,
-              node.right,
-              MSG.Iterator,
-              HINT.SafeIterator,
-            );
+            report(context, node.right, MSG.Iterator, HINT.SafeIterator);
           },
 
           YieldExpression(node) {
             if (!node.delegate) return;
             if (node.argument?.type === "NewExpression") return;
-            report(
-              context,
-              node,
-              MSG.Iterator,
-              HINT.SafeIterator,
-            );
+            report(context, node, MSG.Iterator, HINT.SafeIterator);
           },
 
           ArrayPattern(node) {
@@ -957,12 +904,7 @@ const plugin: Deno.lint.Plugin = {
             const hasRest = last?.type === "RestElement";
 
             if (!hasRest) {
-              report(
-                context,
-                node,
-                MSG.Iterator,
-                HINT.ObjectPattern,
-              );
+              report(context, node, MSG.Iterator, HINT.ObjectPattern);
               return;
             }
 
@@ -972,21 +914,11 @@ const plugin: Deno.lint.Plugin = {
                 parent.init !== null &&
                 parent.init.type !== "NewExpression"
               ) {
-                report(
-                  context,
-                  parent,
-                  MSG.Iterator,
-                  HINT.SafeIterator,
-                );
+                report(context, parent, MSG.Iterator, HINT.SafeIterator);
               }
             } else if (parent?.type === "AssignmentExpression") {
               if (parent.right.type !== "NewExpression") {
-                report(
-                  context,
-                  parent,
-                  MSG.Iterator,
-                  HINT.SafeIterator,
-                );
+                report(context, parent, MSG.Iterator, HINT.SafeIterator);
               }
             }
             // TODO(petamoriken): Support for deeply nested assignments
@@ -996,34 +928,19 @@ const plugin: Deno.lint.Plugin = {
             if (!("regex" in node) || !node.regex) return;
             // Allowed when passed directly to `new SomeCtor(/re/)`
             if (node.parent?.type === "NewExpression") return;
-            report(
-              context,
-              node,
-              MSG.RegExp,
-              HINT.SafeRegExp,
-            );
+            report(context, node, MSG.RegExp, HINT.SafeRegExp);
           },
 
           BinaryExpression(node) {
             if (node.operator === "instanceof") {
-              report(
-                context,
-                node,
-                MSG.InstanceOf,
-                HINT.InstanceOf,
-              );
+              report(context, node, MSG.InstanceOf, HINT.InstanceOf);
             } else if (
               node.operator === "in" &&
               // Private brand checks (`#brand in obj`) are the safe pattern
               // and must not use ReflectHas/ObjectHasOwn.
               node.left.type !== "PrivateIdentifier"
             ) {
-              report(
-                context,
-                node,
-                MSG.In,
-                HINT.In,
-              );
+              report(context, node, MSG.In, HINT.In);
             }
           },
         };

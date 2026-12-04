@@ -5,9 +5,7 @@
 // @ts-check
 
 import { core, primordials } from "ext:core/mod.js";
-const {
-  isArrayBuffer,
-} = core;
+const { isArrayBuffer } = core;
 const {
   ArrayBuffer,
   ArrayBufferPrototypeGetByteLength,

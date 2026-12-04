@@ -2,10 +2,7 @@
 
 import { core, primordials } from "ext:core/mod.js";
 import { op_fs_events_open, op_fs_events_poll } from "ext:core/ops";
-const {
-  BadResourcePrototype,
-  InterruptedPrototype,
-} = core;
+const { BadResourcePrototype, InterruptedPrototype } = core;
 const {
   ArrayIsArray,
   ObjectFreeze,
@@ -34,9 +31,8 @@ class FsWatcher {
     // `recursive` defaults to true even when other options are provided, so
     // `watchFs(path, { ignore })` keeps watching subdirectories.
     const { recursive = true, ignore } = options;
-    const ignorePaths = ignore === undefined
-      ? []
-      : (ArrayIsArray(ignore) ? ignore : [ignore]);
+    const ignorePaths =
+      ignore === undefined ? [] : ArrayIsArray(ignore) ? ignore : [ignore];
     this.#rid = op_fs_events_open(recursive, ignorePaths, paths);
   }
 

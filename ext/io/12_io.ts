@@ -61,9 +61,9 @@ function write(rid: number, data: Uint8Array): Promise<number> {
 
 const READ_PER_ITER = 64 * 1024; // 64kb
 
-async function readAll(
-  r: { read(p: Uint8Array): Promise<number | null> },
-): Promise<Uint8Array> {
+async function readAll(r: {
+  read(p: Uint8Array): Promise<number | null>;
+}): Promise<Uint8Array> {
   const buffers: Uint8Array[] = [];
 
   while (true) {
@@ -79,9 +79,9 @@ async function readAll(
   return concatBuffers(buffers);
 }
 
-function readAllSync(
-  r: { readSync(p: Uint8Array): number | null },
-): Uint8Array {
+function readAllSync(r: {
+  readSync(p: Uint8Array): number | null;
+}): Uint8Array {
   const buffers: Uint8Array[] = [];
 
   while (true) {
@@ -128,8 +128,7 @@ class Stdin {
   #readable: ReadableStream<Uint8Array> | undefined;
   #opPromise: Promise<number> | undefined;
 
-  constructor() {
-  }
+  constructor() {}
 
   get rid() {
     return this.#rid;
@@ -160,10 +159,7 @@ class Stdin {
     return this.#readable;
   }
 
-  setRaw(
-    mode: boolean,
-    options: { cbreak?: boolean } = EMPTY_OPTIONS,
-  ): void {
+  setRaw(mode: boolean, options: { cbreak?: boolean } = EMPTY_OPTIONS): void {
     const cbreak = !!(options.cbreak ?? false);
     op_set_raw(this.#rid, mode, cbreak);
   }
@@ -191,8 +187,7 @@ class Stdout {
   #rid = STDOUT_RID;
   #writable: WritableStream<Uint8Array> | undefined;
 
-  constructor() {
-  }
+  constructor() {}
 
   get rid() {
     return this.#rid;
@@ -226,8 +221,7 @@ class Stderr {
   #rid = STDERR_RID;
   #writable: WritableStream<Uint8Array> | undefined;
 
-  constructor() {
-  }
+  constructor() {}
 
   get rid() {
     return this.#rid;

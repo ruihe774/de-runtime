@@ -113,7 +113,7 @@ function collect() {
   const tests = [];
   const walk = (dir) => {
     const entries = [...Deno.readDirSync(dir)].sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.name.localeCompare(b.name),
     );
     if (entries.some((e) => e.name === "__test__.jsonc")) {
       const spec = parseJsonc(Deno.readTextFileSync(`${dir}/__test__.jsonc`));
@@ -159,10 +159,11 @@ function makeTest(name, dir, spec) {
     "exitCode",
     "flaky",
   ];
-  const steps = spec.steps ??
-    [Object.fromEntries(
+  const steps = spec.steps ?? [
+    Object.fromEntries(
       stepKeys.filter((k) => k in spec).map((k) => [k, spec[k]]),
-    )];
+    ),
+  ];
   return { name, dir, meta: { ...spec, steps } };
 }
 
@@ -247,7 +248,8 @@ function unsupportedArgs(argv) {
     if (
       name === "--unsafely-ignore-certificate-errors" ||
       arg === "--enable-testing-features-do-not-use"
-    ) continue;
+    )
+      continue;
     if (arg === "--unsafe-proto") continue;
     if (arg.startsWith("--unstable-")) {
       const feature = arg.slice("--unstable-".length);
@@ -273,7 +275,8 @@ const dropped = (a) => a === "--reload" || a.startsWith("--reload=");
 const stepArgv = (step) =>
   (typeof step.args === "string"
     ? step.args.split(/\s+/).filter(Boolean)
-    : step.args).filter((a) => !dropped(a));
+    : step.args
+  ).filter((a) => !dropped(a));
 
 const dirScans = new Map();
 // Features the spec's files rely on: npm:/jsr:/node: specifiers, config files.
@@ -287,8 +290,13 @@ function scanDir(dir) {
         if (e.name === "node_modules") found.config.add("node_modules");
         else walk(path);
       } else if (
-        ["deno.json", "deno.jsonc", "package.json", "deno.lock", ".npmrc"]
-          .includes(e.name)
+        [
+          "deno.json",
+          "deno.jsonc",
+          "package.json",
+          "deno.lock",
+          ".npmrc",
+        ].includes(e.name)
       ) {
         found.config.add(e.name);
       } else if (
@@ -309,19 +317,18 @@ function scanDir(dir) {
 // A reason string if the test cannot run on this runtime.
 function skipReason(test) {
   const { meta, dir } = test;
-  for (
-    const k of [
-      "base",
-      "repeat",
-      "canonicalizedTempDir",
-      "symlinkedTempDir",
-      "variants",
-    ]
-  ) {
+  for (const k of [
+    "base",
+    "repeat",
+    "canonicalizedTempDir",
+    "symlinkedTempDir",
+    "variants",
+  ]) {
     if (
       meta[k] !== undefined &&
       !(k === "variants" && !Object.keys(meta[k]).length)
-    ) return `field ${k}`;
+    )
+      return `field ${k}`;
   }
   let allNoConfig = true;
   for (const step of meta.steps) {
@@ -364,8 +371,11 @@ const IF_CONDITIONS = {
   notMacIntel: os !== "windows" && !macIntel,
   notWindowsArm: !winArm,
   notWindowsArmOrMacIntel: !winArm && !macIntel,
-  notSlowCiShard:
-    !(winArm || macIntel || (isCI && os === "linux" && arch === "x86_64")),
+  notSlowCiShard: !(
+    winArm ||
+    macIntel ||
+    (isCI && os === "linux" && arch === "x86_64")
+  ),
 };
 
 function shouldRun(cond) {
@@ -390,11 +400,11 @@ function copyRecursive(from, to, exclude) {
 
 async function runStep(step, test, ctx) {
   const vars = (s) =>
-    s.replaceAll("$DENO_DIR", ctx.denoDir).replaceAll(
-      "$TESTDATA",
-      `${root}tests/testdata`,
-    )
-      .replaceAll("$TESTS", `${root}tests`).replaceAll("$PWD", ctx.cwd);
+    s
+      .replaceAll("$DENO_DIR", ctx.denoDir)
+      .replaceAll("$TESTDATA", `${root}tests/testdata`)
+      .replaceAll("$TESTS", `${root}tests`)
+      .replaceAll("$PWD", ctx.cwd);
   const cwd = step.cwd ?? test.meta.cwd;
   const dir = cwd ? `${ctx.cwd}/${cwd}` : ctx.cwd;
   const envs = { ...test.meta.envs, ...step.envs };
@@ -406,11 +416,12 @@ async function runStep(step, test, ctx) {
   };
   for (const [k, v] of Object.entries(envs)) env[k] = vars(v);
   const argv = stepArgv(step).map(vars);
-  const input = step.input === undefined
-    ? undefined
-    : step.input.endsWith(".in")
-    ? Deno.readTextFileSync(`${test.dir}/${step.input}`)
-    : step.input;
+  const input =
+    step.input === undefined
+      ? undefined
+      : step.input.endsWith(".in")
+        ? Deno.readTextFileSync(`${test.dir}/${step.input}`)
+        : step.input;
   const timeout = test.meta.timeout ?? 120;
   // One pipe for stdout and stderr, like the Rust runner, so the order is kept. On a
   // timeout the step's whole process group is killed (see runWithTimeout).
@@ -474,7 +485,7 @@ async function runTest(test) {
       copyRecursive(test.dir, ctx.cwd, exclude);
     }
     for (const step of meta.steps.filter((s) => shouldRun(s.if))) {
-      for (let attempt = 1;; attempt++) {
+      for (let attempt = 1; ; attempt++) {
         try {
           await runStep(step, test, ctx);
           break;
@@ -524,14 +535,14 @@ for (const [cap, entry] of Object.entries(expectations.conditional ?? {})) {
 
 const all = collect();
 const selected = all.filter((t) =>
-  opts.filters.every((f) => t.name.includes(f))
+  opts.filters.every((f) => t.name.includes(f)),
 );
 if (selected.length === 0) {
   console.log(
     opts.filters.length
-      ? `no spec name contains ${
-        opts.filters.map((f) => `--filter=${f}`).join(" and ")
-      }`
+      ? `no spec name contains ${opts.filters
+          .map((f) => `--filter=${f}`)
+          .join(" and ")}`
       : `no specs under ${specsRoot}`,
   );
   Deno.exit(1);
@@ -558,7 +569,9 @@ if (opts.server && runnable.length) {
   }
 }
 
-const passed = [], ignored = [], failed = [];
+const passed = [],
+  ignored = [],
+  failed = [];
 let next = 0;
 try {
   await Promise.all(
@@ -585,21 +598,21 @@ const unexpectedPasses = passed.filter((n) => n in known && !isFlaky(n));
 const stale = opts.filters.length
   ? []
   : Object.keys(known).filter((n) => !runnable.some((t) => t.name === n));
-const indent = (s) => s.split("\n").map((l) => `    ${l}`).join("\n");
+const indent = (s) =>
+  s
+    .split("\n")
+    .map((l) => `    ${l}`)
+    .join("\n");
 
-for (
-  const f of (opts.showKnown ? failed : unexpectedFailures).sort((a, b) =>
-    a.name.localeCompare(b.name)
-  )
-) {
+for (const f of (opts.showKnown ? failed : unexpectedFailures).sort((a, b) =>
+  a.name.localeCompare(b.name),
+)) {
   console.log(
-    `FAIL ${f.name}\n${
-      indent(
-        f.error.length > 3000
-          ? f.error.slice(0, 3000) + "\n[TRUNCATED]"
-          : f.error,
-      )
-    }`,
+    `FAIL ${f.name}\n${indent(
+      f.error.length > 3000
+        ? f.error.slice(0, 3000) + "\n[TRUNCATED]"
+        : f.error,
+    )}`,
   );
 }
 for (const n of unexpectedPasses) {
@@ -621,11 +634,9 @@ if (opts.skips) {
   }
 }
 console.log("\nskipped by reason (--skips lists every test):");
-for (
-  const [reason, names] of [...byReason].sort((a, b) =>
-    b[1].length - a[1].length
-  ).slice(0, 25)
-) {
+for (const [reason, names] of [...byReason]
+  .sort((a, b) => b[1].length - a[1].length)
+  .slice(0, 25)) {
   console.log(`  ${String(names.length).padStart(4)}  ${reason}`);
 }
 const knownFailures = failed.length - unexpectedFailures.length;
@@ -640,9 +651,10 @@ if (ran === 0) console.log("no spec ran");
 if (opts.update) {
   const failures = {};
   // keeps the reasons already written; new failures get a TODO
-  for (
-    const n of [...failedNames, ...Object.keys(known).filter(isFlaky)].sort()
-  ) {
+  for (const n of [
+    ...failedNames,
+    ...Object.keys(known).filter(isFlaky),
+  ].sort()) {
     failures[n] = known[n] ?? "TODO: not triaged";
   }
   Deno.writeTextFileSync(
@@ -650,8 +662,9 @@ if (opts.update) {
     JSON.stringify(
       {
         failures,
-        ...(expectations.conditional &&
-          { conditional: expectations.conditional }),
+        ...(expectations.conditional && {
+          conditional: expectations.conditional,
+        }),
       },
       null,
       2,
@@ -661,7 +674,9 @@ if (opts.update) {
   Deno.exit(0);
 }
 Deno.exit(
-  unexpectedFailures.length || unexpectedPasses.length || stale.length ||
+  unexpectedFailures.length ||
+    unexpectedPasses.length ||
+    stale.length ||
     ran === 0
     ? 1
     : 0,

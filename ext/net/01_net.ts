@@ -82,12 +82,15 @@ async function resolveDns(query: string, recordType: string, options?: any) {
       signal[abortSignal.add](abortHandler);
     }
 
-    const res = await op_dns_resolve({
-      cancelRid,
-      query,
-      recordType,
-      options,
-    }, /* useEdns0 */ true);
+    const res = await op_dns_resolve(
+      {
+        cancelRid,
+        query,
+        recordType,
+        options,
+      },
+      /* useEdns0 */ true,
+    );
     return ArrayPrototypeMap(res, (recordWithTtl) => recordWithTtl.data);
   } finally {
     if (cancelRid !== undefined) {
@@ -192,9 +195,8 @@ class Conn {
       streams.readableStreamForRidUnrefableRef(this.#readable);
     }
 
-    SetPrototypeForEach(
-      this.#pendingReadPromises,
-      (promise) => core.refOpPromise(promise),
+    SetPrototypeForEach(this.#pendingReadPromises, (promise) =>
+      core.refOpPromise(promise),
     );
   }
 
@@ -203,9 +205,8 @@ class Conn {
     if (this.#readable) {
       streams.readableStreamForRidUnrefableUnref(this.#readable);
     }
-    SetPrototypeForEach(
-      this.#pendingReadPromises,
-      (promise) => core.unrefOpPromise(promise),
+    SetPrototypeForEach(this.#pendingReadPromises, (promise) =>
+      core.unrefOpPromise(promise),
     );
   }
 
@@ -449,53 +450,23 @@ class DatagramConn {
   }
 
   async joinMulticastV4(addr: string, multiInterface: string) {
-    await op_net_join_multi_v4_udp(
-      this.#rid,
-      addr,
-      multiInterface,
-    );
+    await op_net_join_multi_v4_udp(this.#rid, addr, multiInterface);
 
     return {
-      leave: () =>
-        op_net_leave_multi_v4_udp(
-          this.#rid,
-          addr,
-          multiInterface,
-        ),
+      leave: () => op_net_leave_multi_v4_udp(this.#rid, addr, multiInterface),
       setLoopback: (loopback: boolean) =>
-        op_net_set_multi_loopback_udp(
-          this.#rid,
-          true,
-          loopback,
-        ),
-      setTTL: (ttl: number) =>
-        op_net_set_multi_ttl_udp(
-          this.#rid,
-          ttl,
-        ),
+        op_net_set_multi_loopback_udp(this.#rid, true, loopback),
+      setTTL: (ttl: number) => op_net_set_multi_ttl_udp(this.#rid, ttl),
     };
   }
 
   async joinMulticastV6(addr: string, multiInterface: string) {
-    await op_net_join_multi_v6_udp(
-      this.#rid,
-      addr,
-      multiInterface,
-    );
+    await op_net_join_multi_v6_udp(this.#rid, addr, multiInterface);
 
     return {
-      leave: () =>
-        op_net_leave_multi_v6_udp(
-          this.#rid,
-          addr,
-          multiInterface,
-        ),
+      leave: () => op_net_leave_multi_v6_udp(this.#rid, addr, multiInterface),
       setLoopback: (loopback: boolean) =>
-        op_net_set_multi_loopback_udp(
-          this.#rid,
-          false,
-          loopback,
-        ),
+        op_net_set_multi_loopback_udp(this.#rid, false, loopback),
     };
   }
 
@@ -505,10 +476,7 @@ class DatagramConn {
     let remoteAddr: any;
     switch (this.addr.transport) {
       case "udp": {
-        const promise = op_net_recv_udp(
-          this.#rid,
-          buf,
-        );
+        const promise = op_net_recv_udp(this.#rid, buf);
         this.#promise = promise;
         if (this.#unref) core.unrefOpPromise(promise);
         ({ 0: nread, 1: remoteAddr } = await promise);
@@ -517,10 +485,7 @@ class DatagramConn {
       }
       case "unixpacket": {
         let path: string;
-        ({ 0: nread, 1: path } = await op_net_recv_unixpacket(
-          this.#rid,
-          buf,
-        ));
+        ({ 0: nread, 1: path } = await op_net_recv_unixpacket(this.#rid, buf));
         remoteAddr = { transport: "unixpacket", path };
         break;
       }
@@ -540,11 +505,7 @@ class DatagramConn {
           p,
         );
       case "unixpacket":
-        return await op_net_send_unixpacket(
-          this.#rid,
-          opts.path,
-          p,
-        );
+        return await op_net_send_unixpacket(this.#rid, opts.path, p);
       default:
         throw new Error(`Unsupported transport: ${this.addr.transport}`);
     }
@@ -615,10 +576,11 @@ function listen(args: any) {
       return new Listener(rid, addr, "unix");
     }
     case "vsock": {
-      const { 0: rid, 1: cid, 2: port } = op_net_listen_vsock(
-        args.cid,
-        args.port,
-      );
+      const {
+        0: rid,
+        1: cid,
+        2: port,
+      } = op_net_listen_vsock(args.cid, args.port);
       const addr = {
         transport: "vsock",
         cid,
@@ -708,20 +670,23 @@ async function connect(args: any) {
           signal[abortSignal.add](abortHandler);
         }
 
-        const { 0: rid, 1: localAddr, 2: remoteAddr } =
-          await op_net_connect_tcp(
-            {
-              hostname: args.hostname ?? "127.0.0.1",
-              port,
-            },
-            undefined,
-            cancelRid,
-            {
-              autoSelectFamily: args.autoSelectFamily ?? true,
-              autoSelectFamilyAttemptDelay: args.autoSelectFamilyAttemptDelay ??
-                250,
-            },
-          );
+        const {
+          0: rid,
+          1: localAddr,
+          2: remoteAddr,
+        } = await op_net_connect_tcp(
+          {
+            hostname: args.hostname ?? "127.0.0.1",
+            port,
+          },
+          undefined,
+          cancelRid,
+          {
+            autoSelectFamily: args.autoSelectFamily ?? true,
+            autoSelectFamilyAttemptDelay:
+              args.autoSelectFamilyAttemptDelay ?? 250,
+          },
+        );
         localAddr.transport = "tcp";
         remoteAddr.transport = "tcp";
 
@@ -741,9 +706,11 @@ async function connect(args: any) {
       }
     }
     case "unix": {
-      const { 0: rid, 1: localAddr, 2: remoteAddr } = await op_net_connect_unix(
-        args.path,
-      );
+      const {
+        0: rid,
+        1: localAddr,
+        2: remoteAddr,
+      } = await op_net_connect_unix(args.path);
       return new UnixConn(
         rid,
         { transport: "unix", path: remoteAddr },
@@ -751,8 +718,11 @@ async function connect(args: any) {
       );
     }
     case "vsock": {
-      const { 0: rid, 1: localAddr, 2: remoteAddr } =
-        await op_net_connect_vsock(args.cid, args.port);
+      const {
+        0: rid,
+        1: localAddr,
+        2: remoteAddr,
+      } = await op_net_connect_vsock(args.cid, args.port);
       return new VsockConn(
         rid,
         { transport: "vsock", cid: remoteAddr[0], port: remoteAddr[1] },

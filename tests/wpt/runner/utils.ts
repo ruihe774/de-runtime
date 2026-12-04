@@ -4,8 +4,9 @@
 import { parseArgs } from "@std/cli/parse-args";
 import { fromFileUrl, join, resolve } from "@std/path";
 
-export const ROOT_PATH = fromFileUrl(new URL("../../../", import.meta.url))
-  .replace(/\/$/, "");
+export const ROOT_PATH = fromFileUrl(
+  new URL("../../../", import.meta.url),
+).replace(/\/$/, "");
 const SUITE_PATH = join(ROOT_PATH, "tests/wpt/suite");
 /** Python environment for `wpt serve` / `wpt manifest`, created by `setup`. */
 const VENV_PATH = join(ROOT_PATH, "target/wpt-venv");
@@ -116,9 +117,11 @@ export function getExpectation(): Expectation {
   const expectation: Expectation = {};
   for (const entry of Deno.readDirSync(EXPECTATIONS_DIR)) {
     if (
-      !entry.isFile || !entry.name.endsWith(".json") ||
+      !entry.isFile ||
+      !entry.name.endsWith(".json") ||
       entry.name === "schema.json"
-    ) continue;
+    )
+      continue;
     const suiteName = entry.name.slice(0, -".json".length);
     const text = Deno.readTextFileSync(join(EXPECTATIONS_DIR, entry.name));
     expectation[suiteName] = JSON.parse(text);
@@ -126,10 +129,7 @@ export function getExpectation(): Expectation {
   return expectation;
 }
 
-export function saveExpectation(
-  expectation: Expectation,
-  path?: string,
-) {
+export function saveExpectation(expectation: Expectation, path?: string) {
   if (path) {
     // Write single merged file (used for tmp diff in `run` command)
     Deno.writeTextFileSync(
@@ -200,13 +200,7 @@ export function runPy<T extends Omit<Deno.CommandOptions, "cwd">>(
   options: T,
 ): Deno.ChildProcess {
   if (args[0] === "wpt") {
-    args = [
-      "wpt",
-      "--venv",
-      VENV_PATH,
-      "--skip-venv-setup",
-      ...args.slice(1),
-    ];
+    args = ["wpt", "--venv", VENV_PATH, "--skip-venv-setup", ...args.slice(1)];
   }
   return new Deno.Command(venvPython(), {
     args,
@@ -243,7 +237,9 @@ export async function checkPy3Available() {
         args,
         stdout: "inherit",
         stderr: "inherit",
-      }).output().catch(() => ({ success: false }));
+      })
+        .output()
+        .catch(() => ({ success: false }));
       assert(success, `${cmd} ${args.join(" ")} failed (is uv installed?)`);
     };
     await run("uv", ["venv", "--python", "3.11", VENV_PATH]);
@@ -256,8 +252,9 @@ export async function checkPy3Available() {
       "zstandard",
     ]);
   }
-  const { success, stdout } = await runPy(["--version"], { stdout: "piped" })
-    .output();
+  const { success, stdout } = await runPy(["--version"], {
+    stdout: "piped",
+  }).output();
   assert(success, "failed to run python --version");
   const output = new TextDecoder().decode(stdout);
   assert(
@@ -280,39 +277,41 @@ export function escapeLoneSurrogates(input: string | null): string | null {
 
 export async function generateRunInfo(): Promise<unknown> {
   const oses: Record<string, string> = {
-    "windows": "win",
-    "darwin": "mac",
-    "linux": "linux",
-    "freebsd": "freebsd",
-    "openbsd": "openbsd",
+    windows: "win",
+    darwin: "mac",
+    linux: "linux",
+    freebsd: "freebsd",
+    openbsd: "openbsd",
   };
   // tests/wpt/suite/VERSION: "<url> <commit>"
-  const revision = Deno.readTextFileSync(join(SUITE_PATH, "VERSION")).trim()
-    .split(" ").pop()!;
+  const revision = Deno.readTextFileSync(join(SUITE_PATH, "VERSION"))
+    .trim()
+    .split(" ")
+    .pop()!;
   const proc2 = await new Deno.Command(denoBinary(), {
     args: ["eval", "console.log(JSON.stringify(Deno.version))"],
     cwd: SUITE_PATH,
   }).output();
   const version = JSON.parse(new TextDecoder().decode(proc2.stdout));
   const runInfo = {
-    "os": oses[Deno.build.os],
-    "processor": Deno.build.arch,
-    "version": "unknown",
-    "os_version": "unknown",
-    "bits": 64,
-    "has_sandbox": true,
-    "webrender": false,
-    "automation": false,
-    "linux_distro": "unknown",
-    "revision": revision,
-    "python_version": 3,
-    "product": "de-runtime",
-    "debug": false,
-    "browser_version": version.deno,
-    "browser_channel": version.deno.includes("+") ? "canary" : "stable",
-    "verify": false,
-    "wasm": false,
-    "headless": true,
+    os: oses[Deno.build.os],
+    processor: Deno.build.arch,
+    version: "unknown",
+    os_version: "unknown",
+    bits: 64,
+    has_sandbox: true,
+    webrender: false,
+    automation: false,
+    linux_distro: "unknown",
+    revision: revision,
+    python_version: 3,
+    product: "de-runtime",
+    debug: false,
+    browser_version: version.deno,
+    browser_channel: version.deno.includes("+") ? "canary" : "stable",
+    verify: false,
+    wasm: false,
+    headless: true,
   };
   return runInfo;
 }

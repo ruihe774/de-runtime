@@ -32,13 +32,13 @@ const connect = (p) => async () => {
 if (mode === "deny-net") {
   // read/write granted, net denied: both directions must be refused.
   assert(code(listen(path)) === "NotCapable", "listen must be denied");
-  assert(await connect(path)() === "NotCapable", "connect must be denied");
+  assert((await connect(path)()) === "NotCapable", "connect must be denied");
   assert(
     code(listen(`\0de-unix-net-perm-${tag}`)) === "NotCapable",
     "abstract listen must be denied",
   );
   assert(
-    await connect(`\0de-unix-net-perm-${tag}`)() === "NotCapable",
+    (await connect(`\0de-unix-net-perm-${tag}`)()) === "NotCapable",
     "abstract connect must be denied",
   );
 } else if (mode === "no-perms") {

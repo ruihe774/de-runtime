@@ -14,15 +14,13 @@ if (total < 12 * GB) {
   const out = await new Deno.Command(Deno.execPath(), {
     args: ["eval", "--v8-flags=--expose-gc,--trace-gc-verbose", script],
   }).output();
-  const trace = new TextDecoder().decode(out.stdout) +
-    new TextDecoder().decode(out.stderr);
+  const trace =
+    new TextDecoder().decode(out.stdout) + new TextDecoder().decode(out.stderr);
   // [pid:isolate] Memory allocator, used: N KB, available: N KB
   const available = new Map();
-  for (
-    const [, isolate, kb] of trace.matchAll(
-      /\[\d+:(0x[0-9a-f]+)\] Memory allocator,\s+used:\s+\d+ KB, available:\s+(\d+) KB/g,
-    )
-  ) {
+  for (const [, isolate, kb] of trace.matchAll(
+    /\[\d+:(0x[0-9a-f]+)\] Memory allocator,\s+used:\s+\d+ KB, available:\s+(\d+) KB/g,
+  )) {
     available.set(isolate, Math.max(available.get(isolate) ?? 0, Number(kb)));
   }
   const small = [...available.values()].filter((kb) => kb * 1024 < 2 * GB);

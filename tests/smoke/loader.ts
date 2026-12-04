@@ -55,10 +55,7 @@ assertEquals(
 // A 404 is "Module not found", like a missing local module.
 let notFound = "";
 await import(`${base}/missing.js`).catch((e) => (notFound = String(e)));
-assertEquals(
-  notFound,
-  `TypeError: Module not found "${base}/missing.js".`,
-);
+assertEquals(notFound, `TypeError: Module not found "${base}/missing.js".`);
 
 let error = "";
 await import(`${base}/page.html`).catch((e) => (error = String(e)));
@@ -76,9 +73,9 @@ assertEquals(
 );
 // `bytes` needs --unstable-raw-imports.
 let bytesError = "";
-await import(textUrl, { with: { type: "bytes" } }).catch((
-  e,
-) => (bytesError = String(e)));
+await import(textUrl, { with: { type: "bytes" } }).catch(
+  (e) => (bytesError = String(e)),
+);
 assert(bytesError.includes("not a valid module type"), bytesError);
 
 Deno.removeSync(dir, { recursive: true });

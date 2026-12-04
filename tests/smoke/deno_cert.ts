@@ -19,8 +19,8 @@ const server = Deno.serve(
   (req) =>
     new URL(req.url).pathname === "/mod.js"
       ? new Response("export default 'import ok';", {
-        headers: { "content-type": "text/javascript" },
-      })
+          headers: { "content-type": "text/javascript" },
+        })
       : new Response("fetch ok"),
 );
 const origin = `https://localhost:${server.addr.port}`;

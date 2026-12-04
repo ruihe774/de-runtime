@@ -56,20 +56,19 @@ function now() {
   return hr[0]! * 1000 + hr[1]! / 1e6;
 }
 
-webidl.converters["PerformanceMarkOptions"] = webidl
-  .createDictionaryConverter(
-    "PerformanceMarkOptions",
-    [
-      {
-        key: "detail",
-        converter: webidl.converters.any,
-      },
-      {
-        key: "startTime",
-        converter: webidl.converters.DOMHighResTimeStamp,
-      },
-    ],
-  );
+webidl.converters["PerformanceMarkOptions"] = webidl.createDictionaryConverter(
+  "PerformanceMarkOptions",
+  [
+    {
+      key: "detail",
+      converter: webidl.converters.any,
+    },
+    {
+      key: "startTime",
+      converter: webidl.converters.DOMHighResTimeStamp,
+    },
+  ],
+);
 
 webidl.converters["DOMString or DOMHighResTimeStamp"] = (
   V: any,
@@ -83,28 +82,25 @@ webidl.converters["DOMString or DOMHighResTimeStamp"] = (
   return webidl.converters.DOMString(V, prefix, context, opts);
 };
 
-webidl.converters["PerformanceMeasureOptions"] = webidl
-  .createDictionaryConverter(
-    "PerformanceMeasureOptions",
-    [
-      {
-        key: "detail",
-        converter: webidl.converters.any,
-      },
-      {
-        key: "start",
-        converter: webidl.converters["DOMString or DOMHighResTimeStamp"],
-      },
-      {
-        key: "duration",
-        converter: webidl.converters.DOMHighResTimeStamp,
-      },
-      {
-        key: "end",
-        converter: webidl.converters["DOMString or DOMHighResTimeStamp"],
-      },
-    ],
-  );
+webidl.converters["PerformanceMeasureOptions"] =
+  webidl.createDictionaryConverter("PerformanceMeasureOptions", [
+    {
+      key: "detail",
+      converter: webidl.converters.any,
+    },
+    {
+      key: "start",
+      converter: webidl.converters["DOMString or DOMHighResTimeStamp"],
+    },
+    {
+      key: "duration",
+      converter: webidl.converters.DOMHighResTimeStamp,
+    },
+    {
+      key: "end",
+      converter: webidl.converters["DOMString or DOMHighResTimeStamp"],
+    },
+  ]);
 
 webidl.converters["DOMString or PerformanceMeasureOptions"] = (
   V: any,
@@ -140,10 +136,7 @@ function convertMarkToTimestamp(mark: string | number): number {
   if (typeof mark === "string") {
     const entry = findMostRecent(mark, "mark");
     if (!entry) {
-      throw new DOMException(
-        `Cannot find mark: "${mark}"`,
-        "SyntaxError",
-      );
+      throw new DOMException(`Cannot find mark: "${mark}"`, "SyntaxError");
     }
     return entry.startTime;
   }
@@ -153,10 +146,7 @@ function convertMarkToTimestamp(mark: string | number): number {
   return mark;
 }
 
-function filterByNameType(
-  name?: string,
-  type?: string,
-) {
+function filterByNameType(name?: string, type?: string) {
   return ArrayPrototypeFilter(
     performanceEntries,
     (entry) =>
@@ -243,16 +233,8 @@ class PerformanceEntry {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: ObjectPrototypeIsPrototypeOf(
-          PerformanceEntryPrototype,
-          this,
-        ),
-        keys: [
-          "name",
-          "entryType",
-          "startTime",
-          "duration",
-        ],
+        evaluate: ObjectPrototypeIsPrototypeOf(PerformanceEntryPrototype, this),
+        keys: ["name", "entryType", "startTime", "duration"],
       }),
       inspectOptions,
     );
@@ -278,10 +260,7 @@ class PerformanceMark extends PerformanceEntry {
     return "mark";
   }
 
-  constructor(
-    name: string,
-    options: any = undefined,
-  ) {
+  constructor(name: string, options: any = undefined) {
     const prefix = "Failed to construct 'PerformanceMark'";
     webidl.requiredArguments(arguments.length, 1, prefix);
 
@@ -324,13 +303,7 @@ class PerformanceMark extends PerformanceEntry {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(PerformanceMarkPrototype, this),
-        keys: [
-          "name",
-          "entryType",
-          "startTime",
-          "duration",
-          "detail",
-        ],
+        keys: ["name", "entryType", "startTime", "duration", "detail"],
       }),
       inspectOptions,
     );
@@ -389,13 +362,7 @@ class PerformanceMeasure extends PerformanceEntry {
           PerformanceMeasurePrototype,
           this,
         ),
-        keys: [
-          "name",
-          "entryType",
-          "startTime",
-          "duration",
-          "detail",
-        ],
+        keys: ["name", "entryType", "startTime", "duration", "detail"],
       }),
       inspectOptions,
     );
@@ -565,10 +532,8 @@ class PerformanceObserver {
       if (!ArrayIsArray(entryTypes)) {
         throw new TypeError(`${prefix}: 'entryTypes' must be an array.`);
       }
-      types = ArrayPrototypeFilter(
-        entryTypes,
-        (t) =>
-          ArrayPrototypeIncludes(PerformanceObserver.supportedEntryTypes, t),
+      types = ArrayPrototypeFilter(entryTypes, (t) =>
+        ArrayPrototypeIncludes(PerformanceObserver.supportedEntryTypes, t),
       );
       if (types.length === 0) {
         return;
@@ -710,10 +675,7 @@ class Performance extends EventTarget {
     return filterByNameType();
   }
 
-  getEntriesByName(
-    name: string,
-    type: string | undefined = undefined,
-  ) {
+  getEntriesByName(name: string, type: string | undefined = undefined) {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'getEntriesByName' on 'Performance'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -737,10 +699,7 @@ class Performance extends EventTarget {
     return filterByNameType(undefined, type);
   }
 
-  mark(
-    markName: string,
-    markOptions: any = undefined,
-  ) {
+  mark(markName: string, markOptions: any = undefined) {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'mark' on 'Performance'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -777,19 +736,17 @@ class Performance extends EventTarget {
       "Argument 1",
     );
 
-    startOrMeasureOptions = webidl.converters
-      ["DOMString or PerformanceMeasureOptions"](
-        startOrMeasureOptions,
-        prefix,
-        "Argument 2",
-      );
+    startOrMeasureOptions = webidl.converters[
+      "DOMString or PerformanceMeasureOptions"
+    ](startOrMeasureOptions, prefix, "Argument 2");
 
     if (endMark !== undefined) {
       endMark = webidl.converters.DOMString(endMark, prefix, "Argument 3");
     }
 
     if (
-      startOrMeasureOptions && typeof startOrMeasureOptions === "object" &&
+      startOrMeasureOptions &&
+      typeof startOrMeasureOptions === "object" &&
       ObjectKeys(startOrMeasureOptions).length > 0
     ) {
       if (endMark) {
@@ -848,7 +805,7 @@ class Performance extends EventTarget {
       startTime,
       endTime - startTime,
       typeof startOrMeasureOptions === "object"
-        ? startOrMeasureOptions.detail ?? null
+        ? (startOrMeasureOptions.detail ?? null)
         : null,
       illegalConstructorKey,
     );

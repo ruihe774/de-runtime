@@ -57,9 +57,7 @@
   "conditional": {
     "vsock": {
       "reason": "needs vsock loopback (the vsock_loopback kernel module); GitHub-hosted runners have none and connecting fails with ENETUNREACH",
-      "tests": [
-        "run/all_proxy"
-      ]
+      "tests": ["run/all_proxy"]
     }
   }
 }

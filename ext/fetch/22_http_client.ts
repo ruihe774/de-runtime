@@ -91,9 +91,9 @@ function createHttpClient(options: HttpClientOptions) {
         }
         default: {
           throw new TypeError(
-            `Invalid value for 'proxy.transport' option: ${
-              JSONStringify(proxy.transport)
-            }`,
+            `Invalid value for 'proxy.transport' option: ${JSONStringify(
+              proxy.transport,
+            )}`,
           );
         }
       }
@@ -102,12 +102,7 @@ function createHttpClient(options: HttpClientOptions) {
     }
   }
   const keyPair = loadTlsKeyPair("Deno.createHttpClient", options);
-  return new HttpClient(
-    op_fetch_custom_client(
-      options,
-      keyPair,
-    ),
-  );
+  return new HttpClient(op_fetch_custom_client(options, keyPair));
 }
 
 class HttpClient {

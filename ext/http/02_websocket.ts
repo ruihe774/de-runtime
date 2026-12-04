@@ -52,8 +52,7 @@ function upgradeWebSocket(
     inner._throwIfUpgraded();
   }
   const upgrade = request.headers.get("upgrade");
-  const upgradeHasWebSocketOption = upgrade !== null &&
-    websocketCvf(upgrade);
+  const upgradeHasWebSocketOption = upgrade !== null && websocketCvf(upgrade);
   if (!upgradeHasWebSocketOption) {
     throw new TypeError(
       "Invalid Header: 'upgrade' header must contain 'websocket'",
@@ -61,8 +60,8 @@ function upgradeWebSocket(
   }
 
   const connection = request.headers.get("connection");
-  const connectionHasUpgradeOption = connection !== null &&
-    upgradeCvf(connection);
+  const connectionHasUpgradeOption =
+    connection !== null && upgradeCvf(connection);
   if (!connectionHasUpgradeOption) {
     throw new TypeError(
       "Invalid Header: 'connection' header must contain 'Upgrade'",
@@ -137,9 +136,8 @@ function upgradeWebSocket(
 
         socket[_eventLoop]();
         if (socket[_idleTimeoutDuration]) {
-          socket.addEventListener(
-            "close",
-            () => clearTimeout(socket[_idleTimeoutTimeout]),
+          socket.addEventListener("close", () =>
+            clearTimeout(socket[_idleTimeoutTimeout]),
           );
         }
         socket[_serverHandleIdleTimeout]();
@@ -169,10 +167,7 @@ const commaCharCode = StringPrototypeCharCodeAt(",", 0);
  */
 function buildCaseInsensitiveCommaValueFinder(checkText: string) {
   const charCodes = ArrayPrototypeMap(
-    (StringPrototypeSplit as any)(
-      StringPrototypeToLowerCase(checkText),
-      "",
-    ),
+    (StringPrototypeSplit as any)(StringPrototypeToLowerCase(checkText), ""),
     (c: string) => [
       StringPrototypeCharCodeAt(c, 0),
       StringPrototypeCharCodeAt(StringPrototypeToUpperCase(c), 0),

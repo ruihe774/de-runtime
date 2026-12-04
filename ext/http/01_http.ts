@@ -13,11 +13,7 @@ import {
   op_http_write_headers,
   op_http_write_resource,
 } from "ext:core/ops";
-const {
-  BadResourcePrototype,
-  InterruptedPrototype,
-  internalRidSymbol,
-} = core;
+const { BadResourcePrototype, InterruptedPrototype, internalRidSymbol } = core;
 const {
   ObjectPrototypeIsPrototypeOf,
   SafeSet,
@@ -114,8 +110,12 @@ class HttpConn {
       return null;
     }
 
-    const { 0: readStreamRid, 1: writeStreamRid, 2: method, 3: url } =
-      nextRequest;
+    const {
+      0: readStreamRid,
+      1: writeStreamRid,
+      2: method,
+      3: url,
+    } = nextRequest;
     SetPrototypeAdd(this.#managedResources, readStreamRid);
     SetPrototypeAdd(this.#managedResources, writeStreamRid);
 
@@ -135,10 +135,7 @@ class HttpConn {
       body !== null ? new InnerBody(body) : null,
       false,
     );
-    const request = fromInnerRequest(
-      innerRequest,
-      "immutable",
-    );
+    const request = fromInnerRequest(innerRequest, "immutable");
 
     const respondWith = createRespondWith(
       this,
@@ -192,7 +189,7 @@ function createRespondWith(
   return async function respondWith(resp: any) {
     try {
       resp = await resp;
-      if (!(ObjectPrototypeIsPrototypeOf(ResponsePrototype, resp))) {
+      if (!ObjectPrototypeIsPrototypeOf(ResponsePrototype, resp)) {
         throw new TypeError(
           "First argument to 'respondWith' must be a Response or a promise resolving to a Response",
         );
@@ -227,10 +224,7 @@ function createRespondWith(
         ) {
           if (
             innerResp.body.length === null ||
-            ObjectPrototypeIsPrototypeOf(
-              BlobPrototype,
-              innerResp.body.source,
-            )
+            ObjectPrototypeIsPrototypeOf(BlobPrototype, innerResp.body.source)
           ) {
             respBody = innerResp.body.stream;
           } else {
@@ -296,10 +290,7 @@ function createRespondWith(
           }
           reader = respBody.getReader(); // Acquire JS lock.
           try {
-            await op_http_write_resource(
-              writeStreamRid,
-              resourceBacking.rid,
-            );
+            await op_http_write_resource(writeStreamRid, resourceBacking.rid);
             releaseReadableStreamResourceBacking(respBody, resourceBacking);
             readableStreamClose(respBody); // Release JS lock.
             success = true;
@@ -367,9 +358,7 @@ function createRespondWith(
           _serverHandleIdleTimeout,
           SERVER,
         } = webSocketMod;
-        const wsRid = await op_http_upgrade_websocket(
-          readStreamRid,
-        );
+        const wsRid = await op_http_upgrade_websocket(readStreamRid);
         ws[_rid] = wsRid;
         ws[_protocol] = resp.headers.get("sec-websocket-protocol");
 
@@ -382,9 +371,8 @@ function createRespondWith(
 
         ws[_eventLoop]();
         if (ws[_idleTimeoutDuration]) {
-          ws.addEventListener(
-            "close",
-            () => clearTimeout(ws[_idleTimeoutTimeout]),
+          ws.addEventListener("close", () =>
+            clearTimeout(ws[_idleTimeoutTimeout]),
           );
         }
         ws[_serverHandleIdleTimeout]();

@@ -4,6 +4,5 @@ new Deno.Command("sleep", {
   args: ["29.518"],
   stdout: "inherit",
   stderr: "inherit",
-})
-  .spawn();
+}).spawn();
 await new Promise(() => {});

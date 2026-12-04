@@ -75,21 +75,21 @@ function encodeVarint(x: number | bigint): Uint8Array {
     return new Uint8Array([Number(x)]);
   }
   if (x < 2n ** 14n) {
-    const s = Number(0b01n << 14n | x);
+    const s = Number((0b01n << 14n) | x);
     const a = new Uint8Array(2);
     const v = new DataView(TypedArrayPrototypeGetBuffer(a));
     DataViewPrototypeSetUint16(v, 0, s, false);
     return a;
   }
   if (x < 2n ** 30n) {
-    const s = Number(0b10n << 30n | x);
+    const s = Number((0b10n << 30n) | x);
     const a = new Uint8Array(4);
     const v = new DataView(TypedArrayPrototypeGetBuffer(a));
     DataViewPrototypeSetUint32(v, 0, s, false);
     return a;
   }
   if (x < 2n ** 62n) {
-    const s = 0b11n << 62n | x;
+    const s = (0b11n << 62n) | x;
     const a = new Uint8Array(8);
     const v = new DataView(TypedArrayPrototypeGetBuffer(a));
     DataViewPrototypeSetBigUint64(v, 0, s, false);
@@ -110,15 +110,15 @@ function decodeVarint(data: Uint8Array): bigint {
       return BigInt(data[0]!);
     case 0b01: {
       const v = DataViewPrototypeGetUint16(view, 0, false);
-      return BigInt(v) & ((2n ** 14n) - 1n);
+      return BigInt(v) & (2n ** 14n - 1n);
     }
     case 0b10: {
       const v = DataViewPrototypeGetUint32(view, 0, false);
-      return BigInt(v) & ((2n ** 30n) - 1n);
+      return BigInt(v) & (2n ** 30n - 1n);
     }
     case 0b11: {
       const v = DataViewPrototypeGetBigUint64(view, 0, false);
-      return v & ((2n ** 62n) - 1n);
+      return v & (2n ** 62n - 1n);
     }
     default:
       throw new RangeError();
@@ -268,9 +268,13 @@ class WebTransport {
       illegalConstructorKey,
       promise,
     );
-    this.#ready = PromisePrototypeThen(promise, () => undefined, (e: any) => {
-      throw new WebTransportError(e.message);
-    }) as Promise<undefined>;
+    this.#ready = PromisePrototypeThen(
+      promise,
+      () => undefined,
+      (e: any) => {
+        throw new WebTransportError(e.message);
+      },
+    ) as Promise<undefined>;
   }
 
   getStats() {
@@ -470,9 +474,7 @@ class WebTransport {
                 case UNI_WEBTRANSPORT: {
                   const sid = await readVarint(reader);
                   if (sid === sessionId) {
-                    controller.enqueue(
-                      readableStream(stream),
-                    );
+                    controller.enqueue(readableStream(stream));
                   }
                   break;
                 }
@@ -925,60 +927,63 @@ class WebTransportDatagramDuplexStream {
   get readable() {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     if (!this.#readable) {
-      this.#readable = new ReadableStream({
-        type: "bytes",
-        start: (controller: any) => {
-          PromisePrototypeThen(
-            PromisePrototypeThen(this.#promise, ({ conn }) => conn.closed),
-            () => {
-              try {
-                controller.close();
-              } catch {
-                // nothing
-              }
-            },
-            () => {
-              try {
-                controller.close();
-              } catch {
-                // nothing
-              }
-            },
-          );
-          this.#readableController = controller;
-        },
-        pull: (controller: any) => {
-          assert(this.#incomingDatagramsPullPromise === null);
-          const queue = this.#incomingDatagramsQueue;
-          if (queue.length === 0) {
-            // deno-lint-ignore deno-internal/prefer-primordials
-            this.#incomingDatagramsPullPromise = Promise.withResolvers();
-            return this.#incomingDatagramsPullPromise.promise;
-          }
-          const { datagram } = ArrayPrototypeShift(queue);
-          if (controller.byobRequest) {
-            const view = controller.byobRequest.view;
-            if (
-              ObjectPrototypeIsPrototypeOf(DataViewPrototype, view) ||
-              TypedArrayPrototypeGetLength(view) < datagram.length
-            ) {
-              return PromiseReject(
-                new RangeError("BYOB view is not large enough for datagram"),
-              );
+      this.#readable = new ReadableStream(
+        {
+          type: "bytes",
+          start: (controller: any) => {
+            PromisePrototypeThen(
+              PromisePrototypeThen(this.#promise, ({ conn }) => conn.closed),
+              () => {
+                try {
+                  controller.close();
+                } catch {
+                  // nothing
+                }
+              },
+              () => {
+                try {
+                  controller.close();
+                } catch {
+                  // nothing
+                }
+              },
+            );
+            this.#readableController = controller;
+          },
+          pull: (controller: any) => {
+            assert(this.#incomingDatagramsPullPromise === null);
+            const queue = this.#incomingDatagramsQueue;
+            if (queue.length === 0) {
+              // deno-lint-ignore deno-internal/prefer-primordials
+              this.#incomingDatagramsPullPromise = Promise.withResolvers();
+              return this.#incomingDatagramsPullPromise.promise;
             }
-            if (view.constructor.BYTES_PER_ELEMENT !== 1) {
-              return PromiseReject(
-                new TypeError("BYOB view must be Uint8Array"),
-              );
+            const { datagram } = ArrayPrototypeShift(queue);
+            if (controller.byobRequest) {
+              const view = controller.byobRequest.view;
+              if (
+                ObjectPrototypeIsPrototypeOf(DataViewPrototype, view) ||
+                TypedArrayPrototypeGetLength(view) < datagram.length
+              ) {
+                return PromiseReject(
+                  new RangeError("BYOB view is not large enough for datagram"),
+                );
+              }
+              if (view.constructor.BYTES_PER_ELEMENT !== 1) {
+                return PromiseReject(
+                  new TypeError("BYOB view must be Uint8Array"),
+                );
+              }
+              view.set(datagram);
+              controller.byobRequest.respond(datagram.length);
+            } else {
+              controller.enqueue(datagram);
             }
-            view.set(datagram);
-            controller.byobRequest.respond(datagram.length);
-          } else {
-            controller.enqueue(datagram);
-          }
-          return PromiseResolve(undefined);
+            return PromiseResolve(undefined);
+          },
         },
-      }, { highWaterMark: 0 });
+        { highWaterMark: 0 },
+      );
     }
     return this.#readable;
   }
@@ -988,10 +993,10 @@ class WebTransportDatagramDuplexStream {
     if (!this.#writable) {
       this.#writable = new WritableStream({
         write: (data: any) => {
-          if (
-            !(ObjectPrototypeIsPrototypeOf(ArrayBufferPrototype, data) ||
-              ArrayBufferIsView(data))
-          ) {
+          if (!(
+            ObjectPrototypeIsPrototypeOf(ArrayBufferPrototype, data) ||
+            ArrayBufferIsView(data)
+          )) {
             return PromiseReject(new TypeError("Invalid BYOB view"));
           }
           if (data.length > this.maxDatagramSize) {
@@ -1087,8 +1092,8 @@ webidl.converters.WebTransportSendGroup = webidl.createInterfaceConverter(
   WebTransportSendGroupPrototype,
 );
 
-webidl.converters.WebTransportSendStreamOptions = webidl
-  .createDictionaryConverter("WebTransportSendStreamOptions", [
+webidl.converters.WebTransportSendStreamOptions =
+  webidl.createDictionaryConverter("WebTransportSendStreamOptions", [
     {
       key: "sendGroup",
       converter: webidl.converters.WebTransportSendGroup,
@@ -1135,20 +1140,17 @@ webidl.converters.WebTransportHash = webidl.createDictionaryConverter(
   ],
 );
 
-webidl.converters["sequence<WebTransportHash>"] = webidl
-  .createSequenceConverter(webidl.converters.WebTransportHash);
+webidl.converters["sequence<WebTransportHash>"] =
+  webidl.createSequenceConverter(webidl.converters.WebTransportHash);
 
 webidl.converters.WebTransportCongestionControl = webidl.createEnumConverter(
   "WebTransportCongestionControl",
-  [
-    "default",
-    "throughput",
-    "low-latency",
-  ],
+  ["default", "throughput", "low-latency"],
 );
 
-webidl.converters.WebTransportOptions = webidl
-  .createDictionaryConverter("WebTransportOptions", [
+webidl.converters.WebTransportOptions = webidl.createDictionaryConverter(
+  "WebTransportOptions",
+  [
     {
       key: "allowPooling",
       converter: webidl.converters.boolean,
@@ -1183,7 +1185,8 @@ webidl.converters.WebTransportOptions = webidl
       converter: webidl.converters["sequence<DOMString>"],
       defaultValue: [],
     },
-  ]);
+  ],
+);
 
 webidl.converters.WebTransportErrorSource = webidl.createEnumConverter(
   "WebTransportErrorSource",

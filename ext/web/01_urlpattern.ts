@@ -352,9 +352,10 @@ class URLPattern {
       baseURL = webidl.converters.USVString(baseURL, prefix, "Argument 2");
     }
 
-    const values = baseURL === undefined
-      ? matchInputCache.getOrInsert(input, processMatchInputCached)
-      : processMatchInput(input, baseURL);
+    const values =
+      baseURL === undefined
+        ? matchInputCache.getOrInsert(input, processMatchInputCached)
+        : processMatchInput(input, baseURL);
     if (values === null) return false;
 
     const components = this[_components];
@@ -380,10 +381,7 @@ class URLPattern {
    * @param {string} [baseURL]
    * @returns {URLPatternResult | null}
    */
-  exec(
-    input: URLPatternInput,
-    baseURL: string | undefined = undefined,
-  ) {
+  exec(input: URLPatternInput, baseURL: string | undefined = undefined) {
     webidl.assertBranded(this, URLPatternPrototype);
     const prefix = "Failed to execute 'exec' on 'URLPattern'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -392,9 +390,10 @@ class URLPattern {
       baseURL = webidl.converters.USVString(baseURL, prefix, "Argument 2");
     }
 
-    const values = baseURL === undefined
-      ? matchInputCache.getOrInsert(input, processMatchInputCached)
-      : processMatchInput(input, baseURL);
+    const values =
+      baseURL === undefined
+        ? matchInputCache.getOrInsert(input, processMatchInputCached)
+        : processMatchInput(input, baseURL);
     if (values === null) {
       return null;
     }
@@ -412,10 +411,10 @@ class URLPattern {
       const key = COMPONENTS_KEYS[i];
       const component = components[i]!;
 
-      const res = resultByKey[key!] ??= {
+      const res = (resultByKey[key!] ??= {
         input: values[i],
         groups: component.regexpString === "^(.*)$" ? { "0": values[i] } : {},
-      };
+      });
 
       switch (component.regexpString) {
         case "^$":
@@ -445,9 +444,10 @@ class URLPattern {
 
     // Reconstruct inputs from the original arguments (the op no longer
     // returns them -- they were a pass-through of the caller's arguments).
-    result.inputs[0] = typeof input === "string"
-      ? input
-      : ObjectAssign(ObjectCreate(null), input);
+    result.inputs[0] =
+      typeof input === "string"
+        ? input
+        : ObjectAssign(ObjectCreate(null), input);
     if (baseURL !== undefined) ArrayPrototypePush(result.inputs, baseURL);
 
     this.#reusedResult = undefined;
@@ -482,8 +482,9 @@ class URLPattern {
 webidl.configureInterface(URLPattern);
 const URLPatternPrototype = URLPattern.prototype;
 
-webidl.converters.URLPatternInit = webidl
-  .createDictionaryConverter("URLPatternInit", [
+webidl.converters.URLPatternInit = webidl.createDictionaryConverter(
+  "URLPatternInit",
+  [
     { key: "protocol", converter: webidl.converters.USVString },
     { key: "username", converter: webidl.converters.USVString },
     { key: "password", converter: webidl.converters.USVString },
@@ -493,7 +494,8 @@ webidl.converters.URLPatternInit = webidl
     { key: "search", converter: webidl.converters.USVString },
     { key: "hash", converter: webidl.converters.USVString },
     { key: "baseURL", converter: webidl.converters.USVString },
-  ]);
+  ],
+);
 
 webidl.converters["URLPatternInput"] = (
   // deno-lint-ignore no-explicit-any
@@ -509,13 +511,15 @@ webidl.converters["URLPatternInput"] = (
   return webidl.converters.USVString(V, prefix, context, opts);
 };
 
-webidl.converters.URLPatternOptions = webidl
-  .createDictionaryConverter("URLPatternOptions", [
+webidl.converters.URLPatternOptions = webidl.createDictionaryConverter(
+  "URLPatternOptions",
+  [
     {
       key: "ignoreCase",
       converter: webidl.converters.boolean,
       defaultValue: false,
     },
-  ]);
+  ],
+);
 
 export { URLPattern, urlPatternSettings };

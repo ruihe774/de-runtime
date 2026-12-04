@@ -5,28 +5,26 @@
 import { assert, assertEquals } from "./assert.ts";
 
 // Classes: writable, non-enumerable, configurable data properties.
-for (
-  const name of [
-    "Request",
-    "Response",
-    "Headers",
-    "FormData",
-    "ReadableStream",
-    "WritableStream",
-    "TransformStream",
-    "CompressionStream",
-    "TextEncoder",
-    "TextDecoder",
-    "URLPattern",
-    "FileReader",
-    "BroadcastChannel",
-    "WebSocket",
-    "ImageData",
-    "DOMMatrix",
-    "DOMRect",
-    "LockManager",
-  ]
-) {
+for (const name of [
+  "Request",
+  "Response",
+  "Headers",
+  "FormData",
+  "ReadableStream",
+  "WritableStream",
+  "TransformStream",
+  "CompressionStream",
+  "TextEncoder",
+  "TextDecoder",
+  "URLPattern",
+  "FileReader",
+  "BroadcastChannel",
+  "WebSocket",
+  "ImageData",
+  "DOMMatrix",
+  "DOMRect",
+  "LockManager",
+]) {
   const d = Object.getOwnPropertyDescriptor(globalThis, name);
   assert(d !== undefined, `${name} is missing`);
   assert("value" in d, `${name} should be a data property`);
@@ -38,31 +36,33 @@ for (
 }
 
 // Functions.
-for (
-  const name of [
-    "fetch",
-    "atob",
-    "btoa",
-    "alert",
-    "confirm",
-    "prompt",
-    "EventSource",
-  ]
-) {
+for (const name of [
+  "fetch",
+  "atob",
+  "btoa",
+  "alert",
+  "confirm",
+  "prompt",
+  "EventSource",
+]) {
   const d = Object.getOwnPropertyDescriptor(globalThis, name);
   assert(d !== undefined && "value" in d, `${name} should be a data property`);
-  assertEquals([typeof d.value, d.writable, d.configurable], [
-    "function",
-    true,
-    true,
-  ], name);
+  assertEquals(
+    [typeof d.value, d.writable, d.configurable],
+    ["function", true, true],
+    name,
+  );
 }
 assertEquals([fetch.name, fetch.length], ["fetch", 1]);
 
 // Deno namespace.
-for (
-  const name of ["serve", "serveHttp", "upgradeWebSocket", "Command", "spawn"]
-) {
+for (const name of [
+  "serve",
+  "serveHttp",
+  "upgradeWebSocket",
+  "Command",
+  "spawn",
+]) {
   const d = Object.getOwnPropertyDescriptor(Deno, name);
   assert(
     d !== undefined && "value" in d,
@@ -83,15 +83,13 @@ globalThis.Response = originalResponse;
 
 // Internals registered by the serve, websocket and request scripts.
 const internals = Deno[Deno.internal];
-for (
-  const name of [
-    "addTrailers",
-    "serveHttpOnListener",
-    "serveHttpOnConnection",
-    "buildCaseInsensitiveCommaValueFinder",
-    "getCachedAbortSignal",
-  ]
-) {
+for (const name of [
+  "addTrailers",
+  "serveHttpOnListener",
+  "serveHttpOnConnection",
+  "buildCaseInsensitiveCommaValueFinder",
+  "getCachedAbortSignal",
+]) {
   const d = Object.getOwnPropertyDescriptor(internals, name);
   assert(
     d !== undefined && "value" in d,

@@ -67,9 +67,7 @@ Deno.writeTextFileSync(
 );
 Deno.writeTextFileSync(`${dir}/main_remote.js`, `import "${base}/mod.js";`);
 
-async function run(
-  args: string[],
-): Promise<{ code: number; output: string }> {
+async function run(args: string[]): Promise<{ code: number; output: string }> {
   const { code, stdout, stderr } = await new Command(Deno.execPath(), {
     args: ["run", ...args],
     cwd: dir,

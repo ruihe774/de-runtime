@@ -74,10 +74,7 @@ class TextLineStream extends TransformStream {
     this.#allowCR = options?.allowCR ?? false;
   }
 
-  #handle(
-    chunk: string,
-    controller: LineController,
-  ) {
+  #handle(chunk: string, controller: LineController) {
     if (chunk.length === 0) {
       return;
     }
@@ -118,8 +115,9 @@ class TextLineStream extends TransformStream {
         }
 
         if (
-          crIndex !== -1 && crIndex !== (s.length - 1) &&
-          (lfIndex === -1 || (lfIndex - 1) > crIndex)
+          crIndex !== -1 &&
+          crIndex !== s.length - 1 &&
+          (lfIndex === -1 || lfIndex - 1 > crIndex)
         ) {
           controller.enqueue(StringPrototypeSlice(s, start, crIndex));
           start = crIndex + 1;
@@ -242,13 +240,11 @@ class EventSource extends EventTarget {
     const lastEventIdValue = this.#lastEventId;
     const initialHeaders = headersFromHeaderList(
       lastEventIdValue === ""
-        ? [
-          ["accept", "text/event-stream"],
-        ]
+        ? [["accept", "text/event-stream"]]
         : [
-          ["accept", "text/event-stream"],
-          ["Last-Event-Id", op_utf8_to_byte_string(lastEventIdValue)],
-        ],
+            ["accept", "text/event-stream"],
+            ["Last-Event-Id", op_utf8_to_byte_string(lastEventIdValue)],
+          ],
       "request",
     );
 
@@ -308,12 +304,10 @@ class EventSource extends EventTarget {
     let lastEventId = this.#lastEventId;
 
     try {
-      for await (
-        // deno-lint-ignore deno-internal/prefer-primordials
-        const chunk of res.body.stream
-          .pipeThrough(new TextDecoderStream())
-          .pipeThrough(new TextLineStream({ allowCR: true }))
-      ) {
+      for await (// deno-lint-ignore deno-internal/prefer-primordials
+      const chunk of res.body.stream
+        .pipeThrough(new TextDecoderStream())
+        .pipeThrough(new TextLineStream({ allowCR: true }))) {
         if (chunk === "") {
           this.#lastEventId = lastEventId;
           if (data === "") {

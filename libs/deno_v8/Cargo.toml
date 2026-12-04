@@ -17,9 +17,7 @@ path = "lib.rs"
 # additions in sync so moving through the facade never silently disables one.
 simdutf = ["rusty_v8/simdutf"]
 use_custom_libcxx = ["rusty_v8/use_custom_libcxx"]
-v8_enable_pointer_compression = [
-  "rusty_v8/v8_enable_pointer_compression",
-]
+v8_enable_pointer_compression = ["rusty_v8/v8_enable_pointer_compression"]
 v8_enable_sandbox = ["rusty_v8/v8_enable_sandbox"]
 v8_enable_v8_checks = ["rusty_v8/v8_enable_v8_checks"]
 

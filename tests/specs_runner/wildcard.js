@@ -156,9 +156,9 @@ export function wildcardMatchDetailed(pattern, text) {
         out.push(annotateWhitespace(wild ? search : search.slice(maxSearch)));
         if (wild && maxSearch > 0) {
           out.push(
-            `==== MAX FOUND ====\n${
-              annotateWhitespace(search.slice(0, maxSearch))
-            }`,
+            `==== MAX FOUND ====\n${annotateWhitespace(
+              search.slice(0, maxSearch),
+            )}`,
           );
         }
         const next = current.slice(maxCurrent);
@@ -170,7 +170,8 @@ export function wildcardMatchDetailed(pattern, text) {
         );
         return out.join("\n");
       }
-    } else { // unordered
+    } else {
+      // unordered
       if (wasWildcard || wasWildline) {
         throw new Error("unsupported: [UNORDERED_START] after a wildcard");
       }
@@ -197,8 +198,8 @@ export function wildcardMatchDetailed(pattern, text) {
         );
       }
       for (const line of actual) {
-        const at = expected.findIndex((e) =>
-          e === line || wildcardMatchDetailed(e, line) === null
+        const at = expected.findIndex(
+          (e) => e === line || wildcardMatchDetailed(e, line) === null,
         );
         if (at < 0) {
           out.push("==== UNORDERED LINE DID NOT MATCH ====");
@@ -232,9 +233,9 @@ export function wildcardMatch(expected, actual) {
   ) {
     return actual === expected
       ? null
-      : `expected:\n${annotateWhitespace(expected)}\nactual:\n${
-        annotateWhitespace(actual)
-      }`;
+      : `expected:\n${annotateWhitespace(expected)}\nactual:\n${annotateWhitespace(
+          actual,
+        )}`;
   }
   return wildcardMatchDetailed(expected, actual);
 }

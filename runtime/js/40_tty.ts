@@ -2,12 +2,8 @@
 
 import { core, primordials } from "ext:core/mod.js";
 import { op_console_size } from "ext:core/ops";
-const {
-  Uint32Array,
-} = primordials;
-const {
-  isTerminal,
-} = core;
+const { Uint32Array } = primordials;
+const { isTerminal } = core;
 
 const size = new Uint32Array(2);
 

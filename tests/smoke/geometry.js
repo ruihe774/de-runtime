@@ -25,9 +25,9 @@ function assertThrows(fn, name, message) {
   if (message) {
     assert(
       String(err.message).includes(message),
-      `expected message containing ${
-        JSON.stringify(message)
-      }, got ${err.message}`,
+      `expected message containing ${JSON.stringify(
+        message,
+      )}, got ${err.message}`,
     );
   }
   return err;
@@ -37,10 +37,10 @@ function assertThrows(fn, name, message) {
 {
   const p = new DOMPointReadOnly(1, 2, 3);
   assertEquals([p.x, p.y, p.z, p.w], [1, 2, 3, 1]);
-  assertEquals([p instanceof DOMPointReadOnly, p instanceof DOMPoint], [
-    true,
-    false,
-  ]);
+  assertEquals(
+    [p instanceof DOMPointReadOnly, p instanceof DOMPoint],
+    [true, false],
+  );
   assertEquals(JSON.stringify(p), '{"x":1,"y":2,"z":3,"w":1}');
   assertEquals(JSON.stringify(p.toJSON()), '{"x":1,"y":2,"z":3,"w":1}');
 
@@ -53,19 +53,15 @@ function assertThrows(fn, name, message) {
   const fp = DOMPointReadOnly.fromPoint({ x: 4, y: 5 });
   assertEquals([fp.x, fp.y, fp.z, fp.w], [4, 5, 0, 1]);
   const fpDefault = DOMPointReadOnly.fromPoint();
-  assertEquals([fpDefault.x, fpDefault.y, fpDefault.z, fpDefault.w], [
-    0,
-    0,
-    0,
-    1,
-  ]);
+  assertEquals(
+    [fpDefault.x, fpDefault.y, fpDefault.z, fpDefault.w],
+    [0, 0, 0, 1],
+  );
   const fromPoint = DOMPointReadOnly.fromPoint(new DOMPoint(7, 8, 9, 10));
-  assertEquals([fromPoint.x, fromPoint.y, fromPoint.z, fromPoint.w], [
-    7,
-    8,
-    9,
-    10,
-  ]);
+  assertEquals(
+    [fromPoint.x, fromPoint.y, fromPoint.z, fromPoint.w],
+    [7, 8, 9, 10],
+  );
 
   // matrixTransform accepts a DOMMatrixInit dictionary or a matrix object and
   // returns a DOMPoint.
@@ -118,12 +114,10 @@ function assertThrows(fn, name, message) {
     width: 3,
     height: 4,
   });
-  assertEquals([fromRect.x, fromRect.y, fromRect.width, fromRect.height], [
-    -1,
-    -2,
-    3,
-    4,
-  ]);
+  assertEquals(
+    [fromRect.x, fromRect.y, fromRect.width, fromRect.height],
+    [-1, -2, 3, 4],
+  );
   const fromRectDefault = DOMRectReadOnly.fromRect();
   assertEquals([fromRectDefault.x, fromRectDefault.y], [0, 0]);
 
@@ -163,11 +157,18 @@ function assertThrows(fn, name, message) {
 
   const fr = DOMQuad.fromRect({ x: 1, y: 2, width: 3, height: 4 });
   assertEquals(
-    [[fr.p1.x, fr.p1.y], [fr.p2.x, fr.p2.y], [fr.p3.x, fr.p3.y], [
-      fr.p4.x,
-      fr.p4.y,
-    ]],
-    [[1, 2], [4, 2], [4, 6], [1, 6]],
+    [
+      [fr.p1.x, fr.p1.y],
+      [fr.p2.x, fr.p2.y],
+      [fr.p3.x, fr.p3.y],
+      [fr.p4.x, fr.p4.y],
+    ],
+    [
+      [1, 2],
+      [4, 2],
+      [4, 6],
+      [1, 6],
+    ],
   );
 
   const fq = DOMQuad.fromQuad({
@@ -182,10 +183,15 @@ function assertThrows(fn, name, message) {
   assertEquals(bounds instanceof DOMRect, true);
   assertEquals([bounds.x, bounds.y, bounds.width, bounds.height], [1, 2, 6, 6]);
   // Points are not necessarily axis-aligned.
-  const skew = new DOMQuad({ x: 10, y: 0 }, { x: 0, y: 20 }, { x: -10, y: 0 }, {
-    x: 0,
-    y: -20,
-  });
+  const skew = new DOMQuad(
+    { x: 10, y: 0 },
+    { x: 0, y: 20 },
+    { x: -10, y: 0 },
+    {
+      x: 0,
+      y: -20,
+    },
+  );
   const b2 = skew.getBounds();
   assertEquals([b2.x, b2.y, b2.width, b2.height], [-10, -20, 20, 40]);
 
@@ -211,21 +217,14 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
 
   const six = new DOMMatrixReadOnly([1, 2, 3, 4, 5, 6]);
   assertEquals([six.a, six.b, six.c, six.d, six.e, six.f], [1, 2, 3, 4, 5, 6]);
-  assertEquals([six.m11, six.m12, six.m21, six.m22, six.m41, six.m42], [
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-  ]);
-  assertEquals([six.m13, six.m14, six.m33, six.m44, six.is2D], [
-    0,
-    0,
-    1,
-    1,
-    true,
-  ]);
+  assertEquals(
+    [six.m11, six.m12, six.m21, six.m22, six.m41, six.m42],
+    [1, 2, 3, 4, 5, 6],
+  );
+  assertEquals(
+    [six.m13, six.m14, six.m33, six.m44, six.is2D],
+    [0, 0, 1, 1, true],
+  );
 
   const f32 = new DOMMatrixReadOnly(new Float32Array([1, 2, 3, 4, 5, 6]));
   assertEquals([f32.a, f32.f], [1, 6]);
@@ -243,14 +242,10 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
   assertEquals([tr.e, tr.f, tr.is2D], [10, 20, true]);
   // A matrix instance stringifies to a CSS matrix and parses back.
   const round = new DOMMatrixReadOnly(new DOMMatrix([1, 2, 3, 4, 5, 6]));
-  assertEquals([round.a, round.b, round.c, round.d, round.e, round.f], [
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-  ]);
+  assertEquals(
+    [round.a, round.b, round.c, round.d, round.e, round.f],
+    [1, 2, 3, 4, 5, 6],
+  );
 
   const m2 = new DOMMatrix([1, 2, 3, 4, 5, 6]);
   assertEquals(m2 instanceof DOMMatrix, true);
@@ -369,14 +364,10 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
 {
   const json = new DOMMatrixReadOnly([1, 2, 3, 4, 5, 6]).toJSON();
   assertEquals(Object.keys(json).length, 24);
-  assertEquals([json.a, json.b, json.c, json.d, json.e, json.f], [
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-  ]);
+  assertEquals(
+    [json.a, json.b, json.c, json.d, json.e, json.f],
+    [1, 2, 3, 4, 5, 6],
+  );
   assertEquals([json.is2D, json.isIdentity], [true, false]);
   assertEquals(json.m41, 5);
 
@@ -486,13 +477,19 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
   assertEquals([singular.is2D, singular.isIdentity], [false, false]);
   assert(Number.isNaN(singular.a));
 
-  const inv3 = DOMMatrixReadOnly.fromMatrix({ m11: 2, m13: 1, m44: 1 })
-    .inverse();
+  const inv3 = DOMMatrixReadOnly.fromMatrix({
+    m11: 2,
+    m13: 1,
+    m44: 1,
+  }).inverse();
   assertClose(inv3.m11, 0.5);
   assertEquals(inv3.is2D, false);
 
-  const sing3 = DOMMatrixReadOnly.fromMatrix({ m11: 1, m13: 1, m44: 0 })
-    .inverse();
+  const sing3 = DOMMatrixReadOnly.fromMatrix({
+    m11: 1,
+    m13: 1,
+    m44: 0,
+  }).inverse();
   assert(Number.isNaN(sing3.a));
 
   // A matrix with an infinite entry inverts to all-NaN.
@@ -507,9 +504,9 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
   });
   assertEquals([tp.x, tp.y, tp.z, tp.w], [11, 22, 0, 1]);
   assertEquals(tp instanceof DOMPoint, true);
-  const tp2 = new DOMMatrixReadOnly().scale(2).transformPoint(
-    new DOMPointReadOnly(3, 4),
-  );
+  const tp2 = new DOMMatrixReadOnly()
+    .scale(2)
+    .transformPoint(new DOMPointReadOnly(3, 4));
   assertEquals([tp2.x, tp2.y], [6, 8]);
 }
 
@@ -699,11 +696,11 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
   assertEquals(new DOMMatrixReadOnly("skew(10deg)").d, 1);
   assertClose(
     new DOMMatrixReadOnly("skew(10deg, 20deg)").c,
-    Math.tan(10 * Math.PI / 180),
+    Math.tan((10 * Math.PI) / 180),
   );
   assertClose(
     new DOMMatrixReadOnly("skew(10deg, 20deg)").b,
-    Math.tan(20 * Math.PI / 180),
+    Math.tan((20 * Math.PI) / 180),
   );
 
   const p = new DOMMatrixReadOnly("perspective(100px)");
@@ -715,10 +712,7 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
   const pz = new DOMMatrixReadOnly("perspective(0px)");
   assertEquals([pz.m34, pz.is2D], [0, false]);
 
-  assertEquals(
-    [new DOMMatrixReadOnly("matrix(1, 2, 3, 4, 5, 6)").e],
-    [5],
-  );
+  assertEquals([new DOMMatrixReadOnly("matrix(1, 2, 3, 4, 5, 6)").e], [5]);
   const m3d = new DOMMatrixReadOnly(
     "matrix3d(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)",
   );
@@ -869,11 +863,13 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
   );
   assertThrows(
     () =>
-      new DOMMatrixReadOnly([{
-        valueOf() {
-          throw new RangeError("v");
+      new DOMMatrixReadOnly([
+        {
+          valueOf() {
+            throw new RangeError("v");
+          },
         },
-      }]),
+      ]),
     "TypeError",
     "can not be converted to a float",
   );
@@ -919,12 +915,13 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
     "Inconsistent 2d matrix value",
   );
   // Both checks apply to every fixup pair.
-  for (
-    const pair of [["b", "m12"], ["c", "m21"], ["d", "m22"], ["e", "m41"], [
-      "f",
-      "m42",
-    ]]
-  ) {
+  for (const pair of [
+    ["b", "m12"],
+    ["c", "m21"],
+    ["d", "m22"],
+    ["e", "m41"],
+    ["f", "m42"],
+  ]) {
     assertThrows(
       () => DOMMatrixReadOnly.fromMatrix({ [pair[0]]: 1, [pair[1]]: 2 }),
       "TypeError",
@@ -1010,9 +1007,10 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
   );
 
   // Op-level illegal invocations.
-  const toString =
-    Object.getOwnPropertyDescriptor(DOMMatrixReadOnly.prototype, "toString")
-      .value;
+  const toString = Object.getOwnPropertyDescriptor(
+    DOMMatrixReadOnly.prototype,
+    "toString",
+  ).value;
   assertThrows(() => toString.call({}), "TypeError", "Illegal invocation");
   assertThrows(
     () => toString.call(new DOMPoint()),
@@ -1075,9 +1073,9 @@ const sixteen = Array.from({ length: 16 }, (_, i) => i + 1);
       `),
     { type: "module" },
   );
-  const result = await new Promise((
-    resolve,
-  ) => (worker.onmessage = (e) => resolve(e.data)));
+  const result = await new Promise(
+    (resolve) => (worker.onmessage = (e) => resolve(e.data)),
+  );
   assertEquals(result.cssEnabled, false);
   assertEquals(result.hasSetMatrixValue, false);
   assertEquals(

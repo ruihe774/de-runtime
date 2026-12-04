@@ -48,9 +48,7 @@ import {
   writableStreamForRid,
 } from "ext:deno_web/06_streams.js";
 import { loadTlsKeyPair } from "ext:deno_net/02_tls.js";
-const {
-  BadResourcePrototype,
-} = core;
+const { BadResourcePrototype } = core;
 const {
   ObjectFreeze,
   ObjectPrototypeIsPrototypeOf,
@@ -80,10 +78,7 @@ function webtransportResetReason(code: unknown) {
 
 let getEndpointResource: (endpoint: QuicEndpoint) => number;
 
-function promiseFinallyWithoutUnhandled(
-  p: Promise<unknown>,
-  f: () => void,
-) {
+function promiseFinallyWithoutUnhandled(p: Promise<unknown>, f: () => void) {
   return PromisePrototypeThen(p, f, f);
 }
 
@@ -195,9 +190,7 @@ const kRid = Symbol("rid");
 class QuicEndpoint {
   #endpoint: number;
 
-  constructor(
-    { hostname = "::", port = 0, [kRid]: rid } = EMPTY_OPTIONS,
-  ) {
+  constructor({ hostname = "::", port = 0, [kRid]: rid } = EMPTY_OPTIONS) {
     this.#endpoint = rid ?? op_quic_endpoint_create({ hostname, port }, true);
   }
 
@@ -297,10 +290,7 @@ class QuicIncoming {
   accept(options?: QuicAcceptOptions) {
     const tOptions = options ? transportOptions(options) : null;
     if (options?.zeroRtt) {
-      const conn = op_quic_incoming_accept_0rtt(
-        this.#incoming,
-        tOptions,
-      );
+      const conn = op_quic_incoming_accept_0rtt(this.#incoming, tOptions);
       return new QuicConn(conn, this.#endpoint);
     }
     return PromisePrototypeThen(
@@ -356,9 +346,10 @@ class QuicConn {
     return op_quic_connection_get_server_name(this.#resource);
   }
 
-  async createBidirectionalStream(
-    { sendOrder, waitUntilAvailable }: QuicStreamOptions = EMPTY_OPTIONS,
-  ) {
+  async createBidirectionalStream({
+    sendOrder,
+    waitUntilAvailable,
+  }: QuicStreamOptions = EMPTY_OPTIONS) {
     const { 0: txRid, 1: rxRid } = await op_quic_connection_open_bi(
       this.#resource,
       waitUntilAvailable ?? false,
@@ -367,11 +358,7 @@ class QuicConn {
       if (sendOrder !== null && sendOrder !== undefined) {
         op_quic_send_stream_set_priority(txRid, sendOrder);
       }
-      return new QuicBidirectionalStream(
-        txRid,
-        rxRid,
-        this.#streamResources,
-      );
+      return new QuicBidirectionalStream(txRid, rxRid, this.#streamResources);
     } catch (error) {
       this.#streamResources.release(txRid);
       this.#streamResources.release(rxRid);
@@ -379,9 +366,10 @@ class QuicConn {
     }
   }
 
-  async createUnidirectionalStream(
-    { sendOrder, waitUntilAvailable }: QuicStreamOptions = EMPTY_OPTIONS,
-  ) {
+  async createUnidirectionalStream({
+    sendOrder,
+    waitUntilAvailable,
+  }: QuicStreamOptions = EMPTY_OPTIONS) {
     const rid = await op_quic_connection_open_uni(
       this.#resource,
       waitUntilAvailable ?? false,
@@ -463,14 +451,8 @@ class QuicConn {
           connectRxRid,
           conn.#streamResources,
         );
-        const settingsTx = writableStream(
-          settingsTxRid,
-          conn.#streamResources,
-        );
-        const settingsRx = readableStream(
-          settingsRxRid,
-          conn.#streamResources,
-        );
+        const settingsTx = writableStream(settingsTxRid, conn.#streamResources);
+        const settingsRx = readableStream(settingsRxRid, conn.#streamResources);
         return { connect, settingsTx, settingsRx };
       } catch (error) {
         conn.#streamResources.release(connectTxRid);
@@ -495,14 +477,8 @@ class QuicConn {
           connectRxRid,
           conn.#streamResources,
         );
-        const settingsTx = writableStream(
-          settingsTxRid,
-          conn.#streamResources,
-        );
-        const settingsRx = readableStream(
-          settingsRxRid,
-          conn.#streamResources,
-        );
+        const settingsTx = writableStream(settingsTxRid, conn.#streamResources);
+        const settingsRx = readableStream(settingsRxRid, conn.#streamResources);
         return { url, connect, settingsTx, settingsRx };
       } catch (error) {
         conn.#streamResources.release(connectTxRid);
@@ -630,10 +606,7 @@ async function* bidiStream(
   }
 }
 
-async function* uniStream(
-  conn: unknown,
-  resources: QuicStreamResourceTracker,
-) {
+async function* uniStream(conn: unknown, resources: QuicStreamResourceTracker) {
   try {
     while (true) {
       const uniRid = await op_quic_connection_accept_uni(conn);
@@ -648,7 +621,8 @@ async function* uniStream(
 }
 
 function connectQuic(options: QuicConnectOptions) {
-  const endpoint = options.endpoint ??
+  const endpoint =
+    options.endpoint ??
     new QuicEndpoint({
       [kRid]: op_quic_endpoint_create({ hostname: "::", port: 0 }, 0, false),
     });

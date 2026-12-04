@@ -20,9 +20,11 @@ const { port } = await listening.promise;
 
 const ws = new WebSocket(`ws://127.0.0.1:${port}`);
 let errored: string | undefined;
-ws.onerror = (e) => errored = (e as ErrorEvent).message;
+ws.onerror = (e) => (errored = (e as ErrorEvent).message);
 ws.onopen = () => ws.send("ping");
-const closed = await new Promise<CloseEvent>((resolve) => ws.onclose = resolve);
+const closed = await new Promise<CloseEvent>(
+  (resolve) => (ws.onclose = resolve),
+);
 await server.finished;
 if (errored !== undefined) throw new Error(`client error: ${errored}`);
 if (closed.code !== 1005) {

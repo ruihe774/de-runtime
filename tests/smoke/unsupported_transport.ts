@@ -2,7 +2,8 @@
 // An unsupported `transport` is a TypeError naming it, not a ReferenceError.
 function check(e: unknown) {
   if (
-    !(e instanceof TypeError) || e.message !== "Unsupported transport: 'bogus'"
+    !(e instanceof TypeError) ||
+    e.message !== "Unsupported transport: 'bogus'"
   ) {
     throw new Error(`unexpected error: ${e}`);
   }

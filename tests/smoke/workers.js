@@ -25,10 +25,9 @@ const outer = `
     nested.postMessage(e.data);
   };
 `;
-const worker = new Worker(
-  "data:text/javascript," + encodeURIComponent(outer),
-  { type: "module" },
-);
+const worker = new Worker("data:text/javascript," + encodeURIComponent(outer), {
+  type: "module",
+});
 const bc = new BroadcastChannel("smoke");
 const seen = [];
 worker.onmessage = (e) => {

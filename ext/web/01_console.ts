@@ -567,15 +567,18 @@ class Console {
     // For historical web-compatibility reasons, the namespace object for
     // console must have as its [[Prototype]] an empty object, created as if
     // by ObjectCreate(%ObjectPrototype%), instead of %ObjectPrototype%.
-    const console = ObjectCreate({}, {
-      [SymbolToStringTag]: {
-        __proto__: null,
-        enumerable: false,
-        writable: false,
-        configurable: true,
-        value: "console",
+    const console = ObjectCreate(
+      {},
+      {
+        [SymbolToStringTag]: {
+          __proto__: null,
+          enumerable: false,
+          writable: false,
+          configurable: true,
+          value: "console",
+        },
       },
-    });
+    );
     ObjectAssign(console, this);
     this.#consoleRef = console;
     return console;
@@ -670,13 +673,10 @@ class Console {
   };
 
   trace = (...args: unknown[]) => {
-    const message = inspectArgs(
-      args,
-      {
-        ...getConsoleInspectOptions(noColorStderr()),
-        indentLevel: 0,
-      },
-    );
+    const message = inspectArgs(args, {
+      ...getConsoleInspectOptions(noColorStderr()),
+      indentLevel: 0,
+    });
     const err: { name: string; message: unknown; stack?: string } = {
       name: "Trace",
       message,

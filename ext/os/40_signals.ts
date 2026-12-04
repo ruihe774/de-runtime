@@ -38,8 +38,10 @@ const signalData: Record<number, SignalData> = ObjectCreate(null);
 
 /** Gets the signal handlers and resource data of the given signal */
 function getSignalData(signo: number): SignalData {
-  return signalData[signo] ??
-    (signalData[signo] = { rid: undefined, listeners: new SafeSet() });
+  return (
+    signalData[signo] ??
+    (signalData[signo] = { rid: undefined, listeners: new SafeSet() })
+  );
 }
 
 function checkSignalListenerType(listener: unknown) {

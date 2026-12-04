@@ -13,11 +13,7 @@ import {
   op_encoding_new_decoder,
   op_encoding_normalize_label,
 } from "ext:core/ops";
-const {
-  isDataView,
-  isSharedArrayBuffer,
-  isTypedArray,
-} = core;
+const { isDataView, isSharedArrayBuffer, isTypedArray } = core;
 const {
   DataViewPrototypeGetBuffer,
   DataViewPrototypeGetByteLength,
@@ -89,7 +85,9 @@ class TextDecoder {
     // Fast path for common UTF-8 labels - avoid Rust op call
     let encoding;
     if (
-      label === "utf-8" || label === "utf8" || label === "unicode-1-1-utf-8"
+      label === "utf-8" ||
+      label === "utf8" ||
+      label === "unicode-1-1-utf-8"
     ) {
       encoding = "utf-8";
     } else {
@@ -99,7 +97,8 @@ class TextDecoder {
         // The op only rejects unknown encoding labels; Node attaches
         // ERR_ENCODING_NOT_SUPPORTED to that error.
         if (
-          err !== null && typeof err === "object" &&
+          err !== null &&
+          typeof err === "object" &&
           (err as { code?: string }).code === undefined
         ) {
           (err as { code?: string }).code = "ERR_ENCODING_NOT_SUPPORTED";
@@ -185,11 +184,9 @@ class TextDecoder {
       /** @type {ArrayBufferLike} */
       let buffer: ArrayBufferLike = input as unknown as ArrayBufferLike;
       if (isTypedArray(input)) {
-        buffer = TypedArrayPrototypeGetBuffer(
-          /** @type {Uint8Array} */ (input),
-        );
+        buffer = TypedArrayPrototypeGetBuffer(/** @type {Uint8Array} */ input);
       } else if (isDataView(input)) {
-        buffer = DataViewPrototypeGetBuffer(/** @type {DataView} */ (input));
+        buffer = DataViewPrototypeGetBuffer(/** @type {DataView} */ input);
       }
 
       // Note from spec: implementations are strongly encouraged to use an implementation strategy that avoids this copy.
@@ -212,20 +209,16 @@ class TextDecoder {
           input = new Uint8Array(
             new Uint8Array(
               buffer,
-              TypedArrayPrototypeGetByteOffset(
-                /** @type {Uint8Array} */ (input),
-              ),
-              TypedArrayPrototypeGetByteLength(
-                /** @type {Uint8Array} */ (input),
-              ),
+              TypedArrayPrototypeGetByteOffset(/** @type {Uint8Array} */ input),
+              TypedArrayPrototypeGetByteLength(/** @type {Uint8Array} */ input),
             ),
           );
         } else if (isDataView(input)) {
           input = new Uint8Array(
             new Uint8Array(
               buffer,
-              DataViewPrototypeGetByteOffset(/** @type {DataView} */ (input)),
-              DataViewPrototypeGetByteLength(/** @type {DataView} */ (input)),
+              DataViewPrototypeGetByteOffset(/** @type {DataView} */ input),
+              DataViewPrototypeGetByteLength(/** @type {DataView} */ input),
             ),
           );
         } else {
@@ -284,11 +277,7 @@ class TextDecoder {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(TextDecoderPrototype, this),
-        keys: [
-          "encoding",
-          "fatal",
-          "ignoreBOM",
-        ],
+        keys: ["encoding", "fatal", "ignoreBOM"],
       }),
       inspectOptions,
     );
@@ -495,13 +484,7 @@ class TextDecoderStream {
           TextDecoderStreamPrototype,
           this,
         ),
-        keys: [
-          "encoding",
-          "fatal",
-          "ignoreBOM",
-          "readable",
-          "writable",
-        ],
+        keys: ["encoding", "fatal", "ignoreBOM", "readable", "writable"],
       }),
       inspectOptions,
     );
@@ -533,11 +516,8 @@ class TextEncoderStream {
         if (this.#pendingHighSurrogate !== null) {
           chunk = this.#pendingHighSurrogate + chunk;
         }
-        const lastCodeUnit = StringPrototypeCharCodeAt(
-          chunk,
-          chunk.length - 1,
-        );
-        if (0xD800 <= lastCodeUnit && lastCodeUnit <= 0xDBFF) {
+        const lastCodeUnit = StringPrototypeCharCodeAt(chunk, chunk.length - 1);
+        if (0xd800 <= lastCodeUnit && lastCodeUnit <= 0xdbff) {
           this.#pendingHighSurrogate = StringPrototypeSlice(chunk, -1);
           chunk = StringPrototypeSlice(chunk, 0, -1);
         } else {
@@ -550,7 +530,7 @@ class TextEncoderStream {
       flush: (controller: StreamController<Uint8Array>) => {
         try {
           if (this.#pendingHighSurrogate !== null) {
-            controller.enqueue(new Uint8Array([0xEF, 0xBF, 0xBD]));
+            controller.enqueue(new Uint8Array([0xef, 0xbf, 0xbd]));
           }
           return PromiseResolve();
         } catch (err) {
@@ -590,11 +570,7 @@ class TextEncoderStream {
           TextEncoderStreamPrototype,
           this,
         ),
-        keys: [
-          "encoding",
-          "readable",
-          "writable",
-        ],
+        keys: ["encoding", "readable", "writable"],
       }),
       inspectOptions,
     );
@@ -647,11 +623,11 @@ function decode(bytes: Uint8Array, encoding: string) {
  * @param {Uint8Array} bytes
  */
 function BOMSniff(bytes: Uint8Array) {
-  if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return "UTF-8";
   }
-  if (bytes[0] === 0xFE && bytes[1] === 0xFF) return "UTF-16BE";
-  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return "UTF-16LE";
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return "UTF-16BE";
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return "UTF-16LE";
   return null;
 }
 

@@ -46,8 +46,8 @@ async function readAll(stream) {
     args: [
       "eval",
       "const b = new Uint8Array(64); const n = await Deno.stdin.read(b);" +
-      "console.log(new TextDecoder().decode(b.subarray(0, n)));" +
-      "console.error('E')",
+        "console.log(new TextDecoder().decode(b.subarray(0, n)));" +
+        "console.error('E')",
     ],
     stdin: "piped",
     stdout: "piped",

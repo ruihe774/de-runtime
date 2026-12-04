@@ -7,12 +7,7 @@
 // Original license at https://github.com/jsdom/webidl-conversions/blob/master/LICENSE.md.
 
 import { core, internals, primordials } from "ext:core/mod.js";
-const {
-  isArrayBuffer,
-  isDataView,
-  isSharedArrayBuffer,
-  isTypedArray,
-} = core;
+const { isArrayBuffer, isDataView, isSharedArrayBuffer, isTypedArray } = core;
 const {
   ArrayBufferIsView,
   ArrayPrototypeForEach,
@@ -523,12 +518,7 @@ converters.object = (
   _opts: any,
 ) => {
   if (type(V) !== "Object") {
-    throw makeException(
-      TypeError,
-      "is not an object",
-      prefix,
-      context,
-    );
+    throw makeException(TypeError, "is not an object", prefix, context);
   }
 
   return V;
@@ -545,12 +535,7 @@ function convertCallbackFunction(
   _opts: any,
 ) {
   if (typeof V !== "function") {
-    throw makeException(
-      TypeError,
-      "is not a function",
-      prefix,
-      context,
-    );
+    throw makeException(TypeError, "is not a function", prefix, context);
   }
   return V;
 }
@@ -570,12 +555,7 @@ converters.ArrayBuffer = (
         context,
       );
     }
-    throw makeException(
-      TypeError,
-      "is not an ArrayBuffer",
-      prefix,
-      context,
-    );
+    throw makeException(TypeError, "is not an ArrayBuffer", prefix, context);
   }
 
   return V;
@@ -588,12 +568,7 @@ converters.DataView = (
   opts: any = EMPTY_OPTS,
 ) => {
   if (!isDataView(V)) {
-    throw makeException(
-      TypeError,
-      "is not a DataView",
-      prefix,
-      context,
-    );
+    throw makeException(TypeError, "is not a DataView", prefix, context);
   }
 
   if (
@@ -730,11 +705,7 @@ converters.BufferSource = (
       "ERR_INVALID_ARG_TYPE",
     );
   }
-  if (
-    opts.allowShared &&
-    !isSharedArrayBuffer(V) &&
-    !isArrayBuffer(V)
-  ) {
+  if (opts.allowShared && !isSharedArrayBuffer(V) && !isArrayBuffer(V)) {
     throw makeException(
       TypeError,
       "is not an ArrayBuffer, SharedArrayBuffer, or a view on one",
@@ -754,18 +725,12 @@ converters.Function = convertCallbackFunction;
 
 converters.VoidFunction = convertCallbackFunction;
 
-converters["UVString?"] = createNullableConverter(
-  converters.USVString,
-);
-converters["sequence<double>"] = createSequenceConverter(
-  converters.double,
-);
+converters["UVString?"] = createNullableConverter(converters.USVString);
+converters["sequence<double>"] = createSequenceConverter(converters.double);
 converters["sequence<unrestricted double>"] = createSequenceConverter(
   converters["unrestricted double"],
 );
-converters["sequence<object>"] = createSequenceConverter(
-  converters.object,
-);
+converters["sequence<object>"] = createSequenceConverter(converters.object);
 converters["Promise<undefined>"] = createPromiseConverter(() => undefined);
 
 converters["sequence<ByteString>"] = createSequenceConverter(
@@ -878,8 +843,10 @@ function createDictionaryConverter(
       // ObjectAssign-via-getter slow path below.
       if (
         idlMemberValue === null ||
-        imvType === "number" || imvType === "boolean" ||
-        imvType === "string" || imvType === "bigint" ||
+        imvType === "number" ||
+        imvType === "boolean" ||
+        imvType === "string" ||
+        imvType === "bigint" ||
         imvType === "undefined"
       ) {
         // The upstream code passes `{}` as `prefix` here; keep it as is.
@@ -1115,9 +1082,7 @@ function createAsyncFromSyncIterator(syncIterator: any) {
       // IteratorNext(syncIteratorRecord) - sync call, may throw.
       const iterResult = FunctionPrototypeCall(nextMethod, syncIterator);
       if (type(iterResult) !== "Object") {
-        throw new TypeError(
-          "The iterator.next() method must return an object",
-        );
+        throw new TypeError("The iterator.next() method must return an object");
       }
       if (iterResult.done) {
         return { done: true, value: undefined };
@@ -1203,16 +1168,15 @@ function createAsyncSequenceConverter(converter: Converter) {
         const iter = FunctionPrototypeCall(method, V);
         if (type(iter) !== "Object") {
           throw new TypeError(
-            `${openContext} could not be iterated because iterator method did not return object, but ${
-              type(iter)
-            }.`,
+            `${openContext} could not be iterated because iterator method did not return object, but ${type(
+              iter,
+            )}.`,
           );
         }
 
         // 2. If type is "sync", set iterator to CreateAsyncFromSyncIterator(iterator).
-        const asyncIterator = sequenceType === "sync"
-          ? createAsyncFromSyncIterator(iter)
-          : iter;
+        const asyncIterator =
+          sequenceType === "sync" ? createAsyncFromSyncIterator(iter) : iter;
 
         // Capture nextMethod per Iterator Record semantics.
         const nextMethod = asyncIterator.next;
@@ -1227,9 +1191,9 @@ function createAsyncSequenceConverter(converter: Converter) {
             );
             if (type(iterResult) !== "Object") {
               throw new TypeError(
-                `${openContext} failed to iterate next value because the next() method did not return an object, but ${
-                  type(iterResult)
-                }.`,
+                `${openContext} failed to iterate next value because the next() method did not return an object, but ${type(
+                  iterResult,
+                )}.`,
               );
             }
 
@@ -1260,9 +1224,9 @@ function createAsyncSequenceConverter(converter: Converter) {
             );
             if (type(returnPromiseResult) !== "Object") {
               throw new TypeError(
-                `${openContext} failed to close iterator because the return() method did not return an object, but ${
-                  type(returnPromiseResult)
-                }.`,
+                `${openContext} failed to close iterator because the return() method did not return an object, but ${type(
+                  returnPromiseResult,
+                )}.`,
               );
             }
 
@@ -1340,7 +1304,8 @@ function createPromiseConverter(converter: Converter) {
     // see: https://github.com/web-platform-tests/wpt/blob/a31d3ba53a79412793642366f3816c9a63f0cf57/streams/writable-streams/close.any.js#L207
     typeof V?.then === "function"
       ? PromisePrototypeThen(PromiseResolve(V), (V) =>
-        converter(V, prefix, context, opts))
+          converter(V, prefix, context, opts),
+        )
       : PromiseResolve(converter(V, prefix, context, opts));
 }
 
@@ -1370,12 +1335,7 @@ const brand: typeof brandSymbol = Symbol(
   "[[webidl.brand]]",
 ) as typeof brandSymbol;
 
-type Converter = (
-  V: any,
-  prefix?: string,
-  context?: string,
-  opts?: any,
-) => any;
+type Converter = (V: any, prefix?: string, context?: string, opts?: any) => any;
 
 interface DictionaryMember {
   key: string;
@@ -1392,12 +1352,7 @@ function createInterfaceConverter(name: string, prototype: object) {
     _opts: any,
   ) => {
     if (!ObjectPrototypeIsPrototypeOf(prototype, V) || V[brand] !== brand) {
-      throw makeException(
-        TypeError,
-        `is not of type ${name}`,
-        prefix,
-        context,
-      );
+      throw makeException(TypeError, `is not of type ${name}`, prefix, context);
     }
     return V;
   };
@@ -1410,17 +1365,12 @@ function createBranded(Type: { prototype: object }) {
   return t;
 }
 
-function assertBranded(
-  self: any,
-  prototype: object,
-  interfaceName?: string,
-) {
-  if (
-    !ObjectPrototypeIsPrototypeOf(prototype, self) || self[brand] !== brand
-  ) {
-    const message = interfaceName === undefined
-      ? "Illegal invocation"
-      : `Value of "this" must be of type ${interfaceName}`;
+function assertBranded(self: any, prototype: object, interfaceName?: string) {
+  if (!ObjectPrototypeIsPrototypeOf(prototype, self) || self[brand] !== brand) {
+    const message =
+      interfaceName === undefined
+        ? "Illegal invocation"
+        : `Value of "this" must be of type ${interfaceName}`;
     const err: any = new TypeError(message);
     err.code = "ERR_INVALID_THIS";
     throw err;
@@ -1571,8 +1521,8 @@ function mixinPairIterable(
             idlCallback === null
               ? "null"
               : idlCallback === undefined
-              ? "undefined"
-              : typeof idlCallback
+                ? "undefined"
+                : typeof idlCallback
           }`,
         );
         err.code = "ERR_INVALID_ARG_TYPE";

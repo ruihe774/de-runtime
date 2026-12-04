@@ -16,8 +16,10 @@ let closedIn = null;
     ),
   );
   try {
-    while (await conn.read(buf) !== null);
-  } catch { /* reset */ }
+    while ((await conn.read(buf)) !== null);
+  } catch {
+    /* reset */
+  }
   closedIn ??= phase;
 })();
 

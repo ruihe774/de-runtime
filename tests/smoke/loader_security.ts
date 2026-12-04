@@ -15,9 +15,9 @@ const fileUrl = (name: string) => `${toFileUrl(dir)}/${name}`;
 /** An inline source map that claims `file` as the module's only source. */
 function fakeSourceMap(file: string): string {
   const map = { version: 3, sources: [file], names: [], mappings: "AAAA" };
-  return `\n//# sourceMappingURL=data:application/json;base64,${
-    btoa(JSON.stringify(map))
-  }`;
+  return `\n//# sourceMappingURL=data:application/json;base64,${btoa(
+    JSON.stringify(map),
+  )}`;
 }
 
 /** A Wasm module importing function `f` from `module`. */
@@ -113,9 +113,9 @@ function expect(
 ) {
   assert(
     code === want.code && output.includes(want.output),
-    `exit ${code} (want ${want.code}), output must contain ${
-      JSON.stringify(want.output)
-    }:\n${output}`,
+    `exit ${code} (want ${want.code}), output must contain ${JSON.stringify(
+      want.output,
+    )}:\n${output}`,
   );
   assertEquals(output.includes(RAN), want.ran ?? false, `ran: ${output}`);
 }
@@ -124,14 +124,15 @@ function expect(
 // map claims it is a local file.
 for (const kind of ["data", "blob"]) {
   for (const map of ["", fakeSourceMap(fileUrl("fake.ts"))]) {
-    const code = `import t from "${
-      fileUrl("secret.json")
-    }" with { type: "json" }; export default t.secret;${map}`;
-    const url = kind === "data"
-      ? `"data:text/javascript," + ${JSON.stringify(encodeURIComponent(code))}`
-      : `URL.createObjectURL(new Blob([${
-        JSON.stringify(code)
-      }], { type: "text/javascript" }))`;
+    const code = `import t from "${fileUrl(
+      "secret.json",
+    )}" with { type: "json" }; export default t.secret;${map}`;
+    const url =
+      kind === "data"
+        ? `"data:text/javascript," + ${JSON.stringify(encodeURIComponent(code))}`
+        : `URL.createObjectURL(new Blob([${JSON.stringify(
+            code,
+          )}], { type: "text/javascript" }))`;
     const name = write(
       `${kind}_import.js`,
       `try { console.log((await import(${url})).default); }
@@ -151,17 +152,15 @@ for (const kind of ["data", "blob"]) {
 // it is a local file, and also through a Wasm module.
 expect(await run(`--allow-import=${host}`, `${base}/map_local.js`), {
   code: 1,
-  output:
-    `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${
-      fileUrl("local.js")
-    }`,
+  output: `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${fileUrl(
+    "local.js",
+  )}`,
 });
 expect(await run(`--allow-import=${host}`, `${base}/wasm_main.js`), {
   code: 1,
-  output:
-    `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${
-      fileUrl("local.js")
-    }`,
+  output: `Remote modules are not allowed to import local modules. Consider using a dynamic import instead.\n  Importing: ${fileUrl(
+    "local.js",
+  )}`,
 });
 
 // `with { type: "json" }` on something else fails and runs nothing.
@@ -176,17 +175,17 @@ expect(
   ),
   {
     code: 1,
-    output: `${expectedJson(fileUrl("notjson.js"))}\n    at ${
-      fileUrl("json_static.js")
-    }:1:15`,
+    output: `${expectedJson(fileUrl("notjson.js"))}\n    at ${fileUrl(
+      "json_static.js",
+    )}:1:15`,
   },
 );
 for (const target of ["./notjson.js", `${base}/notjson.js`]) {
   const name = write(
     "json_dynamic.js",
-    `await import(${
-      JSON.stringify(target)
-    }, { with: { type: "json" } }).catch((e) => console.log(e.name, e.message));`,
+    `await import(${JSON.stringify(
+      target,
+    )}, { with: { type: "json" } }).catch((e) => console.log(e.name, e.message));`,
   );
   const specifier = target.startsWith("./") ? fileUrl("notjson.js") : target;
   expect(await run(`--allow-import=${host}`, name), {
@@ -221,9 +220,9 @@ expect(
   ),
   {
     code: 1,
-    output: `Blocked by null entry for ""${fileUrl("blocked.js")}""\n    at ${
-      fileUrl("null.js")
-    }:1:8`,
+    output: `Blocked by null entry for ""${fileUrl("blocked.js")}""\n    at ${fileUrl(
+      "null.js",
+    )}:1:8`,
   },
 );
 expect(

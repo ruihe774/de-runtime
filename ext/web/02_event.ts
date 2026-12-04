@@ -128,10 +128,7 @@ function getStopImmediatePropagation(event: Event) {
   return Boolean(event[_stopImmediatePropagationFlag]);
 }
 
-function setCurrentTarget(
-  event: Event,
-  value: any,
-) {
+function setCurrentTarget(event: Event, value: any) {
   event[_attributes].currentTarget = value;
 }
 
@@ -155,10 +152,7 @@ function setPath(event: Event, value: PathItem[]) {
   event[_path] = value;
 }
 
-function setRelatedTarget(
-  event: EventImpl,
-  value: any,
-) {
+function setRelatedTarget(event: EventImpl, value: any) {
   event.relatedTarget = value;
 }
 
@@ -166,18 +160,18 @@ function setTarget(event: Event, value: any) {
   event[_attributes].target = value;
 }
 
-function setStopImmediatePropagation(
-  event: Event,
-  value: boolean,
-) {
+function setStopImmediatePropagation(event: Event, value: boolean) {
   event[_stopImmediatePropagationFlag] = value;
 }
 
-const isTrusted = ObjectGetOwnPropertyDescriptor({
-  get isTrusted() {
-    return (this as unknown as Event)[_isTrusted];
+const isTrusted = ObjectGetOwnPropertyDescriptor(
+  {
+    get isTrusted() {
+      return (this as unknown as Event)[_isTrusted];
+    },
   },
-}, "isTrusted")!.get as () => boolean;
+  "isTrusted",
+)!.get as () => boolean;
 
 declare const _attributesSym: unique symbol;
 const _attributes: typeof _attributesSym = Symbol(
@@ -580,17 +574,12 @@ function getRoot(eventTarget: any) {
     : null;
 }
 
-function isNode(
-  eventTarget: any,
-) {
+function isNode(eventTarget: any) {
   return eventTarget?.nodeType !== undefined;
 }
 
 // https://dom.spec.whatwg.org/#concept-shadow-including-inclusive-ancestor
-function isShadowInclusiveAncestor(
-  ancestor: any,
-  node: any,
-) {
+function isShadowInclusiveAncestor(ancestor: any, node: any) {
   while (isNode(node)) {
     if (node === ancestor) {
       return true;
@@ -609,15 +598,13 @@ function isShadowInclusiveAncestor(
 function isShadowRoot(nodeImpl: any) {
   return Boolean(
     nodeImpl &&
-      isNode(nodeImpl) &&
-      nodeImpl.nodeType === DOCUMENT_FRAGMENT_NODE &&
-      getHost(nodeImpl) != null,
+    isNode(nodeImpl) &&
+    nodeImpl.nodeType === DOCUMENT_FRAGMENT_NODE &&
+    getHost(nodeImpl) != null,
   );
 }
 
-function isSlottable(
-  _nodeImpl?: any, /* nodeImpl, */
-) {
+function isSlottable(_nodeImpl?: any /* nodeImpl, */) {
   // TODO(marcosc90) currently there aren't any slottables nodes
   // https://dom.spec.whatwg.org/#concept-slotable
   // return isNode(nodeImpl) && ReflectHas(nodeImpl, "assignedSlot");
@@ -639,8 +626,7 @@ function appendToEventPath(
   slotInClosedTree: boolean,
 ) {
   const itemInShadowTree = isNode(target) && isShadowRoot(getRoot(target));
-  const rootOfClosedTree = isShadowRoot(target) &&
-    getMode(target) === "closed";
+  const rootOfClosedTree = isShadowRoot(target) && getMode(target) === "closed";
 
   ArrayPrototypePush(getPath(eventImpl), {
     item: target,
@@ -653,11 +639,7 @@ function appendToEventPath(
   });
 }
 
-function dispatch(
-  targetImpl: any,
-  eventImpl: EventImpl,
-  targetOverride?: any,
-) {
+function dispatch(targetImpl: any, eventImpl: EventImpl, targetOverride?: any) {
   let clearTargets = false;
   let activationTarget = null;
 
@@ -686,9 +668,10 @@ function dispatch(
     }
 
     let slotInClosedTree = false;
-    let slottable = isSlottable(targetImpl) && getAssignedSlot(targetImpl)
-      ? targetImpl
-      : null;
+    let slottable =
+      isSlottable(targetImpl) && getAssignedSlot(targetImpl)
+        ? targetImpl
+        : null;
     let parent = getParent(targetImpl);
 
     // Populate event path
@@ -764,8 +747,9 @@ function dispatch(
     }
     const clearTargetsTuple = path[clearTargetsTupleIndex]!;
 
-    clearTargets = (isNode(clearTargetsTuple.target) &&
-      isShadowRoot(getRoot(clearTargetsTuple.target))) ||
+    clearTargets =
+      (isNode(clearTargetsTuple.target) &&
+        isShadowRoot(getRoot(clearTargetsTuple.target))) ||
       (isNode(clearTargetsTuple.relatedTarget) &&
         isShadowRoot(getRoot(clearTargetsTuple.relatedTarget)));
 
@@ -789,8 +773,7 @@ function dispatch(
       }
 
       if (
-        (eventImpl.eventPhase === Event.BUBBLING_PHASE &&
-          eventImpl.bubbles) ||
+        (eventImpl.eventPhase === Event.BUBBLING_PHASE && eventImpl.bubbles) ||
         eventImpl.eventPhase === Event.AT_TARGET
       ) {
         invokeEventListeners(tuple, eventImpl);
@@ -946,11 +929,10 @@ function invokeEventListeners(tuple: PathItem, eventImpl: EventImpl) {
 }
 
 // https://dom.spec.whatwg.org/#dom-eventtarget-removeeventlistener
-function normalizeEventHandlerOptions(
-  options: any,
-) {
+function normalizeEventHandlerOptions(options: any) {
   if (
-    typeof options === "boolean" || typeof options === "undefined" ||
+    typeof options === "boolean" ||
+    typeof options === "undefined" ||
     options === null
   ) {
     return {
@@ -1016,8 +998,8 @@ declare const eventTargetDataSym: unique symbol;
 const eventTargetData: typeof eventTargetDataSym =
   Symbol() as unknown as typeof eventTargetDataSym;
 declare const kResistStopImmediatePropagationSym: unique symbol;
-const kResistStopImmediatePropagation:
-  typeof kResistStopImmediatePropagationSym = Symbol(
+const kResistStopImmediatePropagation: typeof kResistStopImmediatePropagationSym =
+  Symbol(
     "kResistStopImmediatePropagation",
   ) as unknown as typeof kResistStopImmediatePropagationSym;
 
@@ -1099,11 +1081,7 @@ class EventTarget {
     this[webidl.brand] = webidl.brand;
   }
 
-  addEventListener(
-    type: string,
-    callback: any,
-    options?: any,
-  ) {
+  addEventListener(type: string, callback: any, options?: any) {
     const self = this ?? globalThis_;
     webidl.assertBranded(self, EventTargetPrototype);
     const prefix = "Failed to execute 'addEventListener' on 'EventTarget'";
@@ -1164,11 +1142,7 @@ class EventTarget {
     });
   }
 
-  removeEventListener(
-    type: string,
-    callback: any,
-    options?: any,
-  ) {
+  removeEventListener(type: string, callback: any, options?: any) {
     const self = this ?? globalThis_;
     webidl.assertBranded(self, EventTargetPrototype);
     webidl.requiredArguments(
@@ -1377,14 +1351,17 @@ class CloseEvent extends Event {
     return this.#reason;
   }
 
-  constructor(type: string, {
-    bubbles,
-    cancelable,
-    composed,
-    wasClean = false,
-    code = 0,
-    reason = "",
-  }: CloseEventInit = EMPTY_EVENT_INIT) {
+  constructor(
+    type: string,
+    {
+      bubbles,
+      cancelable,
+      composed,
+      wasClean = false,
+      code = 0,
+      reason = "",
+    }: CloseEventInit = EMPTY_EVENT_INIT,
+  ) {
     super(type, {
       bubbles: bubbles,
       cancelable: cancelable,
@@ -1486,13 +1463,14 @@ class MessageEvent extends Event {
       // type check. Matches the messages Node asserts on so the
       // node_compat tests pass while still being WHATWG-shaped.
       if (
-        ports === null || typeof ports !== "object" ||
+        ports === null ||
+        typeof ports !== "object" ||
         ports[SymbolIterator] === undefined
       ) {
         throw new TypeError(
-          `MessageEvent constructor: eventInitDict.ports (${
-            formatForRaw(ports)
-          }) is not iterable.`,
+          `MessageEvent constructor: eventInitDict.ports (${formatForRaw(
+            ports,
+          )}) is not iterable.`,
         );
       }
       const arr: any[] = [];
@@ -1505,13 +1483,14 @@ class MessageEvent extends Event {
       // deno-lint-ignore deno-internal/prefer-primordials
       for (const p of ports) {
         if (
-          p === null || typeof p !== "object" ||
+          p === null ||
+          typeof p !== "object" ||
           !ObjectPrototypeIsPrototypeOf(messagePortPrototype, p)
         ) {
           throw new TypeError(
-            `MessageEvent constructor: Expected eventInitDict.ports[${i}] (${
-              formatForBranded(p)
-            }) to be an instance of MessagePort.`,
+            `MessageEvent constructor: Expected eventInitDict.ports[${i}] (${formatForBranded(
+              p,
+            )}) to be an instance of MessagePort.`,
           );
         }
         arr[i++] = p;
@@ -1521,12 +1500,12 @@ class MessageEvent extends Event {
     }
     // origin and lastEventId are USVString per spec, so coerce to string
     // (Node's test passes numbers and expects string coercion).
-    this.origin = eventInitDict?.origin === undefined
-      ? ""
-      : String(eventInitDict.origin);
-    this.lastEventId = eventInitDict?.lastEventId === undefined
-      ? ""
-      : String(eventInitDict.lastEventId);
+    this.origin =
+      eventInitDict?.origin === undefined ? "" : String(eventInitDict.origin);
+    this.lastEventId =
+      eventInitDict?.lastEventId === undefined
+        ? ""
+        : String(eventInitDict.lastEventId);
     const source = eventInitDict?.source;
     if (source != null) {
       // The Web spec types source as `MessageEventSource = MessagePort |
@@ -1546,13 +1525,13 @@ class MessageEvent extends Event {
       // prototype chain rather than `.constructor` avoids the
       // prefer-primordials lint and is more reliable since user code
       // can override `constructor`.
-      const isPlainObject = !isPrimitive &&
-        ObjectGetPrototypeOf(source) === ObjectPrototype;
+      const isPlainObject =
+        !isPrimitive && ObjectGetPrototypeOf(source) === ObjectPrototype;
       if (isPrimitive || isPlainObject) {
         throw new TypeError(
-          `MessageEvent constructor: Expected eventInitDict.source (${
-            formatForBranded(source)
-          }) to be an instance of MessagePort.`,
+          `MessageEvent constructor: Expected eventInitDict.source (${formatForBranded(
+            source,
+          )}) to be an instance of MessagePort.`,
         );
       }
       this.#source = source;
@@ -1593,10 +1572,7 @@ interface CustomEventInit extends EventInit {
 class CustomEvent extends Event {
   #detail: any = null;
 
-  constructor(
-    type: string,
-    eventInitDict: CustomEventInit = EMPTY_EVENT_INIT,
-  ) {
+  constructor(type: string, eventInitDict: CustomEventInit = EMPTY_EVENT_INIT) {
     super(type, eventInitDict);
     webidl.requiredArguments(
       arguments.length,
@@ -1619,10 +1595,7 @@ class CustomEvent extends Event {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(CustomEventPrototype, this),
-        keys: [
-          ...new SafeArrayIterator(EVENT_PROPS),
-          "detail",
-        ],
+        keys: [...new SafeArrayIterator(EVENT_PROPS), "detail"],
       }),
       inspectOptions,
     );
@@ -1735,11 +1708,7 @@ class PromiseRejectionEvent extends Event {
           PromiseRejectionEventPrototype,
           this,
         ),
-        keys: [
-          ...new SafeArrayIterator(EVENT_PROPS),
-          "promise",
-          "reason",
-        ],
+        keys: [...new SafeArrayIterator(EVENT_PROPS), "promise", "reason"],
       }),
       inspectOptions,
     );
@@ -1751,20 +1720,14 @@ class PromiseRejectionEvent extends Event {
 
 const PromiseRejectionEventPrototype = PromiseRejectionEvent.prototype;
 
-defineEnumerableProps(PromiseRejectionEvent, [
-  "promise",
-  "reason",
-]);
+defineEnumerableProps(PromiseRejectionEvent, ["promise", "reason"]);
 
 declare const _eventHandlersSym: unique symbol;
 const _eventHandlers: typeof _eventHandlersSym = Symbol(
   "eventHandlers",
 ) as unknown as typeof _eventHandlersSym;
 
-function makeWrappedHandler(
-  handler: any,
-  isSpecialErrorEventHandler: boolean,
-) {
+function makeWrappedHandler(handler: any, isSpecialErrorEventHandler: boolean) {
   function wrappedHandler(this: any, evt: any) {
     if (typeof wrappedHandler.handler !== "function") {
       return;
@@ -1832,10 +1795,7 @@ function defineEventHandler(
       if (handlerWrapper) {
         handlerWrapper.handler = value;
       } else if (value !== null) {
-        handlerWrapper = makeWrappedHandler(
-          value,
-          isSpecialErrorEventHandler,
-        );
+        handlerWrapper = makeWrappedHandler(value, isSpecialErrorEventHandler);
         this.addEventListener(name, handlerWrapper);
         init?.(this);
       }

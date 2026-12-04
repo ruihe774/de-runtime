@@ -62,7 +62,10 @@ export function runtimeImports(source) {
     if (typeOnly) continue;
     const braces = clause?.trim().match(/^\{([^}]*)\}$/);
     if (braces) {
-      const names = braces[1].split(",").map((n) => n.trim()).filter(Boolean);
+      const names = braces[1]
+        .split(",")
+        .map((n) => n.trim())
+        .filter(Boolean);
       if (names.length > 0 && names.every((n) => /^type\s/.test(n))) continue;
     }
     specifiers.push(specifier);
@@ -192,11 +195,9 @@ if (import.meta.main) {
     // `ext:<crate>/*` -> directory, from the `paths` of tsconfig.json.
     const tsconfig = Deno.readTextFileSync(join(ROOT_PATH, "tsconfig.json"));
     const prefixes = new Map();
-    for (
-      const m of tsconfig.matchAll(
-        /"(ext:[a-z_]+)\/\*":\s*\["\.\/([^*]+)\*"\]/g,
-      )
-    ) {
+    for (const m of tsconfig.matchAll(
+      /"(ext:[a-z_]+)\/\*":\s*\["\.\/([^*]+)\*"\]/g,
+    )) {
       prefixes.set(m[1], m[2]);
     }
     const sources = new Map();

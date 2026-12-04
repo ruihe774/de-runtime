@@ -66,7 +66,8 @@ for (const root of ROOTS) {
         names.add(m[1]);
         pending = false;
       } else if (
-        /\bfn\s/.test(trimmed) || /^(impl|struct|mod)\b/.test(trimmed)
+        /\bfn\s/.test(trimmed) ||
+        /^(impl|struct|mod)\b/.test(trimmed)
       ) {
         pending = false;
       }
@@ -80,9 +81,9 @@ const text = [
   "",
   "// deno-lint-ignore-file no-explicit-any",
   "",
-  ...[...names].sort().map(
-    (name) => `export declare function ${name}(...args: any[]): any;`,
-  ),
+  ...[...names]
+    .sort()
+    .map((name) => `export declare function ${name}(...args: any[]): any;`),
   ...[...classes].sort().map((name) => `export declare const ${name}: any;`),
   "",
 ].join("\n");

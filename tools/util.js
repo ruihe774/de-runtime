@@ -109,24 +109,19 @@ function gitGlobsToJjFileset(patterns) {
 async function getFilesFromJj(baseDir, patterns) {
   baseDir = Deno.realPathSync(baseDir);
   const jjPatterns = gitGlobsToJjFileset(patterns);
-  const cmd = [
-    "file",
-    "list",
-    ...jjPatterns,
-  ];
-  const { success, stdout } = await new Deno.Command(
-    "jj",
-    {
-      stderr: "inherit",
-      args: cmd,
-      cwd: baseDir,
-    },
-  ).output();
+  const cmd = ["file", "list", ...jjPatterns];
+  const { success, stdout } = await new Deno.Command("jj", {
+    stderr: "inherit",
+    args: cmd,
+    cwd: baseDir,
+  }).output();
   const output = new TextDecoder().decode(stdout);
   if (!success) {
     throw new Error("getFilesFromJj failed");
   }
-  const files = output.split("\n").filter((line) => line.length > 0)
+  const files = output
+    .split("\n")
+    .filter((line) => line.length > 0)
     .map((filePath) => {
       try {
         return Deno.realPathSync(join(baseDir, filePath));

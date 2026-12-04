@@ -142,8 +142,13 @@ function nullBodyStatus(status: number): boolean {
  * @returns {boolean}
  */
 function redirectStatus(status: number): boolean {
-  return status === 301 || status === 302 || status === 303 ||
-    status === 307 || status === 308;
+  return (
+    status === 301 ||
+    status === 302 ||
+    status === 303 ||
+    status === 307 ||
+    status === 308
+  );
 }
 
 /**
@@ -182,10 +187,7 @@ function cloneInnerResponse(response: InnerResponse): InnerResponse {
 /**
  * @returns {InnerResponse}
  */
-function newInnerResponse(
-  status = 200,
-  statusMessage = "",
-): InnerResponse {
+function newInnerResponse(status = 200, statusMessage = ""): InnerResponse {
   return {
     type: "default",
     body: null,
@@ -236,8 +238,11 @@ function wireHeaderList(inner: InnerResponse): HeaderList {
   }
   return ArrayPrototypeFilter(inner.headerList, (header: [string, string]) => {
     const name = byteLowerCase(header[0]);
-    return name !== "content-encoding" && name !== "content-length" &&
-      name !== "transfer-encoding";
+    return (
+      name !== "content-encoding" &&
+      name !== "content-length" &&
+      name !== "transfer-encoding"
+    );
   });
 }
 
@@ -341,18 +346,13 @@ function maybeSetServeFastStaticFromInner(
 
   const headers = responseHeaderList(response);
   if (headers.length === 0) {
-    setServeFastStatic(
-      response,
-      200,
-      body,
-      SERVE_FAST_HEADER_NONE,
-      null,
-    );
+    setServeFastStatic(response, 200, body, SERVE_FAST_HEADER_NONE, null);
     return true;
   }
 
   if (
-    headers.length === 1 && byteLowerCase(headers[0]![0]) === "content-type"
+    headers.length === 1 &&
+    byteLowerCase(headers[0]![0]) === "content-type"
   ) {
     const contentType = headers[0]![1];
     setServeFastStatic(
@@ -422,8 +422,10 @@ function markMaterializedBodyConsumed(response: Response): void {
 
 function tryGetSingleContentTypeHeader(object: any): string | null {
   if (
-    typeof object !== "object" || object === null ||
-    object[SymbolIterator] !== undefined || core.isProxy(object)
+    typeof object !== "object" ||
+    object === null ||
+    object[SymbolIterator] !== undefined ||
+    core.isProxy(object)
   ) {
     return null;
   }
@@ -438,7 +440,8 @@ function tryGetSingleContentTypeHeader(object: any): string | null {
       return null;
     }
     if (
-      key !== "content-type" && key !== "Content-Type" &&
+      key !== "content-type" &&
+      key !== "Content-Type" &&
       byteLowerCase(key) !== "content-type"
     ) {
       return null;
@@ -481,9 +484,7 @@ function tryInitializeStaticResponseFast(
   init: ResponseInitInternal,
   bodyWithType: BodyWithType,
 ): boolean {
-  if (
-    bodyWithType === null || init.status !== 200 || init.statusText !== ""
-  ) {
+  if (bodyWithType === null || init.status !== 200 || init.statusText !== "") {
     return false;
   }
 
@@ -509,13 +510,7 @@ function tryInitializeStaticResponseFast(
 
   response[_response].body = body;
   if (serveContentType === null) {
-    setServeFastStatic(
-      response,
-      200,
-      staticBody,
-      SERVE_FAST_HEADER_NONE,
-      null,
-    );
+    setServeFastStatic(response, 200, staticBody, SERVE_FAST_HEADER_NONE, null);
   } else {
     setServeFastStatic(
       response,
@@ -575,9 +570,7 @@ function initializeAResponse(
     init.statusText &&
     RegExpPrototypeExec(REASON_PHRASE_RE, init.statusText) === null
   ) {
-    throw new TypeError(
-      `Invalid status text: "${init.statusText}"`,
-    );
+    throw new TypeError(`Invalid status text: "${init.statusText}"`);
   }
 
   // 3.
@@ -588,27 +581,15 @@ function initializeAResponse(
   // 5.
   if (init.headers !== undefined) {
     const list = responseHeaderList(response);
-    if (
-      !tryFillSingleContentTypeHeader(
-        list,
-        init.headers,
-      )
-    ) {
-      fillHeaderList(
-        list,
-        init.headers,
-        prefix,
-        context,
-      );
+    if (!tryFillSingleContentTypeHeader(list, init.headers)) {
+      fillHeaderList(list, init.headers, prefix, context);
     }
   }
 
   // 6.
   if (bodyWithType !== null) {
     if (nullBodyStatus(response[_response].status)) {
-      throw new TypeError(
-        "Response with null body status cannot have body",
-      );
+      throw new TypeError("Response with null body status cannot have body");
     }
 
     const { body, contentType } = bodyWithType;
@@ -678,13 +659,7 @@ function initializeAResponseDefault(
     typeof staticBody === "string" ||
     TypedArrayPrototypeGetSymbolToStringTag(staticBody) === "Uint8Array"
   ) {
-    setServeFastStatic(
-      response,
-      200,
-      staticBody,
-      SERVE_FAST_HEADER_NONE,
-      null,
-    );
+    setServeFastStatic(response, 200, staticBody, SERVE_FAST_HEADER_NONE, null);
   }
 }
 
@@ -939,51 +914,55 @@ webidl.converters["Response"] = webidl.createInterfaceConverter(
   "Response",
   ResponsePrototype,
 );
-const webidlConvertersResponseInit = webidl.converters["ResponseInit"] = webidl
-  .createDictionaryConverter(
-    "ResponseInit",
-    [{
+const webidlConvertersResponseInit = (webidl.converters["ResponseInit"] =
+  webidl.createDictionaryConverter("ResponseInit", [
+    {
       key: "status",
       defaultValue: 200,
       converter: webidlConvertersUnsignedShort,
-    }, {
+    },
+    {
       key: "statusText",
       defaultValue: "",
       converter: webidlConvertersByteString,
-    }, {
+    },
+    {
       key: "headers",
       converter: webidlConvertersHeadersInit,
-    }],
-  );
-const webidlConvertersResponseInitFast = webidl
-  .converters["ResponseInit_fast"] = function (
-    init: any,
-    prefix: string,
-    context: string,
-    opts?: unknown,
-  ): ResponseInitInternal {
-    if (init === undefined || init === null) {
-      return { status: 200, statusText: "", headers: undefined };
-    }
-    // Fast path, if not a proxy
-    if (typeof init === "object" && !core.isProxy(init)) {
-      // Not a proxy fast path
-      const status = init.status !== undefined
+    },
+  ]));
+const webidlConvertersResponseInitFast = (webidl.converters[
+  "ResponseInit_fast"
+] = function (
+  init: any,
+  prefix: string,
+  context: string,
+  opts?: unknown,
+): ResponseInitInternal {
+  if (init === undefined || init === null) {
+    return { status: 200, statusText: "", headers: undefined };
+  }
+  // Fast path, if not a proxy
+  if (typeof init === "object" && !core.isProxy(init)) {
+    // Not a proxy fast path
+    const status =
+      init.status !== undefined
         ? webidlConvertersUnsignedShort(init.status)
         : 200;
-      const statusText = init.statusText !== undefined
+    const statusText =
+      init.statusText !== undefined
         ? webidlConvertersByteString(init.statusText)
         : "";
-      return { status, statusText, headers: init.headers };
-    }
-    // Slow default path
-    return webidlConvertersResponseInit(
-      init,
-      prefix,
-      context,
-      opts,
-    ) as ResponseInitInternal;
-  };
+    return { status, statusText, headers: init.headers };
+  }
+  // Slow default path
+  return webidlConvertersResponseInit(
+    init,
+    prefix,
+    context,
+    opts,
+  ) as ResponseInitInternal;
+});
 
 /**
  * @param {Response} response

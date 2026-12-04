@@ -6,9 +6,9 @@ const fifo = `${dir}/fifo`;
 const mk = new Deno.Command("mkfifo", { args: [fifo] }).outputSync();
 if (mk.code !== 0) throw new Error("mkfifo failed");
 const script = `
-  const file = await Deno.open(${
-  JSON.stringify(fifo)
-}, { read: true, write: true });
+  const file = await Deno.open(${JSON.stringify(
+    fifo,
+  )}, { read: true, write: true });
   const reader = file.readable.getReader();
   const reading = reader.read();
   await new Promise((r) => setTimeout(r, 50));

@@ -70,9 +70,7 @@ function getSafeOwnPropertyDescriptors(object: object) {
   return safeDescriptors;
 }
 
-const {
-  isNativeError,
-} = core;
+const { isNativeError } = core;
 import * as event from "ext:deno_web/02_event.js";
 import * as location from "ext:deno_web/12_location.js";
 import * as version from "ext:runtime/01_version.js";
@@ -109,9 +107,7 @@ import {
   mainRuntimeGlobalProperties,
   memoizeLazy,
 } from "ext:runtime/98_global_scope_window.js";
-import {
-  workerRuntimeGlobalProperties,
-} from "ext:runtime/98_global_scope_worker.js";
+import { workerRuntimeGlobalProperties } from "ext:runtime/98_global_scope_worker.js";
 import { SymbolMetadata } from "ext:deno_web/00_infra.js";
 // deno-lint-ignore deno-internal/prefer-primordials
 if (Symbol.metadata) {
@@ -191,17 +187,15 @@ function windowClose() {
     windowIsClosing = true;
     // Push a macrotask to exit after a promise resolve.
     // This is not perfect, but should be fine for first pass.
-    PromisePrototypeThen(
-      PromiseResolve(),
-      () =>
-        core.createSystemTimer(
-          () => {
-            // This should be fine, since only Window/MainWorker has .close()
-            os.exit(0);
-          },
-          0,
-          true,
-        ),
+    PromisePrototypeThen(PromiseResolve(), () =>
+      core.createSystemTimer(
+        () => {
+          // This should be fine, since only Window/MainWorker has .close()
+          os.exit(0);
+        },
+        0,
+        true,
+      ),
     );
   }
 }
@@ -223,7 +217,7 @@ function postMessage(message: unknown, transferOrOptions: any = undefined) {
   if (
     transferOrOptions === undefined ||
     transferOrOptions === null ||
-    (arguments.length <= 1)
+    arguments.length <= 1
   ) {
     op_worker_post_message_raw(
       messagePort.serializeMessageData(message, (err: string) => {
@@ -265,9 +259,11 @@ function hasMessageEventListener() {
   // the function name is kind of a misnomer, but we want to behave
   // as if we have message event listeners if a node message port is explicitly
   // refed (and the inverse as well)
-  return (event.listenerCount(globalThis, "message") > 0 &&
-    !globalScope[messagePort.unrefParentPort]) ||
-    messagePort.getRefedMessagePortsCount() > 0;
+  return (
+    (event.listenerCount(globalThis, "message") > 0 &&
+      !globalScope[messagePort.unrefParentPort]) ||
+    messagePort.getRefedMessagePortsCount() > 0
+  );
 }
 
 function dispatchWorkerMessage(data: unknown) {
@@ -293,10 +289,12 @@ function dispatchWorkerMessage(data: unknown) {
     // Passing `undefined` lets the MessageEvent constructor take its cheap
     // `ports == null` branch (a single frozen empty array, no iterator
     // validation) instead of allocating a filtered array per message.
-    ports: transferables.length === 0 ? undefined : ArrayPrototypeFilter(
-      transferables,
-      (t) => ObjectPrototypeIsPrototypeOf(messagePort.MessagePortPrototype, t),
-    ),
+    ports:
+      transferables.length === 0
+        ? undefined
+        : ArrayPrototypeFilter(transferables, (t) =>
+            ObjectPrototypeIsPrototypeOf(messagePort.MessagePortPrototype, t),
+          ),
   });
   event.setIsTrusted(msgEvent, true);
 
@@ -384,10 +382,7 @@ function importScripts(...urls: string[]) {
   // imported scripts, so we use `loadedMainWorkerScript` to distinguish them.
   // TODO(andreubotella) Refactor worker creation so the main script isn't
   // loaded with `importScripts()`.
-  const scripts = op_worker_sync_fetch(
-    parsedUrls,
-    !loadedMainWorkerScript,
-  );
+  const scripts = op_worker_sync_fetch(parsedUrls, !loadedMainWorkerScript);
   loadedMainWorkerScript = true;
 
   for (let i = 0; i < scripts.length; ++i) {
@@ -413,11 +408,12 @@ function formatException(error: any) {
   ) {
     return null;
   } else if (typeof error == "string") {
-    return `Uncaught ${
-      inspectArgs([quoteString(error, getDefaultInspectOptions())], {
+    return `Uncaught ${inspectArgs(
+      [quoteString(error, getDefaultInspectOptions())],
+      {
         colors: !getStderrNoColor(),
-      })
-    }`;
+      },
+    )}`;
   } else {
     return `Uncaught ${inspectArgs([error], { colors: !getStderrNoColor() })}`;
   }
@@ -527,11 +523,7 @@ function runtimeStart(
   core.setWasmStreamingCallback(fetchMod.handleWasmStreaming);
   core.setReportExceptionCallback(event.reportException);
   op_set_format_exception_callback(formatException);
-  version.setVersions(
-    denoVersion,
-    v8Version,
-    tsVersion,
-  );
+  version.setVersions(denoVersion, v8Version, tsVersion);
   core.setBuildInfo(target);
 }
 
@@ -544,14 +536,11 @@ function processUnhandledPromiseRejection(
   promise: Promise<unknown>,
   reason: unknown,
 ) {
-  const rejectionEvent = new event.PromiseRejectionEvent(
-    "unhandledrejection",
-    {
-      cancelable: true,
-      promise,
-      reason,
-    },
-  );
+  const rejectionEvent = new event.PromiseRejectionEvent("unhandledrejection", {
+    cancelable: true,
+    promise,
+    reason,
+  });
 
   // Note that the handler may throw, causing a recursive "error" event
   globalThis_.dispatchEvent(rejectionEvent);
@@ -599,17 +588,16 @@ function exposeUnstableFeaturesForWindowOrWorkerGlobalScope(
   unstableFeatures: number[],
 ) {
   const featureIds = ArrayPrototypeMap(
-    ObjectKeys(
-      unstableForWindowOrWorkerGlobalScope,
-    ),
+    ObjectKeys(unstableForWindowOrWorkerGlobalScope),
     (k) => k | 0,
   );
 
   for (let i = 0; i <= featureIds.length; i++) {
     const featureId = featureIds[i];
     if (ArrayPrototypeIncludes(unstableFeatures, featureId)) {
-      const props =
-        (unstableForWindowOrWorkerGlobalScope as any)[featureId as any];
+      const props = (unstableForWindowOrWorkerGlobalScope as any)[
+        featureId as any
+      ];
       core.defineGlobalProperties(globalThis, { ...props });
     }
   }
@@ -637,10 +625,9 @@ function removeImportedOps() {
 // `Deno[Deno.internal]` is reachable from user code: hand it a frozen copy of
 // the core object imported through `ext:core/mod.js`.
 const userVisibleCoreDescriptors = getSafeOwnPropertyDescriptors(core);
-const userVisibleCore = ObjectFreeze(ObjectDefineProperties(
-  { __proto__: null },
-  userVisibleCoreDescriptors,
-));
+const userVisibleCore = ObjectFreeze(
+  ObjectDefineProperties({ __proto__: null }, userVisibleCoreDescriptors),
+);
 ObjectAssign(internals, { core: userVisibleCore });
 const internalSymbol = Symbol("Deno.internal");
 // `Deno.test` and its sub-methods are no-ops outside of `deno test`, kept for
@@ -693,11 +680,7 @@ ObjectDefineProperties(finalDenoNs, {
   },
 });
 
-const {
-  tsVersion,
-  v8Version,
-  target,
-} = op_snapshot_options();
+const { tsVersion, v8Version, target } = op_snapshot_options();
 
 let protoSetRecorded = false;
 let protoGetRecorded = false;
@@ -821,12 +804,7 @@ function bootstrapMainRuntime(runtimeOptions: any, warmup = false) {
     event.defineEventHandler(globalThis, "beforeunload");
     event.defineEventHandler(globalThis, "unload");
 
-    runtimeStart(
-      denoVersion,
-      v8Version,
-      tsVersion,
-      target,
-    );
+    runtimeStart(denoVersion, v8Version, tsVersion, target);
 
     for (let i = 0; i <= unstableFeatures.length; i++) {
       const id = unstableFeatures[i];
@@ -965,15 +943,10 @@ event.saveGlobalThisReference(globalThis);
 event.defineEventHandler(globalThis, "unhandledrejection");
 
 // Nothing listens to this, but it warms up the code paths for event dispatch
-(new event.EventTarget()).dispatchEvent(new event.Event("warmup"));
+new event.EventTarget().dispatchEvent(new event.Event("warmup"));
 
 removeImportedOps();
 
 // Run the warmup path through the runtime/worker bootstrap functions
 bootstrapMainRuntime(undefined, true);
-bootstrapWorkerRuntime(
-  undefined,
-  undefined,
-  undefined,
-  true,
-);
+bootstrapWorkerRuntime(undefined, undefined, undefined, true);

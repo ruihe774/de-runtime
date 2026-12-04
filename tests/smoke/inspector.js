@@ -27,17 +27,18 @@ async function stderrUntil(text) {
 
 await stderrUntil("waiting for debugger to connect");
 const wsUrl = err.match(/Debugger listening on (ws:\/\/\S+)/)[1];
-const targets = await (await fetch(`http://${new URL(wsUrl).host}/json`))
-  .json();
+const targets = await (
+  await fetch(`http://${new URL(wsUrl).host}/json`)
+).json();
 console.log(
   "listed:",
-  targets.some((t) =>
-    t.webSocketDebuggerUrl === wsUrl && t.url.endsWith("target.ts")
+  targets.some(
+    (t) => t.webSocketDebuggerUrl === wsUrl && t.url.endsWith("target.ts"),
   ),
 );
 
 const ws = new WebSocket(wsUrl);
-await new Promise((resolve) => ws.onopen = resolve);
+await new Promise((resolve) => (ws.onopen = resolve));
 const replies = new Map();
 const events = [];
 let wake = null;
@@ -59,15 +60,14 @@ async function event(method, filter = () => true) {
   for (;;) {
     const i = events.findIndex((e) => e.method === method && filter(e));
     if (i >= 0) return events.splice(i, 1)[0];
-    await new Promise((resolve) => wake = resolve);
+    await new Promise((resolve) => (wake = resolve));
   }
 }
 
 await send("Runtime.enable");
 await send("Debugger.enable");
-const parsed = await event(
-  "Debugger.scriptParsed",
-  (e) => e.params.url.endsWith("target.ts"),
+const parsed = await event("Debugger.scriptParsed", (e) =>
+  e.params.url.endsWith("target.ts"),
 );
 send("Runtime.runIfWaitingForDebugger");
 const paused = await event("Debugger.paused");

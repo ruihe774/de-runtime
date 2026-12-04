@@ -32,7 +32,7 @@ const {
 // losslessly, lone
 // surrogates and the escape marker itself are escaped into the private-use area
 // before crossing into Rust, and decoded again when read back via query().
-const LOCK_NAME_ESCAPE = 0xE000;
+const LOCK_NAME_ESCAPE = 0xe000;
 const LOCK_NAME_ESCAPE_CHAR = StringFromCharCode(LOCK_NAME_ESCAPE);
 
 function encodeLockName(name: string): string {
@@ -43,9 +43,10 @@ function encodeLockName(name: string): string {
     if (c === LOCK_NAME_ESCAPE) {
       replacement = StringFromCharCode(LOCK_NAME_ESCAPE, LOCK_NAME_ESCAPE);
     } else if (
-      c >= 0xD800 && c <= 0xDBFF &&
-      StringPrototypeCharCodeAt(name, i + 1) >= 0xDC00 &&
-      StringPrototypeCharCodeAt(name, i + 1) <= 0xDFFF
+      c >= 0xd800 &&
+      c <= 0xdbff &&
+      StringPrototypeCharCodeAt(name, i + 1) >= 0xdc00 &&
+      StringPrototypeCharCodeAt(name, i + 1) <= 0xdfff
     ) {
       // Valid surrogate pair: survives UTF-8 conversion, so keep it as-is.
       if (result !== null) {
@@ -53,9 +54,9 @@ function encodeLockName(name: string): string {
       }
       i++;
       continue;
-    } else if (c >= 0xD800 && c <= 0xDFFF) {
+    } else if (c >= 0xd800 && c <= 0xdfff) {
       // Lone surrogate: map into the private-use area [0xE001, 0xE800].
-      replacement = StringFromCharCode(LOCK_NAME_ESCAPE, c - 0xD800 + 0xE001);
+      replacement = StringFromCharCode(LOCK_NAME_ESCAPE, c - 0xd800 + 0xe001);
     }
     if (replacement !== null) {
       if (result === null) result = StringPrototypeSlice(name, 0, i);
@@ -74,9 +75,10 @@ function decodeLockName(name: string): string {
     const c = StringPrototypeCharCodeAt(name, i);
     if (c === LOCK_NAME_ESCAPE) {
       const next = StringPrototypeCharCodeAt(name, i + 1);
-      result += next === LOCK_NAME_ESCAPE
-        ? LOCK_NAME_ESCAPE_CHAR
-        : StringFromCharCode(next - 0xE001 + 0xD800);
+      result +=
+        next === LOCK_NAME_ESCAPE
+          ? LOCK_NAME_ESCAPE_CHAR
+          : StringFromCharCode(next - 0xe001 + 0xd800);
       i++;
     } else {
       result += StringFromCharCode(c);
@@ -136,11 +138,7 @@ class LockManager {
       throw new TypeError("callback must be a function");
     }
 
-    options = webidl.converters.LockOptions(
-      options,
-      prefix,
-      "Argument 2",
-    );
+    options = webidl.converters.LockOptions(options, prefix, "Argument 2");
 
     if (StringPrototypeStartsWith(name, "-")) {
       throw new DOMException(
@@ -194,11 +192,10 @@ class LockManager {
         await null;
         if (options.signal.aborted) {
           op_lock_manager_release(heldRid);
-          throw options.signal.reason ??
-            new DOMException(
-              "The lock request was aborted",
-              "AbortError",
-            );
+          throw (
+            options.signal.reason ??
+            new DOMException("The lock request was aborted", "AbortError")
+          );
         }
       }
     } else {
@@ -212,19 +209,15 @@ class LockManager {
           options.signal.removeEventListener("abort", onAbort);
         }
         if (heldRid == null) {
-          throw options.signal.reason ??
-            new DOMException(
-              "The lock request was aborted",
-              "AbortError",
-            );
+          throw (
+            options.signal.reason ??
+            new DOMException("The lock request was aborted", "AbortError")
+          );
         }
       } else {
         heldRid = await op_lock_manager_await_lock(rid);
         if (heldRid == null) {
-          throw new DOMException(
-            "The lock request was aborted",
-            "AbortError",
-          );
+          throw new DOMException("The lock request was aborted", "AbortError");
         }
       }
     }
@@ -246,10 +239,7 @@ class LockManager {
       // resolves an event-loop turn later, whereas the callback resolves on a
       // microtask. Re-check synchronously so a stolen lock always rejects.
       if (stolen || op_lock_manager_is_stolen(heldRid)) {
-        throw new DOMException(
-          "The operation was aborted",
-          "AbortError",
-        );
+        throw new DOMException("The operation was aborted", "AbortError");
       }
       return await callbackPromise;
     } finally {
@@ -305,31 +295,30 @@ webidl.converters.LockMode = webidl.createEnumConverter("LockMode", [
   "exclusive",
 ]);
 
-webidl.converters.LockOptions = webidl
-  .createDictionaryConverter(
-    "LockOptions",
-    [
-      {
-        key: "mode",
-        converter: webidl.converters["LockMode"],
-        defaultValue: "exclusive",
-      },
-      {
-        key: "ifAvailable",
-        converter: webidl.converters["boolean"],
-        defaultValue: false,
-      },
-      {
-        key: "steal",
-        converter: webidl.converters["boolean"],
-        defaultValue: false,
-      },
-      {
-        key: "signal",
-        converter: webidl.converters["AbortSignal"],
-      },
-    ],
-  );
+webidl.converters.LockOptions = webidl.createDictionaryConverter(
+  "LockOptions",
+  [
+    {
+      key: "mode",
+      converter: webidl.converters["LockMode"],
+      defaultValue: "exclusive",
+    },
+    {
+      key: "ifAvailable",
+      converter: webidl.converters["boolean"],
+      defaultValue: false,
+    },
+    {
+      key: "steal",
+      converter: webidl.converters["boolean"],
+      defaultValue: false,
+    },
+    {
+      key: "signal",
+      converter: webidl.converters["AbortSignal"],
+    },
+  ],
+);
 
 const locks = webidl.createBranded(LockManager);
 

@@ -191,11 +191,7 @@ class DOMException {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(DOMExceptionPrototype, this),
-        keys: [
-          "message",
-          "name",
-          "code",
-        ],
+        keys: ["message", "name", "code"],
       }),
       inspectOptions,
     );
@@ -241,21 +237,22 @@ for (let i = 0; i < entries.length; ++i) {
   ObjectDefineProperty(DOMException.prototype, key, desc);
 }
 
-core.registerCloneableResource("DOMException", (
-  data: { message: string; name: string; stack?: string | undefined },
-) => {
-  const ex = new DOMException(data.message, data.name);
-  if (data.stack !== undefined) {
-    ObjectDefineProperty(ex, "stack", {
-      __proto__: null,
-      value: data.stack,
-      configurable: true,
-      writable: true,
-      enumerable: false,
-    });
-  }
-  return ex;
-});
+core.registerCloneableResource(
+  "DOMException",
+  (data: { message: string; name: string; stack?: string | undefined }) => {
+    const ex = new DOMException(data.message, data.name);
+    if (data.stack !== undefined) {
+      ObjectDefineProperty(ex, "stack", {
+        __proto__: null,
+        value: data.stack,
+        configurable: true,
+        writable: true,
+        enumerable: false,
+      });
+    }
+    return ex;
+  },
+);
 
 const _quota = Symbol("quota");
 const _requested = Symbol("requested");
@@ -268,8 +265,8 @@ class QuotaExceededError extends DOMException {
 
   constructor(
     message = "",
-    options: { quota?: number; requested?: number } | null | undefined =
-      undefined,
+    options:
+      { quota?: number; requested?: number } | null | undefined = undefined,
   ) {
     super(message, "QuotaExceededError");
 

@@ -145,7 +145,7 @@ const windowOrWorkerGlobalScope = {
   clearTimeout: core.propWritable(timers.clearTimeout),
   console: core.propNonEnumerable(
     new console.Console((msg: string, level: number) =>
-      core.print(msg, level > 1)
+      core.print(msg, level > 1),
     ),
   ),
   crypto: core.propGetterOnly(() => crypto.getCryptoSingleton()),

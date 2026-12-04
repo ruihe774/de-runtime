@@ -2,11 +2,8 @@
 "use strict";
 
 ((window) => {
-  const {
-    MathMax,
-    MathTrunc,
-    NumberMIN_SAFE_INTEGER,
-  } = window.__bootstrap.primordials;
+  const { MathMax, MathTrunc, NumberMIN_SAFE_INTEGER } =
+    window.__bootstrap.primordials;
   const {
     op_timer_schedule,
     op_timer_track,
@@ -14,10 +11,8 @@
     op_timer_now,
     op_leak_tracing_submit,
   } = window.Deno.core.ops;
-  const {
-    ErrorCaptureStackTrace,
-    StringPrototypeSlice,
-  } = window.__bootstrap.primordials;
+  const { ErrorCaptureStackTrace, StringPrototypeSlice } =
+    window.__bootstrap.primordials;
   const { __isLeakTracingEnabled } = window.__infra;
 
   // ---------------------------------------------------------------------------
@@ -312,8 +307,10 @@
         reportException(e);
       } finally {
         if (
-          timer._repeat && timer._idleTimeout !== -1 &&
-          !timer._idlePrev && !timer._idleNext
+          timer._repeat &&
+          timer._idleTimeout !== -1 &&
+          !timer._idlePrev &&
+          !timer._idleNext
         ) {
           timer._idleTimeout = timer._repeat;
           insert(timer, timer._idleTimeout, now);

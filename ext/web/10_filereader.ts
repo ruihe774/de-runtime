@@ -67,10 +67,7 @@ class FileReader extends EventTarget {
   #readOperation(blob: BlobLike, readtype: ReadType) {
     // 1. If fr's state is "loading", throw an InvalidStateError DOMException.
     if (this[state] === "loading") {
-      throw new DOMException(
-        "Invalid FileReader state",
-        "InvalidStateError",
-      );
+      throw new DOMException("Invalid FileReader state", "InvalidStateError");
     }
     // 2. Set fr's state to "loading".
     this[state] = "loading";
@@ -83,7 +80,7 @@ class FileReader extends EventTarget {
     // separate variable, so if a new read operation starts while there are
     // remaining tasks from a previous aborted operation, the new operation
     // will run while the tasks from the previous one are still aborted.
-    const abortedState = this[aborted] = { aborted: false };
+    const abortedState = (this[aborted] = { aborted: false });
 
     // 5. Let stream be the result of calling get stream on blob.
     const stream /*: ReadableStream<ArrayBufferView>*/ = blob.stream();
@@ -217,9 +214,8 @@ class FileReader extends EventTarget {
                 }
                 case "DataUrl": {
                   const mediaType = blob.type || "application/octet-stream";
-                  this[result] = `data:${mediaType};base64,${
-                    forgivingBase64Encode(bytes)
-                  }`;
+                  this[result] =
+                    `data:${mediaType};base64,${forgivingBase64Encode(bytes)}`;
                   break;
                 }
               }
@@ -304,9 +300,11 @@ class FileReader extends EventTarget {
       handlerWrapper.handler = value;
     } else {
       handlerWrapper = makeWrappedHandler(value);
-      (this as unknown as {
-        addEventListener(type: string, listener: unknown): void;
-      }).addEventListener(name, handlerWrapper);
+      (
+        this as unknown as {
+          addEventListener(type: string, listener: unknown): void;
+        }
+      ).addEventListener(name, handlerWrapper);
     }
 
     MapPrototypeSet(this[handlerSymbol], name, handlerWrapper);
@@ -345,10 +343,7 @@ class FileReader extends EventTarget {
   abort() {
     webidl.assertBranded(this, FileReaderPrototype);
     // If context object's state is "empty" or if context object's state is "done" set context object's result to null and terminate this algorithm.
-    if (
-      this[state] === "empty" ||
-      this[state] === "done"
-    ) {
+    if (this[state] === "empty" || this[state] === "done") {
       this[result] = null;
       return;
     }
@@ -459,11 +454,7 @@ class FileReader extends EventTarget {
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(FileReaderPrototype, this),
-        keys: [
-          "error",
-          "readyState",
-          "result",
-        ],
+        keys: ["error", "readyState", "result"],
       }),
       inspectOptions,
     );
