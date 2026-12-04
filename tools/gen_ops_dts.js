@@ -1,4 +1,4 @@
-#!/usr/bin/env -S deno run --allow-all --no-config
+#!/usr/bin/env -S bun run
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 /* eslint-disable no-console -- CLI script: stdout is its interface */
@@ -11,15 +11,16 @@
 // declared.
 //
 //   tools/gen_ops_dts.js [--check]
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, ROOT_PATH } from "./util.js";
 
 const OUTPUT = join(ROOT_PATH, "libs/core/ops.d.ts");
 const ROOTS = ["ext", "runtime", "libs/core"];
 
 async function* walk(dir) {
-  for await (const entry of Deno.readDir(dir)) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory) {
+    if (entry.isDirectory()) {
       if (entry.name === "target" || entry.name === "node_modules") continue;
       yield* walk(path);
     } else if (entry.name.endsWith(".rs")) {
@@ -53,7 +54,7 @@ const names = new Set();
 const classes = new Set();
 for (const root of ROOTS) {
   for await (const path of walk(join(ROOT_PATH, root))) {
-    const text = await Deno.readTextFile(path);
+    const text = await readFile(path, "utf8");
     for (const name of registeredObjects(text)) classes.add(name);
     const lines = text.split("\n");
     let pending = false;
@@ -88,15 +89,15 @@ const text = [
   "",
 ].join("\n");
 
-if (Deno.args.includes("--check")) {
-  const current = await Deno.readTextFile(OUTPUT).catch(() => "");
+if (Bun.argv.slice(2).includes("--check")) {
+  const current = await readFile(OUTPUT, "utf8").catch(() => "");
   if (current !== text) {
     console.error(
       "libs/core/ops.d.ts is out of date: run `tools/gen_ops_dts.js`",
     );
-    Deno.exit(1);
+    process.exit(1);
   }
 } else {
-  await Deno.writeTextFile(OUTPUT, text);
+  await writeFile(OUTPUT, text);
   console.log(`wrote ${names.size} ops to libs/core/ops.d.ts`);
 }

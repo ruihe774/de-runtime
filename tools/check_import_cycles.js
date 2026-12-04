@@ -1,4 +1,4 @@
-#!/usr/bin/env -S deno run --allow-read --no-config
+#!/usr/bin/env -S bun run
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 /* eslint-disable no-console -- CLI script: stdout is its interface */
@@ -13,17 +13,20 @@
 // ext/web/00_inspect_proxy.ts) or by registering from the importing side (see
 // `setMessagePortPrototype` in ext/web/02_event.ts).
 //
-//   deno run --allow-read --no-config tools/check_import_cycles.js [--selftest]
+//   tools/check_import_cycles.js [--selftest]
 //
 // Relative imports are resolved against the importing file; type-only imports
 // (`import type`, `export type`, and braces holding only `type X` specifiers)
 // are erased and not counted.
+import { readdirSync, readFileSync } from "node:fs";
 import { join, ROOT_PATH } from "./util.js";
 
 function* walk(dir) {
-  for (const entry of Deno.readDirSync(join(ROOT_PATH, dir))) {
+  for (const entry of readdirSync(join(ROOT_PATH, dir), {
+    withFileTypes: true,
+  })) {
     const path = `${dir}/${entry.name}`;
-    if (entry.isDirectory) {
+    if (entry.isDirectory()) {
       yield* walk(path);
     } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
       yield path;
@@ -134,7 +137,7 @@ function selftest() {
   const check = (cond, what) => {
     if (!cond) {
       console.error(`selftest failed: ${what}`);
-      Deno.exit(1);
+      process.exit(1);
     }
   };
   const cyclesOf = (files) =>
@@ -189,11 +192,11 @@ function selftest() {
 }
 
 if (import.meta.main) {
-  if (Deno.args.includes("--selftest")) {
+  if (Bun.argv.slice(2).includes("--selftest")) {
     selftest();
   } else {
     // `ext:<crate>/*` -> directory, from the `paths` of tsconfig.json.
-    const tsconfig = Deno.readTextFileSync(join(ROOT_PATH, "tsconfig.json"));
+    const tsconfig = readFileSync(join(ROOT_PATH, "tsconfig.json"), "utf8");
     const prefixes = new Map();
     for (const m of tsconfig.matchAll(
       /"(ext:[a-z_]+)\/\*":\s*\["\.\/([^*]+)\*"\]/g,
@@ -202,20 +205,20 @@ if (import.meta.main) {
     }
     const sources = new Map();
     for (const file of [...walk("ext"), ...walk("runtime/js")]) {
-      sources.set(file, Deno.readTextFileSync(join(ROOT_PATH, file)));
+      sources.set(file, readFileSync(join(ROOT_PATH, file), "utf8"));
     }
     let graph;
     try {
       graph = buildGraph(sources, prefixes);
     } catch (e) {
       console.error(e.message);
-      Deno.exit(1);
+      process.exit(1);
     }
     const cycles = findCycles(graph);
     if (cycles.length > 0) {
       console.error("import cycles between runtime modules:");
       for (const cycle of cycles) console.error(`  ${cycle.join(" <-> ")}`);
-      Deno.exit(1);
+      process.exit(1);
     }
     console.log(`no import cycles in ${sources.size} modules`);
   }

@@ -5,13 +5,10 @@
 // and checks that `libs/core/ops.d.ts` is up to date.
 import { join, ROOT_PATH } from "./util.js";
 
-const gen = await Bun.$`deno run -A --no-config ${join(
-  ROOT_PATH,
-  "tools/gen_ops_dts.js",
-)} --check`
+const gen = await Bun.$`bun ${join(ROOT_PATH, "tools/gen_ops_dts.js")} --check`
   .cwd(ROOT_PATH)
   .nothrow();
-if (gen.exitCode !== 0) process.exit(gen.code);
+if (gen.exitCode !== 0) process.exit(gen.exitCode);
 
 const code = await Bun.$`bun check -p ${join(
   ROOT_PATH,

@@ -1,6 +1,6 @@
 # `bun lint` for the JS/TS lint (branch `bun-lint`)
 
-`tools/lint.js` runs under a plain `deno`, picks the files (`tools/util.js` `getSources`) and spawns
+`tools/lint.js` runs under Bun, picks the files (`tools/util.js` `getSources`) and spawns
 `bun lint --no-config-lookup --no-script --config=<generated>` for the same two groups as before:
 everything, and the `runtime/` + `ext/` bootstraps that also get `prefer-primordials`. About 0.15 s
 (`deno lint` took about 0.5 s). Tested with Bun 1.4.6-canary.

@@ -18,7 +18,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   specifiers and stack traces keep the `.js` names. At build time `runtime/transpile.rs::maybe_transpile_source` strips the types of
   each file (`de_transpile::transpile`, oxc) and the snapshot evaluates them as native ES modules: `ext:core/mod.js`
   (`core`, `internals`, `primordials`) and `ext:core/ops` are real modules. Every file must be registered in an `esm` list.
-  The static imports between the modules form a DAG, checked by `deno run --allow-read --no-config tools/check_import_cycles.js`
+  The static imports between the modules form a DAG, checked by `tools/check_import_cycles.js`
   (a CI step): a cycle makes the evaluation order depend on the first importer. Break one by moving the shared piece to a leaf
   module (`ext/web/00_inspect_proxy.ts`, `00_not_serializable.ts`) or by registering from the importing side
   (`setMessagePortPrototype` in `ext/web/02_event.ts`). A module that sets an `internals.*` slot another module reads at module
@@ -72,9 +72,9 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   forward. Locally: build with that env var, run a suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
   `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
 - `tools/` — JS/TS dev scripts: `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
-  `.prettierignore`; `cargo fmt` owns Rust); `tools/lint.js` and `tools/check_import_cycles.js` run with a plain `deno` (not de-runtime):
-  `tools/lint.js` (`bun lint` spawned from deno, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
-  `tools/typecheck.js` (see `ext/`) and `deno run --allow-read --no-config tools/check_import_cycles.js`.
+  `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
+  `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
+  `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
   All four are CI lint steps.
 - `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
   (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `docs/old-deps.py` report) and the
@@ -94,7 +94,7 @@ cargo fmt --all                 # see .rustfmt.toml
 tools/format.js     # format JS/TS (bun) (add --check to verify)
 tools/lint.js       # lint JS/TS
 tools/typecheck.js  # type check ext/ and runtime/js (TS 7)
-deno run --allow-read --no-config tools/check_import_cycles.js  # the runtime modules import each other acyclically
+tools/check_import_cycles.js  # the runtime modules import each other acyclically
 tools/gen_ops_dts.js  # regenerate libs/core/ops.d.ts after adding/removing an #[op2]
 cargo clippy -p de-runtime
 ```

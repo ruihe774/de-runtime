@@ -1,12 +1,14 @@
-#!/usr/bin/env -S deno run --allow-all --no-config
+#!/usr/bin/env -S bun run
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// JS/TS lint for the repository: `bun lint`, spawned from a plain `deno` (not de-runtime) that
-// only picks the files. Rust is linted by `cargo clippy` (see CLAUDE.md), not here.
+// JS/TS lint for the repository: `bun lint`, run by Bun, which also picks the files. Rust is linted by `cargo clippy` (see CLAUDE.md), not here.
 // The rules are the Deno ones this repo used (see tools/bun_lint/rules.js).
 
 /* eslint-disable no-console -- CLI script: stdout is its interface */
 
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { getSources, ROOT_PATH } from "./util.js";
 import { bunConfig, describeRules, UNMAPPED } from "./bun_lint/rules.js";
 
@@ -15,9 +17,9 @@ const PLUGIN_PATH = new URL(
   import.meta.url,
 ).pathname;
 
-if (Deno.args.includes("--rules")) {
+if (Bun.argv.slice(2).includes("--rules")) {
   printRules();
-  Deno.exit(0);
+  process.exit(0);
 }
 
 const promises = [lintJS(), lintBootstraps()];
@@ -26,7 +28,7 @@ const results = await Promise.allSettled(promises);
 for (const result of results) {
   if (result.status === "rejected") {
     console.error(result.reason);
-    Deno.exit(1);
+    process.exit(1);
   }
 }
 
@@ -106,9 +108,10 @@ async function lint(name, { bootstrap, patterns }) {
     return;
   }
 
-  const configPath = await Deno.makeTempFile({ suffix: ".json" });
+  const tempDir = await mkdtemp(join(tmpdir(), "bun-lint-"));
+  const configPath = join(tempDir, "config.json");
   try {
-    await Deno.writeTextFile(
+    await writeFile(
       configPath,
       JSON.stringify(bunConfig({ bootstrap, pluginPath: PLUGIN_PATH })),
     );
@@ -123,22 +126,19 @@ async function lint(name, { bootstrap, patterns }) {
     const chunks = splitToChunks(sourceFiles, `bun ${args.join(" ")}`.length);
     const pending = [];
     for (const chunk of chunks) {
-      const cmd = new Deno.Command("bun", {
-        cwd: ROOT_PATH,
-        args: [...args, ...chunk],
-        // capture to not conflict with clippy output
-        stdout: "piped",
-        stderr: "piped",
-      });
+      // captured, to not conflict with clippy output
       pending.push(
-        cmd.output().then(({ stdout, stderr, code }) => {
-          if (code > 0) {
-            const decoder = new TextDecoder();
-            console.log(`\n------ ${name} ------`);
-            console.log(decoder.decode(stdout) + decoder.decode(stderr));
-            throw new Error(`${name} failed`);
-          }
-        }),
+        Bun.$`bun ${args} ${chunk}`
+          .cwd(ROOT_PATH)
+          .quiet()
+          .nothrow()
+          .then(({ stdout, stderr, exitCode }) => {
+            if (exitCode > 0) {
+              console.log(`\n------ ${name} ------`);
+              console.log(stdout.toString() + stderr.toString());
+              throw new Error(`${name} failed`);
+            }
+          }),
       );
     }
     const results = await Promise.allSettled(pending);
@@ -148,7 +148,7 @@ async function lint(name, { bootstrap, patterns }) {
       }
     }
   } finally {
-    await Deno.remove(configPath);
+    await rm(tempDir, { recursive: true, force: true });
   }
 }
 
