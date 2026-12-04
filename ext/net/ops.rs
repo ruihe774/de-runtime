@@ -1092,9 +1092,8 @@ pub async fn op_dns_resolve(
     }
     (ResolverConfig::from_parts(None, vec![], vec![server]), {
       let mut opts = ResolverOpts::default();
-      if use_edns {
-        opts.edns0 = true;
-      }
+      // hickory 0.26 enables EDNS by default; honour the caller's choice.
+      opts.edns0 = use_edns;
       opts
     })
   } else {
@@ -1194,38 +1193,6 @@ fn format_dns_records<'a>(
       })
     })
     .collect::<Result<Vec<DnsRecordWithTtl>, NetError>>()
-}
-
-#[op2]
-#[serde]
-pub fn op_net_get_system_dns_servers(
-  state: &mut OpState,
-) -> Result<Vec<(String, u16)>, NetError> {
-  // Reading the host resolver configuration (the system nameservers, e.g.
-  // from /etc/resolv.conf) exposes host network configuration, so gate it
-  // behind the same `sys` permission as Deno.networkInterfaces(). Reachable
-  // from JS via node:dns.getServers().
-  state
-    .borrow_mut::<PermissionsContainer>()
-    .check_sys("networkInterfaces", "node:dns.getServers()")?;
-  let (config, _opts) = system_conf::read_system_conf()
-    .unwrap_or_else(|_| (ResolverConfig::default(), ResolverOpts::default()));
-  let servers = config
-    .name_servers()
-    .iter()
-    .flat_map(|ns| {
-      ns.connections
-        .iter()
-        .map(|c| (ns.ip.to_string(), c.port))
-        .collect::<Vec<_>>()
-    })
-    .collect::<Vec<_>>();
-  let mut seen = std::collections::HashSet::new();
-  let servers = servers
-    .into_iter()
-    .filter(|server| seen.insert(server.clone()))
-    .collect();
-  Ok(servers)
 }
 
 #[op2(fast)]
