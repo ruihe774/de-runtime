@@ -119,7 +119,7 @@ class LockManager {
   async request(
     name: string,
     optionsOrCallback: LockOptions | LockGrantedCallback,
-    callback?: LockGrantedCallback,
+    callback: LockGrantedCallback | undefined = undefined,
   ) {
     webidl.assertBranded(this, LockManagerPrototype);
 

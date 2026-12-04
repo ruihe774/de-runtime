@@ -161,7 +161,7 @@ sourcemap = "9.1.2"
 static_assertions = "1"
 strum = { version = "0.28", features = ["derive"] }
 strum_macros = "0.28"
-sys_traits = "0.1.28"
+sys_traits = "0.1.30"
 testing_macros = "3"
 thiserror = "2.0.12"
 tokio = { version = "1.47.1", features = ["full"] }
@@ -253,7 +253,6 @@ import_map = { path = "vendor/import_map" }
 rustls-tokio-stream = { path = "vendor/rustls-tokio-stream" }
 urlpattern = { path = "vendor/urlpattern" }
 wasm_dep_analyzer = { path = "vendor/wasm_dep_analyzer" }
-sys_traits = { git = "https://github.com/ruihe774/sys_traits.git", branch = "junction-2" }
 
 [profile.release]
 codegen-units = 1
