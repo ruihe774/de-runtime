@@ -9,13 +9,13 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getSources, ROOT_PATH } from "./util.js";
 import { bunConfig, describeRules, UNMAPPED } from "./bun_lint/rules.js";
 
-const PLUGIN_PATH = new URL(
-  "./bun_lint/deno_internal_plugin.ts",
-  import.meta.url,
-).pathname;
+const PLUGIN_PATH = fileURLToPath(
+  new URL("./bun_lint/deno_internal_plugin.ts", import.meta.url),
+);
 
 if (Bun.argv.slice(2).includes("--rules")) {
   printRules();

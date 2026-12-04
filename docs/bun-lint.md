@@ -34,6 +34,5 @@ everything, and the `runtime/` + `ext/` bootstraps that also get `prefer-primord
   prefix; hence two runs instead of one config with an override.
 - Directive hygiene (beyond what Deno checked): `unicorn/no-abusive-eslint-disable` (a directive must name its rules,
   Deno's `ban-untagged-ignore`), `bun/consistent-directive-prefix`, and the local `require-disable-reason`
-  (`// eslint-disable-next-line rule -- why`). The existing directives were written without reasons, so
-  `tools/lint.js` fails until they are added (208 of them in 119 files, plus one bare `eslint-disable` in
-  `ext/websocket/autobahn/fuzzingclient.js`).
+  (`// eslint-disable-next-line rule -- why`): every directive carries a reason, and `tools/lint.js` fails on one
+  without.
