@@ -15,8 +15,8 @@ everything, and the `runtime/` + `ext/` bootstraps that also get `prefer-primord
 
 - Bun does not honour `deno-lint-ignore`. The ~215 comments were rewritten once to `eslint-disable-next-line` /
   `eslint-disable` (same rules, renamed). Unused `eslint-disable` comments are only reported by default with an ESLint config, not with the oxlint JSON one used here, so `tools/lint.js` passes `--report-unused-disable-directives-severity=error` (Deno's `ban-unused-ignore`).
-- Of the 90 Deno rules enabled before, 68 have a same-named or renamed Bun rule (core ESLint,
-  `@typescript-eslint`, plus the local `ban-untagged-todo`). 11 JSX rules are moot (no JSX here). Dropped, no
+- Of the 90 Deno rules enabled before, 67 have a same-named or renamed Bun rule (core ESLint, `@typescript-eslint`), and
+  `ban-untagged-todo` is our own plugin rule (68 enabled in total). 11 JSX rules are moot (no JSX here). Dropped, no
   Bun counterpart: `ban-unknown-rule-code`, `ban-untagged-ignore`, `ban-unused-ignore` (partly
   `--report-unused-disable-directives`), `no-await-in-sync-fn` (a parse error anyway),
   `no-deprecated-deno-api`, `no-empty-enum`, `no-import-assertions`, `no-sloppy-imports`,

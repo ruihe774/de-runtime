@@ -32,14 +32,25 @@ for (const result of results) {
 // an error unless prefixed otherwise; the rest of Bun's defaults are off (see bunConfig()).
 function printRules() {
   const options = { bootstrap: false, pluginPath: PLUGIN_PATH };
+  const isLocal = (line) => line.startsWith("deno-internal/");
   const base = describeRules(options);
-  console.log(`Rules of every linted file (${base.length}):`);
-  for (const line of base) console.log("  " + line);
-  const extra = describeRules({ ...options, bootstrap: true }).filter(
-    (line) => !base.includes(line),
+  const boot = describeRules({ ...options, bootstrap: true });
+  const print = (title, lines) => {
+    console.log(`\n${title} (${lines.length}):`);
+    for (const line of lines) console.log("  " + line);
+  };
+  print(
+    "Bun built-in rules, every linted file",
+    base.filter((l) => !isLocal(l)),
   );
-  console.log("\nAdded for runtime/ and ext/ (the bootstraps):");
-  for (const line of extra) console.log("  " + line);
+  print(
+    "Local plugin rules (tools/bun_lint/prefer_primordials.ts), every linted file",
+    base.filter(isLocal),
+  );
+  print(
+    "Local plugin rules added for runtime/ and ext/ (the bootstraps)",
+    boot.filter((l) => !base.includes(l)),
+  );
   console.log(
     "\nDeno rules dropped, no Bun counterpart (see docs/bun-lint.md):\n  " +
       [...UNMAPPED].filter((rule) => rule !== "ban-unused-ignore").join(", ") +
