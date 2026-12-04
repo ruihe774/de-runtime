@@ -5,6 +5,7 @@
 everything, and the `runtime/` + `ext/` bootstraps that also get `prefer-primordials`. About 0.15 s
 (`deno lint` took about 0.5 s). Tested with Bun 1.4.6-canary.
 
+- `tools/lint.js --rules` prints the enabled rules with their options.
 - `rules.js`: the Deno rule name to Bun rule name mapping, and `bunConfig()`, the generated config
   (oxlint JSON format).
 - `prefer_primordials.ts`: the ESLint-API port of Deno's internal plugin, plus `ban-untagged-todo` (no Bun

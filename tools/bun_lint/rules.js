@@ -23,7 +23,7 @@ const RENAMED = {
 };
 
 /** Deno rules with no Bun counterpart (see the spike notes); their ignore comments are dropped. */
-const UNMAPPED = new Set([
+export const UNMAPPED = new Set([
   "ban-unknown-rule-code", // ESLint: --report-unused-disable-directives covers part of it
   "ban-untagged-ignore",
   "ban-unused-ignore",
@@ -95,6 +95,21 @@ export function bunConfig({ bootstrap, pluginPath }) {
     jsPlugins: [pluginPath],
     rules,
   };
+}
+
+/**
+ * The enabled rules as printable lines: `name` or `name {options}`, sorted, for `tools/lint.js --rules`.
+ * (`bun lint --print-config` does not list the rules of `jsPlugins`, so it is not used.)
+ */
+export function describeRules(options) {
+  return Object.entries(bunConfig(options).rules)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([name, setting]) => {
+      const [level, ...opts] = Array.isArray(setting) ? setting : [setting];
+      return `${level === "error" ? "" : level + " "}${name}${
+        opts.length ? " " + opts.map((o) => JSON.stringify(o)).join(" ") : ""
+      }`;
+    });
 }
 
 const ENABLED_DENO_RULES = [
