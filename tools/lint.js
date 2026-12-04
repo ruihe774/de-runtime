@@ -80,6 +80,7 @@ async function lint(name, { bootstrap, patterns }) {
       "--no-config-lookup",
       "--no-script",
       "--max-warnings=0",
+      "--report-unused-disable-directives-severity=error",
       "--config=" + configPath,
     ];
     const chunks = splitToChunks(sourceFiles, `bun ${args.join(" ")}`.length);
