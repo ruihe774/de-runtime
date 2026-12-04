@@ -92,7 +92,13 @@ export function bunConfig({ bootstrap, pluginPath }) {
     // Local rules (tools/bun_lint/prefer_primordials.ts).
     "deno-internal/require-disable-reason": "error",
   });
-  if (bootstrap) rules["deno-internal/prefer-primordials"] = "error";
+  if (bootstrap) {
+    rules["deno-internal/prefer-primordials"] = "error";
+    rules["deno-internal/no-file-wide-any"] = [
+      "error",
+      { allow: ALLOWED_FILE_WIDE_ANY },
+    ];
+  }
   return {
     // Bun turns on its own defaults (some of them warnings) unless told otherwise.
     plugins: ["typescript", "unicorn"],
@@ -116,6 +122,44 @@ export function describeRules(options) {
       }`;
     });
 }
+
+/**
+ * Files that still carry a file-wide `no-explicit-any` (migration debt: they were ported from untyped
+ * JS). The rule `deno-internal/no-file-wide-any` forbids it everywhere else and reports a listed file
+ * that no longer has one, so this list only shrinks.
+ */
+export const ALLOWED_FILE_WIDE_ANY = [
+  "ext/fetch/20_headers.ts",
+  "ext/fetch/21_formdata.ts",
+  "ext/fetch/22_body.ts",
+  "ext/fetch/23_request.ts",
+  "ext/fetch/23_response.ts",
+  "ext/fetch/26_fetch.ts",
+  "ext/fetch/27_eventsource.ts",
+  "ext/fs/30_fs.ts",
+  "ext/http/00_serve.ts",
+  "ext/http/01_http.ts",
+  "ext/http/02_websocket.ts",
+  "ext/io/12_io.ts",
+  "ext/net/01_net.ts",
+  "ext/net/02_tls.ts",
+  "ext/os/40_signals.ts",
+  "ext/process/40_process.ts",
+  "ext/web/02_event.ts",
+  "ext/web/02_structured_clone.ts",
+  "ext/web/03_abort_signal.ts",
+  "ext/web/06_streams.ts",
+  "ext/web/13_message_port.ts",
+  "ext/web/15_performance.ts",
+  "ext/web/webtransport.ts",
+  "ext/webidl/00_webidl.ts",
+  "ext/websocket/01_websocket.ts",
+  "ext/websocket/02_websocketstream.ts",
+  "runtime/js/10_permissions.ts",
+  "runtime/js/11_workers.ts",
+  "runtime/js/97_navigator_user_agent_data.ts",
+  "runtime/js/99_main.ts",
+];
 
 const ENABLED_DENO_RULES = [
   "adjacent-overload-signatures",

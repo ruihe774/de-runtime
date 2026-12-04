@@ -809,6 +809,51 @@ const plugin = {
         };
       },
     },
+    // Migration ratchet: a file-wide `no-explicit-any` is only allowed in the listed files, and a
+    // listed file that no longer has one must be removed from the list (see ALLOWED_FILE_WIDE_ANY in
+    // tools/bun_lint/rules.js). Use a per-line directive with a reason instead.
+    "no-file-wide-any": {
+      meta: {
+        type: "suggestion",
+        schema: [
+          {
+            type: "object",
+            properties: { allow: { type: "array", items: { type: "string" } } },
+            additionalProperties: false,
+          },
+        ],
+        messages: {
+          added:
+            "A file-wide `no-explicit-any` is not allowed in new code: type the value or use `eslint-disable-next-line` with a reason",
+          stale:
+            "This file has no file-wide `no-explicit-any` any more: remove it from ALLOWED_FILE_WIDE_ANY in tools/bun_lint/rules.js",
+        },
+      },
+      create(context: any) {
+        const allow: string[] = context.options[0]?.allow ?? [];
+        const filename = String(context.filename).replaceAll("\\", "/");
+        const allowed = allow.some((p) => filename.endsWith("/" + p));
+        return {
+          Program(program: any) {
+            let found = false;
+            for (const comment of context.sourceCode.getAllComments()) {
+              if (
+                comment.type === "Block" &&
+                /^\s*eslint-disable\s[^]*no-explicit-any/.test(comment.value)
+              ) {
+                found = true;
+                if (!allowed) {
+                  context.report({ loc: comment.loc, messageId: "added" });
+                }
+              }
+            }
+            if (allowed && !found) {
+              context.report({ node: program, messageId: "stale" });
+            }
+          },
+        };
+      },
+    },
     "prefer-primordials": {
       create(context) {
         const scopeRoot = buildScopeTreeFixed(context.sourceCode.ast);
