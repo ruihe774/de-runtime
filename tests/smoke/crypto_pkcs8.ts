@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // RFC 5958 v2 wrappers must not limit the provider's RSA/EC key support.
 import { assert, assertEquals, assertRejects } from "./assert.ts";
 

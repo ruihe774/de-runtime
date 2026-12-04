@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- CLI script: stdout is its interface */
 // Copyright 2018-2026 the Deno authors. MIT license.
 // Port of the unit tests in upstream tests/util/lib/wildcard.rs.
 // Run: target/debug/de-runtime run -A tests/specs_runner/wildcard_test.js

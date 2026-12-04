@@ -100,7 +100,7 @@ function getSerialization(status: number, href: string, maybeBase?: string) {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- inspect options are an arbitrary user object
 type InspectOptions = { depth?: unknown; [key: string]: any };
 type InspectMethod = (
   inspect: InspectFunction,
@@ -115,7 +115,7 @@ class URLSearchParams {
   /**
    * @param {string | [string][] | Record<string, string>} init
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- init is any WebIDL-accepted URLSearchParams init
   constructor(init: any = undefined) {
     (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
     // `undefined` is the default value of an optional argument, so it means
@@ -134,17 +134,17 @@ class URLSearchParams {
       const method = init[SymbolIterator];
       if (method !== undefined && method !== null) {
         if (typeof method !== "function") {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
           const err: any = new TypeError("Query pairs must be iterable");
           err.code = "ERR_ARG_NOT_ITERABLE";
           throw err;
         }
         // Sequence<sequence<USVString>>
         const pairs: [string, string][] = [];
-        // eslint-disable-next-line deno-internal/prefer-primordials
+        // eslint-disable-next-line deno-internal/prefer-primordials -- WebIDL sequence conversion must call the user's own @@iterator method and its next()
         const iter = method.call(init);
         if (iter == null || typeof iter.next !== "function") {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
           const err: any = new TypeError(
             "Each query pair must be an iterable [name, value] tuple",
           );
@@ -152,10 +152,10 @@ class URLSearchParams {
           throw err;
         }
         while (true) {
-          // eslint-disable-next-line deno-internal/prefer-primordials
+          // eslint-disable-next-line deno-internal/prefer-primordials -- WebIDL sequence conversion must call the user's own @@iterator method and its next()
           const res = iter.next();
           if (res == null) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
             const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
@@ -169,7 +169,7 @@ class URLSearchParams {
             pair === null ||
             typeof pair[SymbolIterator] !== "function"
           ) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
             const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
@@ -184,7 +184,7 @@ class URLSearchParams {
             );
           }
           if (entry.length !== 2) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
             const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
@@ -243,7 +243,7 @@ class URLSearchParams {
     if (url === null) {
       return;
     }
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: calls this class's own toString, which the rule matches by name
     url[_updateUrlSearch](this.toString());
   }
 
@@ -467,7 +467,7 @@ webidl.converters["URLSearchParams"] = webidl.createInterfaceConverter(
   URLSearchParamsPrototype,
 );
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- unique symbol needs the cast
 const _updateUrlSearch: unique symbol = Symbol("updateUrlSearch") as any;
 
 function trim(s: string) {

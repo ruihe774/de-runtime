@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // The heap limit follows the system memory (as upstream), not V8's browser-tab
 // default of about 1.4 GB, in the main worker and in Web Workers. V8's
 // verbose GC trace reports the room left per isolate ("Memory allocator ...

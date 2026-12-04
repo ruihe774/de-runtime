@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
 
 // @ts-check
 
@@ -2058,7 +2058,7 @@ function readableByteStreamControllerEnqueue(
   );
   if (controller[_pendingPullIntos].size !== 0) {
     const firstPendingPullInto = controller[_pendingPullIntos].peek()!;
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     if (isDetachedBuffer(firstPendingPullInto.buffer)) {
       throw new TypeError(
         "The BYOB request's buffer has been detached and so cannot be filled with an enqueued chunk",
@@ -2066,7 +2066,7 @@ function readableByteStreamControllerEnqueue(
     }
     readableByteStreamControllerInvalidateBYOBRequest(controller);
     firstPendingPullInto.buffer = ArrayBufferPrototypeTransferToFixedLength(
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       firstPendingPullInto.buffer as ArrayBuffer,
     );
     if (firstPendingPullInto.readerType === "none") {
@@ -2190,9 +2190,9 @@ function readableByteStreamControllerEnqueueDetachedPullIntoToQueue(
   if (pullIntoDescriptor.bytesFilled > 0) {
     readableByteStreamControllerEnqueueClonedChunkToQueue(
       controller,
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       pullIntoDescriptor.buffer,
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       pullIntoDescriptor.byteOffset,
       pullIntoDescriptor.bytesFilled,
     );
@@ -2213,11 +2213,11 @@ function readableByteStreamControllerGetBYOBRequest(
   ) {
     const firstDescriptor = controller[_pendingPullIntos].peek()!;
     const view = new Uint8Array(
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       firstDescriptor.buffer,
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       firstDescriptor.byteOffset + firstDescriptor.bytesFilled,
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       firstDescriptor.byteLength - firstDescriptor.bytesFilled,
     );
     const byobRequest = new ReadableStreamBYOBRequest(_brand);
@@ -2827,9 +2827,9 @@ function readableByteStreamControllerPullInto(
   }
   if (stream[_state] === "closed") {
     const emptyView = new ctor(
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       pullIntoDescriptor.buffer,
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       pullIntoDescriptor.byteOffset,
       0,
     );
@@ -2892,14 +2892,14 @@ function readableByteStreamControllerRespond(
     }
     if (
       firstDescriptor.bytesFilled + bytesWritten >
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       firstDescriptor.byteLength
     ) {
       throw new RangeError('"bytesWritten" out of range');
     }
   }
   firstDescriptor.buffer = ArrayBufferPrototypeTransferToFixedLength(
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     firstDescriptor.buffer as ArrayBuffer,
   );
   readableByteStreamControllerRespondInternal(controller, bytesWritten);
@@ -2918,7 +2918,7 @@ function readableByteStreamControllerRespondInReadableState(
 ): void {
   assert(
     pullIntoDescriptor.bytesFilled + bytesWritten <=
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       pullIntoDescriptor.byteLength,
   );
   readableByteStreamControllerFillHeadPullIntoDescriptor(
@@ -2943,11 +2943,11 @@ function readableByteStreamControllerRespondInReadableState(
   const remainderSize =
     pullIntoDescriptor.bytesFilled % pullIntoDescriptor.elementSize;
   if (remainderSize > 0) {
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     const end = pullIntoDescriptor.byteOffset + pullIntoDescriptor.bytesFilled;
     readableByteStreamControllerEnqueueClonedChunkToQueue(
       controller,
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       pullIntoDescriptor.buffer,
       end - remainderSize,
       remainderSize,
@@ -2971,7 +2971,7 @@ function readableByteStreamControllerRespondInternal(
   bytesWritten: number,
 ): void {
   const firstDescriptor = controller[_pendingPullIntos].peek()!;
-  // eslint-disable-next-line deno-internal/prefer-primordials
+  // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
   assert(canTransferArrayBuffer(firstDescriptor.buffer));
   readableByteStreamControllerInvalidateBYOBRequest(controller);
   const state = controller[_stream][_state];
@@ -3098,7 +3098,7 @@ function readableByteStreamControllerRespondWithNewView(
       );
     }
   }
-  // eslint-disable-next-line deno-internal/prefer-primordials
+  // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
   if (firstDescriptor.byteOffset + firstDescriptor.bytesFilled !== byteOffset) {
     throw new RangeError(
       "The region specified by view does not match byobRequest",
@@ -3109,7 +3109,7 @@ function readableByteStreamControllerRespondWithNewView(
       "The buffer of view has different capacity than byobRequest",
     );
   }
-  // eslint-disable-next-line deno-internal/prefer-primordials
+  // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
   if (firstDescriptor.bytesFilled + byteLength > firstDescriptor.byteLength) {
     throw new RangeError(
       "The region specified by view is larger than byobRequest",
@@ -3143,7 +3143,7 @@ function readableByteStreamControllerFillPullIntoDescriptorFromQueue(
 ): boolean {
   const maxBytesToCopy = MathMin(
     controller[_queueTotalSize],
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     pullIntoDescriptor.byteLength - pullIntoDescriptor.bytesFilled,
   );
   const maxBytesFilled = pullIntoDescriptor.bytesFilled + maxBytesToCopy;
@@ -3162,29 +3162,29 @@ function readableByteStreamControllerFillPullIntoDescriptorFromQueue(
     const headOfQueue = queue.peek()!;
     const bytesToCopy = MathMin(
       totalBytesToCopyRemaining,
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       headOfQueue.byteLength,
     );
     const destStart =
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       pullIntoDescriptor.byteOffset + pullIntoDescriptor.bytesFilled;
 
     const destBuffer = new Uint8Array(
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       pullIntoDescriptor.buffer,
       destStart,
       bytesToCopy,
     );
     const srcBuffer = new Uint8Array(
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       headOfQueue.buffer,
-      // eslint-disable-next-line deno-internal/prefer-primordials
+      // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
       headOfQueue.byteOffset,
       bytesToCopy,
     );
     destBuffer.set(srcBuffer);
 
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     if (headOfQueue.byteLength === bytesToCopy) {
       queue.dequeue();
     } else {
@@ -3218,15 +3218,15 @@ function readableByteStreamControllerFillReadRequestFromQueue(
 ): void {
   assert(controller[_queueTotalSize] > 0);
   const entry = controller[_queue].dequeue()!;
-  // eslint-disable-next-line deno-internal/prefer-primordials
+  // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
   controller[_queueTotalSize] -= entry.byteLength;
   readableByteStreamControllerHandleQueueDrain(controller);
   const view = new Uint8Array(
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     entry.buffer,
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     entry.byteOffset,
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     entry.byteLength,
   );
   readRequest.chunkSteps(view);
@@ -3260,16 +3260,16 @@ function readableByteStreamControllerConvertPullIntoDescriptor(
 ): ArrayBufferView {
   const bytesFilled = pullIntoDescriptor.bytesFilled;
   const elementSize = pullIntoDescriptor.elementSize;
-  // eslint-disable-next-line deno-internal/prefer-primordials
+  // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
   assert(bytesFilled <= pullIntoDescriptor.byteLength);
   assert(bytesFilled % elementSize === 0);
   const buffer = ArrayBufferPrototypeTransferToFixedLength(
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     pullIntoDescriptor.buffer as ArrayBuffer,
   );
   return new pullIntoDescriptor.viewConstructor(
     buffer,
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     pullIntoDescriptor.byteOffset,
     bytesFilled / elementSize,
   );
@@ -4072,9 +4072,9 @@ function readableStreamDefaultTee<R>(
   let reason1: any;
   /** @type {any} */
   let reason2: any;
-  // eslint-disable-next-line prefer-const
+  // eslint-disable-next-line prefer-const -- assigned once after the closures that capture it are declared, so it cannot be initialised at declaration
   let branch1: ReadableStream<R>;
-  // eslint-disable-next-line prefer-const
+  // eslint-disable-next-line prefer-const -- assigned once after the closures that capture it are declared, so it cannot be initialised at declaration
   let branch2: ReadableStream<R>;
 
   /** @type {Deferred<void>} */
@@ -4250,9 +4250,9 @@ function readableByteStreamTee<R>(
   let canceled2 = false;
   let reason1: any = undefined;
   let reason2: any = undefined;
-  // eslint-disable-next-line prefer-const
+  // eslint-disable-next-line prefer-const -- assigned once after the closures that capture it are declared, so it cannot be initialised at declaration
   let branch1: ByteStream;
-  // eslint-disable-next-line prefer-const
+  // eslint-disable-next-line prefer-const -- assigned once after the closures that capture it are declared, so it cannot be initialised at declaration
   let branch2: ByteStream;
   /** @type {Deferred<void>} */
   const cancelPromise: Deferred<void> = new Deferred();
@@ -6491,7 +6491,7 @@ function initializeByteLengthSizeFunction(globalObject: any) {
   if (WeakMapPrototypeHas(byteSizeFunctionWeakMap, globalObject)) {
     return;
   }
-  // eslint-disable-next-line deno-internal/prefer-primordials
+  // eslint-disable-next-line deno-internal/prefer-primordials -- the spec's byte length size function reads `byteLength` from any chunk (TypedArray or DataView) by property get
   const size = (chunk: any) => chunk.byteLength;
   WeakMapPrototypeSet(byteSizeFunctionWeakMap, globalObject, size);
 }
@@ -6657,7 +6657,7 @@ class ReadableStream<R = any> {
       noop,
       async () => {
         // Let nextPromise be the result of getting the next value of iterator.
-        // eslint-disable-next-line deno-internal/prefer-primordials
+        // eslint-disable-next-line deno-internal/prefer-primordials -- iterates the user-supplied async iterator, as the ReadableStream.from algorithm requires
         const res = await iter.next();
         if (res.done) {
           // end of iteration
@@ -6675,7 +6675,7 @@ class ReadableStream<R = any> {
       },
       async (reason) => {
         // Return the result of closing iterator with reason.
-        // eslint-disable-next-line deno-internal/prefer-primordials
+        // eslint-disable-next-line deno-internal/prefer-primordials -- iterates the user-supplied async iterator, as the ReadableStream.from algorithm requires
         await iter.return(reason);
       },
       0,

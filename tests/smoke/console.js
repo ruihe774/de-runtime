@@ -1,4 +1,4 @@
-/* eslint-disable no-console, no-unused-vars, no-control-regex, no-inner-declarations */
+/* eslint-disable no-console, no-unused-vars, no-control-regex, no-inner-declarations -- exercises console/inspect formatting: unused params, control characters and block-level functions are the inputs under test; console output is the checked output */
 // console/inspect formatting: Deno.inspect on primitives, collections, special
 // objects, options, custom-inspect protocols, and error/stack formatting.
 import { assert, assertEquals } from "./assert.ts";

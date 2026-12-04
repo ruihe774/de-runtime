@@ -5,7 +5,7 @@
 // only picks the files. Rust is linted by `cargo clippy` (see CLAUDE.md), not here.
 // The rules are the Deno ones this repo used (see tools/bun_lint/rules.js).
 
-/* eslint-disable no-console */
+/* eslint-disable no-console -- CLI script: stdout is its interface */
 
 import { getSources, ROOT_PATH } from "./util.js";
 import { bunConfig, describeRules, UNMAPPED } from "./bun_lint/rules.js";

@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Port of tests/specs/permission/allow_import_worker without jsr:. A worker's
 // `permissions.import` list decides what it may import. Run with -A
 // --unstable-worker-options; the module host is a local server.

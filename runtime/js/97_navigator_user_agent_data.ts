@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
 
 // Implements the `NavigatorUAData` interface (the User-Agent Client Hints API)
 // exposed via `navigator.userAgentData`. This is shared between the window and

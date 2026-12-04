@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
 
 import { core, internals, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -162,7 +162,7 @@ class WebTransport {
   #conn: any;
   #promise: Promise<any>;
   #ready: Promise<undefined>;
-  // eslint-disable-next-line deno-internal/prefer-primordials
+  // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: the PromiseWithResolvers primordial exists and should replace Promise.withResolvers
   #closed = Promise.withResolvers<any>();
   // Resources that must stay reachable for the lifetime of the session
   // (the settings streams, the CONNECT stream and, if the endpoint opens them,
@@ -954,7 +954,7 @@ class WebTransportDatagramDuplexStream {
             assert(this.#incomingDatagramsPullPromise === null);
             const queue = this.#incomingDatagramsQueue;
             if (queue.length === 0) {
-              // eslint-disable-next-line deno-internal/prefer-primordials
+              // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: the PromiseWithResolvers primordial exists and should replace Promise.withResolvers
               this.#incomingDatagramsPullPromise = Promise.withResolvers();
               return this.#incomingDatagramsPullPromise.promise;
             }

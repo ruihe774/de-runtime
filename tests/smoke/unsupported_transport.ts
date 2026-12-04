@@ -1,4 +1,4 @@
-/* eslint-disable no-console, @typescript-eslint/no-explicit-any */
+/* eslint-disable no-console, @typescript-eslint/no-explicit-any -- smoke test: stdout is the output the runner checks */
 // An unsupported `transport` is a TypeError naming it, not a ReferenceError.
 function check(e: unknown) {
   if (

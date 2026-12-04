@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // removeImportedOps() strips internal ops from Deno.core.ops. Nothing that runs
 // later (loading residual extension modules, permission-checked calls) may add
 // them back.

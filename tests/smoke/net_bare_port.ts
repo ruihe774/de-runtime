@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // `--allow-net=:PORT` and `--deny-net=:PORT` cover the local hosts on that
 // port: the flags are expanded before the permission is built (as upstream).
 try {

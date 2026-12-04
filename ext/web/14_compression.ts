@@ -34,14 +34,14 @@ webidl.converters.CompressionFormat = webidl.createEnumConverter(
 // conversion and is tagged `ERR_INVALID_ARG_TYPE`.
 function convertChunk(chunk: unknown, prefix: string) {
   if (chunk === null) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` or catches an arbitrary error
     const err: any = new TypeError("May not write null values to stream");
     err.code = "ERR_STREAM_NULL_VALUES";
     throw err;
   }
   try {
     return webidl.converters.BufferSource(chunk, prefix, "chunk");
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` or catches an arbitrary error
   } catch (err: any) {
     if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, err)) {
       err.code = "ERR_INVALID_ARG_TYPE";

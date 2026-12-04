@@ -108,7 +108,7 @@ function convertLineEndingsToNative(s: string) {
 /** @param {(BlobReference | Blob)[]} parts */
 async function* toIterator(parts: BlobPartRef[]) {
   for (let i = 0; i < parts.length; ++i) {
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- Blob/BlobReference method of this runtime, not an intrinsic; the rule matches by name
     yield* parts[i]!.stream() as AsyncIterable<Uint8Array>;
   }
 }
@@ -323,7 +323,7 @@ class Blob {
       );
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- WebIDL algorithm steps name the receiver O and read it from nested callbacks
     const O = this;
     /** @type {number} */
     let relativeStart;
@@ -368,7 +368,7 @@ class Blob {
         relativeStart -= size;
         relativeEnd -= size;
       } else {
-        // eslint-disable-next-line deno-internal/prefer-primordials
+        // eslint-disable-next-line deno-internal/prefer-primordials -- Blob/BlobReference method of this runtime, not an intrinsic; the rule matches by name
         const chunk = part.slice(
           relativeStart,
           MathMin(part.size, relativeEnd),
@@ -501,7 +501,7 @@ webidl.converters["Blob"] = webidl.createInterfaceConverter(
   Blob.prototype,
 );
 webidl.converters["BlobPart"] = (
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- WebIDL converter takes an arbitrary value
   V: any,
   prefix: string,
   context: string,

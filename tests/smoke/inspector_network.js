@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Exercise the Network domain over the CLI inspector socket, without a
 // Node API or testing features in the target. Only the fixture host is allowed.
 let chunkController;

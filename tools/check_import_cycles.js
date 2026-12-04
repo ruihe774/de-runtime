@@ -1,7 +1,7 @@
 #!/usr/bin/env -S deno run --allow-read --no-config
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable no-console */
+/* eslint-disable no-console -- CLI script: stdout is its interface */
 
 // Checks that the static imports between the runtime's own TypeScript modules
 // (`ext/`, `runtime/js/`) form a DAG.

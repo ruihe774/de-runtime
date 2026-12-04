@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 import { assert, assertEquals } from "./assert.ts";
 
 const exe = Deno.execPath();

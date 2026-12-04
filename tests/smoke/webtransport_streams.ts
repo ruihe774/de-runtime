@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // WebTransport streams: close() sends a FIN (the peer reads EOF), abort() sends
 // RESET_STREAM with the mapped WebTransport error code, and finished streams
 // release their resources (more than 100 streams on one session).

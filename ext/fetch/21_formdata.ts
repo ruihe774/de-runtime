@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
 
 import { core, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -336,7 +336,7 @@ function formDataToBlob(formData: Iterable<[string, FormDataEntryValue]>) {
   const chunks: (string | Blob)[] = [];
   const prefix = `--${boundary}\r\nContent-Disposition: form-data; name="`;
 
-  // eslint-disable-next-line deno-internal/prefer-primordials
+  // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: iterates a FormData through its public iterator; no SafeIterator wrapper for it
   for (const { 0: name, 1: value } of formData) {
     if (typeof value === "string") {
       ArrayPrototypePush(

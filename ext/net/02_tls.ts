@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
 
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
@@ -187,7 +187,7 @@ function listenTls({
   return new TlsListener(rid, localAddr);
 }
 
-// eslint-disable-next-line require-await
+// eslint-disable-next-line require-await -- async keeps startTls a promise-returning API: a synchronous throw becomes a rejection
 async function startTls(
   conn: any,
   {

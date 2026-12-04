@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Run on a terminal by pty_run.py (the prompts need one): asks for a few
 // permissions with `Deno.permissions.request()`, reports the answers.
 const out = [];

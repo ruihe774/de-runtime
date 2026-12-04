@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Fd-based chmod/chown, exposed on Deno.FsFile under Deno.x.symbols, re-check
 // write permission against the opened file. Port of upstream's
 // tests/specs/permission/node_fd_ops_fchmod_fchown (node:fs, skipped there).

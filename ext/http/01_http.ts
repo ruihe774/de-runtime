@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
 
 import { core, primordials } from "ext:core/mod.js";
 import {
@@ -168,7 +168,7 @@ class HttpConn {
   }
 
   [SymbolAsyncIterator]() {
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the returned iterator object's methods need the connection, and they use their own `this`
     const httpConn = this;
     return {
       async next() {
@@ -262,7 +262,7 @@ function createRespondWith(
           ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
           connError != null
         ) {
-          // eslint-disable-next-line no-ex-assign
+          // eslint-disable-next-line no-ex-assign -- rethrows a fresh error of the connection's error class in place of the caught one
           error = new connError.constructor(connError.message);
         }
         if (
@@ -300,7 +300,7 @@ function createRespondWith(
               ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
               connError != null
             ) {
-              // eslint-disable-next-line no-ex-assign
+              // eslint-disable-next-line no-ex-assign -- rethrows a fresh error of the connection's error class in place of the caught one
               error = new connError.constructor(connError.message);
             }
             await reader.cancel(error);
@@ -325,7 +325,7 @@ function createRespondWith(
                 ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
                 connError != null
               ) {
-                // eslint-disable-next-line no-ex-assign
+                // eslint-disable-next-line no-ex-assign -- rethrows a fresh error of the connection's error class in place of the caught one
                 error = new connError.constructor(connError.message);
               }
               await reader.cancel(error);

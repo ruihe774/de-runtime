@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Prints the state of each permission given as `<kind>:<value>`, e.g.
 // `read:/etc net:example.com`; see run.sh.
 const key = {

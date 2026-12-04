@@ -1,7 +1,7 @@
 #!/usr/bin/env -S deno run --allow-all --no-config
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable no-console */
+/* eslint-disable no-console -- CLI script: stdout is its interface */
 
 // Generates `libs/core/ops.d.ts` (the types of `ext:core/ops`) from the
 // `#[op2]` functions of the Rust sources. The signatures are loose

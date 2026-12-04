@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
 
 import { core, primordials } from "ext:core/mod.js";
 const {
@@ -523,7 +523,7 @@ function extractBody(object: any) {
     contentType = res.type;
   } else if (ObjectPrototypeIsPrototypeOf(URLSearchParamsPrototype, object)) {
     // TODO(@satyarohith): not sure what primordial here.
-    // eslint-disable-next-line deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: URLSearchParams.prototype.toString has no primordial (see TODO above)
     source = object.toString();
     contentType = "application/x-www-form-urlencoded;charset=UTF-8";
   } else if (ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, object)) {
@@ -576,7 +576,7 @@ function extractBody(object: any) {
       stream = new ReadableStream({
         type: "bytes",
         async pull(controller: any) {
-          // eslint-disable-next-line deno-internal/prefer-primordials
+          // eslint-disable-next-line deno-internal/prefer-primordials -- calls the user-supplied iterator returned by open()
           const res = await iter.next();
           if (res.done) {
             controller.close();
@@ -586,7 +586,7 @@ function extractBody(object: any) {
         },
         async cancel(reason: unknown) {
           if (iter.return !== undefined) {
-            // eslint-disable-next-line deno-internal/prefer-primordials
+            // eslint-disable-next-line deno-internal/prefer-primordials -- calls the user-supplied iterator returned by open()
             await iter.return(reason);
           }
         },

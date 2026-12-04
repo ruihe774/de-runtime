@@ -8,7 +8,7 @@
 // (not lazy proxies), so `walkChildren` can use Object.keys.
 
 // Bun ships no ESLint typings; this file is not part of any tsconfig.
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- lint AST nodes are loosely typed */
 
 const GLOBAL_TARGETS = new Set([
   "isFinite",

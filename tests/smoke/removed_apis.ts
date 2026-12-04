@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Documents the surface that the minimal runtime intentionally does not have.
 import { assertEquals } from "./assert.ts";
 const g = globalThis as Record<string, unknown>;

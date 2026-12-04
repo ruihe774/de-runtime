@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable no-console */
+/* eslint-disable no-console -- CLI script: stdout is its interface */
 
 // This script is used to run WPT tests for de-runtime. Run it through
 // tests/wpt/run.sh, which sets up the host names the WPT server needs.

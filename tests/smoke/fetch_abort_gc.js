@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Aborting a fetch must still close the connection after GC ran in between
 // (the request's dependent abort signal must not be collected while the
 // response body is live); see run.sh (needs --v8-flags=--expose-gc).

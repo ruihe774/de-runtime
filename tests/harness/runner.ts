@@ -37,7 +37,7 @@ function emit(event: Record<string, unknown>) {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test callbacks take arbitrary arguments
 type Fn = (...args: any[]) => unknown;
 
 interface TestDef {
@@ -55,7 +55,7 @@ interface TestDef {
 // Deno.test overloads: (def) | (name, fn) | (name, options, fn) |
 // (options, fn) | (fn).
 function parseArgs(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- forwards Deno.test arguments of any shape
   args: any[],
   extra: Partial<TestDef> = {},
 ): TestDef {
@@ -82,7 +82,7 @@ function parseArgs(
 
 // ---- permissions -----------------------------------------------------------
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- reads Deno's internal symbol, which is not in the public types
 const ops = (Deno as any)[(Deno as any).internal]?.core?.ops;
 const canPledge = typeof ops?.op_pledge_test_permissions === "function";
 let warnedNoPledge = false;
@@ -100,9 +100,9 @@ function serializePermissions(permissions: unknown): unknown {
   if (typeof permissions !== "object" || permissions === null) {
     return permissions;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- permissions option is a loose user-supplied shape
   const input = permissions as any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- output copy of that loose shape
   const out: any = { __proto__: null };
   for (const key of ["read", "write", "run", "ffi", "import"]) {
     out[key] = Array.isArray(input[key])
@@ -145,7 +145,7 @@ async function withExitSanitizer<T>(
   sanitizeExit: boolean,
   fn: () => Promise<T>,
 ): Promise<T> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- patches members of the Deno namespace beyond its public types
   const ns = Deno as any;
   ns.exit = (code?: number) => {
     if (!sanitizeExit) {
@@ -188,13 +188,13 @@ test.only = (...args: unknown[]) => {
   tests.push(parseArgs(args, { only: true }));
 };
 for (const kind of Object.keys(hooks) as (keyof typeof hooks)[]) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches harness-only hook members that Deno.test does not declare
   (test as any)[kind] = (fn: Fn) => hooks[kind].push(fn);
 }
 // Sanitizers are not enforced, so there is nothing to configure.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a harness-only member that Deno.test does not declare
 (test as any).sanitizer = () => {};
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- replaces Deno.test with the harness implementation
 (Deno as any).test = test;
 
 // ---- running ---------------------------------------------------------------
@@ -218,7 +218,7 @@ class TestContext {
     return this.#pending;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- step() forwards the Deno.test step arguments unchanged
   async step(...args: any[]): Promise<boolean> {
     const def = parseArgs(args);
     const child = new TestContext(def.name, this.origin, this);

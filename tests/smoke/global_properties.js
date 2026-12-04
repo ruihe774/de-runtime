@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // The APIs that are evaluated in the startup snapshot are installed as plain
 // data properties (not lazy accessors), and the internals that the serve and
 // request scripts register exist without first using those APIs.

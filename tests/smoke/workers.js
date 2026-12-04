@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Nested workers, and state shared between workers: BroadcastChannel,
 // SharedArrayBuffer and blob URLs.
 const sab = new SharedArrayBuffer(4);

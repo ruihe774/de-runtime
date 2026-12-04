@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Fixed vectors and provider-boundary failures for the aws-lc crypto paths.
 // No external tools, services, or randomly generated expected results at runtime.
 import { assert, assertEquals, assertRejects } from "./assert.ts";

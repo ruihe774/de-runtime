@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Geometry interfaces (DOMPoint, DOMRect, DOMQuad, DOMMatrix) and the CSS
 // <transform-list> parser used by the matrix constructors.
 import { assert, assertEquals } from "./assert.ts";

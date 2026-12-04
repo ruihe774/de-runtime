@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
 
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
@@ -772,7 +772,7 @@ class WebSocket extends EventTarget {
           }
 
           this[_serverHandleIdleTimeout]();
-          // eslint-disable-next-line deno-internal/prefer-primordials
+          // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: d is a Uint8Array, so TypedArrayPrototypeGetBuffer should replace the buffer getter
           const buffer = d.buffer;
           emitWebSocketFrame(this, "frameReceived", 2, buffer);
           let data;
@@ -866,7 +866,7 @@ class WebSocket extends EventTarget {
         op_ws_send_binary_ab(this[_rid], data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, data)) {
-        // eslint-disable-next-line deno-internal/prefer-primordials
+        // eslint-disable-next-line deno-internal/prefer-primordials -- Blob/BlobReference method of this runtime, not an intrinsic; the rule matches by name
         const ab = await data.slice().arrayBuffer();
         op_ws_send_binary_ab(this[_rid], ab);
         emitWebSocketFrame(this, "frameSent", 2, ab);
