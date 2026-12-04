@@ -1,7 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
+import type { Blob as BlobClass } from "ext:deno_web/09_file.js";
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
   op_ws_check_permission_and_cancel_handle,
@@ -101,7 +100,7 @@ webidl.converters["WebSocketInit"] = webidl.createDictionaryConverter(
 );
 
 webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"] = (
-  V: any,
+  V: unknown,
   prefix?: string,
   context?: string,
   opts?: webidl.ConverterOptions,
@@ -111,7 +110,7 @@ webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"] = (
     return webidl.converters["WebSocketInit"](V, prefix, context, opts);
   }
   if (webidl.type(V) === "Object" && V !== null) {
-    if (V[SymbolIterator] !== undefined) {
+    if ((V as Record<symbol, unknown>)[SymbolIterator] !== undefined) {
       return webidl.converters["sequence<DOMString>"](V, prefix, context, opts);
     }
     return webidl.converters["WebSocketInit"](V, prefix, context, opts);
@@ -120,13 +119,13 @@ webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"] = (
 };
 
 webidl.converters["WebSocketSend"] = (
-  V: any,
+  V: unknown,
   prefix?: string,
   context?: string,
   opts?: webidl.ConverterOptions,
 ) => {
   // Union for (Blob or ArrayBufferView or ArrayBuffer or USVString)
-  if (ObjectPrototypeIsPrototypeOf(BlobPrototype, V)) {
+  if (ObjectPrototypeIsPrototypeOf(BlobPrototype, V as object)) {
     return webidl.converters["Blob"](V, prefix, context, opts);
   }
   if (typeof V === "object") {
@@ -150,24 +149,30 @@ const OPEN = 1;
 const CLOSING = 2;
 const CLOSED = 3;
 
-const _readyState = Symbol("[[readyState]]");
-const _url = Symbol("[[url]]");
-const _rid = Symbol("[[rid]]");
-const _role = Symbol("[[role]]");
-const _extensions = Symbol("[[extensions]]");
-const _protocol = Symbol("[[protocol]]");
-const _binaryType = Symbol("[[binaryType]]");
-const _eventLoop = Symbol("[[eventLoop]]");
-const _sendQueue = Symbol("[[sendQueue]]");
-const _queueSend = Symbol("[[queueSend]]");
-const _cancelHandle = Symbol("[[cancelHandle]]");
+const _readyState: unique symbol = Symbol("[[readyState]]") as never;
+const _url: unique symbol = Symbol("[[url]]") as never;
+const _rid: unique symbol = Symbol("[[rid]]") as never;
+const _role: unique symbol = Symbol("[[role]]") as never;
+const _extensions: unique symbol = Symbol("[[extensions]]") as never;
+const _protocol: unique symbol = Symbol("[[protocol]]") as never;
+const _binaryType: unique symbol = Symbol("[[binaryType]]") as never;
+const _eventLoop: unique symbol = Symbol("[[eventLoop]]") as never;
+const _sendQueue: unique symbol = Symbol("[[sendQueue]]") as never;
+const _queueSend: unique symbol = Symbol("[[queueSend]]") as never;
+const _cancelHandle: unique symbol = Symbol("[[cancelHandle]]") as never;
 
-const _idleTimeoutDuration = Symbol("[[idleTimeout]]");
-const _idleTimeoutTimeout = Symbol("[[idleTimeoutTimeout]]");
-const _serverHandleIdleTimeout = Symbol("[[serverHandleIdleTimeout]]");
+const _idleTimeoutDuration: unique symbol = Symbol("[[idleTimeout]]") as never;
+const _idleTimeoutTimeout: unique symbol = Symbol(
+  "[[idleTimeoutTimeout]]",
+) as never;
+const _serverHandleIdleTimeout: unique symbol = Symbol(
+  "[[serverHandleIdleTimeout]]",
+) as never;
 
 import { getInspectorNetwork } from "ext:deno_web/19_inspector_network.js";
-const _inspectorRequestId = Symbol("[[inspectorRequestId]]");
+const _inspectorRequestId: unique symbol = Symbol(
+  "[[inspectorRequestId]]",
+) as never;
 
 function emitWebSocketClosed(ws: WebSocket) {
   const ins = getInspectorNetwork();
@@ -245,10 +250,32 @@ function emitWebSocketFrameError(ws: WebSocket, errorMessage: string) {
   }
 }
 
-class WebSocket extends EventTarget {
-  [key: symbol]: any;
+/** The converted `WebSocketInit` dictionary. */
+interface WebSocketInit {
+  protocols?: string[];
+  headers?: [string, string][] | Record<string, string>;
+  client?: { [internalRidSymbol]?: number } | null;
+  dispatcher?: unknown;
+}
 
-  constructor(url: string, initOrProtocols?: any) {
+/** A message that `send` accepts, after conversion. */
+type WebSocketData = string | BlobClass | ArrayBufferView | ArrayBuffer;
+
+class WebSocket extends EventTarget {
+  declare [_rid]: number | undefined;
+  declare [_role]: number | undefined;
+  declare [_readyState]: number;
+  declare [_extensions]: string;
+  declare [_protocol]: string | null;
+  declare [_url]: string;
+  declare [_binaryType]: string;
+  declare [_idleTimeoutDuration]: number;
+  declare [_idleTimeoutTimeout]: number | null | undefined;
+  declare [_sendQueue]: unknown[];
+  declare [_cancelHandle]: number | undefined;
+  declare [_inspectorRequestId]: string | undefined;
+
+  constructor(url: string, rawInitOrProtocols?: unknown) {
     super();
     this[webidl.brand] = webidl.brand;
     this[_rid] = undefined;
@@ -266,16 +293,19 @@ class WebSocket extends EventTarget {
     const prefix = "Failed to construct 'WebSocket'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     url = webidl.converters.USVString(url, prefix, "Argument 1");
-    initOrProtocols = webidl.converters[
-      "WebSocketInit or sequence<DOMString> or DOMString"
-    ](initOrProtocols, prefix, "Argument 2");
+    const initOrProtocols: string | string[] | WebSocketInit =
+      webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"](
+        rawInitOrProtocols,
+        prefix,
+        "Argument 2",
+      );
 
     let wsURL;
 
     try {
       wsURL = new URL(url, getLocationHref());
-    } catch (e: any) {
-      throw new DOMException(e.message, "SyntaxError");
+    } catch (e) {
+      throw new DOMException((e as Error).message, "SyntaxError");
     }
 
     if (wsURL.protocol === "http:") {
@@ -354,7 +384,8 @@ class WebSocket extends EventTarget {
         clientRid = initOrProtocols.client?.[internalRidSymbol] ?? null;
       }
 
-      let dispatcher = initOrProtocols.dispatcher;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a foreign undici-style dispatcher object, read by `client` and by symbol keys
+      let dispatcher: any = initOrProtocols.dispatcher;
       if (
         dispatcher === undefined &&
         internals[kNodeUndiciGlobalDispatcher] !== undefined
@@ -499,7 +530,7 @@ class WebSocket extends EventTarget {
           if (ins !== null) {
             const responseHeaders: Record<string, string> = {
               __proto__: null,
-            } as any;
+            } as unknown as Record<string, string>;
             for (let i = 0; i < create.headers.length; i++) {
               const name = byteLowerCase(create.headers[i][0]);
               const value = create.headers[i][1];
@@ -536,7 +567,7 @@ class WebSocket extends EventTarget {
             emitWebSocketClosed(this);
             const event = new CloseEvent("close");
             this.dispatchEvent(event);
-            core.tryClose(this[_rid]);
+            core.tryClose(this[_rid]!);
           });
         } else {
           this[_readyState] = OPEN;
@@ -629,12 +660,16 @@ class WebSocket extends EventTarget {
     }
   }
 
-  send(data: any) {
+  send(rawData: unknown) {
     webidl.assertBranded(this, WebSocketPrototype);
     const prefix = "Failed to execute 'send' on 'WebSocket'";
 
     webidl.requiredArguments(arguments.length, 1, prefix);
-    data = webidl.converters.WebSocketSend(data, prefix, "Argument 1");
+    const data: WebSocketData = webidl.converters.WebSocketSend(
+      rawData,
+      prefix,
+      "Argument 1",
+    );
 
     if (this[_readyState] === CONNECTING) {
       throw new DOMException("'readyState' not OPEN", "InvalidStateError");
@@ -730,13 +765,13 @@ class WebSocket extends EventTarget {
         emitWebSocketClosed(this);
         const closeEv = new CloseEvent("close");
         this.dispatchEvent(closeEv);
-        core.tryClose(this[_rid]);
+        core.tryClose(this[_rid]!);
       });
     }
   }
 
   async [_eventLoop]() {
-    const rid = this[_rid];
+    const rid = this[_rid]!;
     while (this[_readyState] !== CLOSED) {
       const kind = await op_ws_next_event(rid);
       /* close the connection if read was cancelled, and we didn't get a close frame */
@@ -849,7 +884,7 @@ class WebSocket extends EventTarget {
     }
   }
 
-  async [_queueSend](data: any) {
+  async [_queueSend](data: WebSocketData) {
     const queue = this[_sendQueue];
 
     ArrayPrototypePush(queue, data);
@@ -861,7 +896,7 @@ class WebSocket extends EventTarget {
     }
 
     while (queue.length > 0) {
-      const data = queue[0];
+      const data = queue[0] as WebSocketData;
       if (ArrayBufferIsView(data)) {
         op_ws_send_binary(this[_rid], data);
         emitWebSocketFrame(this, "frameSent", 2, data);
@@ -870,7 +905,7 @@ class WebSocket extends EventTarget {
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, data)) {
         // eslint-disable-next-line deno-internal/prefer-primordials -- Blob/BlobReference method of this runtime, not an intrinsic; the rule matches by name
-        const ab = await data.slice().arrayBuffer();
+        const ab = await (data as BlobClass).slice().arrayBuffer();
         op_ws_send_binary_ab(this[_rid], ab);
         emitWebSocketFrame(this, "frameSent", 2, ab);
       } else {
@@ -913,7 +948,7 @@ class WebSocket extends EventTarget {
                     reason,
                   });
                   this.dispatchEvent(event);
-                  core.tryClose(this[_rid]);
+                  core.tryClose(this[_rid]!);
                 } else {
                   if (this[_idleTimeoutTimeout]) {
                     core.cancelTimer(this[_idleTimeoutTimeout]);

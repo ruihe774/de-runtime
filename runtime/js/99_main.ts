@@ -1,9 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- feature-detects Symbol.metadata, which primordials do not capture */
-
 // Remove Intl.v8BreakIterator because it is a non-standard API.
-delete (Intl as any).v8BreakIterator;
+delete (Intl as unknown as { v8BreakIterator?: unknown }).v8BreakIterator;
 
 import { core, internals, primordials } from "ext:core/mod.js";
 const ops = core.ops;
@@ -59,9 +57,26 @@ const {
   TypeError,
 } = primordials;
 
+/**
+ * The positional array the Rust side passes to `bootstrap.mainRuntime` / `workerRuntime`
+ * (see `runtime/web_worker.rs` and `runtime/worker.rs`).
+ */
+interface RuntimeOptions {
+  0: string; // Deno version
+  1: string | null; // `--location`
+  2: number[]; // unstable feature ids
+  4: boolean; // testing features
+  7: boolean; // close on idle (workers)
+  8: boolean; // standalone
+  [index: number]: unknown;
+}
+
 function getSafeOwnPropertyDescriptors(object: object) {
-  const descriptors: any = ObjectGetOwnPropertyDescriptors(object);
-  const safeDescriptors: any = { __proto__: null };
+  const descriptors: Record<PropertyKey, PropertyDescriptor> =
+    ObjectGetOwnPropertyDescriptors(object);
+  const safeDescriptors: Record<PropertyKey, PropertyDescriptor> = {
+    __proto__: null,
+  } as unknown as Record<PropertyKey, PropertyDescriptor>;
   const keys = ReflectOwnKeys(descriptors);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i]!;
@@ -209,7 +224,11 @@ function workerClose() {
   op_worker_close();
 }
 
-function postMessage(message: unknown, transferOrOptions: any = undefined) {
+function postMessage(
+  message: unknown,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted sequence or options bag, narrowed by webidl.type below
+  transferOrOptions: any = undefined,
+) {
   const prefix =
     "Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope'";
   webidl.requiredArguments(arguments.length, 1, prefix);
@@ -300,7 +319,13 @@ function dispatchWorkerMessage(data: unknown) {
 
   try {
     globalDispatchEvent(msgEvent);
-  } catch (e: any) {
+  } catch (caught) {
+    const e = caught as {
+      message: string;
+      lineNumber?: number;
+      columnNumber?: number;
+      fileName?: string;
+    };
     const errorEvent = new event.ErrorEvent("error", {
       cancelable: true,
       message: e.message,
@@ -401,10 +426,10 @@ setNoColorFns(
   () => op_bootstrap_stderr_no_color(),
 );
 
-function formatException(error: any) {
+function formatException(error: unknown) {
   if (
     isNativeError(error) ||
-    ObjectPrototypeIsPrototypeOf(ErrorPrototype, error)
+    ObjectPrototypeIsPrototypeOf(ErrorPrototype, error as object)
   ) {
     return null;
   } else if (typeof error == "string") {
@@ -590,14 +615,14 @@ function exposeUnstableFeaturesForWindowOrWorkerGlobalScope(
   const featureIds = ArrayPrototypeMap(
     ObjectKeys(unstableForWindowOrWorkerGlobalScope),
     (k) => k | 0,
-  );
+  ) as number[];
 
   for (let i = 0; i <= featureIds.length; i++) {
-    const featureId = featureIds[i];
+    const featureId = featureIds[i]!;
     if (ArrayPrototypeIncludes(unstableFeatures, featureId)) {
-      const props = (unstableForWindowOrWorkerGlobalScope as any)[
-        featureId as any
-      ];
+      const props = (
+        unstableForWindowOrWorkerGlobalScope as Record<number, object>
+      )[featureId];
       core.defineGlobalProperties(globalThis, { ...props });
     }
   }
@@ -643,8 +668,8 @@ noopTest.afterAll = () => {};
 noopTest.sanitizer = () => {};
 const noopTestEach = () => () => {};
 noopTest.each = noopTestEach;
-(noopTest.only as any).each = noopTestEach;
-(noopTest.ignore as any).each = noopTestEach;
+(noopTest.only as unknown as { each: unknown }).each = noopTestEach;
+(noopTest.ignore as unknown as { each: unknown }).each = noopTestEach;
 // Build finalDenoNs without spreading denoNs: spread invokes every getter.
 // Use ObjectDefineProperties + getOwnPropertyDescriptors to preserve the
 // descriptors.
@@ -740,7 +765,10 @@ function disableProtoAccessor() {
   });
 }
 
-function bootstrapMainRuntime(runtimeOptions: any, warmup = false) {
+function bootstrapMainRuntime(
+  runtimeOptions: RuntimeOptions | undefined,
+  warmup = false,
+) {
   if (!warmup) {
     if (hasBootstrapped) {
       throw new Error("Worker runtime already bootstrapped");
@@ -751,9 +779,10 @@ function bootstrapMainRuntime(runtimeOptions: any, warmup = false) {
       1: location_,
       2: unstableFeatures,
       8: standalone,
-    } = runtimeOptions;
+    } = runtimeOptions!;
 
-    (denoNs.build as any).standalone = standalone;
+    (denoNs.build as unknown as { standalone: unknown }).standalone =
+      standalone;
 
     removeImportedOps();
 
@@ -764,7 +793,7 @@ function bootstrapMainRuntime(runtimeOptions: any, warmup = false) {
     geometry.installCssParserFeatures();
 
     // Remove bootstrapping data from the global scope.
-    delete (globalThis as any).__bootstrap;
+    delete (globalThis as unknown as { __bootstrap?: unknown }).__bootstrap;
     delete globalScope.bootstrap;
     hasBootstrapped = true;
 
@@ -772,7 +801,7 @@ function bootstrapMainRuntime(runtimeOptions: any, warmup = false) {
     // writable, so that they can mock it themselves if they like. If the flag was
     // set, define `globalThis.location`, using the provided value.
     if (location_ == null) {
-      (mainRuntimeGlobalProperties as any).location = {
+      (mainRuntimeGlobalProperties as Record<string, unknown>).location = {
         writable: true,
         configurable: true,
       };
@@ -807,7 +836,7 @@ function bootstrapMainRuntime(runtimeOptions: any, warmup = false) {
     runtimeStart(denoVersion, v8Version, tsVersion, target);
 
     for (let i = 0; i <= unstableFeatures.length; i++) {
-      const id = unstableFeatures[i];
+      const id = unstableFeatures[i]!;
       const unstable = denoNsUnstableById[id];
       if (unstable) {
         ObjectDefineProperties(
@@ -830,7 +859,7 @@ function bootstrapMainRuntime(runtimeOptions: any, warmup = false) {
 }
 
 function bootstrapWorkerRuntime(
-  runtimeOptions: any,
+  runtimeOptions: RuntimeOptions | undefined,
   name: string | undefined,
   internalName: string | undefined,
   warmup = false,
@@ -846,11 +875,12 @@ function bootstrapWorkerRuntime(
       2: unstableFeatures,
       4: enableTestingFeaturesFlag,
       8: standalone,
-    } = runtimeOptions;
+    } = runtimeOptions!;
 
-    (denoNs.build as any).standalone = standalone;
+    (denoNs.build as unknown as { standalone: unknown }).standalone =
+      standalone;
 
-    closeOnIdle = runtimeOptions[7];
+    closeOnIdle = runtimeOptions![7];
 
     removeImportedOps();
 
@@ -858,7 +888,7 @@ function bootstrapWorkerRuntime(
     globalThis_ = globalScope;
 
     // Remove bootstrapping data from the global scope.
-    delete (globalThis as any).__bootstrap;
+    delete (globalThis as unknown as { __bootstrap?: unknown }).__bootstrap;
     delete globalScope.bootstrap;
     hasBootstrapped = true;
 
@@ -890,7 +920,7 @@ function bootstrapWorkerRuntime(
       workerClose();
     });
 
-    (runtimeStart as any)(
+    (runtimeStart as (...args: unknown[]) => void)(
       denoVersion,
       v8Version,
       tsVersion,
@@ -898,13 +928,13 @@ function bootstrapWorkerRuntime(
       internalName ?? name,
     );
 
-    location.setLocationHref(location_);
+    location.setLocationHref(location_ as string);
 
     globalScope.pollForMessages = pollForMessages;
     globalScope.hasMessageEventListener = hasMessageEventListener;
 
     for (let i = 0; i <= unstableFeatures.length; i++) {
-      const id = unstableFeatures[i];
+      const id = unstableFeatures[i]!;
       const unstable = denoNsUnstableById[id];
       if (unstable) {
         ObjectDefineProperties(
@@ -915,7 +945,7 @@ function bootstrapWorkerRuntime(
     }
 
     // Not available in workers
-    delete (finalDenoNs as any).mainModule;
+    delete (finalDenoNs as { mainModule?: unknown }).mainModule;
 
     if (!ArrayPrototypeIncludes(unstableFeatures, unstableIds.unsafeProto)) {
       disableProtoAccessor();
