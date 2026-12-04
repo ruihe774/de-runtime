@@ -559,11 +559,11 @@ function writableStream(rid: number, resources: QuicStreamResourceTracker) {
         __proto__: null,
         onClose,
         onShutdown: () => core.shutdown(rid),
-        onAbort: (reason: object) =>
+        onAbort: (reason: unknown) =>
           op_quic_send_stream_reset(
             rid,
-            webtransportResetCodes.get(reason) ?? 0n,
-            webtransportResetCodes.has(reason),
+            webtransportResetCodes.get(reason as object) ?? 0n,
+            webtransportResetCodes.has(reason as object),
           ),
       },
     ) as QuicSendStream;

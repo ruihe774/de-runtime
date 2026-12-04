@@ -449,7 +449,7 @@ class WebSocketStream {
 
   [_earlyClose] = false;
   [_closed] = new Deferred();
-  [_closeSent] = new Deferred();
+  [_closeSent] = new Deferred<number>();
   get closed() {
     webidl.assertBranded(this, WebSocketStreamPrototype);
     return this[_closed].promise;
