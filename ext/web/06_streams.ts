@@ -1346,7 +1346,15 @@ const DEFAULT_CHUNK_SIZE = 64 * 1024; // 64 KiB
 
 // A finalization registry to clean up underlying resources that are GC'ed.
 const RESOURCE_REGISTRY = new SafeFinalizationRegistry(
-  (resource: number | { rid: number; onClose: () => void }) => {
+  (
+    resource:
+      | number
+      | {
+          __proto__?: null;
+          rid: number;
+          onClose: () => void;
+        },
+  ) => {
     if (typeof resource === "number") {
       core.tryClose(resource);
     } else {
@@ -1424,7 +1432,7 @@ function readableStreamForRid(
   if (autoClose) {
     RESOURCE_REGISTRY.register(
       stream,
-      onClose === undefined ? rid : { rid, onClose },
+      onClose === undefined ? rid : { __proto__: null, rid, onClose },
       stream,
     );
   }
@@ -1761,7 +1769,7 @@ function writableStreamForRid(
   if (autoClose) {
     RESOURCE_REGISTRY.register(
       stream,
-      onClose === undefined ? rid : { rid, onClose },
+      onClose === undefined ? rid : { __proto__: null, rid, onClose },
       stream,
     );
   }
