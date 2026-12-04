@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_fs_chdir,
@@ -104,6 +102,7 @@ const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
 import { read, readSync, write, writeSync } from "ext:deno_io/12_io.js";
 import * as abortSignal from "ext:deno_web/03_abort_signal.js";
+import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
 import * as streams from "ext:deno_web/06_streams.js";
 import { pathFromURL } from "ext:deno_web/00_infra.js";
 
@@ -157,7 +156,7 @@ interface OpenOptions {
 }
 
 interface ReadFileOptions {
-  signal?: any;
+  signal?: AbortSignal;
 }
 
 interface WriteFileOptions {
@@ -165,7 +164,7 @@ interface WriteFileOptions {
   create?: boolean;
   createNew?: boolean;
   mode?: number | undefined;
-  signal?: any;
+  signal?: AbortSignal;
 }
 
 function chmodSync(path: PathLike, mode: number) {
@@ -362,7 +361,34 @@ async function rename(oldpath: PathLike, newpath: PathLike) {
 //    1/0 | extra padding | high u32 | low u32
 //    if value[0] == 1, u64 else null
 //
-function createByteStruct(types: Record<string, string>) {
+/** What `stat` returns (`Deno.FileInfo`). */
+interface FileInfo {
+  isFile: boolean;
+  isDirectory: boolean;
+  isSymlink: boolean;
+  size: number;
+  mtime: Date | null;
+  atime: Date | null;
+  birthtime: Date | null;
+  ctime: Date | null;
+  dev: number;
+  ino: number | null;
+  mode: number;
+  nlink: number | null;
+  uid: number | null;
+  gid: number | null;
+  rdev: number | null;
+  blksize: number | null;
+  blocks: number | null;
+  isBlockDevice: boolean | null;
+  isCharDevice: boolean | null;
+  isFifo: boolean | null;
+  isSocket: boolean | null;
+}
+
+function createByteStruct(
+  types: Record<string, string>,
+): [(view: Uint32Array) => FileInfo, Uint32Array] {
   // types can be "date", "bool" or "u64".
   let offset = 0;
   let str =
@@ -413,7 +439,10 @@ function createByteStruct(types: Record<string, string>) {
   }
   str += "};";
   // ...so you don't like eval huh? don't worry, it only executes during snapshot :)
-  return [new Function("view", str), new Uint32Array(offset)];
+  return [
+    new Function("view", str) as (view: Uint32Array) => FileInfo,
+    new Uint32Array(offset),
+  ];
 }
 
 const { 0: statStruct, 1: statBuf } = createByteStruct({
@@ -440,7 +469,9 @@ const { 0: statStruct, 1: statBuf } = createByteStruct({
   isSocket: "?bool",
 });
 
-function parseFileInfo(response: any) {
+function parseFileInfo(
+  response: Awaited<ReturnType<typeof op_fs_stat_async>>,
+): FileInfo {
   const unix =
     core.build.os === "darwin" ||
     core.build.os === "linux" ||
@@ -480,7 +511,7 @@ async function lstat(path: PathLike) {
 
 function lstatSync(path: PathLike) {
   op_fs_lstat_sync(pathFromURL(path), statBuf);
-  return (statStruct as any)(statBuf);
+  return statStruct(statBuf);
 }
 
 async function stat(path: PathLike) {
@@ -490,7 +521,7 @@ async function stat(path: PathLike) {
 
 function statSync(path: PathLike) {
   op_fs_stat_sync(pathFromURL(path), statBuf);
-  return (statStruct as any)(statBuf);
+  return statStruct(statBuf);
 }
 
 function coerceLen(len?: number | null) {
@@ -667,7 +698,7 @@ class FsFile {
 
   statSync() {
     op_fs_file_stat_sync(this.#rid, statBuf);
-    return (statStruct as any)(statBuf);
+    return statStruct(statBuf);
   }
 
   async syncData() {
@@ -684,7 +715,7 @@ class FsFile {
 
   get readable() {
     if (this.#readable === undefined) {
-      this.#readable = (streams as any).readableStreamForRid(this.#rid);
+      this.#readable = streams.readableStreamForRid(this.#rid);
     }
     return this.#readable;
   }
@@ -823,7 +854,7 @@ async function readFile(path: PathLike, options?: ReadFileOptions) {
     return read;
   } finally {
     if (options?.signal) {
-      options.signal[abortSignal.remove](abortHandler);
+      options.signal[abortSignal.remove](abortHandler!);
 
       // always throw the abort error when aborted
       options.signal.throwIfAborted();
@@ -851,7 +882,7 @@ async function readTextFile(path: PathLike, options?: ReadFileOptions) {
     return read;
   } finally {
     if (options?.signal) {
-      options.signal[abortSignal.remove](abortHandler);
+      options.signal[abortSignal.remove](abortHandler!);
 
       // always throw the abort error when aborted
       options.signal.throwIfAborted();
@@ -915,7 +946,7 @@ async function writeFile(
     }
   } finally {
     if (options.signal) {
-      options.signal[abortSignal.remove](abortHandler);
+      options.signal[abortSignal.remove](abortHandler!);
 
       // always throw the abort error when aborted
       options.signal.throwIfAborted();

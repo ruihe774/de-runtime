@@ -23,6 +23,9 @@ interface HttpClientProxy {
 
 interface HttpClientOptions {
   caCerts?: string[];
+  keyFormat?: string;
+  cert?: string;
+  key?: string;
   proxy?: HttpClientProxy;
   [key: string]: unknown;
 }

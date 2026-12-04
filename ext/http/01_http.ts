@@ -1,7 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
+import type { Request } from "ext:deno_fetch/23_request.js";
+import type { Response } from "ext:deno_fetch/23_response.js";
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_http_accept,
@@ -52,7 +52,7 @@ import {
   releaseReadableStreamResourceBacking,
 } from "ext:deno_web/06_streams.js";
 
-const connErrorSymbol = Symbol("connError");
+const connErrorSymbol: unique symbol = Symbol("connError") as never;
 
 let deleteManagedResource: (self: HttpConn, rid: number) => boolean;
 
@@ -65,6 +65,9 @@ class HttpConn {
   // When the connection is closed these resources should be closed
   // as well.
   #managedResources = new SafeSet();
+
+  /** The error that ended the connection, once `nextRequest` has seen one. */
+  declare [connErrorSymbol]: Error | undefined;
 
   static {
     deleteManagedResource = (self: HttpConn, rid: number) =>
@@ -85,16 +88,16 @@ class HttpConn {
     let nextRequest;
     try {
       nextRequest = await op_http_accept(this.#rid);
-    } catch (error: any) {
+    } catch (error) {
       this.close();
       // A connection error seen here would cause disrupted responses to throw
       // a generic `BadResource` error. Instead store this error and replace
       // those with it.
-      (this as any)[connErrorSymbol] = error;
+      this[connErrorSymbol] = error as Error;
       if (
-        ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) ||
-        ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error) ||
-        StringPrototypeIncludes(error.message, "connection closed")
+        ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object) ||
+        ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error as object) ||
+        StringPrototypeIncludes((error as Error).message, "connection closed")
       ) {
         return null;
       }
@@ -181,14 +184,14 @@ class HttpConn {
 }
 
 function createRespondWith(
-  httpConn: any,
-  request: any,
+  httpConn: HttpConn,
+  request: Request,
   readStreamRid: number,
   writeStreamRid: number,
 ) {
-  return async function respondWith(resp: any) {
+  return async function respondWith(respPromise: unknown) {
     try {
-      resp = await resp;
+      const resp = (await respPromise) as Response;
       if (!ObjectPrototypeIsPrototypeOf(ResponsePrototype, resp)) {
         throw new TypeError(
           "First argument to 'respondWith' must be a Response or a promise resolving to a Response",
@@ -259,14 +262,16 @@ function createRespondWith(
           wireHeaderList(innerResp),
           isStreamingResponseBody ? null : respBody,
         );
-      } catch (error: any) {
+      } catch (error) {
         const connError = httpConn[connErrorSymbol];
         if (
-          ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
+          ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object) &&
           connError != null
         ) {
           // eslint-disable-next-line no-ex-assign -- rethrows a fresh error of the connection's error class in place of the caught one
-          error = new connError.constructor(connError.message);
+          error = new (connError.constructor as ErrorConstructor)(
+            connError.message,
+          );
         }
         if (
           respBody !== null &&
@@ -297,14 +302,19 @@ function createRespondWith(
             releaseReadableStreamResourceBacking(respBody, resourceBacking);
             readableStreamClose(respBody); // Release JS lock.
             success = true;
-          } catch (error: any) {
+          } catch (error) {
             const connError = httpConn[connErrorSymbol];
             if (
-              ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
+              ObjectPrototypeIsPrototypeOf(
+                BadResourcePrototype,
+                error as object,
+              ) &&
               connError != null
             ) {
               // eslint-disable-next-line no-ex-assign -- rethrows a fresh error of the connection's error class in place of the caught one
-              error = new connError.constructor(connError.message);
+              error = new (connError.constructor as ErrorConstructor)(
+                connError.message,
+              );
             }
             await reader.cancel(error);
             throw error;
@@ -322,14 +332,19 @@ function createRespondWith(
             }
             try {
               await op_http_write(writeStreamRid, value);
-            } catch (error: any) {
+            } catch (error) {
               const connError = httpConn[connErrorSymbol];
               if (
-                ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
+                ObjectPrototypeIsPrototypeOf(
+                  BadResourcePrototype,
+                  error as object,
+                ) &&
                 connError != null
               ) {
                 // eslint-disable-next-line no-ex-assign -- rethrows a fresh error of the connection's error class in place of the caught one
-                error = new connError.constructor(connError.message);
+                error = new (connError.constructor as ErrorConstructor)(
+                  connError.message,
+                );
               }
               await reader.cancel(error);
               throw error;
@@ -348,7 +363,8 @@ function createRespondWith(
         }
       }
 
-      const ws = resp[_ws];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the server WebSocket: its internal slots are keyed by symbols that its class does not declare
+      const ws = (resp as unknown as { [_ws]?: any })[_ws];
       if (ws) {
         const {
           _eventLoop,
@@ -394,7 +410,7 @@ function createRespondWith(
   };
 }
 
-function serveHttp(conn: any) {
+function serveHttp(conn: Record<symbol, number>) {
   const rid = op_http_start(conn[internalRidSymbol]);
   return new HttpConn(rid);
 }

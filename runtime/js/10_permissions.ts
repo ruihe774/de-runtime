@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 import { primordials } from "ext:core/mod.js";
 import {
   op_query_permission,
@@ -56,9 +54,9 @@ interface StatusCacheValue {
 /** A permission descriptor; the `path`/`command` may still be URLs. */
 interface PermissionDescriptor {
   name: string;
-  path?: any;
+  path?: Parameters<typeof pathFromURL>[0];
   host?: string;
-  command?: any;
+  command?: Parameters<typeof pathFromURL>[0];
   variable?: string;
   kind?: string;
 }
@@ -89,7 +87,7 @@ function opRequest(desc: PermissionDescriptor): RawStatus {
 class PermissionStatus extends EventTarget {
   #status: RawStatus;
 
-  onchange: ((this: PermissionStatus, event: Event) => any) | null = null;
+  onchange: ((this: PermissionStatus, event: Event) => unknown) | null = null;
 
   get state(): PermissionState {
     return this.#status.state;
@@ -120,7 +118,10 @@ class PermissionStatus extends EventTarget {
     inspect: (value: unknown, options: unknown) => string,
     inspectOptions: unknown,
   ) {
-    const object: any = { state: this.state, onchange: this.onchange };
+    const object: Record<string, unknown> = {
+      state: this.state,
+      onchange: this.onchange,
+    };
     if (this.partial) object.partial = this.partial;
     return `${this.constructor.name} ${inspect(object, inspectOptions)}`;
   }
@@ -173,19 +174,19 @@ function cache(
   return status;
 }
 
-function isValidDescriptor(desc: any): desc is PermissionDescriptor {
+function isValidDescriptor(desc: unknown): desc is PermissionDescriptor {
   return (
     typeof desc === "object" &&
     desc !== null &&
-    ArrayPrototypeIncludes(permissionNames, desc.name)
+    ArrayPrototypeIncludes(permissionNames, (desc as { name: string }).name)
   );
 }
 
 function formDescriptor(desc: PermissionDescriptor): void {
   if (desc.name === "read" || desc.name === "write" || desc.name === "ffi") {
-    desc.path = pathFromURL(desc.path);
+    desc.path = pathFromURL(desc.path!);
   } else if (desc.name === "run") {
-    desc.command = pathFromURL(desc.command);
+    desc.command = pathFromURL(desc.command!);
   }
 }
 
@@ -196,7 +197,7 @@ class Permissions {
     }
   }
 
-  query(desc: any) {
+  query(desc: unknown) {
     try {
       return PromiseResolve(this.querySync(desc));
     } catch (error) {
@@ -204,10 +205,10 @@ class Permissions {
     }
   }
 
-  querySync(desc: any) {
+  querySync(desc: unknown) {
     if (!isValidDescriptor(desc)) {
       throw new TypeError(
-        `The provided value "${desc?.name}" is not a valid permission name`,
+        `The provided value "${(desc as { name?: unknown } | null | undefined)?.name}" is not a valid permission name`,
       );
     }
 
@@ -217,7 +218,7 @@ class Permissions {
     return cache(desc, status);
   }
 
-  revoke(desc: any) {
+  revoke(desc: unknown) {
     try {
       return PromiseResolve(this.revokeSync(desc));
     } catch (error) {
@@ -225,10 +226,10 @@ class Permissions {
     }
   }
 
-  revokeSync(desc: any) {
+  revokeSync(desc: unknown) {
     if (!isValidDescriptor(desc)) {
       throw new TypeError(
-        `The provided value "${desc?.name}" is not a valid permission name`,
+        `The provided value "${(desc as { name?: unknown } | null | undefined)?.name}" is not a valid permission name`,
       );
     }
 
@@ -238,7 +239,7 @@ class Permissions {
     return cache(desc, status);
   }
 
-  request(desc: any) {
+  request(desc: unknown) {
     try {
       return PromiseResolve(this.requestSync(desc));
     } catch (error) {
@@ -246,10 +247,10 @@ class Permissions {
     }
   }
 
-  requestSync(desc: any) {
+  requestSync(desc: unknown) {
     if (!isValidDescriptor(desc)) {
       throw new TypeError(
-        `The provided value "${desc?.name}" is not a valid permission name.`,
+        `The provided value "${(desc as { name?: unknown } | null | undefined)?.name}" is not a valid permission name.`,
       );
     }
 
@@ -263,9 +264,10 @@ class Permissions {
 const permissions = new Permissions(illegalConstructorKey);
 
 /** Converts all file URLs in FS allowlists to paths. */
-function serializePermissions(permissions: any) {
-  if (typeof permissions == "object" && permissions != null) {
-    const serializedPermissions: any = { __proto__: null };
+function serializePermissions(rawPermissions: unknown) {
+  if (typeof rawPermissions == "object" && rawPermissions != null) {
+    const permissions = rawPermissions as Record<string, unknown>;
+    const serializedPermissions: Record<string, unknown> = { __proto__: null };
     for (const key of new SafeArrayIterator([
       "read",
       "write",
@@ -275,7 +277,7 @@ function serializePermissions(permissions: any) {
     ])) {
       if (ArrayIsArray(permissions[key])) {
         serializedPermissions[key] = ArrayPrototypeMap(
-          permissions[key],
+          permissions[key] as unknown[],
           (path: string | URL) => pathFromURL(path),
         );
       } else {
@@ -284,14 +286,16 @@ function serializePermissions(permissions: any) {
     }
     for (const key of new SafeArrayIterator(["env", "net", "sys"])) {
       if (ArrayIsArray(permissions[key])) {
-        serializedPermissions[key] = ArrayPrototypeSlice(permissions[key]);
+        serializedPermissions[key] = ArrayPrototypeSlice(
+          permissions[key] as unknown[],
+        );
       } else {
         serializedPermissions[key] = permissions[key];
       }
     }
     return serializedPermissions;
   }
-  return permissions;
+  return rawPermissions;
 }
 
 export { Permissions, permissions, PermissionStatus, serializePermissions };
