@@ -9,6 +9,7 @@ const {
   SetPrototypeAdd,
   SetPrototypeDelete,
   TypeError,
+  SetPrototypeGetSize,
 } = primordials;
 
 function bindSignal(signo: string) {
@@ -70,7 +71,7 @@ function removeSignalListener(signo: string, listener: () => void) {
   const sigData = getSignalData(signo);
   SetPrototypeDelete(sigData.listeners, listener);
 
-  if (sigData.listeners.size === 0 && sigData.rid) {
+  if (SetPrototypeGetSize(sigData.listeners) === 0 && sigData.rid) {
     unbindSignal(sigData.rid);
     sigData.rid = undefined;
   }

@@ -27,6 +27,7 @@ const {
   Uint8Array,
   WeakMapPrototypeGet,
   WeakMapPrototypeSet,
+  MapPrototypeGet,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -463,7 +464,7 @@ function packageData(
       if (mimeType !== null) {
         const essence = mimesniff.essence(mimeType);
         if (essence === "multipart/form-data") {
-          const boundary = mimeType.parameters.get("boundary");
+          const boundary = MapPrototypeGet(mimeType.parameters, "boundary");
           if (boundary === null) {
             throw new TypeError(
               "Cannot turn into form data: missing boundary parameter in mime type of multipart form data",

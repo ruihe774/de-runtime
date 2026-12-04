@@ -15,6 +15,7 @@ const {
   TypedArrayPrototypeSubarray,
   TypedArrayPrototypeSet,
   TypedArrayPrototypeGetByteLength,
+  TypedArrayPrototypeGetLength,
 } = primordials;
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
@@ -38,13 +39,13 @@ const SeekMode = {
 };
 
 function readSync(rid: number, buffer: Uint8Array): number | null {
-  if (buffer.length === 0) return 0;
+  if (TypedArrayPrototypeGetLength(buffer) === 0) return 0;
   const nread = core.readSync(rid, buffer);
   return nread === 0 ? null : nread;
 }
 
 async function read(rid: number, buffer: Uint8Array): Promise<number | null> {
-  if (buffer.length === 0) return 0;
+  if (TypedArrayPrototypeGetLength(buffer) === 0) return 0;
   const nread = await core.read(rid, buffer);
   return nread === 0 ? null : nread;
 }
@@ -133,7 +134,7 @@ class Stdin {
   }
 
   async read(p: Uint8Array): Promise<number | null> {
-    if (p.length === 0) return 0;
+    if (TypedArrayPrototypeGetLength(p) === 0) return 0;
     this.#opPromise = core.read(this.#rid, p);
     if (!this.#ref) {
       core.unrefOpPromise(this.#opPromise);

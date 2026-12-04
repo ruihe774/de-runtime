@@ -2801,6 +2801,7 @@ function readableByteStreamControllerPullInto(
         break;
       case "Float16Array":
         // TODO(petamoriken): add Float16Array to primordials
+        // prefer-primordials-typed-ignore-next-line -- Float16Array is not in primordials yet
         ctor = Float16Array;
         break;
       case "Float32Array":
@@ -3210,7 +3211,7 @@ function readableByteStreamControllerFillPullIntoDescriptorFromQueue(
       headOfQueue.byteOffset,
       bytesToCopy,
     );
-    destBuffer.set(srcBuffer);
+    TypedArrayPrototypeSet(destBuffer, srcBuffer);
 
     // eslint-disable-next-line deno-internal/prefer-primordials -- pull-into descriptor/queue entry is an internal plain record; this is a data property, not the TypedArray getter the rule targets
     if (headOfQueue.byteLength === bytesToCopy) {

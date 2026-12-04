@@ -176,6 +176,7 @@ class TextDecoder {
       stream = converted.stream;
     }
 
+    // prefer-primordials-typed-ignore-next-line -- input may be a DataView or ArrayBuffer here, for which the TypedArray length getter would throw
     if (stream && input.length === 0) {
       return "";
     }

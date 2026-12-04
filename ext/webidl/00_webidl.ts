@@ -85,6 +85,7 @@ const {
   Uint32Array,
   Uint8Array,
   Uint8ClampedArray,
+  SetPrototypeGetSize,
 } = primordials;
 
 // Shared empty options object used as the default for `opts` parameters in
@@ -1795,7 +1796,7 @@ function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
       configurable: true,
       enumerable: true,
       get(this: SetlikeHost) {
-        return this[setlikeInner]().size;
+        return SetPrototypeGetSize(this[setlikeInner]());
       },
     },
     [SymbolIterator]: {

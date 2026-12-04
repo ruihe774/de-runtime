@@ -55,6 +55,7 @@ const {
   TypeError,
   TypedArrayPrototypeSubarray,
   Uint8Array,
+  TypedArrayPrototypeGetLength,
 } = primordials;
 
 import * as streams from "ext:deno_web/06_streams.js";
@@ -181,7 +182,7 @@ class Conn {
   }
 
   async read(buffer: Uint8Array) {
-    if (buffer.length === 0) {
+    if (TypedArrayPrototypeGetLength(buffer) === 0) {
       return 0;
     }
     const promise = core.read(this.#rid, buffer);

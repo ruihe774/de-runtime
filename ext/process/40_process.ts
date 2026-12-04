@@ -32,6 +32,7 @@ const {
   PromisePrototypeThen,
   SafePromiseAll,
   Symbol,
+  TypedArrayPrototypeGetLength,
 } = primordials;
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
@@ -318,12 +319,13 @@ async function readAllRid(rid: number) {
     core.tryClose(rid);
   }
   let totalLen = 0;
-  for (let i = 0; i < buffers.length; i++) totalLen += buffers[i]!.length;
+  for (let i = 0; i < buffers.length; i++)
+    totalLen += TypedArrayPrototypeGetLength(buffers[i]!);
   const result = new Uint8Array(totalLen);
   let offset = 0;
   for (let i = 0; i < buffers.length; i++) {
     TypedArrayPrototypeSet(result, buffers[i]!, offset);
-    offset += buffers[i]!.length;
+    offset += TypedArrayPrototypeGetLength(buffers[i]!);
   }
   return result;
 }

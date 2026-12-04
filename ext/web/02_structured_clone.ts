@@ -116,6 +116,7 @@ function structuredClone(value: unknown): any {
         break;
       case "Float16Array":
         // TODO(petamoriken): add Float16Array to primordials
+        // prefer-primordials-typed-ignore-next-line -- Float16Array is not in primordials yet
         Constructor = Float16Array;
         break;
       case "Float32Array":

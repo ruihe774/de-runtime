@@ -70,6 +70,8 @@ const {
   TypedArrayPrototypeGetLength,
   TypeError,
   Uint8Array,
+  TypedArrayPrototypeSet,
+  TypedArrayPrototypeSubarray,
 } = primordials;
 const URLPrototypeToString = URLPrototype.toString;
 
@@ -197,17 +199,20 @@ async function readVarint(reader: ReadableStreamBYOBReader): Promise<bigint> {
 }
 
 function equal(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
+  if (TypedArrayPrototypeGetLength(a) !== TypedArrayPrototypeGetLength(b))
+    return false;
+  for (let i = 0; i < TypedArrayPrototypeGetLength(a); i += 1) {
     if (a[i] !== b[i]) return false;
   }
   return true;
 }
 
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const c = new Uint8Array(a.length + b.length);
-  c.set(a, 0);
-  c.set(b, a.length);
+  const c = new Uint8Array(
+    TypedArrayPrototypeGetLength(a) + TypedArrayPrototypeGetLength(b),
+  );
+  TypedArrayPrototypeSet(c, a, 0);
+  TypedArrayPrototypeSet(c, b, TypedArrayPrototypeGetLength(a));
   return c;
 }
 
@@ -846,10 +851,22 @@ class WebTransportDatagramDuplexStream {
       } catch {
         break;
       }
-      if (!equal(datagram.subarray(0, sessionIdBuf.length), sessionIdBuf)) {
+      if (
+        !equal(
+          TypedArrayPrototypeSubarray(
+            datagram,
+            0,
+            TypedArrayPrototypeGetLength(sessionIdBuf),
+          ),
+          sessionIdBuf,
+        )
+      ) {
         continue;
       }
-      datagram = datagram.subarray(sessionIdBuf.length);
+      datagram = TypedArrayPrototypeSubarray(
+        datagram,
+        TypedArrayPrototypeGetLength(sessionIdBuf),
+      );
 
       ArrayPrototypePush(queue, { datagram, timestamp: DateNow() });
 
@@ -995,7 +1012,10 @@ class WebTransportDatagramDuplexStream {
   get maxDatagramSize() {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     if (this.#conn) {
-      return this.#conn.maxDatagramSize - this.#sessionIdBuf!.length;
+      return (
+        this.#conn.maxDatagramSize -
+        TypedArrayPrototypeGetLength(this.#sessionIdBuf!)
+      );
     }
     return 1024;
   }
@@ -1051,7 +1071,7 @@ class WebTransportDatagramDuplexStream {
                   new TypeError("BYOB view must be Uint8Array"),
                 );
               }
-              view.set(datagram);
+              TypedArrayPrototypeSet(view, datagram);
               controller.byobRequest.respond(datagram.length);
             } else {
               controller.enqueue(datagram);
@@ -1077,12 +1097,12 @@ class WebTransportDatagramDuplexStream {
           )) {
             return PromiseReject(new TypeError("Invalid BYOB view"));
           }
-          if (data.length > this.maxDatagramSize) {
+          if (TypedArrayPrototypeGetLength(data) > this.maxDatagramSize) {
             return PromiseResolve(undefined);
           }
           return new Promise((resolve, reject) => {
-            const bytes = new Uint8Array(data.length);
-            bytes.set(data);
+            const bytes = new Uint8Array(TypedArrayPrototypeGetLength(data));
+            TypedArrayPrototypeSet(bytes, data);
             const chunk = {
               bytes,
               timestamp: DateNow(),

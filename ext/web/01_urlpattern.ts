@@ -22,6 +22,10 @@ const {
   SymbolFor,
   TypeError,
   Uint32Array,
+  MapPrototypeGet,
+  MapPrototypeDelete,
+  MapPrototypeSet,
+  MapPrototypeGetSize,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -140,12 +144,12 @@ class SampledLRUCache<K, V> {
    */
   getOrInsert(key: K, factory: (key: K) => V): V {
     if (this.#lastUsedKey === key) return this.#lastUsedValue as V;
-    const value = this.#map.get(key);
+    const value = MapPrototypeGet(this.#map, key);
     if (value !== undefined) {
       if (MathRandom() < this.#sampleRate) {
         // put the item into the map
-        this.#map.delete(key);
-        this.#map.set(key, value);
+        MapPrototypeDelete(this.#map, key);
+        MapPrototypeSet(this.#map, key, value);
       }
       this.#lastUsedKey = key;
       this.#lastUsedValue = value;
@@ -155,12 +159,12 @@ class SampledLRUCache<K, V> {
       const value = factory(key);
       if (MathRandom() < this.#sampleRate) {
         // if the map is at capacity, delete the oldest (first) element
-        if (this.#map.size > this.#capacity) {
+        if (MapPrototypeGetSize(this.#map) > this.#capacity) {
           // eslint-disable-next-line deno-internal/prefer-primordials -- #map is a SafeMap, whose keys() iterator is already safe; the rule cannot see the type
           this.#map.delete(this.#map.keys().next().value as K);
         }
         // insert the new value
-        this.#map.set(key, value);
+        MapPrototypeSet(this.#map, key, value);
       }
       this.#lastUsedKey = key;
       this.#lastUsedValue = value;
