@@ -834,6 +834,7 @@ function headersEntries(headers: Headers): Header[] {
   return headers[_iterableHeaders];
 }
 
+export type { HeadersGuard };
 export {
   ensureLowerNames,
   fillHeaderList,

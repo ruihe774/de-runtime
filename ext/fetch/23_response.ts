@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_http_drop_response_native as opHttpDropResponseNative,
@@ -15,6 +13,7 @@ import {
   regexMatcher,
   serializeJSValueToJSONString,
 } from "ext:deno_web/00_infra.js";
+import type { InnerBody } from "ext:deno_fetch/22_body.js";
 import { extractBody, mixinBody } from "ext:deno_fetch/22_body.js";
 import { getLocationHref } from "ext:deno_web/12_location.js";
 import { extractMimeType } from "ext:deno_web/01_mimesniff.js";
@@ -24,6 +23,10 @@ import {
   getDecodeSplitHeader,
   guardFromHeaders,
   headersFromHeaderList,
+} from "ext:deno_fetch/20_headers.js";
+import type {
+  Headers as HeadersClass,
+  HeadersGuard,
 } from "ext:deno_fetch/20_headers.js";
 import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 const {
@@ -56,24 +59,34 @@ const REASON_PHRASE = [
 const REASON_PHRASE_MATCHER = regexMatcher(REASON_PHRASE);
 const REASON_PHRASE_RE = new SafeRegExp(`^[${REASON_PHRASE_MATCHER}]*$`);
 
-const _response = Symbol("response");
-const _headers = Symbol("headers");
-const _headersGuard = Symbol("headers guard");
-const _mimeType = Symbol("mime type");
-const _body = Symbol("body");
-const _serveFastStatus = Symbol("serve fast status");
-const _serveFastBody = Symbol("serve fast body");
-const _serveFastHeaderKind = Symbol("serve fast header kind");
-const _serveFastContentType = Symbol("serve fast content type");
-const _serveFastConsumed = Symbol("serve fast consumed");
-const _serveNativeResponse = Symbol("serve native response");
-const _lazyStaticBody = Symbol("lazy static body");
-const _lazyStaticContentType = Symbol("lazy static content type");
+const _response: unique symbol = Symbol("response") as never;
+const _headers: unique symbol = Symbol("headers") as never;
+const _headersGuard: unique symbol = Symbol("headers guard") as never;
+const _mimeType: unique symbol = Symbol("mime type") as never;
+const _body: unique symbol = Symbol("body") as never;
+const _serveFastStatus: unique symbol = Symbol("serve fast status") as never;
+const _serveFastBody: unique symbol = Symbol("serve fast body") as never;
+const _serveFastHeaderKind: unique symbol = Symbol(
+  "serve fast header kind",
+) as never;
+const _serveFastContentType: unique symbol = Symbol(
+  "serve fast content type",
+) as never;
+const _serveFastConsumed: unique symbol = Symbol(
+  "serve fast consumed",
+) as never;
+const _serveNativeResponse: unique symbol = Symbol(
+  "serve native response",
+) as never;
+const _lazyStaticBody: unique symbol = Symbol("lazy static body") as never;
+const _lazyStaticContentType: unique symbol = Symbol(
+  "lazy static content type",
+) as never;
 
 const SERVE_FAST_HEADER_NONE = 0;
 const SERVE_FAST_HEADER_DEFAULT_TEXT = 1;
 const SERVE_FAST_HEADER_CONTENT_TYPE = 2;
-const _brand = webidl.brand;
+const _brand: typeof webidl.brand = webidl.brand;
 const nativeResponseRegistry = new SafeFinalizationRegistry(
   opHttpDropResponseNative,
 );
@@ -96,7 +109,7 @@ interface InnerResponse {
   status: number;
   statusMessage: string;
   headerList: HeaderList;
-  body: any;
+  body: InnerBody | null;
   aborted: boolean;
   bodyDecoded?: boolean | undefined;
   error?: string;
@@ -106,10 +119,13 @@ interface InnerResponse {
 interface ResponseInitInternal {
   status: number;
   statusText: string;
-  headers: any;
+  headers: [string, string][] | Record<string, string> | undefined;
 }
 
-type BodyWithType = { body: any; contentType: string | null } | null;
+type BodyWithType = {
+  body: InnerBody;
+  contentType: string | null;
+} | null;
 
 type Inspect = (value: unknown, options?: unknown) => string;
 
@@ -163,7 +179,7 @@ function cloneInnerResponse(response: InnerResponse): InnerResponse {
     (x: [string, string]): [string, string] => [x[0], x[1]],
   ) as HeaderList;
 
-  let body: any = null;
+  let body: InnerBody | null = null;
   if (response.body !== null) {
     body = response.body.clone();
   }
@@ -278,7 +294,7 @@ function responseHeaders(response: Response): InstanceType<typeof Headers> {
 function initializeResponseBase(
   response: Response,
   inner: InnerResponse,
-  guard: string,
+  guard: HeadersGuard,
 ): void {
   response[_response] = inner;
   response[_headers] = null;
@@ -420,17 +436,19 @@ function markMaterializedBodyConsumed(response: Response): void {
   }
 }
 
-function tryGetSingleContentTypeHeader(object: any): string | null {
+function tryGetSingleContentTypeHeader(value: unknown): string | null {
   if (
-    typeof object !== "object" ||
-    object === null ||
-    object[SymbolIterator] !== undefined ||
-    core.isProxy(object)
+    typeof value !== "object" ||
+    value === null ||
+    (value as Record<PropertyKey, unknown>)[SymbolIterator] !== undefined ||
+    core.isProxy(value)
   ) {
     return null;
   }
 
-  let contentType: string | undefined = undefined;
+  const object = value as Record<string, unknown>;
+
+  let contentType: unknown = undefined;
   let headerName: string | undefined = undefined;
   for (const key in object) {
     if (!ObjectHasOwn(object, key)) {
@@ -467,7 +485,7 @@ function tryGetSingleContentTypeHeader(object: any): string | null {
 
 function tryFillSingleContentTypeHeader(
   list: HeaderList,
-  object: any,
+  object: unknown,
 ): boolean {
   const contentType = tryGetSingleContentTypeHeader(object);
   if (contentType === null) {
@@ -664,7 +682,18 @@ function initializeAResponseDefault(
 }
 
 class Response {
-  [key: symbol]: any;
+  declare [_response]: InnerResponse;
+  declare [_headers]: HeadersClass | null;
+  declare [_headersGuard]: HeadersGuard;
+  declare [_serveFastStatus]: number;
+  declare [_serveFastBody]: string | Uint8Array | null;
+  declare [_serveFastHeaderKind]: number;
+  declare [_serveFastContentType]: string | null;
+  declare [_serveFastConsumed]: boolean;
+  declare [_serveNativeResponse]: unknown;
+  declare [_lazyStaticBody]: string | Uint8Array | null;
+  declare [_lazyStaticContentType]: string | null;
+  declare [_brand]: typeof webidl.brand;
 
   get [_mimeType]() {
     const values = getDecodeSplitHeader(
@@ -723,10 +752,13 @@ class Response {
    * @param {ResponseInit} init
    * @returns {Response}
    */
-  static json(data: unknown = undefined, init: any = undefined): Response {
+  static json(
+    data: unknown = undefined,
+    rawInit: unknown = undefined,
+  ): Response {
     const prefix = "Failed to execute 'Response.json'";
     data = webidlConvertersAny(data);
-    const defaultInit = init === undefined || init === null;
+    const defaultInit = rawInit === undefined || rawInit === null;
     const str = serializeJSValueToJSONString(data);
     if (defaultInit) {
       const response = webidl.createBranded(Response);
@@ -742,7 +774,11 @@ class Response {
       );
       return response;
     }
-    init = webidlConvertersResponseInitFast(init, prefix, "Argument 2");
+    const init = webidlConvertersResponseInitFast(
+      rawInit,
+      prefix,
+      "Argument 2",
+    );
 
     const res = extractBody(str);
     res.contentType = "application/json";
@@ -759,18 +795,22 @@ class Response {
    * @param {BodyInit | null} body
    * @param {ResponseInit} init
    */
-  constructor(body: any = null, init: any = undefined) {
-    if (body === _brand) {
+  constructor(rawBody: unknown = null, rawInit: unknown = undefined) {
+    if (rawBody === _brand) {
       this[_brand] = _brand;
       return;
     }
 
     const prefix = "Failed to construct 'Response'";
-    body = webidlConvertersBodyInitDomString(body, prefix, "Argument 1");
-    const defaultInit = init === undefined || init === null;
-    if (!defaultInit) {
-      init = webidlConvertersResponseInitFast(init, prefix, "Argument 2");
-    }
+    const body: string | object | null = webidlConvertersBodyInitDomString(
+      rawBody,
+      prefix,
+      "Argument 1",
+    );
+    const defaultInit = rawInit === undefined || rawInit === null;
+    const init = defaultInit
+      ? undefined
+      : webidlConvertersResponseInitFast(rawInit, prefix, "Argument 2");
 
     this[_brand] = _brand;
     initializeResponseBase(this, newInnerResponse(), "response");
@@ -793,10 +833,10 @@ class Response {
     if (defaultInit) {
       initializeAResponseDefault(this, bodyWithType);
     } else {
-      if (tryInitializeStaticResponseFast(this, init, bodyWithType)) {
+      if (tryInitializeStaticResponseFast(this, init!, bodyWithType)) {
         return;
       }
-      initializeAResponse(this, init, bodyWithType, prefix, "Argument 2");
+      initializeAResponse(this, init!, bodyWithType, prefix, "Argument 2");
     }
   }
 
@@ -934,7 +974,7 @@ const webidlConvertersResponseInit = (webidl.converters["ResponseInit"] =
 const webidlConvertersResponseInitFast = (webidl.converters[
   "ResponseInit_fast"
 ] = function (
-  init: any,
+  init: unknown,
   prefix?: string,
   context?: string,
   opts?: webidl.ConverterOptions,
@@ -945,15 +985,20 @@ const webidlConvertersResponseInitFast = (webidl.converters[
   // Fast path, if not a proxy
   if (typeof init === "object" && !core.isProxy(init)) {
     // Not a proxy fast path
+    const dict = init as Record<string, unknown>;
     const status =
-      init.status !== undefined
-        ? webidlConvertersUnsignedShort(init.status)
+      dict.status !== undefined
+        ? webidlConvertersUnsignedShort(dict.status)
         : 200;
     const statusText =
-      init.statusText !== undefined
-        ? webidlConvertersByteString(init.statusText)
+      dict.statusText !== undefined
+        ? webidlConvertersByteString(dict.statusText)
         : "";
-    return { status, statusText, headers: init.headers };
+    return {
+      status,
+      statusText,
+      headers: dict.headers as ResponseInitInternal["headers"],
+    };
   }
   // Slow default path
   return webidlConvertersResponseInit(
@@ -1034,7 +1079,10 @@ function responseBodyUsed(response: Response): boolean {
  * @param {"request" | "immutable" | "request-no-cors" | "response" | "none"} guard
  * @returns {Response}
  */
-function fromInnerResponse(inner: InnerResponse, guard: string): Response {
+function fromInnerResponse(
+  inner: InnerResponse,
+  guard: HeadersGuard,
+): Response {
   const response = new Response(_brand);
   initializeResponseBase(response, inner, guard);
   return response;

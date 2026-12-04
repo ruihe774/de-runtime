@@ -1278,7 +1278,7 @@ async function readableStreamReadFn(
  */
 function resourceForReadableStream(
   stream: ReadableStream<Uint8Array>,
-  length?: number | undefined,
+  length?: number | null | undefined,
   onError?: ((error: unknown) => void) | undefined,
 ): number {
   const reader = acquireReadableStreamDefaultReader(stream);

@@ -224,7 +224,10 @@ function createRespondWith(
         ) {
           if (
             innerResp.body.length === null ||
-            ObjectPrototypeIsPrototypeOf(BlobPrototype, innerResp.body.source)
+            ObjectPrototypeIsPrototypeOf(
+              BlobPrototype,
+              innerResp.body.source as object,
+            )
           ) {
             respBody = innerResp.body.stream;
           } else {

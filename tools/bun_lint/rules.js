@@ -129,10 +129,6 @@ export function describeRules(options) {
  * that no longer has one, so this list only shrinks.
  */
 export const ALLOWED_FILE_WIDE_ANY = [
-  "ext/fetch/22_body.ts",
-  "ext/fetch/23_request.ts",
-  "ext/fetch/23_response.ts",
-  "ext/fetch/26_fetch.ts",
   "ext/fs/30_fs.ts",
   "ext/http/00_serve.ts",
   "ext/http/01_http.ts",

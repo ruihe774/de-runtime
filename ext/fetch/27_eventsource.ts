@@ -306,8 +306,8 @@ class EventSource extends EventTarget {
 
     try {
       for await (// eslint-disable-next-line deno-internal/prefer-primordials -- known gap: pipeThrough on the response's ReadableStream is called by name, not through a primordial
-      const chunk of res.body.stream
-        .pipeThrough(new TextDecoderStream())
+      const chunk of res
+        .body!.stream.pipeThrough(new TextDecoderStream())
         .pipeThrough(new TextLineStream({ allowCR: true }))) {
         if (chunk === "") {
           this.#lastEventId = lastEventId;

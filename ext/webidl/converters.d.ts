@@ -43,8 +43,12 @@ interface RegisteredConverters {
   Request: UntypedConverter;
   RequestCache: UntypedConverter;
   RequestCredentials: UntypedConverter;
-  RequestInfo_DOMString: UntypedConverter;
-  RequestInit: UntypedConverter;
+  RequestInfo_DOMString: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_fetch/23_request.js").Request | string
+  >;
+  RequestInit: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_fetch/23_request.js").RequestInit
+  >;
   RequestMode: UntypedConverter;
   RequestPriority: UntypedConverter;
   RequestRedirect: UntypedConverter;

@@ -27,7 +27,7 @@ import { setEventTargetData } from "ext:deno_web/02_event.js";
 
 import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
 
-const _ws = Symbol("[[associated_ws]]");
+const _ws: unique symbol = Symbol("[[associated_ws]]") as never;
 
 const websocketCvf = buildCaseInsensitiveCommaValueFinder("websocket");
 const upgradeCvf = buildCaseInsensitiveCommaValueFinder("upgrade");
@@ -148,7 +148,7 @@ function upgradeWebSocket(
 
   const response = fromInnerResponse(r, "response");
 
-  response[_ws] = socket;
+  (response as unknown as { [_ws]: unknown })[_ws] = socket;
 
   return { response, socket };
 }
