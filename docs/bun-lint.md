@@ -24,7 +24,7 @@ everything, and the `runtime/` + `ext/` bootstraps that also get `prefer-primord
   this runtime, so a use is a type error in `ext/` and `runtime/js` (`lib` is `esnext`, no DOM) and a
   ReferenceError anywhere else.
 - Options tuned to give the diagnostics Deno gave: `no-unused-vars` (`args: all`, `_` ignored), `prefer-const`
-  (`destructuring: all`), `ban-ts-comment` (`allow-with-description`), `camelcase` (`ignoreImports`,
+  (`destructuring: all`), `camelcase` (`ignoreImports`,
   `ignoreDestructuring`, allow `op_*` and `NumberMAX_SAFE_INTEGER`). `categories.correctness = off` and
   `plugins = ["typescript"]` stop Bun from adding its own default warnings.
 - Known differences from `deno lint` (compared with all ignores stripped, ~1150 diagnostics): Deno's `no-empty`

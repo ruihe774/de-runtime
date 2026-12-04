@@ -72,10 +72,8 @@ export function bunConfig({ bootstrap, pluginPath }) {
     "prefer-const": ["error", { destructuring: "all" }],
     "@typescript-eslint/ban-ts-comment": [
       "error",
-      {
-        "ts-ignore": "allow-with-description",
-        "ts-expect-error": "allow-with-description",
-      },
+      // `@ts-ignore` is banned: `@ts-expect-error` fails when it is no longer needed.
+      { "ts-ignore": true, "ts-expect-error": "allow-with-description" },
     ],
     camelcase: [
       "error",

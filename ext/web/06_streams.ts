@@ -6622,7 +6622,6 @@ class ReadableStream<R = any> {
       }
       const highWaterMark = extractHighWaterMark(strategy, 0);
       setUpReadableByteStreamControllerFromUnderlyingSource(
-        // @ts-ignore cannot easily assert this is ReadableStream<ArrayBuffer>
         this,
         underlyingSource,
         underlyingSourceDict,
