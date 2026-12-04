@@ -1021,8 +1021,11 @@ function createSequenceConverter(converter: Converter) {
       );
     }
     const array: unknown[] = [];
+    // Read `next` once, like the spec's GetIteratorDirect.
+    const next = iter.next;
     while (true) {
-      const res = iter?.next?.();
+      const res =
+        next === undefined ? undefined : FunctionPrototypeCall(next, iter);
       if (res === undefined) {
         throw makeException(
           TypeError,
