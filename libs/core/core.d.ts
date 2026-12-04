@@ -493,12 +493,23 @@ export namespace primordials {
     unsafe: NewableFunction,
     safe: T,
   ): T;
-  export const SafeMap: typeof globalThis.Map;
-  export const SafeWeakMap: typeof globalThis.WeakMap;
-  export const SafeSet: typeof globalThis.Set;
-  export const SafeWeakSet: typeof globalThis.WeakSet;
-  export const SafeFinalizationRegistry: typeof globalThis.FinalizationRegistry;
-  export const SafeWeakRef: typeof globalThis.WeakRef;
+  // Classes of their own (not `typeof globalThis.X`), so the type checker, and
+  // tools/check_primordials.js, can tell a safe collection from the builtin one.
+  export class SafeMap<K = any, V = any> extends globalThis.Map<K, V> {}
+  export class SafeWeakMap<
+    K extends WeakKey = WeakKey,
+    V = any,
+  > extends globalThis.WeakMap<K, V> {}
+  export class SafeSet<T = any> extends globalThis.Set<T> {}
+  export class SafeWeakSet<
+    T extends WeakKey = WeakKey,
+  > extends globalThis.WeakSet<T> {}
+  export class SafeFinalizationRegistry<
+    T = any,
+  > extends globalThis.FinalizationRegistry<T> {}
+  export class SafeWeakRef<
+    T extends WeakKey = WeakKey,
+  > extends globalThis.WeakRef<T> {}
   export const SafePromiseAll: typeof Promise.all;
   // NOTE: Uncomment the following functions when you need to use them
   // export const SafePromiseAllSettled: typeof Promise.allSettled;
@@ -507,17 +518,29 @@ export namespace primordials {
   export const SafePromisePrototypeFinally: UncurryThis<
     typeof Promise.prototype.finally
   >;
-  export const SafeRegExp: typeof RegExp;
+  export class SafeRegExp extends globalThis.RegExp {}
 
   // safe iterators
-  export const SafeArrayIterator: new <T>(array: T[]) => IterableIterator<T>;
-  export const SafeSetIterator: new <T>(set: Set<T>) => IterableIterator<T>;
-  export const SafeMapIterator: new <K, V>(
-    map: Map<K, V>,
-  ) => IterableIterator<[K, V]>;
-  export const SafeStringIterator: new (
-    str: string,
-  ) => IterableIterator<string>;
+  export class SafeArrayIterator<T> implements IterableIterator<T> {
+    constructor(array: T[]);
+    next(): IteratorResult<T>;
+    [Symbol.iterator](): this;
+  }
+  export class SafeSetIterator<T> implements IterableIterator<T> {
+    constructor(set: Set<T>);
+    next(): IteratorResult<T>;
+    [Symbol.iterator](): this;
+  }
+  export class SafeMapIterator<K, V> implements IterableIterator<[K, V]> {
+    constructor(map: Map<K, V>);
+    next(): IteratorResult<[K, V]>;
+    [Symbol.iterator](): this;
+  }
+  export class SafeStringIterator implements IterableIterator<string> {
+    constructor(str: string);
+    next(): IteratorResult<string>;
+    [Symbol.iterator](): this;
+  }
 
   // intrinsic objects
   export const indirectEval: typeof globalThis.eval;

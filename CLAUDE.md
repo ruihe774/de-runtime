@@ -75,6 +75,9 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
   `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
   `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
+  `tools/check_primordials.js` is the type-aware half of `prefer-primordials` (TypeScript 7 API: globals, built-in prototype
+  members and iteration the checker resolves to the lib, unless the receiver is a `Safe*` type from `libs/core/core.d.ts`);
+  `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). The full run is manual until its findings are fixed.
   All four are CI lint steps.
 - `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
   (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `docs/old-deps.py` report) and the
@@ -95,6 +98,7 @@ tools/format.js     # format JS/TS (bun) (add --check to verify)
 tools/lint.js       # lint JS/TS
 tools/typecheck.js  # type check ext/ and runtime/js (TS 7)
 tools/check_import_cycles.js  # the runtime modules import each other acyclically
+tools/check_primordials.js [--selftest]  # type-aware prefer-primordials pass (TS 7 API)
 tools/gen_ops_dts.js  # regenerate libs/core/ops.d.ts after adding/removing an #[op2]
 cargo clippy -p de-runtime
 ```

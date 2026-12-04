@@ -81,6 +81,8 @@ function lintJS() {
       ":!:tests/util/deno_dom/**",
       ":!:tests/wpt/runner/**",
       ":!:tests/wpt/suite/**",
+      // violates the rules on purpose (tools/check_primordials.js --selftest)
+      ":!:tools/bun_lint/fixtures/**",
     ],
   });
 }

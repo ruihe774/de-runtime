@@ -8,6 +8,9 @@
 // reports have no `hint` (it is appended to the message), and nodes are plain ESTree objects
 // (not lazy proxies), so `walkChildren` can use Object.keys.
 
+// This rule is syntactic. Its type-aware counterpart (what a member or global resolves to, `Safe*` receivers)
+// is tools/check_primordials.js.
+//
 // Bun ships no ESLint typings; this file is not part of any tsconfig.
 /* eslint-disable @typescript-eslint/no-explicit-any -- lint AST nodes are loosely typed */
 

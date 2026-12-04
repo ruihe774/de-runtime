@@ -97,6 +97,11 @@ jobs:
           tools/check_import_cycles.js --selftest
           tools/check_import_cycles.js
 
+      # Selftest of the type-aware prefer-primordials pass (tools/check_primordials.js). The pass itself is
+      # not a CI step yet: the tree still has findings.
+      - name: Check type-aware primordials selftest
+        run: tools/check_primordials.js --selftest
+
       # CI only runs for main and pull requests: only a commit of main is released. Checked in
       # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
       - name: Check that the tag is on main
