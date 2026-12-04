@@ -101,6 +101,7 @@ const {
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
 import { read, readSync, write, writeSync } from "ext:deno_io/12_io.js";
+import type { BufferSource } from "ext:deno_web/00_infra.js";
 import * as abortSignal from "ext:deno_web/03_abort_signal.js";
 import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
 import * as streams from "ext:deno_web/06_streams.js";
@@ -676,11 +677,11 @@ class FsFile {
     return op_fs_ftruncate_sync(this.#rid, coerceLen(len));
   }
 
-  read(p: Uint8Array) {
+  read(p: BufferSource) {
     return read(this.#rid, p);
   }
 
-  readSync(p: Uint8Array) {
+  readSync(p: BufferSource) {
     return readSync(this.#rid, p);
   }
 

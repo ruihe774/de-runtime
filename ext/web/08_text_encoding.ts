@@ -33,12 +33,11 @@ const {
   TypedArrayPrototypeSubarray,
   Uint32Array,
   Uint8Array,
-  ArrayBufferPrototypeGetByteLength,
-  SharedArrayBufferPrototypeGetByteLength,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import { bufferSourceByteLength } from "ext:deno_web/00_infra.js";
 
 interface TextDecoderOptions {
   fatal?: boolean;
@@ -54,20 +53,6 @@ interface StreamController<T> {
 }
 
 type CustomInspect = (value: unknown, options: unknown) => string;
-
-// The converted BufferSource may be a typed array, a DataView or an (shared) ArrayBuffer.
-function bufferSourceByteLength(
-  source: ArrayBufferView | ArrayBufferLike,
-): number {
-  if (isTypedArray(source)) {
-    return TypedArrayPrototypeGetByteLength(source as Uint8Array);
-  }
-  if (isDataView(source)) return DataViewPrototypeGetByteLength(source);
-  if (isSharedArrayBuffer(source)) {
-    return SharedArrayBufferPrototypeGetByteLength(source);
-  }
-  return ArrayBufferPrototypeGetByteLength(source as ArrayBuffer);
-}
 
 class TextDecoder {
   declare [webidl.brand]: typeof webidl.brand;

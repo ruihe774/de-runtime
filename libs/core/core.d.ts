@@ -109,7 +109,10 @@ export namespace core {
   /**
    * Read from a (stream) resource that implements read()
    */
-  function read(rid: number, buf: Uint8Array): Promise<number>;
+  function read(
+    rid: number,
+    buf: ArrayBuffer | ArrayBufferView,
+  ): Promise<number>;
 
   /**
    * Write to a (stream) resource that implements write()
@@ -124,7 +127,7 @@ export namespace core {
   /**
    * Synchronously read from a (stream) resource that implements readSync().
    */
-  function readSync(rid: number, buf: Uint8Array): number;
+  function readSync(rid: number, buf: ArrayBuffer | ArrayBufferView): number;
 
   /**
    * Synchronously write to a (stream) resource that implements writeSync().

@@ -2,10 +2,15 @@
 
 import { core, internals, primordials } from "ext:core/mod.js";
 import { op_base64_decode, op_base64_encode_from_buffer } from "ext:core/ops";
+const { isDataView, isSharedArrayBuffer, isTypedArray } = core;
 const {
+  ArrayBufferPrototypeGetByteLength,
   ArrayPrototypeJoin,
   ArrayPrototypeMap,
   decodeURIComponent,
+  DataViewPrototypeGetBuffer,
+  DataViewPrototypeGetByteLength,
+  DataViewPrototypeGetByteOffset,
   Error,
   JSONStringify,
   NumberPrototypeToString,
@@ -22,9 +27,14 @@ const {
   StringPrototypeSubstring,
   StringPrototypeToLowerCase,
   StringPrototypeToUpperCase,
+  SharedArrayBufferPrototypeGetByteLength,
   Symbol,
+  TypedArrayPrototypeGetBuffer,
   TypedArrayPrototypeGetByteLength,
+  TypedArrayPrototypeGetByteOffset,
+  TypedArrayPrototypeGetSymbolToStringTag,
   TypeError,
+  Uint8Array,
 } = primordials;
 
 import { URLPrototype } from "ext:deno_web/00_url.js";
@@ -399,9 +409,62 @@ function pathFromURL(pathOrUrl: string | FileURL): string {
 // it in unit tests
 internals.pathFromURL = pathFromURL;
 
+/** The WebIDL `BufferSource`. */
+type BufferSource = ArrayBuffer | ArrayBufferView;
+
+/** The byte length of a BufferSource (typed array, DataView or ArrayBuffer;
+ * the shared variants are included, the caller decides whether they are
+ * allowed). Unlike `.length`, it is defined for all of them. */
+function bufferSourceByteLength(
+  source: ArrayBufferView | ArrayBufferLike,
+): number {
+  if (isTypedArray(source)) {
+    return TypedArrayPrototypeGetByteLength(source as Uint8Array);
+  }
+  if (isDataView(source)) return DataViewPrototypeGetByteLength(source);
+  if (isSharedArrayBuffer(source)) {
+    return SharedArrayBufferPrototypeGetByteLength(source);
+  }
+  return ArrayBufferPrototypeGetByteLength(source as ArrayBuffer);
+}
+
+/** A `Uint8Array` over the bytes the BufferSource represents (no copy): the
+ * whole buffer for an ArrayBuffer, the viewed range for a view, whatever its
+ * element type. */
+function bufferSourceBytes(source: ArrayBufferView | ArrayBufferLike) {
+  if (isTypedArray(source)) {
+    return new Uint8Array(
+      TypedArrayPrototypeGetBuffer(source as Uint8Array),
+      TypedArrayPrototypeGetByteOffset(source as Uint8Array),
+      TypedArrayPrototypeGetByteLength(source as Uint8Array),
+    );
+  }
+  if (isDataView(source)) {
+    return new Uint8Array(
+      DataViewPrototypeGetBuffer(source),
+      DataViewPrototypeGetByteOffset(source),
+      DataViewPrototypeGetByteLength(source),
+    );
+  }
+  return new Uint8Array(source as ArrayBuffer);
+}
+
+/** The ops that fill a buffer take a `Uint8Array`: it is passed as it is,
+ * any other BufferSource is wrapped in one over the same bytes (no copy). */
+function bufferSourceAsUint8Array(
+  source: ArrayBufferView | ArrayBufferLike,
+): Uint8Array {
+  return isTypedArray(source) &&
+    TypedArrayPrototypeGetSymbolToStringTag(source as Uint8Array) ===
+      "Uint8Array"
+    ? (source as Uint8Array)
+    : bufferSourceBytes(source);
+}
+
 // eslint-disable-next-line deno-internal/prefer-primordials -- feature-detects Symbol.metadata, which primordials do not capture
 const SymbolMetadata = Symbol.metadata ?? Symbol("Symbol.metadata");
 
+export type { BufferSource };
 export {
   ASCII_ALPHA,
   ASCII_ALPHANUMERIC,
@@ -410,6 +473,9 @@ export {
   ASCII_UPPER_ALPHA,
   assert,
   AssertionError,
+  bufferSourceAsUint8Array,
+  bufferSourceByteLength,
+  bufferSourceBytes,
   byteLowerCase,
   byteUpperCase,
   collectHttpQuotedString,

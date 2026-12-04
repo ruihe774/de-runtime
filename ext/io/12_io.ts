@@ -15,11 +15,15 @@ const {
   TypedArrayPrototypeSubarray,
   TypedArrayPrototypeSet,
   TypedArrayPrototypeGetByteLength,
-  TypedArrayPrototypeGetLength,
 } = primordials;
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
+import {
+  bufferSourceAsUint8Array,
+  bufferSourceByteLength,
+} from "ext:deno_web/00_infra.js";
+import type { BufferSource } from "ext:deno_web/00_infra.js";
 import * as streams from "ext:deno_web/06_streams.js";
 import type {
   ReadableStream,
@@ -38,15 +42,15 @@ const SeekMode = {
   End: 2,
 };
 
-function readSync(rid: number, buffer: Uint8Array): number | null {
-  if (TypedArrayPrototypeGetLength(buffer) === 0) return 0;
-  const nread = core.readSync(rid, buffer);
+function readSync(rid: number, buffer: BufferSource): number | null {
+  if (bufferSourceByteLength(buffer) === 0) return 0;
+  const nread = core.readSync(rid, bufferSourceAsUint8Array(buffer));
   return nread === 0 ? null : nread;
 }
 
-async function read(rid: number, buffer: Uint8Array): Promise<number | null> {
-  if (TypedArrayPrototypeGetLength(buffer) === 0) return 0;
-  const nread = await core.read(rid, buffer);
+async function read(rid: number, buffer: BufferSource): Promise<number | null> {
+  if (bufferSourceByteLength(buffer) === 0) return 0;
+  const nread = await core.read(rid, bufferSourceAsUint8Array(buffer));
   return nread === 0 ? null : nread;
 }
 
@@ -133,9 +137,9 @@ class Stdin {
     return this.#rid;
   }
 
-  async read(p: Uint8Array): Promise<number | null> {
-    if (TypedArrayPrototypeGetLength(p) === 0) return 0;
-    this.#opPromise = core.read(this.#rid, p);
+  async read(p: BufferSource): Promise<number | null> {
+    if (bufferSourceByteLength(p) === 0) return 0;
+    this.#opPromise = core.read(this.#rid, bufferSourceAsUint8Array(p));
     if (!this.#ref) {
       core.unrefOpPromise(this.#opPromise);
     }
@@ -143,7 +147,7 @@ class Stdin {
     return nread === 0 ? null : nread;
   }
 
-  readSync(p: Uint8Array): number | null {
+  readSync(p: BufferSource): number | null {
     return readSync(this.#rid, p);
   }
 

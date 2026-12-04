@@ -55,9 +55,13 @@ const {
   TypeError,
   TypedArrayPrototypeSubarray,
   Uint8Array,
-  TypedArrayPrototypeGetLength,
 } = primordials;
 
+import {
+  bufferSourceAsUint8Array,
+  bufferSourceByteLength,
+} from "ext:deno_web/00_infra.js";
+import type { BufferSource } from "ext:deno_web/00_infra.js";
 import * as streams from "ext:deno_web/06_streams.js";
 import * as abortSignal from "ext:deno_web/03_abort_signal.js";
 import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
@@ -181,11 +185,11 @@ class Conn {
     return write(this.#rid, p);
   }
 
-  async read(buffer: Uint8Array) {
-    if (TypedArrayPrototypeGetLength(buffer) === 0) {
+  async read(buffer: BufferSource) {
+    if (bufferSourceByteLength(buffer) === 0) {
       return 0;
     }
-    const promise = core.read(this.#rid, buffer);
+    const promise = core.read(this.#rid, bufferSourceAsUint8Array(buffer));
     if (this.#unref) core.unrefOpPromise(promise);
     SetPrototypeAdd(this.#pendingReadPromises, promise);
     let nread: number;

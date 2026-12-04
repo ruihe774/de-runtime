@@ -15,7 +15,11 @@ import type {
   QuicSendStream,
   QuicWebTransportSession,
 } from "ext:deno_net/03_quic.js";
-import { assert } from "ext:deno_web/00_infra.js";
+import {
+  assert,
+  bufferSourceByteLength,
+  bufferSourceBytes,
+} from "ext:deno_web/00_infra.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 import { URLPrototype } from "ext:deno_web/00_url.js";
 import {
@@ -36,8 +40,6 @@ import { getLocationHref } from "ext:deno_web/12_location.js";
 
 const {
   ArrayBuffer,
-  ArrayBufferPrototype,
-  ArrayBufferIsView,
   ArrayPrototypeConcat,
   ArrayPrototypeShift,
   ArrayPrototypePush,
@@ -1089,20 +1091,25 @@ class WebTransportDatagramDuplexStream {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     if (!this.#writable) {
       this.#writable = new WritableStream({
+        // https://w3c.github.io/webtransport/#writedatagrams
         write: (chunk: unknown) => {
-          const data = chunk as Uint8Array;
-          if (!(
-            ObjectPrototypeIsPrototypeOf(ArrayBufferPrototype, data) ||
-            ArrayBufferIsView(data)
-          )) {
-            return PromiseReject(new TypeError("Invalid BYOB view"));
+          let data: ArrayBuffer | ArrayBufferView;
+          try {
+            data = webidl.converters.BufferSource(
+              chunk,
+              "Failed to execute 'write' on 'WebTransportDatagramDuplexStream.writable'",
+              "chunk",
+            );
+          } catch (e) {
+            return PromiseReject(e);
           }
-          if (TypedArrayPrototypeGetLength(data) > this.maxDatagramSize) {
+          if (bufferSourceByteLength(data) > this.maxDatagramSize) {
             return PromiseResolve(undefined);
           }
           return new Promise((resolve, reject) => {
-            const bytes = new Uint8Array(TypedArrayPrototypeGetLength(data));
-            TypedArrayPrototypeSet(bytes, data);
+            // A copy of the bytes the BufferSource represents (not of its elements).
+            const bytes = new Uint8Array(bufferSourceByteLength(data));
+            TypedArrayPrototypeSet(bytes, bufferSourceBytes(data));
             const chunk = {
               bytes,
               timestamp: DateNow(),
