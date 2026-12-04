@@ -663,3 +663,120 @@ fn fast_calls_survive_snapshot() {
   assert_eq!(sources.first(), Some(&OpMetricsSource::Slow));
   assert!(fast > 0, "no fast call in {} calls", sources.len());
 }
+
+struct FastProbeObj {
+  value: std::cell::Cell<i32>,
+}
+
+// SAFETY: holds no GC references.
+unsafe impl GarbageCollected for FastProbeObj {
+  fn trace(&self, _visitor: &mut v8::cppgc::Visitor) {}
+
+  fn get_name(&self) -> &'static std::ffi::CStr {
+    c"FastProbeObj"
+  }
+}
+
+#[op2]
+impl FastProbeObj {
+  #[constructor]
+  #[cppgc]
+  fn new(value: i32) -> FastProbeObj {
+    FastProbeObj {
+      value: std::cell::Cell::new(value),
+    }
+  }
+
+  #[fast]
+  #[getter]
+  fn value(&self) -> i32 {
+    self.value.get()
+  }
+
+  #[fast]
+  #[setter]
+  fn value(&self, value: i32) {
+    self.value.set(value)
+  }
+}
+
+deno_core::extension!(fast_accessor_ext, objects = [FastProbeObj]);
+
+/// `#[fast]` getters and setters of objects baked into a snapshot get fast
+/// calls too: TurboFan inlines the accessor call and turns it into a fast API
+/// call, through the overload registered by `OpCtx::external_references`.
+/// The snapshot holds the class only: the snapshot creator cannot serialize
+/// cppgc-wrapped instances.
+#[test]
+fn fast_accessors_survive_snapshot() {
+  let _snapshot_lock = super::snapshot_test_lock();
+  let snapshot = {
+    let mut runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
+      extensions: vec![fast_accessor_ext::init()],
+      ..Default::default()
+    });
+    runtime
+      .execute_script(
+        "a.js",
+        "globalThis.FastProbeObj = Deno.core.ops.FastProbeObj",
+      )
+      .unwrap();
+    runtime.snapshot()
+  };
+  let snapshot = Box::leak(snapshot);
+
+  let sources = Rc::new(RefCell::new(vec![]));
+  let sources_clone = sources.clone();
+  let mut runtime = JsRuntime::new(RuntimeOptions {
+    startup_snapshot: Some(snapshot),
+    extensions: vec![fast_accessor_ext::init()],
+    op_metrics_factory_fn: Some(Box::new(move |_, _, op| {
+      if op.name != "value" {
+        return None;
+      }
+      let accessor = op.accessor_type;
+      let sources = sources_clone.clone();
+      Some(Rc::new(move |_, event, source| {
+        if event == OpMetricsEvent::Dispatched {
+          sources.borrow_mut().push((accessor, source));
+        }
+      }))
+    })),
+    ..Default::default()
+  });
+  runtime
+    .execute_script(
+      "check.js",
+      r#"
+      // Inside a function: TurboFan did not inline the accessors of a
+      // top-level loop compiled on stack replacement.
+      function run(obj) {
+        let sum = 0;
+        for (let i = 0; i < 50_000; i++) {
+          obj.value = i;
+          sum += obj.value;
+        }
+        return sum;
+      }
+      const obj = new FastProbeObj(0);
+      for (let k = 0; k < 10; k++) {
+        const sum = run(obj);
+        if (sum !== 49_999 * 50_000 / 2) throw new Error(`bad sum ${sum}`);
+      }
+      "#,
+    )
+    .unwrap();
+  let sources = sources.borrow();
+  for (accessor, kind) in [
+    (AccessorType::Getter, "getter"),
+    (AccessorType::Setter, "setter"),
+  ] {
+    let calls = sources.iter().filter(|(a, _)| *a == accessor);
+    let fast = calls
+      .clone()
+      .filter(|(_, s)| *s == OpMetricsSource::Fast)
+      .count();
+    assert_eq!(calls.count(), 500_000, "{kind}");
+    assert!(fast > 0, "no fast {kind} call");
+  }
+}

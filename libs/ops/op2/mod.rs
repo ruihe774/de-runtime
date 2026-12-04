@@ -357,8 +357,9 @@ pub(crate) fn generate_op2(
             Op2ErrorKind::ShouldBeFast,
           ));
         }
-        // nofast requires the function to be valid for fast
-        if config.nofast || config.getter || config.setter {
+        // nofast requires the function to be valid for fast. Accessors get a
+        // fast path only when they ask for one with #[fast].
+        if config.nofast || ((config.getter || config.setter) && !config.fast) {
           (quote!(None), quote!(None), quote!())
         } else {
           (

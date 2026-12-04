@@ -584,23 +584,11 @@ fn op_ctx_template_or_accessor<'s, 'i>(
     return;
   }
 
-  let op_ctx_ptr = op_ctx as *const OpCtx as *const c_void;
-  let external = v8::External::new(scope, op_ctx_ptr as *mut c_void);
-
   if let Some((named_getter, named_setter)) =
     accessor_store.get(op_ctx.decl().name)
   {
     let getter_fn = if let Some(getter) = named_getter {
-      let getter_raw = if getter.metrics_enabled() {
-        getter.decl().slow_fn_with_metrics
-      } else {
-        getter.decl().slow_fn
-      };
-
-      let tmpl = v8::FunctionTemplate::builder_raw(getter_raw)
-        .data(external.into())
-        .constructor_behavior(v8::ConstructorBehavior::Throw)
-        .build(scope);
+      let tmpl = accessor_template(scope, getter, 0);
       let op_fn = tmpl.get_function(scope).unwrap();
       let method_name = format!("get {}", op_ctx.decl().name_fast);
       let method_name = v8::String::new(scope, method_name.as_str()).unwrap();
@@ -612,17 +600,7 @@ fn op_ctx_template_or_accessor<'s, 'i>(
     };
 
     let setter_fn = if let Some(setter) = named_setter {
-      let setter_raw = if setter.metrics_enabled() {
-        setter.decl().slow_fn_with_metrics
-      } else {
-        setter.decl().slow_fn
-      };
-
-      let tmpl = v8::FunctionTemplate::builder_raw(setter_raw)
-        .data(external.into())
-        .constructor_behavior(v8::ConstructorBehavior::Throw)
-        .length(1)
-        .build(scope);
+      let tmpl = accessor_template(scope, setter, 1);
       let op_fn = tmpl.get_function(scope).unwrap();
       let method_name = format!("set {}", op_ctx.decl().name_fast);
       let method_name = v8::String::new(scope, method_name.as_str()).unwrap();
@@ -640,6 +618,44 @@ fn op_ctx_template_or_accessor<'s, 'i>(
       setter_fn,
       v8::PropertyAttribute::default(),
     );
+  }
+}
+
+/// Builds the template of a getter or setter. Its data is the accessor's own
+/// op context: the metrics wrappers dispatch through it, so the getter and the
+/// setter of a property must not share one.
+///
+/// The template gets the op's fast overload when it has one. TurboFan turns an
+/// inlined accessor call into a fast API call
+/// (`JSNativeContextSpecialization::InlineApiCall`) like a method call. The
+/// overload is registered as an external reference by
+/// `OpCtx::external_references`, as for methods (see `op_ctx_template`).
+fn accessor_template<'s, 'i>(
+  scope: &mut v8::PinScope<'s, 'i>,
+  op_ctx: &OpCtx,
+  length: i32,
+) -> v8::Local<'s, v8::FunctionTemplate> {
+  let op_ctx_ptr = op_ctx as *const OpCtx as *const c_void;
+  let external = v8::External::new(scope, op_ctx_ptr as *mut c_void);
+  let raw = if op_ctx.metrics_enabled() {
+    op_ctx.decl().slow_fn_with_metrics
+  } else {
+    op_ctx.decl().slow_fn
+  };
+  let builder = v8::FunctionTemplate::builder_raw(raw)
+    .data(external.into())
+    .constructor_behavior(v8::ConstructorBehavior::Throw)
+    .length(length);
+  match op_ctx.fast_fn_overloads.as_ref() {
+    Some(overloads) => {
+      // SAFETY: see `op_ctx_template`: the op contexts outlive every
+      // template created from them.
+      let overloads: &'static [v8::fast_api::CFunction] = unsafe {
+        std::mem::transmute::<&[_], &'static [_]>(overloads.as_slice())
+      };
+      builder.build_fast(scope, overloads)
+    }
+    None => builder.build(scope),
   }
 }
 
