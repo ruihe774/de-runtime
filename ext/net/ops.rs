@@ -1004,9 +1004,8 @@ pub async fn op_dns_resolve(
     }
     (ResolverConfig::from_parts(None, vec![], vec![server]), {
       let mut opts = ResolverOpts::default();
-      if use_edns {
-        opts.edns0 = true;
-      }
+      // hickory 0.26 enables EDNS by default; honour the caller's choice.
+      opts.edns0 = use_edns;
       opts
     })
   } else {
