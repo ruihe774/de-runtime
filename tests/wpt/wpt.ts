@@ -423,6 +423,7 @@ async function generateWptReport(
       message: escapeLoneSurrogates(message),
       duration: result.duration,
       expected: status === "OK" ? undefined : "OK",
+      // deno-lint-ignore camelcase
       known_intermittent: [],
     };
     reportResults.push(reportResult);

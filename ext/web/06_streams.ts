@@ -3165,8 +3165,8 @@ function readableByteStreamControllerFillPullIntoDescriptorFromQueue(
       // deno-lint-ignore deno-internal/prefer-primordials
       headOfQueue.byteLength,
     );
-    // deno-lint-ignore deno-internal/prefer-primordials
     const destStart =
+      // deno-lint-ignore deno-internal/prefer-primordials
       pullIntoDescriptor.byteOffset + pullIntoDescriptor.bytesFilled;
 
     const destBuffer = new Uint8Array(
