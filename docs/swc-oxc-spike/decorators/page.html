@@ -1,15 +1,37 @@
-<!doctype html><body><pre id="out">not-run</pre><script type="module">
-const lines = [];
-try {
-  function logged(value, ctx) { lines.push(`decorator ${ctx.kind} ${ctx.name} ${typeof ctx.addInitializer} ${typeof ctx.metadata}`); return value; }
-  // decorators syntax is inlined below via eval-free class statement is impossible inside try; use marker
-  lines.push("parsed-module");
-  document.getElementById("out").textContent = lines.join("\n");
-} catch (e) { document.getElementById("out").textContent = "error " + e; }
-</script>
-<script type="module">
-function logged2(value, ctx) { window.__dec = [ctx.kind, ctx.name, typeof ctx.addInitializer]; return value; }
-@logged2
-class Greeter { greet(){ return "hello"; } }
-document.getElementById("out").textContent = "ran: " + new Greeter().greet() + " ctx=" + (window.__dec||[]).join(",");
-</script></body>
+<!doctype html>
+<body>
+  <pre id="out">not-run</pre>
+  <script type="module">
+    const lines = [];
+    try {
+      function logged(value, ctx) {
+        lines.push(
+          `decorator ${ctx.kind} ${ctx.name} ${typeof ctx.addInitializer} ${typeof ctx.metadata}`,
+        );
+        return value;
+      }
+      // decorators syntax is inlined below via eval-free class statement is impossible inside try; use marker
+      lines.push("parsed-module");
+      document.getElementById("out").textContent = lines.join("\n");
+    } catch (e) {
+      document.getElementById("out").textContent = "error " + e;
+    }
+  </script>
+  <script type="module">
+    function logged2(value, ctx) {
+      window.__dec = [ctx.kind, ctx.name, typeof ctx.addInitializer];
+      return value;
+    }
+    @logged2
+    class Greeter {
+      greet() {
+        return "hello";
+      }
+    }
+    document.getElementById("out").textContent =
+      "ran: " +
+      new Greeter().greet() +
+      " ctx=" +
+      (window.__dec || []).join(",");
+  </script>
+</body>

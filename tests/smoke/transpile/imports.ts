@@ -14,5 +14,15 @@ let e: I = { a: 1 };
 let f: ThrownClass | undefined;
 export type { I };
 export { type T } from "./typeonly_exports.ts";
-console.log(value, new C().x, (globalThis as any).sideEffectRan, a, b, c, d, e.a, f);
+console.log(
+  value,
+  new C().x,
+  (globalThis as any).sideEffectRan,
+  a,
+  b,
+  c,
+  d,
+  e.a,
+  f,
+);
 console.log("ok imports");

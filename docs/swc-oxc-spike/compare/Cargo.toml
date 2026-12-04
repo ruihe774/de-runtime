@@ -8,7 +8,10 @@ edition = "2021"
 [workspace]
 
 [dependencies]
-deno_ast = { path = "../../../vendor/deno_ast", features = ["transpiling", "visit"] }
+deno_ast = { path = "../../../vendor/deno_ast", features = [
+  "transpiling",
+  "visit",
+] }
 oxc_allocator = "0.161"
 oxc_parser = "0.161"
 oxc_span = "0.161"

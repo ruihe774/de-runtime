@@ -8,4 +8,7 @@ edition = "2021"
 [workspace]
 
 [dependencies]
-deno_ast = { path = "../../../vendor/deno_ast", features = ["transpiling", "visit"] }
+deno_ast = { path = "../../../vendor/deno_ast", features = [
+  "transpiling",
+  "visit",
+] }
