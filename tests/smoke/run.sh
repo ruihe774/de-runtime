@@ -266,8 +266,8 @@ check "transpile: JSX @jsx/@jsxFrag pragmas" 0 "h(FRAGMENT,null,h(span,null,))" 
 check "transpile: JSX @jsxImportSource via import map" 0 "ok jsx_automatic" -- run --import-map transpile/import_map.json transpile/jsx_automatic.tsx
 check "transpile: .mts and .cts modules" 0 "ok mts" -- run transpile/ext_mts.mts
 check "transpile: dynamic import of TS modules" 0 "ok dyn" -- run transpile/dyn.ts
-check "transpile: source map maps stack frames to original TS lines" 0 "at boom sourcemap.ts:8:9
-    at sourcemap.ts:10:7" -- run transpile/sourcemap.ts
+check "transpile: source map maps stack frames to original TS lines" 0 "at boom sourcemap.ts:12:9
+    at sourcemap.ts:15:3" -- run transpile/sourcemap.ts
 check "transpile: syntax error names the file and fails" 1 "syntax_error.ts" -- run transpile/syntax_error.ts
 check "loader: .d.ts is an empty module" 0 "declaration imported" -- run import_dts.ts
 check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for allow-run" -- run --allow-run=no-such-bin hello.js
