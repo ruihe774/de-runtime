@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 // @ts-check
 
 import { core, primordials } from "ext:core/mod.js";
@@ -57,6 +55,7 @@ function cloneArrayBuffer(
 // TODO(petamoriken): add Resizable ArrayBuffer support
 /** Clone a value in a similar way to structured cloning. It is similar to a
  * StructureDeserialize(StructuredSerialize(...)). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- structuredClone returns any value; the recursive cases below index into it
 function structuredClone(value: unknown): any {
   // Performance optimization for buffers, otherwise
   // `serialize/deserialize` will allocate new buffer.
@@ -83,7 +82,7 @@ function structuredClone(value: unknown): any {
     }
     // TypedArray
     let Constructor!: new (
-      buffer: any,
+      buffer: ArrayBufferLike,
       byteOffset: number,
       length: number,
     ) => unknown;

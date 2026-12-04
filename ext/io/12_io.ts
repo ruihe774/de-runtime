@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 // Interfaces 100% copied from Go.
 // Documentation liberally lifted from them too.
 // Thank you! We love Go! <3
@@ -154,7 +152,7 @@ class Stdin {
 
   get readable() {
     if (this.#readable === undefined) {
-      this.#readable = (streams as any).readableStreamForRid(this.#rid, false);
+      this.#readable = streams.readableStreamForRid(this.#rid, false);
     }
     return this.#readable;
   }
@@ -207,7 +205,7 @@ class Stdout {
 
   get writable() {
     if (this.#writable === undefined) {
-      this.#writable = (streams as any).writableStreamForRid(this.#rid);
+      this.#writable = streams.writableStreamForRid(this.#rid);
     }
     return this.#writable;
   }
@@ -241,7 +239,7 @@ class Stderr {
 
   get writable() {
     if (this.#writable === undefined) {
-      this.#writable = (streams as any).writableStreamForRid(this.#rid);
+      this.#writable = streams.writableStreamForRid(this.#rid);
     }
     return this.#writable;
   }

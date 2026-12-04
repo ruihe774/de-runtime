@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 import { core, primordials } from "ext:core/mod.js";
 import { op_utf8_to_byte_string } from "ext:core/ops";
 const {
@@ -204,13 +202,16 @@ class EventSource extends EventTarget {
 
   override [webidl.brand]!: typeof webidl.brand;
 
-  constructor(url: string, eventSourceInitDict: any = undefined) {
+  constructor(url: string, eventSourceInitDict: unknown = undefined) {
     super();
     this[webidl.brand] = webidl.brand;
     const prefix = "Failed to construct 'EventSource'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     url = webidl.converters.USVString(url, prefix, "Argument 1");
-    eventSourceInitDict = webidl.converters.EventSourceInit(
+    const init: {
+      withCredentials: boolean;
+      headers: [string, string][] | Record<string, string> | undefined;
+    } = webidl.converters.EventSourceInit(
       eventSourceInitDict,
       prefix,
       "Argument 2",
@@ -218,13 +219,13 @@ class EventSource extends EventTarget {
 
     try {
       url = new URL(url, getLocationHref()).href;
-    } catch (e: any) {
-      throw new DOMException(e.message, "SyntaxError");
+    } catch (e) {
+      throw new DOMException((e as Error).message, "SyntaxError");
     }
 
     this.#url = url;
-    this.#withCredentials = eventSourceInitDict.withCredentials;
-    this.#headers = eventSourceInitDict.headers;
+    this.#withCredentials = init.withCredentials;
+    this.#headers = init.headers;
 
     this.#loop();
   }

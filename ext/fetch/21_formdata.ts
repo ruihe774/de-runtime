@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 import { core, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
@@ -41,7 +39,9 @@ const {
   Uint8Array,
 } = primordials;
 
-const entryList: unique symbol = Symbol("entry list") as any;
+// `never` satisfies the `unique symbol` annotation (a destructured `Symbol` is not
+// recognized by TypeScript).
+const entryList: unique symbol = Symbol("entry list") as never;
 
 type FormDataEntryValue = string | File;
 
@@ -91,6 +91,8 @@ function createEntry(
  */
 
 class FormData {
+  declare [webidl.brand]: typeof webidl.brand;
+
   /** @type {FormDataEntry[]} */
   [entryList]: FormDataEntry[] = [];
 
@@ -99,7 +101,7 @@ class FormData {
     if (form !== undefined) {
       webidl.illegalConstructor();
     }
-    (this as any)[webidl.brand] = webidl.brand;
+    this[webidl.brand] = webidl.brand;
   }
 
   /**
@@ -286,7 +288,7 @@ class FormData {
   ) {
     if (ObjectPrototypeIsPrototypeOf(FormDataPrototype, this)) {
       return `${this.constructor.name} ${inspect(
-        ObjectFromEntries(this as any),
+        ObjectFromEntries(this as unknown as Iterable<[string, unknown]>),
         inspectOptions,
       )}`;
     } else {

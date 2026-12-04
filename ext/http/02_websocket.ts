@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 import { internals, primordials } from "ext:core/mod.js";
 import { op_http_websocket_accept_header } from "ext:core/ops";
 const {
@@ -85,7 +83,7 @@ function upgradeWebSocket(
   ];
 
   const protocolsStr = request.headers.get("sec-websocket-protocol") || "";
-  const protocols = (StringPrototypeSplit as any)(protocolsStr, ", ");
+  const protocols = StringPrototypeSplit(protocolsStr, ", ");
   if (protocols && options.protocol) {
     if (ArrayPrototypeIncludes(protocols, options.protocol)) {
       ArrayPrototypePush(r.headerList, [
@@ -129,7 +127,7 @@ function upgradeWebSocket(
         const wsRid = await wsPromise;
 
         socket[_rid] = wsRid;
-        socket[_readyState] = (WebSocket as any).OPEN;
+        socket[_readyState] = (WebSocket as unknown as { OPEN: number }).OPEN;
         installServerInspector(socket, request.url);
         const event = new Event("open");
         socket.dispatchEvent(event);
@@ -167,12 +165,12 @@ const commaCharCode = StringPrototypeCharCodeAt(",", 0);
  */
 function buildCaseInsensitiveCommaValueFinder(checkText: string) {
   const charCodes = ArrayPrototypeMap(
-    (StringPrototypeSplit as any)(StringPrototypeToLowerCase(checkText), ""),
+    StringPrototypeSplit(StringPrototypeToLowerCase(checkText), ""),
     (c: string) => [
       StringPrototypeCharCodeAt(c, 0),
       StringPrototypeCharCodeAt(StringPrototypeToUpperCase(c), 0),
     ],
-  );
+  ) as [number, number][];
   let i: number;
   let char: number;
 
@@ -198,7 +196,7 @@ function buildCaseInsensitiveCommaValueFinder(checkText: string) {
   /** @param value {string} */
   function hasWord(value: string) {
     for (let j = 0; j < charCodes.length; ++j) {
-      const { 0: cLower, 1: cUpper } = charCodes[j] as any;
+      const { 0: cLower, 1: cUpper } = charCodes[j]!;
       if (cLower === char || cUpper === char) {
         char = StringPrototypeCharCodeAt(value, ++i);
       } else {

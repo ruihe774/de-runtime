@@ -129,24 +129,17 @@ export function describeRules(options) {
  * that no longer has one, so this list only shrinks.
  */
 export const ALLOWED_FILE_WIDE_ANY = [
-  "ext/fetch/20_headers.ts",
-  "ext/fetch/21_formdata.ts",
   "ext/fetch/22_body.ts",
   "ext/fetch/23_request.ts",
   "ext/fetch/23_response.ts",
   "ext/fetch/26_fetch.ts",
-  "ext/fetch/27_eventsource.ts",
   "ext/fs/30_fs.ts",
   "ext/http/00_serve.ts",
   "ext/http/01_http.ts",
-  "ext/http/02_websocket.ts",
-  "ext/io/12_io.ts",
   "ext/net/01_net.ts",
   "ext/net/02_tls.ts",
-  "ext/os/40_signals.ts",
   "ext/process/40_process.ts",
   "ext/web/02_event.ts",
-  "ext/web/02_structured_clone.ts",
   "ext/web/03_abort_signal.ts",
   "ext/web/06_streams.ts",
   "ext/web/13_message_port.ts",
@@ -156,8 +149,6 @@ export const ALLOWED_FILE_WIDE_ANY = [
   "ext/websocket/01_websocket.ts",
   "ext/websocket/02_websocketstream.ts",
   "runtime/js/10_permissions.ts",
-  "runtime/js/11_workers.ts",
-  "runtime/js/97_navigator_user_agent_data.ts",
   "runtime/js/99_main.ts",
 ];
 
