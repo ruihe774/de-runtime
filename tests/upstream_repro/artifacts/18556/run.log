@@ -1,0 +1,6 @@
+$ DE_RUNTIME_DIR=... timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-run=/bin/true repro.js
+undefined env value: ERROR TypeError: serde_v8 error: invalid type; expected: string, got: undefined
+  stack-top: at spawnChildInner (ext:deno_process/40_process.js:200:17)
+string env value (control): spawn OK pid=435524
+empty env object (control): spawn OK pid=435525
+EXIT=0

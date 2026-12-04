@@ -1,0 +1,10 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+No runtime command was executed: the reported API (Extension::middleware_fn and
+class method ops) is only reachable from a Rust embedder that registers its own
+extension; adding one requires building, which this task forbids.
+Executed read-only inspection commands:
+$ sed -n '60,120p' /mnt/workspace/de-runtime/libs/core/extension_set.rs
+$ sed -n '672,682p' /mnt/workspace/de-runtime/libs/core/extensions.rs
+$ grep -n "middleware = " -A4 /mnt/workspace/de-runtime/ext/io/lib.rs
+exit=0 for each; output captured in source_evidence.txt

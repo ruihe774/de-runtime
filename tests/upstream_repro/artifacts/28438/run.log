@@ -1,0 +1,6 @@
+constructed ok: false null
+RESULT: getter threw TypeError ERR_INVALID_THIS Illegal invocation
+RESULT: setter threw TypeError ERR_INVALID_THIS Illegal invocation
+RESULT: toString threw TypeError ERR_INVALID_THIS Illegal invocation
+plain href: https://example.com/
+exit=0

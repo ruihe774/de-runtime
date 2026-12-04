@@ -1,0 +1,51 @@
+Issue 36642 - Deno panic due to Option::unwrap() on a None value by overwriting Array.prototype.push
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4, implements deno 2.9.8)
+Environment: Linux x86_64, local only; fresh DE_RUNTIME_DIR; ulimit -c 0
+
+Case files: cases/36642/{repro_original.js,repro.js,repro_sync_reject.js,repro_throw.js,
+repro_reject_async.js,repro_timeout_throw.js,min_both.js,...}
+
+[1] Exact original snippet (undeclared `failWithMessage`, ESM strict mode):
+cd cases/36642
+DE_RUNTIME_DIR=$PWD/.deno-orig timeout 15s /mnt/.../de-runtime run --no-prompt repro_original.js
+exit_code: 1
+stderr: error: Uncaught (in promise) ReferenceError: failWithMessage is not defined
+          failWithMessage = function failWithMessage(message) {
+          ^
+            at file:///tmp/.../repro_original.js:12:19
+No panic. The original snippet as posted does not panic in this fork because ESM is strict
+and the assignment to the undeclared global throws before the overrides are installed.
+
+[2] Original snippet plus `var failWithMessage;` only (repro.js, no throwing call):
+DE_RUNTIME_DIR=$PWD/.deno-plain timeout 15s /mnt/.../de-runtime run --no-prompt repro.js
+exit_code: 0
+stdout: (empty), stderr: (empty)
+No panic.
+
+[3] Same script with the snippet's own throwing path exercised ("failWithMessage(...)"):
+DE_RUNTIME_DIR=$PWD/.deno-panic timeout 15s /mnt/.../de-runtime run --no-prompt repro_sync_reject.js
+exit_code: 1
+stdout: (empty)
+stderr:
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+...
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-prompt", "repro_sync_reject.js"]
+
+thread 'main' (491350) panicked at libs/core/error.rs:1829:55:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+[4] Negative controls (same overrides, other error kinds):
+- throw new Error("boom") after override: exit 1, normal formatted error, no panic
+- Promise.reject(new Error("boom")): exit 1, normal error, no panic
+- setTimeout(() => { throw ... }): exit 1, normal error, no panic
+- minimal override of push + "0" getter with a plain throw (no prepareStackTrace): exit 1,
+  normal formatted error, no panic
+
+Conclusion: the panic at libs/core/error.rs:1829:55 (`SourceMappedCallsiteInfo::file_name`
+-> `array.get_index(scope, 0).unwrap()`) is still present and reproducible with the issue's
+script when its throwing path is invoked: custom Error.prepareStackTrace, overwritten
+Array.prototype.push, and a throwing "0" getter on Array.prototype. The unmodified snippet
+does not panic in this fork/version by itself.

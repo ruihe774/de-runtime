@@ -1,0 +1,7 @@
+Executed (exact):
+  cd /tmp/de-runtime-repro-20261203-c09b8580/cases/26058 && DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/26058/.cache timeout 150 /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/26058/w.js --v8-flags=--expose-gc /tmp/de-runtime-repro-20261203-c09b8580/cases/26058/bench.js 3000 > /tmp/de-runtime-repro-20261203-c09b8580/artifacts/26058/bench3000.log 2>&1
+    -> exit 0
+  cd /tmp/de-runtime-repro-20261203-c09b8580/cases/26058 && DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/26058/.cache2 timeout 240 /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/26058/w.js --v8-flags=--expose-gc /tmp/de-runtime-repro-20261203-c09b8580/cases/26058/bench2.js 8000 > /tmp/de-runtime-repro-20261203-c09b8580/artifacts/26058/bench8000.log 2>&1
+    -> exit 0
+
+bench2.js samples Deno.memoryUsage() after globalThis.gc() every 500 workers, at end, and after 1/2/5s idle.

@@ -1,0 +1,5 @@
+copied binary size: 646884520
+replaced /tmp/de-runtime-repro-20261203-c09b8580/cases/36176/work/bin/de-runtime (atomic rename) while pid 484368 was running
+-rwxrwxr-x 1 msk msk 646884520 Dec  3 15:51 /tmp/de-runtime-repro-20261203-c09b8580/cases/36176/work/bin/de-runtime
+runtime exit=0
+runner_exit=0

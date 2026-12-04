@@ -1,0 +1,38 @@
+{
+  "scenario": "regular",
+  "returncode": -15,
+  "created": [
+    {
+      "kind": "regular",
+      "path": "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt"
+    }
+  ],
+  "event_count": 3,
+  "events": [
+    {
+      "kind": "create",
+      "paths": [
+        "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt"
+      ],
+      "flag": null
+    },
+    {
+      "kind": "modify",
+      "paths": [
+        "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt"
+      ],
+      "flag": null
+    },
+    {
+      "kind": "access",
+      "paths": [
+        "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt"
+      ],
+      "flag": null
+    }
+  ],
+  "regular_event_seen": true,
+  "symlink_event_seen": false,
+  "stdout_raw": "{\"ready\":true,\"dir\":\"/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch\"}\n{\"kind\":\"create\",\"paths\":[\"/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt\"],\"flag\":null}\n{\"kind\":\"modify\",\"paths\":[\"/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt\"],\"flag\":null}\n{\"kind\":\"access\",\"paths\":[\"/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt\"],\"flag\":null}\n",
+  "stderr_raw": ""
+}

@@ -1,0 +1,24 @@
+===== run 1 =====
+# date: 2026-12-03T23:54:02Z
+# command: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36982/cache NO_COLOR=1 timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --v8-flags=--expose-gc repro.js
+--- stdout+stderr ---
+gc before abort: false -> rejected: AbortError
+gc before abort: true -> still pending after 2s
+server shutdown
+--- exit: 0 ---
+===== run 2 =====
+# date: 2026-12-03T23:54:04Z
+# command: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36982/cache NO_COLOR=1 timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --v8-flags=--expose-gc repro.js
+--- stdout+stderr ---
+gc before abort: false -> rejected: AbortError
+gc before abort: true -> still pending after 2s
+server shutdown
+--- exit: 0 ---
+===== run 3 =====
+# date: 2026-12-03T23:54:06Z
+# command: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36982/cache NO_COLOR=1 timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --v8-flags=--expose-gc repro.js
+--- stdout+stderr ---
+gc before abort: false -> rejected: AbortError
+gc before abort: true -> still pending after 2s
+server shutdown
+--- exit: 0 ---

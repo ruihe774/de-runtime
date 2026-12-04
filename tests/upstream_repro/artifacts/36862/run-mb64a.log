@@ -1,0 +1,54 @@
++ /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18443 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36862/cert.pem,/tmp/de-runtime-repro-20261203-c09b8580/cases/36862/key.pem server.ts 18443 /tmp/de-runtime-repro-20261203-c09b8580/cases/36862/cert.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/36862/key.pem
++ /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=localhost:18443 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36862/cert.pem --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/36862/cert.pem client.ts wss://localhost:18443 64
+client_exit=0
+server_exit=143
+--- client ---
+client: sending 67108864 bytes as one binary message
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=67108864
+client: bufferedAmount=0
+client: sending one more message
+--- server ---
+server: listening on 18443
+server: received 3355112 bytes
+server: received 7059338 bytes
+server: received 10781506 bytes
+server: received 14487290 bytes
+server: received 18193074 bytes
+server: received 21931626 bytes
+server: received 25670178 bytes
+server: received 29358828 bytes
+server: received 33031844 bytes
+server: received 36639324 bytes
+server: received 40312340 bytes
+server: received 44067276 bytes
+server: received 47822212 bytes
+server: received 51544380 bytes
+server: received 55282932 bytes
+server: received 59037868 bytes
+server: received 62776420 bytes
+server: received 66596892 bytes
+server: received 67108878 bytes
+server: received 67108878 bytes
+server: received 67108878 bytes
+server: received 67108878 bytes
+server: received 67108878 bytes
+server: received 67108885 bytes
+server: received 67108885 bytes
+server: received 67108885 bytes
+server: received 67108885 bytes

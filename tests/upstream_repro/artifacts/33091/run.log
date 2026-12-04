@@ -1,0 +1,14 @@
+=== baseline ===
+CMD: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/33091/.dr_baseline timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --v8-flags=--max-old-space-size=64,--expose-gc baseline.js
+BASELINE {"rss":61644800,"heapTotal":2883584,"heapUsed":2566160,"external":1105748}
+EXIT: 0
+=== growth ===
+CMD: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/33091/.dr_growth timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --v8-flags=--max-old-space-size=64,--expose-gc blob_growth.js
+START {"rss":62042112,"heapTotal":2883584,"heapUsed":2568232,"external":1105748}
+SAMPLE {"blobs":40,"rss":108007424,"heapTotal":4194304,"heapUsed":2566928,"external":43048241}
+SAMPLE {"blobs":80,"rss":155103232,"heapTotal":4194304,"heapUsed":2585016,"external":44096799}
+SAMPLE {"blobs":120,"rss":215330816,"heapTotal":4194304,"heapUsed":2602552,"external":44096799}
+SAMPLE {"blobs":160,"rss":257294336,"heapTotal":4194304,"heapUsed":2620352,"external":44096799}
+BLOB_TOTAL=167772160
+BLOB_COUNT=160
+EXIT: 0

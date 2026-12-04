@@ -1,0 +1,3 @@
+protocol noarg: THREW TypeError: Failed to set 'protocol' on 'URL': 1 argument required, but only 0 present
+protocol undefined: NO THROW, protocol=http:
+href noarg: THREW TypeError: Failed to set 'href' on 'URL': 1 argument required, but only 0 present

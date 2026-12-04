@@ -1,0 +1,6 @@
+listening on 127.0.0.1:39437
+CASE1 status="HTTP/1.1 413 Payload Too Large"
+CASE1 connection=["close","close"]
+CASE2 status="HTTP/1.1 413 Payload Too Large"
+CASE2 connection=["close"]
+CASE2 next request on same connection: open: HTTP/1.1 413 Payload Too Large

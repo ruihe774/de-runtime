@@ -1,0 +1,27 @@
+# Issue 32349 reproduction commands (adapted: no WPT suite/test runner available)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8), V8 15.2.124.1-rusty
+# WebSocketStream requires --unstable-net in this fork.
+
+# Sequential close-handshake loop (close code, empty close, writer.close) - all clean:
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/32349/deno-dir timeout 90s  /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --unstable-net /tmp/de-runtime-repro-20261203-c09b8580/cases/32349/ws_stream_close.js 40   # exit 0, ok=40
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/32349/deno-dir timeout 180s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --unstable-net /tmp/de-runtime-repro-20261203-c09b8580/cases/32349/ws_stream_close.js 200  # exit 0, ok=200
+
+# Concurrent close batches (amplifies the close-handshake scheduling race):
+# identical command, repeated; exit code differs per process run.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/32349/deno-dir timeout 150s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --unstable-net /tmp/de-runtime-repro-20261203-c09b8580/cases/32349/ws_stream_concurrent.js 20 20
+# exit 1: SUMMARY ok=380 bad=20 wedged=0 closes=400   (artifacts/32349/run_concurrent.log)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/32349/deno-dir timeout 120s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --unstable-net /tmp/de-runtime-repro-20261203-c09b8580/cases/32349/ws_stream_concurrent.js 10 20
+# seven repeats, results: r1 exit1 (bad=36), r2 exit0, r3 exit0, r4 exit1 (bad=20),
+# r5 exit1 (bad=20), r6 exit1 (bad=20), r7 exit1 (bad=6)
+# logs: artifacts/32349/run_concurrent_r{1..7}.log
+
+# Control: stable WebSocket API, same local server and concurrent close load:
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/32349/deno-dir timeout 120s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --unstable-net /tmp/de-runtime-repro-20261203-c09b8580/cases/32349/ws_stable_control.js 10 20
+# exit 0 on all 5 repeats: clean=200 unclean=0 onerror=0 closes=200
+# logs: artifacts/32349/control_stable{,_1..5}.log
+
+# Diagnostic: server records every close it observes.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/32349/deno-dir timeout 120s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --unstable-net /tmp/de-runtime-repro-20261203-c09b8580/cases/32349/ws_stream_logged.js 6 20
+# exit 0; run 3: batch 0 20/20 rejected, but SERVER clean4000=120 otherCount=0
+# logs: artifacts/32349/run_logged_{1..4}.log

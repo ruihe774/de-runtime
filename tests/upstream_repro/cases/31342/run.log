@@ -1,0 +1,10 @@
+$ holder: ... run --allow-read=data.lock --allow-write=data.lock holder.js data.lock 6000 &
+$ waiter: ... run --allow-read=data.lock --allow-write=data.lock waiter.js data.lock
+waiter: file closed while lock pending
+waiter: lock resolved OK after 5937ms, closedDuringWait=true
+waiter: unlock ERROR BadResource: Bad resource ID
+waiter EXIT=0
+holder EXIT=0
+--- holder.out
+holder: locked
+holder: released

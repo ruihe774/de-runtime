@@ -1,0 +1,8 @@
+# Issue 37090 - executed commands (cwd: cases/37090)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+# Original repro (three decode calls) plus a BOM-at-stream-start control.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37090/de_runtime_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/37090/textdecoder_bom.js
+# exit: 0
+# Mechanism variants.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37090/de_runtime_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/37090/probe_variants.js
+# exit: 0

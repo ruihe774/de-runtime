@@ -1,0 +1,15 @@
+# binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# date: 2026-12-03T23:50:30Z
+# loopback server pid=463349 port=40939
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/20866/de-runtime-dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt http://127.0.0.1:40939/main.js
+Download http://127.0.0.1:40939/main.js
+Download http://127.0.0.1:40939/mod.json
+Download http://127.0.0.1:40939/mod.js
+json.x = 42 js.y = 7
+exit=0
+
+# requests observed (Accept header per request):
+{"path": "/main.js", "accept": "*/*", "user_agent": "Deno/2.9.8"}
+{"path": "/mod.json", "accept": "*/*", "user_agent": "Deno/2.9.8"}
+{"path": "/mod.js", "accept": "*/*", "user_agent": "Deno/2.9.8"}

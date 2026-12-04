@@ -53,6 +53,7 @@ async function lintJS() {
       ":!:tests/specs/**",
       ":!:tests/testdata/**",
       ":!:tests/unit/**",
+      ":!:tests/upstream_repro/**",
       ":!:tests/util/std/**",
       ":!:tests/util/deno_dom/**",
       ":!:tests/wpt/runner/**",

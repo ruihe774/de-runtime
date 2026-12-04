@@ -34,6 +34,7 @@
     "tests/testdata/run/inline_js_source_map*",
     "tests/testdata/run/invalid_utf8.ts",
     "tests/unit",
+    "tests/upstream_repro",
     "tests/util/deno_dom",
     "tests/util/std",
     "tests/wpt/runner/expectations/",

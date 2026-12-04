@@ -1,0 +1,12 @@
+# Issue 26774 - Linux positive control (Windows defect not executable here)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime 2.9.8+post.4
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/26774
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/26774/cache \
+  timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt \
+  --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/26774 \
+  /tmp/de-runtime-repro-20261203-c09b8580/cases/26774/repro.js
+# exit code 0
+#
+# Static inspection of the retained Windows-relevant path:
+sed -n '1296,1330p' /mnt/workspace/de-runtime/ext/fs/std_fs.rs
+sed -n '1315,1335p' /mnt/workspace/de-runtime/ext/io/lib.rs

@@ -1,0 +1,30 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+### server mode=truncated, script=closed_hang.js
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18443 closed_hang.js http://127.0.0.1:18443/
+status=200 content-length=1000
+RESULT=reader.closed DID NOT SETTLE within 3000ms (hang)
+exit=42
+
+### server mode=truncated, script=read_then_closed.js
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18443 read_then_closed.js http://127.0.0.1:18443/
+read: 3 bytes
+RESULT=read-loop threw: TypeError: error reading a body from connection
+reader.closed after read: TypeError: error reading a body from connection
+exit=0
+
+### server mode=complete, script=closed_hang.js
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18443 closed_hang.js http://127.0.0.1:18443/
+status=200 content-length=3
+RESULT=reader.closed DID NOT SETTLE within 3000ms (hang)
+exit=42
+
+### server mode=complete, script=read_then_closed.js
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18443 read_then_closed.js http://127.0.0.1:18443/
+read: 3 bytes
+read: done=true
+RESULT=read-loop completed
+reader.closed resolved after read
+exit=0
+

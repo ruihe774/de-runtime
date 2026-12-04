@@ -1,0 +1,28 @@
+=== binary ===
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+=== benchmark round 1 ===
+sanity: headers=8216 map=8216
+iter headers: 5425 ns/iter
+iter map:     33 ns/iter
+iter ratio (headers/map): 166.27x
+get headers:  47 ns/op
+get map:      4 ns/op
+get ratio (headers/map): 12.00x
+has headers:  12 ns/op
+has map:      3 ns/op
+has ratio (headers/map): 3.47x
+exit=0
+
+=== benchmark round 2 ===
+sanity: headers=8216 map=8216
+iter headers: 5591 ns/iter
+iter map:     34 ns/iter
+iter ratio (headers/map): 166.26x
+get headers:  43 ns/op
+get map:      4 ns/op
+get ratio (headers/map): 11.24x
+has headers:  12 ns/op
+has map:      3 ns/op
+has ratio (headers/map): 3.48x
+exit=0

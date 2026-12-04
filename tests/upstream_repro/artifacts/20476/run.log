@@ -1,0 +1,23 @@
+Map: [Map(1): null prototype] { 1 => 2 }
+Set: [Set(1): null prototype] { 1 }
+Uint8Array: [(2): null prototype] [ 1, 2 ]
+ArrayBuffer: [ArrayBuffer: null prototype] {
+  [Uint8Contents]: <00 00 00 00 00 00 00 00 00 00>,
+  byteLength: undefined
+}
+Error: [Error: null prototype]: oops
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/repro.js:18:43
+    at show (file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/repro.js:5:19)
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/repro.js:18:1
+--- controls (normal prototypes) ---
+Map normal: Map(1) { 1 => 2 }
+Set normal: Set(1) { 1 }
+Uint8Array normal: Uint8Array(2) [ 1, 2 ]
+ArrayBuffer normal: ArrayBuffer {
+  [Uint8Contents]: <00 00 00 00 00 00 00 00 00 00>,
+  byteLength: 10
+}
+Error normal: Error: oops
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/repro.js:26:28
+    at show (file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/repro.js:5:19)
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/repro.js:26:1

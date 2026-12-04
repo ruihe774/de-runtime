@@ -1,0 +1,49 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64
+Case: /tmp/de-runtime-repro-20261203-c09b8580/cases/35617/repro.js
+Runtime dir per run: /tmp/de-runtime-repro-20261203-c09b8580/cases/35617/.de-runtime
+All runtime invocations exit 0 because repro.js catches the spawn error; the
+error text is the evidence.
+
+1) LD_LIBRARY_PATH inherited, no --allow-run (non-interactive):
+env LD_LIBRARY_PATH=/tmp/issue35617-fake DE_RUNTIME_DIR=... \
+  timeout 20s BIN run --no-prompt repro.js
+exit=0
+  -> spawn error name=NotCapable
+  -> message=Requires --allow-run permissions to spawn subprocess with LD_LIBRARY_PATH environment variable. Alternatively, spawn with the environment variable unset.
+  (artifact: no_run_ld.stdout.txt)
+
+2) same env, --allow-run=true (specific command grant):
+... run --no-prompt --allow-run=true repro.js
+exit=0
+  -> same hard NotCapable LD_LIBRARY_PATH error
+  (artifact: allow_run_ld.stdout.txt)
+
+3) same env, --allow-run (allow-all run):
+... run --no-prompt --allow-run repro.js
+exit=0
+  -> spawned ok code=0
+  (artifact: allow_run_all_ld.stdout.txt)
+
+4) no LD_LIBRARY_PATH, no --allow-run (control):
+env -u LD_LIBRARY_PATH ... run --no-prompt repro.js
+exit=0
+  -> spawn error name=NotCapable
+  -> message=Requires run access to "true", run again with the --allow-run flag
+  (artifact: no_run_no_ld.stdout.txt)
+
+5) PTY, prompts enabled, LD_LIBRARY_PATH inherited, no --allow-run:
+env LD_LIBRARY_PATH=/tmp/issue35617-fake ... \
+  timeout 20s python3 -I pty_driver.py 10 BIN run repro.js
+exit=0
+  -> [pty] prompts_answered=0 timed_out=False exit=0
+  -> only the hard LD_LIBRARY_PATH NotCapable error; no run prompt
+  (artifact: pty_ld.stdout.txt)
+
+6) PTY control, prompts enabled, no LD_LIBRARY_PATH, no --allow-run:
+env -u LD_LIBRARY_PATH ... timeout 20s python3 -I pty_driver.py 10 BIN run repro.js
+exit=0
+  -> "Deno requests run access to \"true\"" prompt displayed,
+     [pty] prompts_answered=1 timed_out=False exit=0
+  (artifact: pty_no_ld.stdout.txt)

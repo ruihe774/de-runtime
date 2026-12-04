@@ -1,0 +1,16 @@
+# binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# date: 2026-12-03T23:54:26Z
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37063/de-runtime-dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 fetch-chunks.js 1000 0
+{"chunkBytes":1000,"withContentLength":false,"bodyBytes":1048576,"reads":1056,"distinctBuffers":1056,"maxValueByteLength":1000,"minBackingByteLength":65536,"maxBackingByteLength":65536,"backingBytes":69206016,"backingMiB":66}
+exit=0
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37063/de-runtime-dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 fetch-chunks.js 1000 1
+{"chunkBytes":1000,"withContentLength":true,"bodyBytes":1048576,"reads":19,"distinctBuffers":19,"maxValueByteLength":65536,"minBackingByteLength":65536,"maxBackingByteLength":65536,"backingBytes":1245184,"backingMiB":1.1875}
+exit=0
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37063/de-runtime-dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 fetch-chunks.js 65536 0
+{"chunkBytes":65536,"withContentLength":false,"bodyBytes":1048576,"reads":24,"distinctBuffers":24,"maxValueByteLength":65536,"minBackingByteLength":65536,"maxBackingByteLength":65536,"backingBytes":1572864,"backingMiB":1.5}
+exit=0
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37063/de-runtime-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=tiny.txt file-read.js /tmp/de-runtime-repro-20261203-c09b8580/cases/37063/tiny.txt
+{"valueByteLength":5,"backingByteLength":65536}
+exit=0

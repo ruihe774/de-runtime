@@ -1,0 +1,8 @@
+# Issue 20866 - commands actually executed (see run.log and requests.jsonl)
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8), Linux x86_64
+# Loopback fixture server (supporting process, port in run.log):
+python3 -I server.py site port.txt requests.jsonl &
+# Main module is served by the loopback server; mod.json and mod.js are its
+# static imports.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/20866/de-runtime-dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt http://127.0.0.1:40939/main.js
+# exit=0

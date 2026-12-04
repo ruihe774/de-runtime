@@ -1,0 +1,6 @@
+# binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4, implements deno 2.9.8)
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/12247
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt dynamic_import.js   # exit 3
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt worker.js            # exit 0
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt positive.js          # exit 0
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt dynamic_import_microtask.js  # exit 3

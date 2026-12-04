@@ -1,0 +1,4 @@
+=== deny-null/kill ===
+exit=0
+kill: NotCapable | probe denied
+deny-null/kill -> child status 0; broker run requests: [{"permission":"run","value":null}]

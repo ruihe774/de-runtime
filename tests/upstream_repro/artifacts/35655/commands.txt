@@ -1,0 +1,24 @@
+# Issue 35655 - reproduced (adapted from deno test/node:worker_threads)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime 2.9.8+post.4
+#
+# Files were created in cases/35655:
+#   main.js, worker.js            small worker (race too narrow: 25/25 complete)
+#   main_big.js, worker_big.js    worker with 8000 functions (365831 bytes)
+#   main_big_delay.js             same, but main stays alive 1s after terminate
+#
+# Small-worker loop (25 immediate-exit runs + 3 delayed controls):
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/35655
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/35655/loop.py
+# exit code 0
+#
+# Amplified loop (15 immediate-exit runs + 3 delayed controls):
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/35655/loop_big.py
+# exit code 0
+#
+# Single-run commands used to check one coverage directory:
+# DE_RUNTIME_DIR=<fresh dir> timeout 20s \
+#   /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt \
+#   --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35655 \
+#   --coverage=<fresh dir> \
+#   /tmp/de-runtime-repro-20261203-c09b8580/cases/35655/main_big.js
+# exit code 0; coverage dir contained only main_big.js json (740 bytes).

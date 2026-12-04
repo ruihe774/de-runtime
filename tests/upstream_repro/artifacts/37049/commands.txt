@@ -1,0 +1,8 @@
+# Issue 37049 reproduction commands (adapted raw client: Deno.connect, not node:net)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+ulimit -c 0
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37049/deno-dir timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net /tmp/de-runtime-repro-20261203-c09b8580/cases/37049/repro.js
+# exit code: 0 (script reports per-case results)
+# Body size reduced from 64 MiB (original) to 16 MiB to stay bounded.

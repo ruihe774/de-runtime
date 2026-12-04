@@ -1,0 +1,4 @@
+listening 19460 bodySize=65536
+SESSION_OPEN total=1
+SESSION_CLOSE total=1
+SHUTDOWN sessions=1 streams=5

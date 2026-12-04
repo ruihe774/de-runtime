@@ -1,0 +1,39 @@
+# date: 2026-12-03T23:51:01Z
+# binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# command: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/31760/cache timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/mnt/workspace/de-runtime/tests/wpt/suite/url/resources/urltestdata.json repro.js /mnt/workspace/de-runtime/tests/wpt/suite/url/resources/urltestdata.json
+--- stdout+stderr ---
+local urltestdata entries: 891
+=== reporter logic ===
+Total: 891
+Passed: 820
+Failed: 71
+=== spec semantics (URL API, WPT skips applied) ===
+Total: 891
+Passed: 818
+Failed: 71
+Skipped: 2
+
+--- reporter first 10 failures ---
+input="file:///w|/m" base=null: href: expected "file:///w:/m", got "file:///w|/m"; pathname: expected "/w:/m", got "/w|/m"
+input="non-special:opaque  ?hi" base=null: href: expected "non-special:opaque %20?hi", got "non-special:opaque  ?hi"; pathname: expected "opaque %20", got "opaque  "
+input="non-special:opaque  #hi" base=null: href: expected "non-special:opaque %20#hi", got "non-special:opaque  #hi"; pathname: expected "opaque %20", got "opaque  "
+input="non-special:opaque \t\t  \t#hi" base=null: href: expected "non-special:opaque  %20#hi", got "non-special:opaque   #hi"; pathname: expected "opaque  %20", got "opaque   "
+input="non-special:opaque \t\t  #hi" base=null: href: expected "non-special:opaque  %20#hi", got "non-special:opaque   #hi"; pathname: expected "opaque  %20", got "opaque   "
+input="non-special:opaque\t\t  \r #hi" base=null: href: expected "non-special:opaque  %20#hi", got "non-special:opaque   #hi"; pathname: expected "opaque  %20", got "opaque   "
+input="http://a.b.c.xn--pokxncvks" base=null: Unexpected error: Invalid URL: 'http://a.b.c.xn--pokxncvks'
+input="http://10.0.0.xn--pokxncvks" base=null: Unexpected error: Invalid URL: 'http://10.0.0.xn--pokxncvks'
+input="http://a.b.c.XN--pokxncvks" base=null: Unexpected error: Invalid URL: 'http://a.b.c.XN--pokxncvks'
+input="http://a.b.c.Xn--pokxncvks" base=null: Unexpected error: Invalid URL: 'http://a.b.c.Xn--pokxncvks'
+
+--- spec first 10 failures ---
+input="file:///w|/m" base=null: href: expected "file:///w:/m", got "file:///w|/m"; pathname: expected "/w:/m", got "/w|/m"
+input="non-special:opaque  ?hi" base=null: href: expected "non-special:opaque %20?hi", got "non-special:opaque  ?hi"; pathname: expected "opaque %20", got "opaque  "
+input="non-special:opaque  #hi" base=null: href: expected "non-special:opaque %20#hi", got "non-special:opaque  #hi"; pathname: expected "opaque %20", got "opaque  "
+input="non-special:opaque \t\t  \t#hi" base=null: href: expected "non-special:opaque  %20#hi", got "non-special:opaque   #hi"; pathname: expected "opaque  %20", got "opaque   "
+input="non-special:opaque \t\t  #hi" base=null: href: expected "non-special:opaque  %20#hi", got "non-special:opaque   #hi"; pathname: expected "opaque  %20", got "opaque   "
+input="non-special:opaque\t\t  \r #hi" base=null: href: expected "non-special:opaque  %20#hi", got "non-special:opaque   #hi"; pathname: expected "opaque  %20", got "opaque   "
+input="http://a.b.c.xn--pokxncvks" base=null: Unexpected error: Invalid URL: 'http://a.b.c.xn--pokxncvks' with base 'about:blank'
+input="http://10.0.0.xn--pokxncvks" base=null: Unexpected error: Invalid URL: 'http://10.0.0.xn--pokxncvks' with base 'about:blank'
+input="http://a.b.c.XN--pokxncvks" base=null: Unexpected error: Invalid URL: 'http://a.b.c.XN--pokxncvks' with base 'about:blank'
+input="http://a.b.c.Xn--pokxncvks" base=null: Unexpected error: Invalid URL: 'http://a.b.c.Xn--pokxncvks' with base 'about:blank'
+--- exit: 0 ---

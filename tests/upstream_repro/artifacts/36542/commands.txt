@@ -1,0 +1,9 @@
+# Issue 36542 - executed commands (cwd: cases/36542)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+# DE_RUNTIME_DIR is created by the driver inside cases/36542/de_runtime_dir.
+# Control: two sequential fetches over a working kept-alive loopback connection.
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/36542/driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/36542/fetch_two.js normal
+# exit: 0
+# Probe: first request answered, then the peer silently stops reading/answering.
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/36542/driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/36542/fetch_two.js blackhole
+# exit: 0

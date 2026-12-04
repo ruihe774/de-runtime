@@ -1,0 +1,51 @@
+# binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# date: 2026-12-03T23:51:32Z
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36511/de-runtime-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js
+getProto(AbortSignal.abort()): OK AbortSignal {
+  aborted: [Getter],
+  reason: [Getter],
+  onabort: [Getter/Setter]
+}
+Blob.prototype: OK Blob { size: [Getter], type: [Getter] }
+MyImageData.prototype: THREW TypeError: expected ImageData
+MyRect.prototype: THREW TypeError: expected DOMRect
+MyQuad.prototype: THREW TypeError: expected DOMQuad
+MyCompressionStream.prototype: THREW TypeError: Illegal invocation
+AbortSignal.abort(): OK AbortSignal {
+  aborted: true,
+  reason: AbortError: The signal has been aborted
+    at AbortSignal.[[[signalAbort]]] (ext:deno_web/03_abort_signal.js:162:14)
+    at AbortSignal.abort (ext:deno_web/03_abort_signal.js:119:24)
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/36511/repro.js:30:48
+    at check (file:///tmp/de-runtime-repro-20261203-c09b8580/cases/36511/repro.js:7:19)
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/36511/repro.js:30:1,
+  onabort: null
+}
+new MyBlob([]): OK MyBlob { size: 0, type: "" }
+new ImageData(1,1): OK ImageData {
+  data: Uint8ClampedArray(4) [ 0, 0, 0, 0 ],
+  width: 1,
+  height: 1,
+  pixelFormat: "rgba-unorm8",
+  colorSpace: "srgb"
+}
+new DOMRect(1,2,3,4): OK DOMRect {
+  x: 1,
+  y: 2,
+  width: 3,
+  height: 4,
+  top: 2,
+  right: 4,
+  bottom: 6,
+  left: 1
+}
+new CompressionStream('gzip'): OK CompressionStream {
+  readable: ReadableStream {
+    locked: false,
+    state: "readable",
+    supportsBYOB: false
+  },
+  writable: WritableStream { locked: false }
+}
+exit=0

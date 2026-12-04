@@ -1,0 +1,10 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+Host: Linux x86_64. No Windows host available; the issue is Windows-only.
+DE_RUNTIME_DIR=cases/15370/.de-runtime
+
+$ TZ=UTC timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-env=TZ /tmp/de-runtime-repro-20261203-c09b8580/cases/15370/original_adapted.ts
+$ TZ=America/New_York timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-env=TZ /tmp/de-runtime-repro-20261203-c09b8580/cases/15370/original_adapted.ts
+$ env -u TZ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-env=TZ /tmp/de-runtime-repro-20261203-c09b8580/cases/15370/original_adapted.ts
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-env=TZ /tmp/de-runtime-repro-20261203-c09b8580/cases/15370/runtime_set.ts UTC
+
+All exited 0; output in run.log.

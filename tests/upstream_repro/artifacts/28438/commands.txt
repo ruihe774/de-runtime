@@ -1,0 +1,2 @@
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/28438
+DE_RUNTIME_DIR=$PWD/rt timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js

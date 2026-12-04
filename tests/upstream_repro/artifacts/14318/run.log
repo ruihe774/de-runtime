@@ -1,0 +1,47 @@
+Issue 14318 - Idle program detection doesn't work if a web worker is involved
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4, implements deno 2.9.8)
+Environment: Linux x86_64, local only; fresh DE_RUNTIME_DIR per run; ulimit -c 0
+
+Case files: cases/14318/{main.js,worker.js,control_main.js,main_finish.js,worker_finish.js,main_close.js,worker_close.js}
+
+[1] Control without a worker (never-resolved module evaluation):
+cd cases/14318
+DE_RUNTIME_DIR=$PWD/.deno-control timeout 12s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt control_main.js
+exit_code: 1
+stdout: (empty)
+stderr: error: Top-level await promise never resolved
+        await new Promise(() => {});
+        ^
+            at <anonymous> (file:///tmp/.../cases/14318/control_main.js:2:1)
+
+[2] Worker without read permission (negative control):
+DE_RUNTIME_DIR=$PWD/.deno-main timeout 12s /mnt/.../de-runtime run --no-prompt main.js
+exit_code: 1
+stdout: main: worker constructed Worker
+stderr: error: Uncaught (in worker "") Requires read access to ".../worker.js", run again with the --allow-read flag
+        error: Uncaught (in promise) Error: Unhandled error in child worker.
+
+[3] Reported scenario, worker awaiting a never-resolved promise:
+DE_RUNTIME_DIR=$PWD/.deno-main2 timeout 12s /mnt/.../de-runtime run --no-prompt --allow-read=worker.js main.js
+exit_code: 124 (timeout killed it; process never exited, no error message)
+stdout: main: worker constructed Worker
+        worker: module evaluating, now awaiting forever
+stderr: (empty)
+
+[4] Positive control: worker whose module evaluation completes:
+DE_RUNTIME_DIR=$PWD/.deno-fin timeout 12s /mnt/.../de-runtime run --no-prompt --allow-read=worker_finish.js main_finish.js
+exit_code: 124
+stdout: main: worker constructed Worker
+        worker: module evaluation done
+
+[5] Positive control: worker calls self.close():
+DE_RUNTIME_DIR=$PWD/.deno-close timeout 12s /mnt/.../de-runtime run --no-prompt --allow-read=worker_close.js main_close.js
+exit_code: 0
+stdout: main: worker constructed Worker
+        worker: calling self.close()
+
+Conclusion: main-only never-resolved evaluation is detected and exits 1, but any live web
+worker (even one whose evaluation completed, and even one with no pending user work) keeps
+the program alive until killed; with the issue's never-resolved worker promise there is no
+idle/error report at all. A worker that explicitly self.close()s lets the process exit 0,
+so the hang is tied to the live worker event loop rather than a broken worker host.

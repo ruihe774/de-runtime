@@ -1,0 +1,57 @@
+[server] conn=9296 req#1 GET /app-A/foo.json
+[server] conn=9296 req#2 GET /app-B/bar.json
+[server] conn=9296 RESET on req#2 GET /app-B/bar.json
+[server] conn=9408 req#1 GET /app-B/bar.json
+===== repro_get.js exit=0 elapsed=0.03s base_url=http://127.0.0.1:44287
+--- stdout ---
+A 200 {"ok":true}
+B 200 {"ok":true}
+GET_OK
+--- stderr ---
+
+--- server events ---
+conn=9296 req#1 GET /app-A/foo.json
+conn=9296 req#2 GET /app-B/bar.json
+conn=9296 RESET on req#2 GET /app-B/bar.json
+conn=9408 req#1 GET /app-B/bar.json
+
+[server] conn=9744 req#1 GET /app-A/foo.json
+[server] conn=9296 req#1 GET /app-B/bar.json
+===== repro_get_control.js exit=0 elapsed=0.03s base_url=http://127.0.0.1:46453
+--- stdout ---
+A 200 {"ok":true}
+B 200 {"ok":true}
+GET_CONTROL_OK
+--- stderr ---
+
+--- server events ---
+conn=9744 req#1 GET /app-A/foo.json
+conn=9296 req#1 GET /app-B/bar.json
+
+[server] conn=192 req#1 GET /app-A/foo.json
+[server] conn=192 req#2 POST /app-B/bar.json
+[server] conn=192 RESET on req#2 POST /app-B/bar.json
+===== repro_stream.js exit=3 elapsed=0.03s base_url=http://127.0.0.1:41657
+--- stdout ---
+A 200 {"ok":true}
+STREAM_ERROR TypeError "fetch failed" cause= Error: Connection reset by peer (os error 104)
+--- stderr ---
+
+--- server events ---
+conn=192 req#1 GET /app-A/foo.json
+conn=192 req#2 POST /app-B/bar.json
+conn=192 RESET on req#2 POST /app-B/bar.json
+
+[server] conn=528 req#1 GET /app-A/foo.json
+[server] conn=640 req#1 POST /app-B/bar.json
+===== repro_stream_control.js exit=0 elapsed=0.02s base_url=http://127.0.0.1:45475
+--- stdout ---
+A 200 {"ok":true}
+B 200 {"ok":true}
+STREAM_CONTROL_OK
+--- stderr ---
+
+--- server events ---
+conn=528 req#1 GET /app-A/foo.json
+conn=640 req#1 POST /app-B/bar.json
+

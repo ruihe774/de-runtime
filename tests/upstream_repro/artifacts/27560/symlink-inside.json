@@ -1,0 +1,24 @@
+{
+  "scenario": "symlink-inside",
+  "returncode": -15,
+  "created": [
+    {
+      "kind": "symlink",
+      "path": "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/link-inside"
+    }
+  ],
+  "event_count": 1,
+  "events": [
+    {
+      "kind": "create",
+      "paths": [
+        "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/link-inside"
+      ],
+      "flag": null
+    }
+  ],
+  "regular_event_seen": false,
+  "symlink_event_seen": true,
+  "stdout_raw": "{\"ready\":true,\"dir\":\"/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch\"}\n{\"kind\":\"create\",\"paths\":[\"/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/link-inside\"],\"flag\":null}\n",
+  "stderr_raw": ""
+}

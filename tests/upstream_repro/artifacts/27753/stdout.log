@@ -1,0 +1,6 @@
+onerror fired
+message="Uncaught (in promise) Error: boom from worker"
+filename="file:///tmp/de-runtime-repro-20261203-c09b8580/cases/27753/worker.js"
+error===null: true
+error typeof: object
+error object tag: [object Null]

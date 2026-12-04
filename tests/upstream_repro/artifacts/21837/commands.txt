@@ -1,0 +1,20 @@
+# Issue 21837 — executed commands and exit codes
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+# Platform: Linux x86_64 7.0.0-44-generic (PTY via pty.openpty)
+
+BIN=/mnt/workspace/de-runtime/target/debug/de-runtime
+B=/tmp/de-runtime-repro-20261203-c09b8580
+C=$B/cases/21837
+
+# Mode 0: pty default line discipline (ICRNL on). Input CR LF becomes LF LF;
+# each readSync returns the one LF available at the canonical line boundary.
+timeout 20s python3 -I $C/pty_driver.py $BIN $C/repro.js $C/cache 0d0a 0d0a 0
+# exit 0; output Uint8Array(2) [ 10, 0 ] twice
+
+# Mode 1: ICRNL disabled, echo off. Cooked read sees CR LF as two bytes,
+# matching the Windows console input described in the issue.
+timeout 20s python3 -I $C/pty_driver.py $BIN $C/repro.js $C/cache 0d0a 0d0a 1
+# exit 0; output Uint8Array(2) [ 13, 10 ] twice
+
+# The earlier run before the driver gained mode selection used default ICRNL
+# and is kept at artifacts/21837/pty_crlf.log.

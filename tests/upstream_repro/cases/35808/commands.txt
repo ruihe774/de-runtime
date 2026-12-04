@@ -1,0 +1,15 @@
+Issue 35808 commands (Linux x86_64, supplied debug binary de-runtime 2.9.8+post.4)
+
+/tmp/de-runtime-repro-20261203-c09b8580/cases/35808/run.sh
+exit code: 0
+
+The script runs:
+  de-runtime run --no-prompt bench.js 50000
+  de-runtime run --no-prompt --v8-flags=--external-memory-max-growing-factor=4 bench.js 50000
+  de-runtime run --no-prompt --v8-flags=--external-memory-max-growing-factor=8 bench.js 50000
+  de-runtime run --no-prompt --v8-flags=--trace-gc bench.js 20000
+  de-runtime run --no-prompt --v8-flags=--trace-gc,--external-memory-max-growing-factor=4 bench.js 20000
+with DE_RUNTIME_DIR=<case>/.deno_dir.
+
+Confirmed V8 default via: de-runtime eval --v8-flags=--help '1'
+  --external-memory-max-growing-factor ... default: 1.1

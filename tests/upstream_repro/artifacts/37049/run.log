@@ -1,0 +1,22 @@
+de-runtime 2.9.8 / V8 15.2.124.1-rusty
+
+== /untouched (content-length)
+response: HTTP/1.1 413 Payload Too Large | connection: ["close"]
+rest of body: 16.00 MiB of 16.00 MiB accepted in 13 ms, then complete
+next request on the same connection: Connection reset by peer (os error 104)
+
+== /partial (content-length)
+response: HTTP/1.1 413 Payload Too Large | connection: ["close"]
+rest of body: 0.06 MiB of 16.00 MiB accepted in 5003 ms, then timeout (timeout)
+next request on the same connection: n/a
+
+== /partial/cancel (content-length)
+response: HTTP/1.1 413 Payload Too Large | connection: null
+rest of body: 16.00 MiB of 16.00 MiB accepted in 7 ms, then complete
+next request on the same connection: HTTP/1.1 200 OK
+
+== /partial/cancel?close (content-length)
+response: HTTP/1.1 413 Payload Too Large | connection: ["close"]
+rest of body: 16.00 MiB of 16.00 MiB accepted in 6 ms, then complete
+next request on the same connection: HTTP/1.1 200 OK
+done

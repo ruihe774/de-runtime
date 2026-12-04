@@ -1,0 +1,30 @@
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/wasm.js
+validate: true
+size(): 1
+structuredClone(Memory): ok, size: 65536
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658 /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js load-before-loop
+control: grew and wrote before loop, pages=3
+worker started, memory.size=3
+RESULT: spin() returned 42 after 0ms
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658 /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js load-during-loop
+worker started, memory.size=1
+main thread grew during loop, pages=3
+RESULT: trap: RuntimeError: memory access out of bounds
+exit: 3
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658 /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js grow-before-loop
+control: grew before loop, pages=3
+worker started, memory.size=3
+RESULT: spin() returned 3 after 0ms
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658 /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js grow-during-loop
+worker started, memory.size=1
+main thread grew during loop, pages=3
+RESULT: spin() returned 3 after 151ms
+exit: 0
+

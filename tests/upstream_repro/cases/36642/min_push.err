@@ -1,0 +1,4 @@
+error: Uncaught (in promise) Error: outer
+throw new Error("outer");
+[0m[31m      ^[0m
+    at [0m[2m[38;5;245mfile:///tmp/de-runtime-repro-20261203-c09b8580/cases/36642/[0m[0m[36mmin_push.js[0m:[0m[33m2[0m:[0m[33m7[0m

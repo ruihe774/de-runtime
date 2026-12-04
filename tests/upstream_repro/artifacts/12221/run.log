@@ -1,0 +1,29 @@
+=== reject ===
+CMD: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/12221/.dr_reject timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/12221 main_reject.js
+WORKER reject start
+[0m[1m[31merror[0m: Uncaught (in worker "") (in promise) Error: reject-boom
+  throw new Error("reject-boom");
+[0m[31m        ^[0m
+    at [0m[36mfile:///tmp/de-runtime-repro-20261203-c09b8580/cases/12221/worker_reject.js[0m:[0m[33m3[0m:[0m[33m9[0m
+    at [0m[36mfile:///tmp/de-runtime-repro-20261203-c09b8580/cases/12221/worker_reject.js[0m:[0m[33m4[0m:[0m[33m3[0m
+MAIN worker-error event: Uncaught (in promise) Error: reject-boom
+MAIN window-error event
+error: Uncaught (in promise) Error: Unhandled error in child worker.
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mWorker.#pollControl[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:runtime/11_workers.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m251[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m19[0m[0m[2m[38;5;245m)[0m
+EXIT: 1
+=== sync ===
+CMD: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/12221/.dr_sync timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/12221 main_sync.js
+WORKER sync start
+[0m[1m[31merror[0m: Uncaught (in worker "") (in promise) Error: sync-boom
+throw new Error("sync-boom");
+[0m[31m      ^[0m
+    at [0m[36mfile:///tmp/de-runtime-repro-20261203-c09b8580/cases/12221/worker_sync.js[0m:[0m[33m2[0m:[0m[33m7[0m
+MAIN worker-error event: Uncaught (in promise) Error: sync-boom
+error: Uncaught (in promise) Error: Unhandled error in child worker.
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mWorker.#pollControl[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:runtime/11_workers.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m251[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m19[0m[0m[2m[38;5;245m)[0m
+EXIT: 1
+=== prevent ===
+CMD: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/12221/.dr_prevent timeout 5s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/12221 main_prevent.js
+WORKER unhandledrejection: reject-prevented
+MAIN still alive after 1s
+EXIT: 124

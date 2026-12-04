@@ -1,0 +1,4 @@
+["\r","\\"]
+WRONG
+expected: ["\r","\""]
+array-form second keys: ["\r","\""]

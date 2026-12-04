@@ -1,0 +1,5 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8))
+Case: /tmp/de-runtime-repro-20261203-c09b8580/cases/37205/repro.js, /tmp/de-runtime-repro-20261203-c09b8580/cases/37205/worker.js
+Working dir: /tmp/de-runtime-repro-20261203-c09b8580/cases/37205
+
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37205/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/37205/worker.js /tmp/de-runtime-repro-20261203-c09b8580/cases/37205/repro.js

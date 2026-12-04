@@ -1,0 +1,18 @@
+Issue 27297 - embedder-only (custom deno_core JsRuntime with deno_fetch but no
+deno_net). No build is permitted, so this records the source-level check only.
+Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8), Linux x86_64 debug.
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/27297
+python3 -I $PWD/source_check.py /mnt/workspace/de-runtime
+# exit 0; prints the ext:deno_net/02_tls.js import in 22_http_client.ts:5,
+# deps = [ deno_webidl, deno_web ] at lib.rs:159, and the README dependency
+# list that omits deno_net.
+
+Why it cannot be executed here:
+- the CLI's extension list always includes both deno_fetch and deno_net
+  (runtime/extension_list.rs; runtime/snapshot_info.rs), so its snapshot has
+  ext:deno_net/02_tls.js and never produces the link error;
+- reproducing requires compiling an embedder with deno_fetch alone, and this
+  task forbids builds.
+
+Full output is in artifacts/27297/run.log.

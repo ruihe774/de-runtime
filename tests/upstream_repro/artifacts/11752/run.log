@@ -1,0 +1,38 @@
+=== binary ===
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+=== SIGINT case ===
+{
+  "cmd": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/11752/sigint_unload.js"
+  ],
+  "mode": "sigint",
+  "ready": true,
+  "sigint_sent": true,
+  "returncode": -2,
+  "returncode_meaning": "terminated by signal 2",
+  "stdout": "READY",
+  "stderr": ""
+}
+driver_exit=0
+
+=== normal-exit positive control ===
+{
+  "cmd": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/11752/normal_exit_control.js"
+  ],
+  "mode": "normal",
+  "ready": true,
+  "sigint_sent": false,
+  "returncode": 0,
+  "returncode_meaning": "normal exit",
+  "stdout": "READY\nEVENT_LOOP_DONE\nBEFOREUNLOAD_DISPATCHED\nUNLOAD_DISPATCHED",
+  "stderr": ""
+}
+driver_exit=0

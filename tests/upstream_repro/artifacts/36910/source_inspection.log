@@ -1,0 +1,93 @@
+### Issue 36910 source inspection (no runtime execution possible)
+
+## 1. Restored runtimes skip extensions already in the snapshot, so they load no own sources
+$ sed -n '815,824p' libs/core/runtime/jsruntime.rs
+
+    let _phase = startup_phase_begin();
+    let mut sources = extension_set::into_sources_and_source_maps(
+      options.extension_transpiler.as_deref(),
+      &extensions,
+      sidecar_data.as_ref().map(|s| &*s.snapshot_data.extensions),
+      |source| {
+        mark_as_loaded_from_fs_during_snapshot(&mut files_loaded, &source.code)
+      },
+    )?;
+
+$ sed -n '355,375p' libs/core/extension_set.rs
+    if snapshotted {
+      // `esm` files are already evaluated in the snapshot — no need to
+      // re-execute them at runtime.
+      continue;
+    }
+
+    if let Some(esm_entry_point) = extension.esm_entry_point {
+      sources
+        .esm_entry_points
+        .push(FastString::from_static(esm_entry_point));
+    }
+    for file in &*extension.esm_files {
+      let (code, maybe_source_map) =
+        load(transpiler, file, &mut load_callback)?;
+      sources.esm.push(LoadedSource {
+        specifier: ModuleName::from_static(file.specifier),
+        code,
+        maybe_source_map,
+      });
+    }
+  }
+
+## 2. snapshot() writes only original_sources and the runtime's own source_count
+$ grep -n 'let original_sources' -A6 libs/core/runtime/jsruntime.rs
+2770:    let original_sources =
+2771-      std::mem::take(&mut self.0.allocations.original_sources);
+2772-    let external_strings = original_sources
+2773-      .iter()
+2774-      .map(|s| s.as_str().as_bytes())
+2775-      .collect();
+2776-    let realm = JsRealm::clone(&self.inner.main_realm);
+
+$ grep -n 'source_count: self.inner.source_count' -B4 -A4 libs/core/runtime/jsruntime.rs
+2842-        module_map_data,
+2843-        function_templates_data,
+2844-        op_count: self.inner.op_count,
+2845-        addl_refs_count: self.inner.addl_refs_count,
+2846:        source_count: self.inner.source_count,
+2847-        extensions: self.inner.extensions.clone(),
+2848-        js_handled_promise_rejection_cb: maybe_js_handled_promise_rejection_cb,
+2849-        ext_import_meta_proto,
+2850-        ext_source_maps,
+
+## 3. Inherited external strings are placed first on restore
+$ sed -n '222,249p' libs/core/runtime/bindings.rs
+    // First, add all the snapshot sources. These must be done first because we need
+    // to ensure that snapshotted sources are added to the externalrefs before non-snapshotted
+    // sources so that they line up correct.
+    let offset = 0;
+    for (index, source) in snapshot_sources.iter().enumerate() {
+      externals[index + offset] =
+        FastStaticString::create_external_onebyte_const_unchecked_in_release(
+          source,
+        );
+    }
+
+    // Next, add the non-snapshot sources. For each source file, we swap its `code`
+    // member to use this new external string. Note that this is only safe because
+    // we keep the original source alive.
+    let source_iter = sources.esm.iter_mut();
+    let offset = snapshot_sources.len();
+    for (index, source) in source_iter.enumerate() {
+      externals[index + offset] =
+        FastStaticString::create_external_onebyte_const_unchecked_in_release(
+          std::mem::transmute::<&[u8], &[u8]>(source.code.as_bytes()),
+        );
+      let ptr = &externals[index + offset] as *const v8::OneByteConst;
+      let original_source = std::mem::replace(
+        &mut source.code,
+        FastStaticString::from(&*ptr).into(),
+      );
+      original_sources.push(original_source)
+    }
+
+## 4. No prebuilt deno_core/snapshot test executable in target/debug/deps
+$ find target/debug/deps -maxdepth 1 -type f -perm -u+x -printf '%f\n' | sed 's/-[0-9a-f]*$//' | sort -u | grep -iE 'snapshot|deno_core'
+(none)

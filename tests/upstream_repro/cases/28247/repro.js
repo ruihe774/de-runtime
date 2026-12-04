@@ -1,0 +1,11 @@
+const pattern = ":protocol://:domain(.*)::port?/:locale(de)?/:path(.*)?";
+const url = "https://localhost:5173/de";
+const urlpattern = new URLPattern(pattern);
+const match = urlpattern.exec(url);
+console.log("hostname.groups=" + JSON.stringify(match.hostname.groups));
+console.log("hostname has domain: " + ("domain" in match.hostname.groups));
+console.log("hostname has 0: " + ("0" in match.hostname.groups));
+console.log("pathname.groups=" + JSON.stringify(match.pathname.groups));
+console.log("pathname has path: " + ("path" in match.pathname.groups));
+console.log("pathname has locale: " + ("locale" in match.pathname.groups));
+console.log("FULL=" + JSON.stringify(match));

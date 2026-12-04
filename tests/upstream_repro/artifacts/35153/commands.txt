@@ -1,0 +1,7 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+DE_RUNTIME_DIR=cases/35153/.de-runtime
+
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/35153/repro.ts
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/35153/repro.js
+
+Exit codes: 0 (.ts), 1 (.js). Output in run.log.

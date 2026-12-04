@@ -1,0 +1,21 @@
+global DOMPoint: function
+global DOMPointReadOnly: function
+global DOMRect: function
+global DOMRectReadOnly: function
+global DOMQuad: function
+global DOMMatrix: function
+global DOMMatrixReadOnly: function
+global ImageData: function
+global ImageBitmap: undefined
+global OffscreenCanvas: undefined
+DOMPoint clone: instanceof=false proto=Object.prototype keys=[] tag=[object Object]
+DOMPointReadOnly clone: instanceof=false proto=Object.prototype keys=[] tag=[object Object]
+DOMRect clone: instanceof=false proto=Object.prototype keys=[] tag=[object Object]
+DOMRectReadOnly clone: instanceof=false proto=Object.prototype keys=[] tag=[object Object]
+DOMQuad clone: instanceof=false proto=Object.prototype keys=[] tag=[object Object]
+DOMMatrix clone: instanceof=false proto=Object.prototype keys=[] tag=[object Object]
+DOMMatrixReadOnly clone: instanceof=false proto=Object.prototype keys=[] tag=[object Object]
+ImageData clone: instanceof=false proto=Object.prototype keys=[] tag=[object Object]
+ImageData is ImageData: true width: 1 data3: 255
+nested DOMPoint clone: false {}
+ImageData transfer: DataCloneError: Value not transferable

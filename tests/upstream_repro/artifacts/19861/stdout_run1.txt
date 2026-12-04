@@ -1,0 +1,6 @@
+URLPattern.test	200.7 ns/iter	total 10.0 ms
+RegExp.test      	16.1 ns/iter	total 0.8 ms
+URLPattern.exec	444.7 ns/iter	total 22.2 ms
+URLPattern ctor	258164.0 ns/iter	total 1290.8 ms
+RegExp ctor      	45.7 ns/iter	total 0.2 ms
+{"test_ratio":12.4,"exec_ratio":27.5,"ctor_ratio":5649.3,"exec_ns":444.7}

@@ -1,0 +1,5 @@
+execPath before replace: "/tmp/de-runtime-repro-20261203-c09b8580/cases/36176/work/bin/de-runtime"
+execPath after replace:  "/tmp/de-runtime-repro-20261203-c09b8580/cases/36176/work/bin/de-runtime (deleted)"
+ends with ' (deleted)': true
+spawn of execPath failed: NotFound: Failed to spawn '/tmp/de-runtime-repro-20261203-c09b8580/cases/36176/work/bin/de-runtime (deleted)': No such file or directory (os error 2)
+is NotFound: true

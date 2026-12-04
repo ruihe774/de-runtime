@@ -1,0 +1,6 @@
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37205/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/37205/worker.js /tmp/de-runtime-repro-20261203-c09b8580/cases/37205/repro.js
+FormData.delete => TypeError: Failed to execute 'name' on 'FormData': 1 argument required, but only 0 present
+performance.getEntriesByType => TypeError: Failed to execute 'getEntriesByName' on 'Performance': 1 argument required, but only 0 present
+Worker.postMessage => TypeError: Failed to execute 'postMessage' on 'MessagePort': 1 argument required, but only 0 present
+exit: 0
+

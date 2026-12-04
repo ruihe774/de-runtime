@@ -1,0 +1,40 @@
+=== decorated_namespace.ts ===
++ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29810/cache-decorated_namespace.ts timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt decorated_namespace.ts
+
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+If you can reliably reproduce this panic, include the
+reproduction steps and re-run with the RUST_BACKTRACE=1 env
+var set and include the backtrace in your report.
+
+Platform: linux x86_64
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-prompt", "decorated_namespace.ts"]
+
+
+thread 'main' (440738) panicked at /home/msk/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swc_common-17.0.1/src/source_map.rs:293:39:
+called `Result::unwrap()` on an `Err` value: NoFileFor(BytePos(0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=1
+=== control_no_decorator.ts ===
++ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29810/cache-control_no_decorator.ts timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt control_no_decorator.ts
+constructed Apple
+exit=0
+=== decorator_inside_namespace.ts ===
++ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29810/cache-decorator_inside_namespace.ts timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt decorator_inside_namespace.ts
+
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+If you can reliably reproduce this panic, include the
+reproduction steps and re-run with the RUST_BACKTRACE=1 env
+var set and include the backtrace in your report.
+
+Platform: linux x86_64
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-prompt", "decorator_inside_namespace.ts"]
+
+
+thread 'main' (440772) panicked at /home/msk/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swc_common-17.0.1/src/source_map.rs:293:39:
+called `Result::unwrap()` on an `Err` value: NoFileFor(BytePos(0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=1

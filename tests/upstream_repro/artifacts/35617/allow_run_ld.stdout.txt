@@ -1,0 +1,2 @@
+spawn error name=NotCapable
+spawn error message=Requires --allow-run permissions to spawn subprocess with LD_LIBRARY_PATH environment variable. Alternatively, spawn with the environment variable unset.

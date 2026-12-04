@@ -1,0 +1,6 @@
+error: Uncaught (in promise) NotCapable: Requires all access to "/dev/stdout", run again with the --allow-all flag
+await Deno.writeTextFile("/dev/stdout", "hello from /dev/stdout\n");
+[0m[31m           ^[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mwriteFile[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_fs/30_fs.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m974[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m13[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mObject.writeTextFile[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_fs/30_fs.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m1018[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m12[0m[0m[2m[38;5;245m)[0m
+    at [0m[2m[38;5;245mfile:///tmp/de-runtime-repro-20261203-c09b8580/[0m[0m[36mcases/27564/write_stdout.js[0m:[0m[33m2[0m:[0m[33m12[0m

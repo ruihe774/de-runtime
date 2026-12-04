@@ -1,0 +1,7 @@
+# Issue 37196 - reproduced
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime 2.9.8+post.4
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/37196
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37196/cache \
+  timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt \
+  /tmp/de-runtime-repro-20261203-c09b8580/cases/37196/repro.js
+# exit code 0

@@ -1,0 +1,3 @@
+new Response: status, status, statusText, statusText, headers
+Response.json: status, status, statusText, statusText, headers
+first error: status

@@ -1,0 +1,16 @@
+# Issue 36446 - after awaiting Deno.writeTextFile, file does not exist (yet)
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Platform here: Linux x86_64 (the report says "Likely a Windows 11 only
+# problem"; no Windows host is available in this task).
+# The issue used std's exists/existsSync; those are not Deno namespace APIs,
+# so the retained Deno.stat (async) / Deno.statSync checks are used.
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36446/cache timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36446/out --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/36446/out /tmp/de-runtime-repro-20261203-c09b8580/cases/36446/repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/36446/out
+exit 0
+stdout: {"iterations":20,"failures":0,"details":[]}
+stdout: last async-written file exists after await: true
+
+Covers async write + async stat, async write + sync stat and sync write +
+async stat, 20 iterations each; no failure on Linux.
+
+Artifacts: repro.stdout, repro.stderr

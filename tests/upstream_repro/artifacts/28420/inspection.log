@@ -1,0 +1,20 @@
+== runtime/Cargo.toml: deno_http dependency ==
+37:deno_http.workspace = true
+== workspace dependency ==
+27:deno_http = { version = "0.258.0", path = "./ext/http" }
+== ext/http/Cargo.toml: features ==
+[features]
+default = ["default_property_extractor"]
+"__http_tracing" = []
+default_property_extractor = []
+
+[lib]
+== ext/http/lib.rs: cfg gates and exported extractor API ==
+103:pub use request_properties::DefaultHttpPropertyExtractor;
+104:pub use request_properties::HttpConnectionProperties;
+105:pub use request_properties::HttpListenProperties;
+106:pub use request_properties::HttpPropertyExtractor;
+107:pub use request_properties::HttpRequestProperties;
+188:#[cfg(not(feature = "default_property_extractor"))]
+192:  parameters = [ HTTP: HttpPropertyExtractor ],
+249:#[cfg(feature = "default_property_extractor")]

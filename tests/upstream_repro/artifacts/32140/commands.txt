@@ -1,0 +1,20 @@
+# Issue 32140 - fetch sends conflicting :authority and host on HTTP/2
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Local loopback HTTP/2-over-TLS server (Node http2, allowHTTP1: false, so the
+# request is definitely h2). Self-signed test CA passed with --cert.
+# No external network.
+
+# Repro: Deno.createHttpClient({ allowHost: true }) + headers.host
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/32140/driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/32140 /tmp/de-runtime-repro-20261203-c09b8580/artifacts/32140 allow
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:43241 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/32140 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/32140/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/32140/client.js https://127.0.0.1:43241/ allow
+deno exit: 0, stdout {"status":200,"body":"ok"}
+server received: :authority "127.0.0.1:43241", host "example.net" -> conflict
+
+# Control: same header without allowHost; Deno drops the forbidden host header,
+# so only :authority is sent.
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/32140/driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/32140 /tmp/de-runtime-repro-20261203-c09b8580/artifacts/32140 default
+COMMAND: ... client.js https://127.0.0.1:35519/ default
+deno exit: 0, stdout {"status":200,"body":"ok"}
+server received: :authority "127.0.0.1:35519", host null
+
+Artifacts: allow.json, allow.log, default.json, default.log

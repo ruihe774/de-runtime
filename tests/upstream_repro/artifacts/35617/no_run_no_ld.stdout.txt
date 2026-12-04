@@ -1,0 +1,2 @@
+spawn error name=NotCapable
+spawn error message=Requires run access to "true", run again with the --allow-run flag

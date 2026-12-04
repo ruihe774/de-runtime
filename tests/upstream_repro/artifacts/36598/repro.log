@@ -1,0 +1,37 @@
+
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+If you can reliably reproduce this panic, include the
+reproduction steps and re-run with the RUST_BACKTRACE=1 env
+var set and include the backtrace in your report.
+
+Platform: linux x86_64
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-config", "repro.js"]
+
+
+thread 'main' (484825) panicked at libs/core/error.rs:1829:55:
+called `Option::unwrap()` on a `None` value
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/panicking.rs:676:5
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:80:14
+   2: core::panicking::panic
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/panicking.rs:150:5
+   3: core::option::unwrap_failed
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/option.rs:2253:5
+   4: <core::option::Option<v8::handle::Local<v8::data::Value>>>::unwrap
+             at /home/msk/.rustup/toolchains/1.100.1-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs:1016:21
+   5: <deno_core::error::callsite_fns::SourceMappedCallsiteInfo>::file_name
+             at /mnt/workspace/de-runtime/libs/core/error.rs:1829:55
+   6: deno_core::error::callsite_fns::get_file_name
+             at /mnt/workspace/de-runtime/libs/core/error.rs:1969:19
+   7: <deno_core::error::callsite_fns::get_file_name as core::ops::function::Fn<(&mut v8::scope::PinnedRef<v8::scope::HandleScope>, v8::function::FunctionCallbackArguments, v8::function::ReturnValue)>>::call
+             at /home/msk/.rustup/toolchains/1.100.1-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:79:5
+   8: <unsafe extern "C" fn(*const v8::function::FunctionCallbackInfo) as v8::support::MapFnFrom<deno_core::error::callsite_fns::get_file_name>>::mapping::{closure#0}
+             at /home/msk/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/v8-152.2.0/src/function.rs:526:7
+   9: <unsafe extern "C" fn(_) -> _ as v8::support::CFnFrom<_>>::mapping::c_fn::<<unsafe extern "C" fn(*const v8::function::FunctionCallbackInfo) as v8::support::MapFnFrom<deno_core::error::callsite_fns::get_file_name>>::mapping::{closure#0}, (), *const v8::function::FunctionCallbackInfo>
+             at /home/msk/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/v8-152.2.0/src/support.rs:573:11
+  10: <unknown>
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.

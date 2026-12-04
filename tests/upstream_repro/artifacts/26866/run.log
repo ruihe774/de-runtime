@@ -1,0 +1,35 @@
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/26866/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --unstable-net --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/26866/repro.js
+--- raw request ---
+GET / HTTP/1.1
+user-agent: Deno/2.9.8
+user-agent: My-UA
+sec-websocket-version: 13
+host: 127.0.0.1:46737
+upgrade: websocket
+connection: Upgrade
+sec-websocket-key: XTsDJIQqdrNMJK/Rnrpeag==
+
+
+--- end request ---
+user-agent header count: 2
+user-agent header lines: ["user-agent: Deno/2.9.8","user-agent: My-UA"]
+client (expected to fail after capture): WebSocketError: failed to connect to WebSocket: Invalid status code: 400
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/26866/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --unstable-net --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/26866/repro.js --no-ua
+--- raw request ---
+GET / HTTP/1.1
+user-agent: Deno/2.9.8
+sec-websocket-version: 13
+host: 127.0.0.1:40031
+upgrade: websocket
+connection: Upgrade
+sec-websocket-key: Vg1CXn/o4XickUS/U3V9ZA==
+
+
+--- end request ---
+user-agent header count: 1
+user-agent header lines: ["user-agent: Deno/2.9.8"]
+client (expected to fail after capture): WebSocketError: failed to connect to WebSocket: Invalid status code: 400
+exit: 0
+

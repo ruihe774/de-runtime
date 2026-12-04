@@ -1,0 +1,31 @@
+--- Event prototype ---
+Event: THREW TypeError: Cannot read properties of undefined (reading 'bubbles')
+--- ErrorEvent prototype ---
+ErrorEvent: THREW TypeError: Cannot read properties of undefined (reading 'bubbles')
+--- CloseEvent prototype ---
+CloseEvent: THREW TypeError: Cannot read properties of undefined (reading 'bubbles')
+--- MessageEvent prototype ---
+MessageEvent: THREW TypeError: Cannot read properties of undefined (reading 'bubbles')
+--- CustomEvent prototype ---
+CustomEvent: THREW TypeError: Cannot read properties of undefined (reading 'bubbles')
+--- ProgressEvent prototype ---
+ProgressEvent: THREW TypeError: Cannot read properties of undefined (reading 'bubbles')
+--- control: ErrorEvent instance ---
+ErrorEvent {
+  bubbles: false,
+  cancelable: false,
+  composed: false,
+  currentTarget: null,
+  defaultPrevented: false,
+  eventPhase: 0,
+  srcElement: null,
+  target: null,
+  returnValue: true,
+  timeStamp: 0,
+  type: "error",
+  message: "hello",
+  filename: "",
+  lineno: 0,
+  colno: 0,
+  error: undefined
+}

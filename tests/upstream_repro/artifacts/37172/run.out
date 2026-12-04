@@ -1,0 +1,3 @@
+import target directly
+first import ok, answer=function 0() { [native code] }
+import via redirect

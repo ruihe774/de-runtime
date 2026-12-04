@@ -1,0 +1,17 @@
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:45267 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/10989 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/10989/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/fetch421_h2_control.js https://127.0.0.1:45267/
+{
+  "exit_code": 0,
+  "stdout": "{\"status\":200,\"body\":\"two\"}\n",
+  "stderr": "",
+  "session_count": 1
+}
+[
+  {
+    "event": "request",
+    "session": 1,
+    "stream_index": 1,
+    "path": "/two",
+    "reused_connection": false,
+    "status": 200
+  }
+]

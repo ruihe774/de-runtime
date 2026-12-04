@@ -1,0 +1,27 @@
+# Issue 27560 - Deno.watchFs() misses events involving symlinks
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Linux inotify backend (notify crate). Files are created from a separate
+# Python process while the runtime watches one directory.
+
+# Positive control + reported case in one watcher session: create regular.txt
+# (reported) then link-outside -> target outside the watched dir (dropped).
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/27560 /tmp/de-runtime-repro-20261203-c09b8580/artifacts/27560 both
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/27560 /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/watch.js /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch
+runtime returncode: -15 (SIGTERM after observation)
+event_count 3: create/modify/access for regular.txt; no event for link-outside.
+
+# Symlink whose target is INSIDE the watched dir is reported (isolates the
+# canonicalization prefix check as the cause).
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/27560 /tmp/de-runtime-repro-20261203-c09b8580/artifacts/27560 symlink-inside
+runtime returncode: -15
+event_count 1: create for link-inside.
+
+# External kernel-level control: inotifywait sees BOTH creations, so the loss
+# is in de-runtime's event filtering, not the kernel.
+$ inotifywait -m -e create,modify --format '%e %w%f' .../cases/27560/inotify/watch &
+  : > .../watch/regular.txt ; ln -s .../outside/target.txt .../watch/link-outside ; kill %1
+CREATE .../watch/regular.txt
+CREATE .../watch/link-outside
+
+Artifacts: both.json, both.log, symlink.json, symlink-inside.json,
+           symlink-inside.log, inotifywait.log

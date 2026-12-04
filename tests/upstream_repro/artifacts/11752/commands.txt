@@ -1,0 +1,9 @@
+# Issue 11752 - executed commands (cwd: cases/11752)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+# DE_RUNTIME_DIR is created by the driver inside cases/11752/de_runtime_dir.
+# SIGINT case: driver reports the runtime's returncode -2 (killed by signal 2).
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/11752/sigint_driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/11752/sigint_unload.js sigint
+# exit: 0 (driver); runtime child returncode: -2
+# Normal-exit positive control.
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/11752/sigint_driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/11752/normal_exit_control.js normal
+# exit: 0

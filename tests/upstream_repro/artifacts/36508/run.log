@@ -1,0 +1,24 @@
+== instance ==
+UIEvent {
+  bubbles: true,
+  cancelable: true,
+  composed: false,
+  currentTarget: null,
+  defaultPrevented: false,
+  eventPhase: 0,
+  srcElement: null,
+  target: null,
+  returnValue: true,
+  timeStamp: 0,
+  type: "click"
+}
+== prototype object ==
+error: Uncaught (in promise) TypeError: Cannot read properties of undefined (reading 'bubbles')
+console.log(Object.getPrototypeOf(e)); // throws per issue
+[0m[31m        ^[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mEvent.get bubbles[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/02_event.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m354[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m30[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mgetEvaluatedDescriptor[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/00_inspect_proxy.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m50[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m14[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mcreateFilteredInspectProxy[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/00_inspect_proxy.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m27[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m9[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mEvent.[Deno.privateCustomInspect][0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/02_event.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m182[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m7[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mconsole.log[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/01_console.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m554[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m21[0m[0m[2m[38;5;245m)[0m
+    at [0m[2m[38;5;245mfile:///tmp/de-runtime-repro-20261203-c09b8580/[0m[0m[36mcases/36508/repro.js[0m:[0m[33m17[0m:[0m[33m9[0m

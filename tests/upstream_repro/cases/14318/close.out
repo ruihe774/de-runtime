@@ -1,0 +1,2 @@
+main: worker constructed Worker
+worker: calling self.close()

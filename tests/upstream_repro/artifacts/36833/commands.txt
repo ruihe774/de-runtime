@@ -1,0 +1,17 @@
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+# One-time setup (local self-signed end-entity cert; CA:FALSE required by rustls):
+openssl req -x509 -newkey rsa:2048 -keyout /tmp/de-runtime-repro-20261203-c09b8580/cases/36833/key.pem -out /tmp/de-runtime-repro-20261203-c09b8580/cases/36833/cert.pem -days 2 -nodes -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" -addext "basicConstraints=critical,CA:FALSE" -addext "keyUsage=critical,digitalSignature,keyEncipherment" -addext "extendedKeyUsage=serverAuth"
+
+# 1) Raw h2 client: ALPN h2, send preface + SETTINGS, parse server SETTINGS.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36833/.rt-settings timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36833 /tmp/de-runtime-repro-20261203-c09b8580/cases/36833/repro.js settings
+# exit 0 -> artifacts/36833/settings.stdout.txt
+
+# 2) End-to-end Deno WebSocket client against the same wss server.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36833/.rt-ws timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36833 --unsafely-ignore-certificate-errors=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/36833/repro.js websocket
+# exit 0 -> artifacts/36833/websocket.stdout.txt
+
+# 3) RFC 8441 extended CONNECT probe over h2 (no h1 fallback).
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36833/.rt-probe timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36833 /tmp/de-runtime-repro-20261203-c09b8580/cases/36833/h2_connect_probe.js
+# exit 0 -> artifacts/36833/h2connect.stdout.txt

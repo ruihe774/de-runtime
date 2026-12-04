@@ -1,0 +1,14 @@
+Issue 31342 commands (Linux x86_64, supplied debug binary de-runtime 2.9.8+post.4)
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/31342
+rm -f data.lock && touch data.lock
+# holder (terminal 1 equivalent), holds an exclusive flock for 6000 ms:
+DE_RUNTIME_DIR=$PWD/.deno_dir_h timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=data.lock --allow-write=data.lock holder.js data.lock 6000 &
+# wait until holder.out contains "holder: locked"
+# waiter (terminal 2 equivalent), closes its file from a 1500 ms timer while lock(true) is blocked:
+DE_RUNTIME_DIR=$PWD/.deno_dir_w timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=data.lock --allow-write=data.lock waiter.js data.lock
+# exit codes: waiter 0, holder 0
+
+Positive control (no close while blocked), holder holds 3000 ms:
+DE_RUNTIME_DIR=$PWD/.deno_dir_h timeout 20s .../de-runtime run --no-prompt --allow-read=data.lock --allow-write=data.lock holder.js data.lock 3000 &
+DE_RUNTIME_DIR=$PWD/.deno_dir_w timeout 20s .../de-runtime run --no-prompt --allow-read=data.lock --allow-write=data.lock waiter.js data.lock no-close

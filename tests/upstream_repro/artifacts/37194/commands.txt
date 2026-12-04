@@ -1,0 +1,10 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/37194
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37194/.de-runtime \
+  timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js
+exit=0
+
+Original cases plus explicit value/identity controls; see stdout.txt.

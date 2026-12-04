@@ -1,0 +1,20 @@
+big-worker immediate-exit runs=15 worker_coverage_present=0 invalid_json_runs=0 missing_worker_runs=15
+{"elapsed": 0.562, "invalid_json": [], "n_files": 1, "rc": 0, "run": 0, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.565, "invalid_json": [], "n_files": 1, "rc": 0, "run": 1, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.559, "invalid_json": [], "n_files": 1, "rc": 0, "run": 2, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.574, "invalid_json": [], "n_files": 1, "rc": 0, "run": 3, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.57, "invalid_json": [], "n_files": 1, "rc": 0, "run": 4, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.582, "invalid_json": [], "n_files": 1, "rc": 0, "run": 5, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.564, "invalid_json": [], "n_files": 1, "rc": 0, "run": 6, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.573, "invalid_json": [], "n_files": 1, "rc": 0, "run": 7, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.575, "invalid_json": [], "n_files": 1, "rc": 0, "run": 8, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.565, "invalid_json": [], "n_files": 1, "rc": 0, "run": 9, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.575, "invalid_json": [], "n_files": 1, "rc": 0, "run": 10, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.56, "invalid_json": [], "n_files": 1, "rc": 0, "run": 11, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.564, "invalid_json": [], "n_files": 1, "rc": 0, "run": 12, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.561, "invalid_json": [], "n_files": 1, "rc": 0, "run": 13, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+{"elapsed": 0.578, "invalid_json": [], "n_files": 1, "rc": 0, "run": 14, "sizes": [740], "stderr": "", "stdout": ["worker ready", "worker terminated"], "tag": "imm", "worker_coverage": false}
+big-worker delay-control runs=3 worker_coverage_present=3
+{"elapsed": 1.575, "invalid_json": [], "n_files": 2, "rc": 0, "run": 0, "sizes": [941, 1706451], "stderr": "", "stdout": ["worker terminated; waiting 1s", "main exits"], "tag": "ctl", "worker_coverage": true}
+{"elapsed": 1.566, "invalid_json": [], "n_files": 2, "rc": 0, "run": 1, "sizes": [1706451, 941], "stderr": "", "stdout": ["worker terminated; waiting 1s", "main exits"], "tag": "ctl", "worker_coverage": true}
+{"elapsed": 1.574, "invalid_json": [], "n_files": 2, "rc": 0, "run": 2, "sizes": [1706451, 941], "stderr": "", "stdout": ["worker terminated; waiting 1s", "main exits"], "tag": "ctl", "worker_coverage": true}

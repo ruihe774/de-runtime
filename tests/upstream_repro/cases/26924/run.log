@@ -1,0 +1,9 @@
+$ DE_RUNTIME_DIR=... timeout 20s de-runtime run --no-prompt --allow-net=127.0.0.1 repro.js
+LISTEN_PORT 37015
+handler start, signal.aborted= false
+client: closing connection at 502 ms
+ABORT_EVENT at 503 ms
+handler done at 5003 ms, abortAt= 503
+Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort
+RESULT abortFired= true abortAt= 503
+EXIT=0

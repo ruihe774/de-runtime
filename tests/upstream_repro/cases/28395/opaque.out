@@ -1,0 +1,10 @@
+{"input":"data:space    ?test","before":{"href":"data:space    ?test","pathname":"space    "},"after":{"href":"data:space","pathname":"space"},"reparsed":"data:space","roundtrips":true}
+{"input":"data:space    ?test#test","before":{"href":"data:space    ?test#test","pathname":"space    "},"after":{"href":"data:space    #test","pathname":"space    "},"reparsed":"data:space    #test","roundtrips":true}
+{"input":"data:space    #test","before":{"href":"data:space    #test","pathname":"space    "},"after":{"href":"data:space","pathname":"space"},"reparsed":"data:space","roundtrips":true}
+{"input":"data:space    ?test","before":{"href":"data:space    ?test","pathname":"space    "},"after":{"href":"data:space","pathname":"space"},"reparsed":"data:space","roundtrips":true}
+{"input":"data:space    #test","before":{"href":"data:space    #test","pathname":"space    "},"after":{"href":"data:space    #test","pathname":"space    "},"reparsed":"data:space    #test","roundtrips":true}
+{"input":"data:space    ?test","before":{"href":"data:space    ?test","pathname":"space    "},"after":{"href":"data:space    ?test","pathname":"space    "},"reparsed":"data:space    ?test","roundtrips":true}
+WPT expected pathname: "space   %20"
+WPT actual pathname:   "space"
+WPT expected href: "data:space   %20"
+WPT actual href:   "data:space"

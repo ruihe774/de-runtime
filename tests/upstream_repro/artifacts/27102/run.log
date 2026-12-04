@@ -1,0 +1,4 @@
+A write after close rejected: TypeError: The stream is closing or is closed.
+B write after abort rejected: Error: boom (same storedError=true)
+C throwing size rejected: Error: size failed (same=true)
+RESULT: no undefined-call TypeError observable

@@ -1,0 +1,25 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+$ openssl verify -CAfile ca.pem cert.pem
+cert.pem: OK
+
+### TLS server mode=abrupt (127.0.0.1:18561), read_loop.js
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18561 --cert=./ca.pem read_loop.js 18561
+RESULT=read error after 50 bytes: UnexpectedEof: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof
+exit=0
+
+### TLS server mode=clean (127.0.0.1:18562), read_loop.js
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18562 --cert=./ca.pem read_loop.js 18562
+RESULT=done=true after 50 bytes (clean EOF)
+exit=0
+
+### TLS server mode=abrupt (127.0.0.1:18563), pipe_to.js
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18563 --cert=./ca.pem pipe_to.js 18563
+RESULT=pipeTo rejected after 50 bytes: UnexpectedEof: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof
+exit=0
+
+### TLS server mode=clean (127.0.0.1:18564), pipe_to.js
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18564 --cert=./ca.pem pipe_to.js 18564
+RESULT=pipeTo completed after 50 bytes
+exit=0
+

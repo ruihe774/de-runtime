@@ -1,0 +1,24 @@
+[
+  {
+    "label": "bubble-first,bubbles=true",
+    "seen": [
+      "bubble",
+      "capture"
+    ]
+  },
+  {
+    "label": "bubble-first,bubbles=false",
+    "seen": [
+      "bubble",
+      "capture"
+    ]
+  },
+  {
+    "label": "capture-first,bubbles=true",
+    "seen": [
+      "capture",
+      "bubble"
+    ]
+  }
+]
+EXIT=0

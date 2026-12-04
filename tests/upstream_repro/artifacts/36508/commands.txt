@@ -1,0 +1,7 @@
+# Issue 36508 reproduction commands
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8), V8 15.2.124.1-rusty
+
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36508/deno-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/36508/repro.js
+# exit code: 1
+# stdout: instance inspect works; stderr: TypeError when inspecting the prototype object.

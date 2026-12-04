@@ -1,0 +1,8 @@
+# Issue 20274 reproduction commands
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/20274/deno-dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net /tmp/de-runtime-repro-20261203-c09b8580/cases/20274/repro.js
+# exit code: 0
+# Local Deno.serve echo server observes, for a ReadableStream body that sets
+# content-length: transfer_encoding="chunked", content_length=null.

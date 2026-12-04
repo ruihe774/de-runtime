@@ -1,0 +1,3 @@
+REQ "GET /mod.wasm HTTP/1.1" 200 -
+REQ "GET /a HTTP/1.1" 302 -
+REQ "GET /mod.wasm HTTP/1.1" 200 -

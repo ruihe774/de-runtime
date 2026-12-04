@@ -1,0 +1,5 @@
+# denoland/deno#27753 reproduction commands
+# DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27753/.deno-dir
+
+DE_RUNTIME_DIR=... timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=cases/27753 cases/27753/main.js
+# exit 0; see run.log

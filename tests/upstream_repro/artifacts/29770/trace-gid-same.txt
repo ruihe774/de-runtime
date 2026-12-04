@@ -1,0 +1,12 @@
+488916 +++ exited with 0 +++
+488910 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=488916, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+488917 setgroups(0, NULL)               = -1 EPERM (Operation not permitted)
+488917 setgid(1000)                     = 0
+488917 +++ exited with 0 +++
+488910 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=488917, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+488915 +++ exited with 0 +++
+488914 +++ exited with 0 +++
+488913 +++ exited with 0 +++
+488912 +++ exited with 0 +++
+488911 +++ exited with 0 +++
+488910 +++ exited with 0 +++

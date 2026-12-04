@@ -1,0 +1,2 @@
+# cwd: /tmp/de-runtime-repro-20261203-c09b8580/cases/31990
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/31990/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 socks_auth.ts

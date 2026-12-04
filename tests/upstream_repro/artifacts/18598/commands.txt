@@ -1,0 +1,8 @@
+# Issue 18598 - platform probe (executed 2026-12-03, Linux x86_64)
+# Setup: dangling symlink (nearest generic stat/lstat distinction; NOT a Windows app execution alias)
+ln -sfn /nonexistent/windows-app-alias.exe /tmp/de-runtime-repro-20261203-c09b8580/cases/18598/alias.exe
+# exit 0
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/18598/cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/18598 /tmp/de-runtime-repro-20261203-c09b8580/cases/18598/probe.js
+# exit 0
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Output: artifacts/18598/run.log

@@ -1,0 +1,51 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+### original_adapted.js: issue script + loopback port + orderly server.shutdown (repro)
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net  original_adapted.js
+fetch status=200
+request done; closing server
+prepareStackTrace called, stack.length=6
+
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+If you can reliably reproduce this panic, include the
+reproduction steps and re-run with the RUST_BACKTRACE=1 env
+var set and include the backtrace in your report.
+
+Platform: linux x86_64
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-prompt", "--allow-net", "original_adapted.js"]
+
+
+thread 'main' (487143) panicked at libs/core/error.rs:1829:55:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+exit=1
+
+### original_as_written.js: issue script verbatim-style, server left running (no panic within timeout)
+$ DE_RUNTIME_DIR=<fresh> timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net  original_as_written.js
+exit=124
+
+### control_no_array_getter.js: same flow without Array.prototype['0'] accessor
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net  control_no_array_getter.js
+fetch status=200
+frame file=ok
+done
+exit=0
+
+### control_getter_no_stack_access.js: accessor present, no prepareStackTrace/stack formatting
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net  control_getter_no_stack_access.js
+array literal ok: 2
+stack access: Error: plain
+done
+exit=0
+
+### minimal_direct.js: attempt to simplify to plain new Error().stack (does not panic)
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net  minimal_direct.js
+reading stack
+prepareStackTrace stack.length=1
+undefined
+unreached
+exit=0
+

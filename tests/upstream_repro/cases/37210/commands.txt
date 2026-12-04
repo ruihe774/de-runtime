@@ -1,0 +1,12 @@
+Issue 37210 commands (Linux x86_64, supplied debug binary de-runtime 2.9.8+post.4)
+
+/tmp/de-runtime-repro-20261203-c09b8580/cases/37210/run.sh
+exit code: 0
+
+The script runs two cases, each with two de-runtime processes on loopback (server binds port 0;
+run.sh reads the printed port and passes it to the client):
+  slow-consumer: repro.js server 0 8 128   then  repro.js client <port> 128
+  fast-consumer-control: repro.js server 0 256 128  then  repro.js client <port> 128
+permissions: --allow-net=127.0.0.1; fresh DE_RUNTIME_DIR per process.
+Server RSS is sampled from /proc/<server_pid>/status VmRSS every 100 ms.
+The upload is bounded to 128 MiB; no exhaustion is attempted.

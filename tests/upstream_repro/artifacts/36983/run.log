@@ -1,0 +1,24 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ DE_RUNTIME_DIR=... timeout 15s de-runtime run --no-prompt --allow-read=<case> --allow-write=<case> repro.js
+statSync.mtime.getTime() = 1700000000123
+statSync.mtime ISO       = 2023-11-14T22:13:20.123Z
+requested seconds         = 1700000000.1234567
+exit=0
+
+$ python3 -I disk.py work/f
+on-disk st_mtime_ns = 1700000000123000000
+on-disk st_mtime    = 1700000000.123
+node utimes would store = 1700000000123456000
+millisecond-truncated   = 1700000000123000000
+exit=0
+
+$ python3 -I setns.py work/f   # set mtime to 1700000000123456789 ns
+set/verified on-disk st_mtime_ns = 1700000000123456789
+exit=0
+
+$ DE_RUNTIME_DIR=... timeout 15s de-runtime run --no-prompt --allow-read=<case> stat_only.js
+statSync.mtime.getTime() = 1700000000123
+statSync.mtime ISO       = 2023-11-14T22:13:20.123Z
+exit=0

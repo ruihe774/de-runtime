@@ -1,0 +1,25 @@
+date: 2026-12-03T15:50:10-08:00
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8))
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35230/.de-runtime timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js
+THREW: TypeError: Argument 1 failed to iterate next value: The value returned from the next() method is not an Uint8Array object
+REQUEST-OK null
+EXIT: 0
+--- original snippet, uncaught (expected exit 1) ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35230/.de-runtime-uncaught timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro_uncaught.js
+error: Uncaught (in promise) TypeError: Argument 1 failed to iterate next value: The value returned from the next() method is not an Uint8Array object
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mmakeException[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_webidl/00_webidl.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m110[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m15[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mconverters.<computed>[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_webidl/00_webidl.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m579[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m15[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mObject.next[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_webidl/00_webidl.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m1165[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m31[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245masync [0m[0m[2m[38;5;245mObject.next[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_webidl/00_webidl.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m1149[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m32[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245masync [0m[0m[2m[38;5;245mReadableStreamDefaultController.<anonymous>[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m6171[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m19[0m[0m[2m[38;5;245m)[0m
+EXIT: 1
+--- control: node 22.22.1 same snippet ---
+cmd: node --input-type=module -e 'const r = await new Response([1,2,3]).text(); console.log("NODE_RESULT:", JSON.stringify(r));'
+NODE_RESULT: "1,2,3"
+EXIT: 0
+--- control: release deno 2.9.8 same uncaught snippet ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35230/.de-deno timeout 15s /home/msk/.deno/bin/deno run --no-prompt repro_uncaught.js
+error: Uncaught (in promise) TypeError: Argument 1 failed to iterate next value: The value returned from the next() method is not an Uint8Array object
+    at makeException (ext:deno_webidl/00_webidl.js:1:1739)
+    at Y.<computed> (ext:deno_webidl/00_webidl.js:1:6326)
+EXIT(pipe head; runtime exit was 1 as shown above)

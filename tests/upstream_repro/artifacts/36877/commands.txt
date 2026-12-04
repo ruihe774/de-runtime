@@ -1,0 +1,9 @@
+Executed inside one shell block (exact forms):
+  DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36877/.cache /usr/bin/time -f "elapsed=%e exit=%x" timeout 20 /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/36877/bare.js
+    -> exit 0, elapsed 0.01s
+  DE_RUNTIME_DIR=... /usr/bin/time ... timeout 20 ... run --no-prompt .../addremove.js
+    -> exit 0, elapsed 0.02s
+  DE_RUNTIME_DIR=... /usr/bin/time ... timeout 5 ... run --no-prompt .../onabort_null.js
+    -> timeout exit 124, elapsed 5.00s (still running)
+  DE_RUNTIME_DIR=... /usr/bin/time ... timeout 20 ... run --no-prompt .../onabort_null.js
+    -> exit 0, elapsed 10.02s (exits only when the 10s timer fires)

@@ -1,0 +1,10 @@
+listening on 35579
+client: connected
+server: accepted
+client: wrote and half-closed write
+server: read to EOF [[1,2,3]]
+client: read to EOF
+client close after EOF: BadResource Bad resource ID
+server write after EOF: BadResource Bad resource ID
+server close after EOF: BadResource Bad resource ID
+done

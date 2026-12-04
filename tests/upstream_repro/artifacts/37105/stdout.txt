@@ -1,0 +1,6 @@
+getter throws: Error 0
+function value: DataCloneError 0
+invalid entry after buffer: DataCloneError 0
+invalid entry: DataCloneError 1
+invalid entry, getter throws: Error
+duplicate entry: no error 1 0

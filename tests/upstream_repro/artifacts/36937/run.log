@@ -1,0 +1,23 @@
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp recreate-same-tick
+unable to remove watch descriptor from inotify: Os { code: 22, kind: InvalidInput, message: "Invalid argument" }
+mode=recreate-same-tick events=0
+RESULT: no events for f.txt
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp recreate-delay
+unable to remove watch descriptor from inotify: Os { code: 22, kind: InvalidInput, message: "Invalid argument" }
+mode=recreate-delay events=3
+  create /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp/d/f.txt
+  modify /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp/d/f.txt
+  access /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp/d/f.txt
+RESULT: saw f.txt
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp norecreate
+mode=norecreate events=3
+  create /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp/d/f.txt
+  modify /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp/d/f.txt
+  access /tmp/de-runtime-repro-20261203-c09b8580/cases/36937/.tmp/d/f.txt
+RESULT: saw f.txt
+exit: 0
+

@@ -1,0 +1,17 @@
+# Issue 36910 - no runtime execution possible
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime 2.9.8+post.4
+#
+# The issue reproduces by compiling a standalone crate that depends on
+# deno_core, creating S1 -> restoring into JsRuntimeForSnapshot -> creating S2
+# -> restoring S2. The supplied binary only runs/evaluates user JS and cannot
+# create or chain snapshots, and the protocol forbids builds. No prebuilt
+# deno_core/snapshot test executable exists under target/debug/deps.
+#
+# Commands actually run (source inspection only):
+grep -n 'fn externalize_sources' -A60 /mnt/workspace/de-runtime/libs/core/runtime/bindings.rs
+sed -n '815,824p' /mnt/workspace/de-runtime/libs/core/runtime/jsruntime.rs
+sed -n '355,375p' /mnt/workspace/de-runtime/libs/core/extension_set.rs
+grep -n 'let original_sources' -A6 /mnt/workspace/de-runtime/libs/core/runtime/jsruntime.rs
+grep -n 'source_count: self.inner.source_count' -B4 -A4 /mnt/workspace/de-runtime/libs/core/runtime/jsruntime.rs
+find /mnt/workspace/de-runtime/target/debug/deps -maxdepth 1 -type f -perm -u+x -printf '%f\n' | sed 's/-[0-9a-f]*$//' | sort -u | grep -iE 'snapshot|deno_core'
+# exit code 1 for the final grep (no match)

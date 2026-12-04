@@ -1,0 +1,9 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:42589 /tmp/de-runtime-repro-20261203-c09b8580/cases/16756/client.js 42589
+EXIT: 0
+STDOUT_BEGIN
+target write resolved n = 3292017 of 16777216
+STDOUT_END
+STDERR_BEGIN
+
+STDERR_END
+SERVER: {'total': 5925852, 'z5a': 804, 'first_z5a': 2633835}

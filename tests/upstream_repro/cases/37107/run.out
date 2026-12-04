@@ -1,0 +1,11 @@
+{"name":"BroadcastChannel","instanceTag":"[object EventTarget]","ownInstanceTag":false,"prototypeTag":"[object EventTarget]","ownPrototypeTag":false}
+{"name":"CloseEvent","instanceTag":"[object Event]","ownInstanceTag":false,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"CustomEvent","instanceTag":"[object CustomEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"ErrorEvent","instanceTag":"[object ErrorEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"MessageEvent","instanceTag":"[object MessageEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"ProgressEvent","instanceTag":"[object ProgressEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"PromiseRejectionEvent","instanceTag":"[object PromiseRejectionEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"Navigator","instanceTag":"[object Object]","ownInstanceTag":false,"prototypeTag":"[object Object]","ownPrototypeTag":false}
+{"name":"EventSource","instanceTag":"[object EventTarget]","ownInstanceTag":false,"prototypeTag":"[object EventTarget]","ownPrototypeTag":false}
+{"name":"Worker","instanceTag":"[object Worker]","ownInstanceTag":true,"prototypeTag":"[object EventTarget]","ownPrototypeTag":false}
+{"name":"MyEvent extends CustomEvent","instanceTag":"[object CustomEvent]","ownInstanceTag":true}

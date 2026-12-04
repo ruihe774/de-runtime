@@ -1,0 +1,54 @@
+=== scenario confirm_raw (mode=cooked, send=b'\r') ===
+CMD: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt confirm_raw.js   [on a pty]
+BEFORE_UNBLOCK: READY<CR>
+Continue? [y/N] 
+FULL: READY<CR>
+Continue? [y/N] ANSWER=false<CR>
+
+--- prompt_seen=True result_after_CR_only=no final_state=still-waiting exit=0
+=== scenario confirm_plain_cr_cooked (mode=cooked, send=b'\r') ===
+CMD: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt confirm_plain.js   [on a pty]
+BEFORE_UNBLOCK: READY<CR>
+Continue? [y/N] <CR>
+ANSWER=false<CR>
+
+FULL: READY<CR>
+Continue? [y/N] <CR>
+ANSWER=false<CR>
+
+--- prompt_seen=True result_after_CR_only=yes final_state=completed exit=0
+=== scenario confirm_plain_cr_icrnl_off (mode=icrnl_off, send=b'\r') ===
+CMD: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt confirm_plain.js   [on a pty]
+BEFORE_UNBLOCK: READY<CR>
+Continue? [y/N] ^M
+FULL: READY<CR>
+Continue? [y/N] ^M^JANSWER=false<CR>
+
+--- prompt_seen=True result_after_CR_only=no final_state=still-waiting exit=0
+=== scenario confirm_raw_cr (mode=raw, send=b'\r') ===
+CMD: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt confirm_raw.js   [on a pty]
+BEFORE_UNBLOCK: READY<CR>
+Continue? [y/N] 
+FULL: READY<CR>
+Continue? [y/N] ANSWER=false<CR>
+
+--- prompt_seen=True result_after_CR_only=no final_state=still-waiting exit=0
+=== scenario alert_raw_cr (mode=raw, send=b'\r') ===
+CMD: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt alert_raw.js   [on a pty]
+BEFORE_UNBLOCK: READY<CR>
+Hello [Enter] 
+FULL: READY<CR>
+Hello [Enter] AFTER_ALERT<CR>
+
+--- prompt_seen=False result_after_CR_only=no final_state=still-waiting exit=0
+=== scenario prompt_raw_cr (mode=raw, send=b'\r') ===
+CMD: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt prompt_raw.js   [on a pty]
+BEFORE_UNBLOCK: READY<CR>
+[?2004h[?2026h<CR>[KName? def<CR>[9C[?2026l[?2004l<CR>
+ANSWER="def"<CR>
+
+FULL: READY<CR>
+[?2004h[?2026h<CR>[KName? def<CR>[9C[?2026l[?2004l<CR>
+ANSWER="def"<CR>
+
+--- prompt_seen=False result_after_CR_only=yes final_state=completed exit=0

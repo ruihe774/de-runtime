@@ -1,0 +1,6 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+DE_RUNTIME_DIR=cases/37147/.de-runtime
+
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/37147/repro.js
+
+Exit code 0; output in run.log. The original used -A; we used least-privilege --allow-net=127.0.0.1.

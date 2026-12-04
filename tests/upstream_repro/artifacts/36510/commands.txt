@@ -1,0 +1,5 @@
+# denoland/deno#36510 reproduction commands
+# DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36510/.deno-dir
+
+DE_RUNTIME_DIR=... timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt cases/36510/repro.ts
+# exit 0; see run.log

@@ -1,0 +1,5 @@
+error: Uncaught (in promise) NotCapable: Requires all access to "/sys/devices/system/cpu/online", run again with the --allow-all flag
+const raw = await Deno.readFile("/sys/devices/system/cpu/online");
+[0m[31m                       ^[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mObject.readFile[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_fs/30_fs.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m884[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m24[0m[0m[2m[38;5;245m)[0m
+    at [0m[2m[38;5;245mfile:///tmp/de-runtime-repro-20261203-c09b8580/[0m[0m[36mcases/27564/read_sys.js[0m:[0m[33m2[0m:[0m[33m24[0m

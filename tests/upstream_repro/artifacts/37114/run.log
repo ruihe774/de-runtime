@@ -1,0 +1,12 @@
+=== doubled_comma_read ===
+error: Empty path is not allowed
+EXIT:1
+=== singled_comma_read ===
+script started
+EXIT:0
+=== plain_path_read ===
+script started
+EXIT:0
+=== doubled_comma_write ===
+error: Empty path is not allowed
+EXIT:1

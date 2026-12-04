@@ -1,0 +1,28 @@
+date: 2026-12-03T15:50:32-08:00
+binary under test: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+control: deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu) (same Deno version, release build)
+workload: 10 connections x 20000 lines each, 2 repetitions
+cmd: bash /tmp/de-runtime-repro-20261203-c09b8580/cases/16523/bench.sh
+fork-debug stream rep1: ECHOS_PER_SEC 338438.7 total 200000 secs 0.5909 errors 0 []
+fork-debug raw    rep1: ECHOS_PER_SEC 339537.4 total 200000 secs 0.5890 errors 0 []
+release-deno stream rep1: ECHOS_PER_SEC 667587.1 total 200000 secs 0.2996 errors 0 []
+release-deno raw    rep1: ECHOS_PER_SEC 657245.9 total 200000 secs 0.3043 errors 0 []
+node readline       rep1: ECHOS_PER_SEC 1012326.5 total 200000 secs 0.1976 errors 0 []
+fork-debug stream rep2: ECHOS_PER_SEC 328472.3 total 200000 secs 0.6089 errors 0 []
+fork-debug raw    rep2: ECHOS_PER_SEC 281910.9 total 200000 secs 0.7094 errors 0 []
+release-deno stream rep2: ECHOS_PER_SEC 669526.5 total 200000 secs 0.2987 errors 0 []
+release-deno raw    rep2: ECHOS_PER_SEC 724373.7 total 200000 secs 0.2761 errors 0 []
+node readline       rep2: ECHOS_PER_SEC 973038.4 total 200000 secs 0.2055 errors 0 []
+EXIT: 0
+--- rerun of the exact recorded command: REPS=2 bash /tmp/de-runtime-repro-20261203-c09b8580/cases/16523/bench.sh ---
+fork-debug stream rep1: ECHOS_PER_SEC 353487.6 total 200000 secs 0.5658 errors 0 []
+fork-debug raw    rep1: ECHOS_PER_SEC 345743.2 total 200000 secs 0.5785 errors 0 []
+release-deno stream rep1: ECHOS_PER_SEC 646329.6 total 200000 secs 0.3094 errors 0 []
+release-deno raw    rep1: ECHOS_PER_SEC 638781.2 total 200000 secs 0.3131 errors 0 []
+node readline       rep1: ECHOS_PER_SEC 1002679.7 total 200000 secs 0.1995 errors 0 []
+fork-debug stream rep2: ECHOS_PER_SEC 342442.9 total 200000 secs 0.5840 errors 0 []
+fork-debug raw    rep2: ECHOS_PER_SEC 362383.0 total 200000 secs 0.5519 errors 0 []
+release-deno stream rep2: ECHOS_PER_SEC 653165.9 total 200000 secs 0.3062 errors 0 []
+release-deno raw    rep2: ECHOS_PER_SEC 729365.0 total 200000 secs 0.2742 errors 0 []
+node readline       rep2: ECHOS_PER_SEC 1090552.8 total 200000 secs 0.1834 errors 0 []
+EXIT: 0

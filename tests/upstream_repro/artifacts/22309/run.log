@@ -1,0 +1,15 @@
+===== cd /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/link && DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/rt timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/link --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/printcwd.js =====
+cwd: /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/real
+read via cwd: ERROR NotCapable undefined Requires read access to "/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/real/file.txt", run again with the --allow-read flag
+exit=0
+===== cd /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/link && DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/rt timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/real --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/printcwd.js =====
+cwd: /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/real
+read via cwd: OK "hello"
+exit=0
+===== DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/rt timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/link --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/chdir_abs.js =====
+cwd: /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/real
+read: ERROR NotCapable Requires read access to "/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/real/file.txt", run again with the --allow-read flag
+exit=0
+===== DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/rt timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/22309/link --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/22309/direct_link.js =====
+read via link path: OK hello
+exit=0

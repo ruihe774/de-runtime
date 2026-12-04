@@ -1,0 +1,13 @@
+iter=1 exit=0 second_read=SECOND
+  output: READY | READER_RESOLVED=[<closed>] done=true | CANCELLED | FIRST | SECOND | SECOND_READ=[SECOND]
+iter=2 exit=0 second_read=SECOND
+  output: READY | READER_RESOLVED=[<closed>] done=true | CANCELLED | FIRST | SECOND | SECOND_READ=[SECOND]
+iter=3 exit=0 second_read=SECOND
+  output: READY | READER_RESOLVED=[<closed>] done=true | CANCELLED | FIRST | SECOND | SECOND_READ=[SECOND]
+iter=4 exit=0 second_read=SECOND
+  output: READY | READER_RESOLVED=[<closed>] done=true | CANCELLED | FIRST | SECOND | SECOND_READ=[SECOND]
+iter=5 exit=0 second_read=SECOND
+  output: READY | READER_RESOLVED=[<closed>] done=true | CANCELLED | FIRST | SECOND | SECOND_READ=[SECOND]
+iter=6 exit=0 second_read=SECOND
+  output: READY | READER_RESOLVED=[<closed>] done=true | CANCELLED | FIRST | SECOND | SECOND_READ=[SECOND]
+SUMMARY lost_first_line=6/6 (SECOND_READ=SECOND means FIRST was eaten)

@@ -1,0 +1,9 @@
+--- 1000 unique file URL specifiers ---
+{"mode":"unique","imports":1000,"base":2569440,"afterImports":7183176,"afterGc":5041272,"growth":2471832,"growthPerImport":2472,"weakRefs":4,"weakAlive":4}
+exit=0
+--- 1000 identical file URL (control) ---
+{"mode":"same","imports":1000,"base":2569440,"afterImports":2987432,"afterGc":2544552,"growth":-24888,"growthPerImport":-25,"weakRefs":4,"weakAlive":4}
+exit=0
+--- 2000 unique file URL specifiers ---
+{"mode":"unique","imports":2000,"base":2569440,"afterImports":11269928,"afterGc":7409432,"growth":4839992,"growthPerImport":2420,"weakRefs":8,"weakAlive":8}
+exit=0

@@ -1,0 +1,15 @@
+listening on 34631
+client: connected
+server: accepted
+client: read to EOF
+client write after EOF: BadResource: Bad resource ID
+client close after EOF: BadResource: Bad resource ID
+server: read to EOF [[1,2,3]]
+server close after EOF: BadResource: Bad resource ID
+top-level error: BadResource Bad resource ID
+BadResource: Bad resource ID
+    at Listener.close (ext:deno_net/01_net.js:345:10)
+    at Listener.return (ext:deno_net/01_net.js:340:10)
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/27510/half_close_probe.ts:37:7
+    at async Promise.all (index 0)
+    at async main (file:///tmp/de-runtime-repro-20261203-c09b8580/cases/27510/half_close_probe.ts:61:3)

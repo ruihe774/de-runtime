@@ -1,0 +1,11 @@
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/28850/.de-runtime timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 repro.js
+Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort
+client succeeded: 200 "Hello from the backend!"
+server request.signal abort after successful response: AbortError: The request has been cancelled.
+[exit=0]
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/28850/.de-runtime-new timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --unstable-no-legacy-abort repro.js
+client succeeded: 200 "Hello from the backend!"
+server request.signal abort after successful response: none
+[exit=0]
+

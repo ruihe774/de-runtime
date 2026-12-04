@@ -1,0 +1,8 @@
+$ positive control: holder holds 3000ms; waiter.js data.lock no-close
+waiter: lock resolved OK after 2943ms, closedDuringWait=false
+waiter: unlock OK
+waiter EXIT=0
+holder EXIT=0
+--- holder_ctrl.out
+holder: locked
+holder: released

@@ -1,0 +1,4 @@
+[read] input_utf8=[195, 191] rc=0 stdout='{"n":2,"bytes":[195,191,0,0,0,0]}' stderr=''
+[readSync] input_utf8=[195, 191] rc=0 stdout='{"n":2,"bytes":[195,191,0,0,0,0]}' stderr=''
+[read-cjk] input_utf8=[229, 149, 138] rc=0 stdout='{"n":3,"bytes":[229,149,138,0,0,0]}' stderr=''
+EXIT=0

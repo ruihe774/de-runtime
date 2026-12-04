@@ -1,0 +1,10 @@
+488879 +++ exited with 0 +++
+488873 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=488879, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+488880 +++ exited with 0 +++
+488873 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=488880, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+488878 +++ exited with 0 +++
+488877 +++ exited with 0 +++
+488876 +++ exited with 0 +++
+488874 +++ exited with 0 +++
+488875 +++ exited with 0 +++
+488873 +++ exited with 0 +++

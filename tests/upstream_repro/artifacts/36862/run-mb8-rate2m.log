@@ -1,0 +1,38 @@
++ DE_RUNTIME_DIR=... /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:18445 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36862/cert.pem,/tmp/de-runtime-repro-20261203-c09b8580/cases/36862/key.pem server.ts 18445 /tmp/de-runtime-repro-20261203-c09b8580/cases/36862/cert.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/36862/key.pem (background)
++ python3 -I proxy.py 18444 18445 2000000 (background)
++ DE_RUNTIME_DIR=... /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=localhost:18444 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36862/cert.pem --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/36862/cert.pem client.ts wss://localhost:18444 8
+client_exit=0
+--- client ---
+client: sending 8388608 bytes as one binary message
+client: bufferedAmount=8388608
+client: bufferedAmount=8388608
+client: bufferedAmount=8388608
+client: bufferedAmount=8388608
+client: bufferedAmount=8388608
+client: bufferedAmount=8388608
+client: bufferedAmount=8388608
+client: bufferedAmount=0
+client: sending one more message
+--- server ---
+server: listening on 18445
+server: received 884736 bytes
+server: received 1818624 bytes
+server: received 2765552 bytes
+server: received 3700168 bytes
+server: received 4651234 bytes
+server: received 5553104 bytes
+server: received 6487742 bytes
+server: received 7422380 bytes
+server: received 8373402 bytes
+server: received 8388622 bytes
+server: received 8388622 bytes
+server: received 8388622 bytes
+server: received 8388622 bytes
+server: received 8388622 bytes
+server: received 8388629 bytes
+server: received 8388629 bytes
+server: received 8388629 bytes
+server: received 8388629 bytes
+--- proxy ---
+proxy: listening on 18444 -> 18445 rate=2000000 rcvbuf=65536
+proxy: relay established

@@ -1,0 +1,20 @@
+# Issue 27564 reproduction commands (claim 1: sysfs read; claim 2: /dev/stdout)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+# read, path-scoped --allow-read=/sys/devices/system/cpu/online -> exit 1
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27564/deno-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/sys/devices/system/cpu/online /tmp/de-runtime-repro-20261203-c09b8580/cases/27564/read_sys.js
+# read, unscoped --allow-read -> exit 1 (also requires all access)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27564/deno-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read /tmp/de-runtime-repro-20261203-c09b8580/cases/27564/read_sys.js
+# read, -A positive control -> exit 0
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27564/deno-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt -A /tmp/de-runtime-repro-20261203-c09b8580/cases/27564/read_sys.js
+# write /dev/stdout, path-scoped --allow-write=/dev/stdout -> exit 1
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27564/deno-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-write=/dev/stdout /tmp/de-runtime-repro-20261203-c09b8580/cases/27564/write_stdout.js
+# write /dev/stdout, unscoped --allow-write -> exit 1
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27564/deno-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-write /tmp/de-runtime-repro-20261203-c09b8580/cases/27564/write_stdout.js
+# write /dev/stdout, -A positive control -> exit 0
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27564/deno-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt -A /tmp/de-runtime-repro-20261203-c09b8580/cases/27564/write_stdout.js
+
+# Mechanism: runtime/permissions/lib.rs check_special_file() routes any path
+# under /dev, /proc, /sys to check_has_all_permissions() (except a few safe
+# files and /proc/pressure/*), independent of --allow-read/--allow-write scope.

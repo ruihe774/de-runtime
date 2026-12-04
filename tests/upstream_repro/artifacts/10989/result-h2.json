@@ -1,0 +1,42 @@
+{
+  "url": "https://127.0.0.1:32855/",
+  "command": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "--allow-net=127.0.0.1:32855",
+    "--allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/10989",
+    "--cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/10989/ca.pem",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/10989/fetch421_h2.js",
+    "https://127.0.0.1:32855/"
+  ],
+  "exit_code": 0,
+  "stdout": "{\"first\":200,\"firstBody\":\"one\",\"second\":421,\"secondBody\":\"misdirected\"}\n",
+  "stderr": "",
+  "server_lines": [
+    "PORT 32855",
+    "{\"event\":\"session\",\"session\":1}",
+    "{\"event\":\"request\",\"session\":1,\"stream_index\":1,\"path\":\"/one\",\"reused_connection\":false,\"status\":200}",
+    "{\"event\":\"request\",\"session\":1,\"stream_index\":2,\"path\":\"/two\",\"reused_connection\":true,\"status\":421}"
+  ],
+  "session_count": 1,
+  "requests": [
+    {
+      "event": "request",
+      "session": 1,
+      "stream_index": 1,
+      "path": "/one",
+      "reused_connection": false,
+      "status": 200
+    },
+    {
+      "event": "request",
+      "session": 1,
+      "stream_index": 2,
+      "path": "/two",
+      "reused_connection": true,
+      "status": 421
+    }
+  ],
+  "node_stderr": ""
+}

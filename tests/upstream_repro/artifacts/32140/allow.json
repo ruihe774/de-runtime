@@ -1,0 +1,38 @@
+{
+  "mode": "allow",
+  "url": "https://127.0.0.1:43241/",
+  "command": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "--allow-net=127.0.0.1:43241",
+    "--allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/32140",
+    "--cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/32140/ca.pem",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/32140/client.js",
+    "https://127.0.0.1:43241/",
+    "allow"
+  ],
+  "timeout": false,
+  "exit_code": 0,
+  "stdout": "{\"status\":200,\"body\":\"ok\"}\n",
+  "stderr": "",
+  "server_lines": [
+    "PORT 43241",
+    "{\"event\":\"session\"}",
+    "{\"event\":\"request\",\"authority\":\"127.0.0.1:43241\",\"host\":\"example.net\",\"scheme\":\"https\",\"request_path\":\"/\",\"version\":\"has-user-agent\"}"
+  ],
+  "requests": [
+    {
+      "event": "request",
+      "authority": "127.0.0.1:43241",
+      "host": "example.net",
+      "scheme": "https",
+      "request_path": "/",
+      "version": "has-user-agent"
+    }
+  ],
+  "authority": "127.0.0.1:43241",
+  "host": "example.net",
+  "conflict": true,
+  "node_stderr": ""
+}

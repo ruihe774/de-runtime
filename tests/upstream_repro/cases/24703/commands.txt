@@ -1,0 +1,15 @@
+Executed 2026-12-03 on Linux x86_64; binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4).
+
+1) positive control, normal local path with --allow-write:
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/24703/.deno-pos timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/24703 /tmp/de-runtime-repro-20261203-c09b8580/cases/24703/client.js /tmp/de-runtime-repro-20261203-c09b8580/cases/24703/normal.txt
+   exit 0 ("OK wrote ...")
+
+2) negative control, same path without --allow-write:
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/24703/.deno-neg timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/24703/client.js /tmp/de-runtime-repro-20261203-c09b8580/cases/24703/normal2.txt
+   exit 3 (NotCapable: Requires write access ...)
+
+3) Linux attempt at the issue's literal UNC-shaped path (a local relative path there):
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/24703/.deno-unc timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/24703 /tmp/de-runtime-repro-20261203-c09b8580/cases/24703/client.js '/tmp/de-runtime-repro-20261203-c09b8580/cases/24703/\\MY_NAS\foo\hello.txt'
+   exit 0 ("OK wrote ...") - Linux treats backslashes as ordinary filename characters, so this does not exercise Windows UNC handling.
+
+Windows + SMB/UNC share or mapped network drive is required to test the reported behavior.

@@ -1,0 +1,24 @@
+Issue 13058 - HTTPS close-delimited body without TLS close_notify
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64, loopback only.
+
+Server start (background, cwd cases/13058), one connection per run:
+  python3 -I server.py <mode> <port> 1
+
+Client command (cwd cases/13058; exit codes in brackets):
+  DE_RUNTIME_DIR=$PWD/deno_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime \
+    run --no-config --allow-net=127.0.0.1:<port> --cert=ca.pem client.js <url>   # [exit]
+
+Final runs (artifacts/13058/run_<mode>.log):
+  close_delimited          port 19457  https://127.0.0.1:19457/  [3] body read error
+  close_delimited_clean    port 19458  https://127.0.0.1:19458/  [0] 880 bytes
+  content_length           port 19459  https://127.0.0.1:19459/  [0] 880 bytes
+  content_length_short     port 19460  https://127.0.0.1:19460/  [3] body read error (expected: truncated)
+  plain_close_delimited    port 19463  http://127.0.0.1:19463/   [0] 880 bytes
+
+TLS material: ca.pem (test CA), server.pem/server.key (CA-signed leaf with
+SAN DNS:localhost,IP:127.0.0.1). The "close_delimited" and
+"content_length_short" modes detach the SSLSocket and close the raw fd without
+sending a TLS close_notify; "close_delimited_clean" calls SSLSocket.unwrap()
+first. Server logs are artifacts/13058/server_<mode>.log.

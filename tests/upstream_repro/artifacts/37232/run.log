@@ -1,0 +1,21 @@
+# date: 2026-12-03T23:52:14Z
+# binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# command: (ulimit -c 0; DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37232/cache NO_COLOR=1 timeout 120s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js)
+--- stdout+stderr ---
+
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+If you can reliably reproduce this panic, include the
+reproduction steps and re-run with the RUST_BACKTRACE=1 env
+var set and include the backtrace in your report.
+
+Platform: linux x86_64
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-prompt", "repro.js"]
+
+
+thread 'main' (487897) panicked at libs/core/error.rs:2304:48:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--- exit: 1 ---
+--- elapsed_seconds: 0 ---

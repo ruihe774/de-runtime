@@ -1,0 +1,2 @@
+import ok x=42 global=true
+exit=0

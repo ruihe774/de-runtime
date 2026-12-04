@@ -1,0 +1,4 @@
+Deno.build.os: linux arch: x86_64
+lstat ok: isFile= false isSymlink= true size= 34
+stat error: NotFound: No such file or directory (os error 2): stat '/tmp/de-runtime-repro-20261203-c09b8580/cases/18598/alias.exe'
+RESULT: platform is not Windows; app execution alias semantics not testable here

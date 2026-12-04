@@ -1,0 +1,4 @@
+Deno.flockSync: undefined
+Deno.flock: undefined
+FsFile proto methods: close,constructor,isTerminal,lock,lockSync,read,readSync,readable,seek,seekSync,setRaw,stat,statSync,sync,syncData,syncDataSync,syncSync,truncate,truncateSync,tryLock,tryLockSync,unlock,unlockSync,utime,utimeSync,writable,write,writeSync
+lockSync: function lock: function unlockSync: function

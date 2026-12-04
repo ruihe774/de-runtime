@@ -1,0 +1,42 @@
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/18414/.deno timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/18414/worker.js /tmp/de-runtime-repro-20261203-c09b8580/cases/18414/repro.js 2000 500
+{"i":100,"rss":77807616,"delta":15097856,"perWorker":150979}
+{"i":200,"rss":79736832,"delta":17027072,"perWorker":85135}
+{"i":300,"rss":81264640,"delta":18554880,"perWorker":61850}
+{"i":400,"rss":83378176,"delta":20668416,"perWorker":51671}
+{"i":500,"rss":85082112,"delta":22372352,"perWorker":44745}
+{"i":600,"rss":85737472,"delta":23027712,"perWorker":38380}
+{"i":700,"rss":86134784,"delta":23425024,"perWorker":33464}
+{"i":800,"rss":86818816,"delta":24109056,"perWorker":30136}
+{"i":900,"rss":87580672,"delta":24870912,"perWorker":27634}
+{"i":1000,"rss":88375296,"delta":25665536,"perWorker":25666}
+{"i":1100,"rss":89108480,"delta":26398720,"perWorker":23999}
+{"i":1200,"rss":90505216,"delta":27795456,"perWorker":23163}
+{"i":1300,"rss":91197440,"delta":28487680,"perWorker":21914}
+{"i":1400,"rss":91529216,"delta":28819456,"perWorker":20585}
+{"i":1500,"rss":92282880,"delta":29573120,"perWorker":19715}
+{"i":1600,"rss":93122560,"delta":30412800,"perWorker":19008}
+{"i":1700,"rss":93708288,"delta":30998528,"perWorker":18234}
+{"i":1800,"rss":94461952,"delta":31752192,"perWorker":17640}
+{"i":1900,"rss":99733504,"delta":37023744,"perWorker":19486}
+{"i":2000,"rss":100286464,"delta":37576704,"perWorker":18788}
+{"finalRss":98299904,"finalDelta":35590144,"settleMs":500}
+proc status unavailable: Requires read access to "/proc/self/status", run again with the --allow-read fla
+workers=2000 startRss=62709760 finalRss=98299904 delta=35590144 perWorker=17795
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/18414/.deno timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt -A /tmp/de-runtime-repro-20261203-c09b8580/cases/18414/repro.js 1000 10000
+{"i":100,"rss":78041088,"delta":15200256,"perWorker":152003}
+{"i":200,"rss":79671296,"delta":16830464,"perWorker":84152}
+{"i":300,"rss":81854464,"delta":19013632,"perWorker":63379}
+{"i":400,"rss":83513344,"delta":20672512,"perWorker":51681}
+{"i":500,"rss":85475328,"delta":22634496,"perWorker":45269}
+{"i":600,"rss":86040576,"delta":23199744,"perWorker":38666}
+{"i":700,"rss":86384640,"delta":23543808,"perWorker":33634}
+{"i":800,"rss":86966272,"delta":24125440,"perWorker":30157}
+{"i":900,"rss":87908352,"delta":25067520,"perWorker":27853}
+{"i":1000,"rss":88793088,"delta":25952256,"perWorker":25952}
+{"finalRss":86675456,"finalDelta":23834624,"settleMs":10000}
+proc status: VmSize:	18460972 kB | VmRSS:	   84900 kB | Threads:	5
+workers=1000 startRss=62840832 finalRss=86675456 delta=23834624 perWorker=23835
+exit: 0
+

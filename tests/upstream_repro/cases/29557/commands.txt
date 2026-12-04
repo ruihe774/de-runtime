@@ -1,0 +1,11 @@
+Executed 2026-12-03 on Linux x86_64; binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4).
+
+1) Orchestration (starts a loopback UDP DNS responder on 127.0.0.1, then the client below):
+timeout 25s python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/29557/driver.py
+   exit 0
+
+2) Actual runtime process (DE_RUNTIME_DIR=<case>/.deno, run by driver.py):
+/mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:47185 /tmp/de-runtime-repro-20261203-c09b8580/cases/29557/client.js 47185
+   exit 0
+
+Observed: records ["127.0.0.1"]; elapsed_ms 1; 1 DNS query. This is the Linux generic hickory path with an explicit nameServer, not the Windows system-config path from the issue.

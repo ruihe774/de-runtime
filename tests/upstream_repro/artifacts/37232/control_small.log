@@ -1,0 +1,7 @@
+# date: 2026-12-03T23:52:10Z
+# binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# command: (ulimit -c 0; DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37232/cache NO_COLOR=1 timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt control_small.js)
+--- stdout+stderr ---
+stack length: 112
+stack starts: ShortName: short message
+--- exit: 0 ---

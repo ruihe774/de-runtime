@@ -1,0 +1,16 @@
+$ /tmp/de-runtime-repro-20261203-c09b8580/cases/37210/run.sh
+== slow-consumer: rate=8MiB/s total=128MiB port=36011 server_pid=488032 baseRSS_kb=65536
+RESULT total=134217728 pulled=134217728 maxLead=65994761 (62.9 MiB) elapsed=16051ms
+client_exit=0
+server_max_rss_kb=167084 baseline_kb=65536 delta_kb=101548
+-- server log (slow-consumer):
+LISTENING 36011
+server: fully read 134217728 of 134217728
+== fast-consumer-control: rate=256MiB/s total=128MiB port=35305 server_pid=489374 baseRSS_kb=64536
+RESULT total=134217728 pulled=134217728 maxLead=7012361 (6.7 MiB) elapsed=636ms
+client_exit=0
+server_max_rss_kb=119772 baseline_kb=64536 delta_kb=55236
+-- server log (fast-consumer-control):
+LISTENING 35305
+server: fully read 134217728 of 134217728
+SCRIPT_EXIT=0

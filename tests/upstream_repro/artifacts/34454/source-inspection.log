@@ -1,0 +1,24 @@
+Issue 34454 - Unsound Send implementation in RawArena<T>
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4, implements deno 2.9.8)
+Environment: Linux x86_64; source inspection only (no build allowed by protocol)
+
+This is a compile-time Rust trait-soundness defect. It cannot be exercised through the
+run/eval binary, and the task forbids repository builds, so no executable repro was run.
+Source inspection of the current fork checkout (018c61f53a8616e87b35360e75aa2bfce52de8b4):
+
+libs/core/arena/raw_arena.rs:63:
+  unsafe impl<T> Send for RawArena<T> {}
+(no `T: Send` bound; RawArena owns and drops its T values)
+libs/core/arena/raw_arena.rs:65:
+  static_assertions::assert_impl_one!(RawArena<()>: Send);
+
+The same unconstrained pattern also exists for the wrapper:
+libs/core/arena/shared_atomic_arena.rs:229:
+  unsafe impl<T> Send for ArenaSharedAtomic<T> {}
+The other wrappers are conservative:
+libs/core/arena/shared_atomic_arena.rs:166: unsafe impl<T: Send + Sync> Send for ArenaArc<T> {}
+libs/core/arena/shared_arena.rs:224: static_assertions::assert_not_impl_any!(ArenaShared<()>: Send, Sync);
+libs/core/arena/unique_arena.rs:161: static_assertions::assert_not_impl_any!(ArenaUnique<()>: Send, Sync);
+
+Next check needed (requires building): a tiny Rust crate depending on deno_core that
+static-asserts or moves `RawArena<Cell<i32>>`/`RawArena<Rc<()>>` across threads.

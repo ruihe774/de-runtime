@@ -1,0 +1,4 @@
+literal filename='\\\\networked\\file.json' exists=True
+exit=0
+stdout: copied: hello-unc
+stderr: 

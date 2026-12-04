@@ -1,0 +1,11 @@
+┏ ⚠️  [0m[1mDeno requests [0m[0m[1mrun access to "true"[0m[0m[1m.[0m
+┠─ Requested by `[0m[1mDeno.Command().output()[0m` API.
+┠─ To see a stack trace for this prompt, set the DENO_TRACE_PERMISSIONS environmental variable.
+┠─ [0m[3mLearn more at: [0m[4m[36mhttps://docs.deno.com/go/--allow-run[0m[0m
+┠─ [0m[3mRun again with --allow-run to bypass this prompt.[0m
+┗ [0m[1mAllow?[0m [y/n/A] (y = yes, allow; n = no, deny; A = allow all run permissions) > n
+[6A[0J❌ [0m[1mDenied run access to "true".[0m
+spawn error name=NotCapable
+spawn error message=Requires run access to "true", run again with the --allow-run flag
+
+[pty] prompts_answered=1 timed_out=False exit=0

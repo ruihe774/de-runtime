@@ -1,0 +1,20 @@
+Issue 36983 - adapted from node:fs to the retained Deno.utimeSync / Deno.statSync.
+Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8), Linux x86_64 debug.
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/36983
+
+# write path: request mtime 1700000000.123456789, then read it back
+DE_RUNTIME_DIR=$PWD/deno_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD --allow-write=$PWD $PWD/repro.js
+# exit 0; stdout: statSync.mtime.getTime() = 1700000000123
+
+# inspect what was actually stored on disk
+python3 -I $PWD/disk.py $PWD/work/f
+# exit 0; on-disk st_mtime_ns = 1700000000123000000 (Node would store ...123456000)
+
+# read path: set an ns-precise mtime externally, then stat with Deno
+python3 -I $PWD/setns.py $PWD/work/f
+# exit 0; on-disk st_mtime_ns = 1700000000123456789
+DE_RUNTIME_DIR=$PWD/deno_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD $PWD/stat_only.js
+# exit 0; statSync.mtime.getTime() = 1700000000123 (ns information lost)
+
+Full stdout is in artifacts/36983/run.log.

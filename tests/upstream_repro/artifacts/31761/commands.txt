@@ -1,0 +1,20 @@
+Issue 31761 - Windows-only panic in vendored deno_path_util 0.6.4.
+Binary is a Linux x86_64 build, so the #[cfg(windows)] / is_windows() branch
+cannot execute. This records the mechanism check plus a Linux control.
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/31761
+
+# reconstruct the reported byte-index vs UTF-16-length mismatch (70 vs 55)
+python3 -I $PWD/mechanism.py
+# exit 0; component 71 UTF-8 bytes / 55 UTF-16 units, trim end 70 -> panic text
+
+# Linux control: the same multibyte component with a trailing dot is legal
+# and does not panic here because the trimming branch is Windows-gated
+DE_RUNTIME_DIR=$PWD/deno_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD --allow-write=$PWD $PWD/linux_control.js
+# exit 0; created and statted on Linux: true 1
+
+Source location: vendor/deno_path_util/src/lib.rs:253-268 computes `end` from
+as_encoded_bytes() and slices the encode_wide() vector with it; the slice is
+line 267 (`&wide[..end]`), matching the reported lib.rs:267:66 panic site.
+
+Full output is in artifacts/31761/run.log.

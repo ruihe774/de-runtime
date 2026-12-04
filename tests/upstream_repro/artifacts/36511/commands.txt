@@ -1,0 +1,4 @@
+# Issue 36511 - commands actually executed (see run.log)
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8), Linux x86_64
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36511/de-runtime-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js
+# exit=0 (individual inspect failures are caught and printed)

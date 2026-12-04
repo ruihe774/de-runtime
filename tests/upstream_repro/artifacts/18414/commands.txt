@@ -1,0 +1,9 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8))
+Case: /tmp/de-runtime-repro-20261203-c09b8580/cases/18414/repro.js, /tmp/de-runtime-repro-20261203-c09b8580/cases/18414/worker.js (worker calls self.close(), as in the issue)
+Working dir: /tmp/de-runtime-repro-20261203-c09b8580/cases/18414
+Bounded instrumentation: 2000 and 1000 create/terminate cycles instead of the issue's 10000.
+
+# growth trend, least privilege (worker module read only)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/18414/.deno timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/18414/worker.js /tmp/de-runtime-repro-20261203-c09b8580/cases/18414/repro.js 2000 500
+# teardown diagnostic after 10s: prints Threads/VmRSS from /proc (needs -A for the special path)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/18414/.deno timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt -A /tmp/de-runtime-repro-20261203-c09b8580/cases/18414/repro.js 1000 10000

@@ -1,0 +1,13 @@
+# Issue 37106 — executed commands and exit codes
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+# Platform: Linux x86_64 7.0.0-44-generic
+
+BIN=/mnt/workspace/de-runtime/target/debug/de-runtime
+B=/tmp/de-runtime-repro-20261203-c09b8580
+C=$B/cases/37106
+
+# Adapted repro: geometry interfaces and ImageData (retained); ImageBitmap and
+# OffscreenCanvas are not defined in this fork. Includes nested clone and an
+# ImageData transfer check.
+DE_RUNTIME_DIR=$C/cache timeout 15s $BIN run --no-prompt $C/repro.js
+# exit 0

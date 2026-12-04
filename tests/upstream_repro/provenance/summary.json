@@ -1,0 +1,20 @@
+{
+  "generated_at": "2026-12-04T00:18:57.242075+00:00",
+  "fork_commit": "018c61f53a8616e87b35360e75aa2bfce52de8b4",
+  "repository_clean_after_reproduction": true,
+  "repository_status": "",
+  "binary": "/mnt/workspace/de-runtime/target/debug/de-runtime",
+  "binary_version": "de-runtime 2.9.8+post.4 (implements deno 2.9.8)",
+  "issues": 195,
+  "verdicts": {
+    "not_reproduced": 23,
+    "reproduced": 129,
+    "inconclusive": 43
+  },
+  "security_candidates": 7,
+  "reproduced_security_candidates": 5,
+  "batches": 32,
+  "source_triage": "/tmp/deno-bug-triage-work-20261203-c09b8580/report/triage.json",
+  "method": "Original upstream reproductions adapted or replaced for retained de-runtime surfaces, then executed locally with bounded timeouts. Platform limits and semantic uncertainty are explicit.",
+  "caution": "Reproduced confirms only the recorded behavior on this binary. Not reproduced is not a proof of absence/fix. Security labels are not exploitability or vulnerability-confirmation claims."
+}

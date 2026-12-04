@@ -1,0 +1,8 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+DE_RUNTIME_DIR=cases/36790/.de-runtime
+
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/36790/repro.ts
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/36790/control_pipeto.ts
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/36790/control_reader.ts
+
+Exit codes: 1, 0, 0. Output in run.log.

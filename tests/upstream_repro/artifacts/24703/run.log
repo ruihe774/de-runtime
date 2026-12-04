@@ -1,0 +1,11 @@
+### positive control: normal local path with --allow-write
+OK wrote "/tmp/de-runtime-repro-20261203-c09b8580/cases/24703/normal.txt"
+exit=0
+
+### negative control: normal local path without --allow-write
+ERROR NotCapable: Requires write access to "/tmp/de-runtime-repro-20261203-c09b8580/cases/24703/normal2.txt", run again with the --allow-write flag
+exit=3
+
+### Linux attempt: literal '\\\\MY_NAS\foo\hello.txt' path with --allow-write (is it a network path here?)
+OK wrote "/tmp/de-runtime-repro-20261203-c09b8580/cases/24703/\\\\MY_NAS\\foo\\hello.txt"
+exit=0

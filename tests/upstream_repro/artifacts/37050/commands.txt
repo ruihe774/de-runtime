@@ -1,0 +1,5 @@
+# denoland/deno#37050 reproduction commands (node:net client replaced by Deno.connect)
+# DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37050/.deno-dir
+
+DE_RUNTIME_DIR=... timeout 25s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 cases/37050/repro.ts
+# exit 0; see run.log and run2.log

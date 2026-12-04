@@ -1,0 +1,12 @@
+=== STATIC CONTROL ===
+$ DE_RUNTIME_DIR=... timeout 20s de-runtime run --no-prompt --allow-net=127.0.0.1 repro.js static
+static answer: answer bytes 1048693 after 11 ms
+  body read by server 8388608 of 8388608 | connection closed true | client errors none
+EXIT=0
+=== STREAM (reported defect) ===
+$ DE_RUNTIME_DIR=... timeout 20s de-runtime run --no-prompt --allow-net=127.0.0.1 repro.js stream
+streamed answer: answer bytes 1048693 after 12 ms
+client: remaining body write still blocked after 5s
+  body read by server 360448 of 8388608 | connection closed false | client errors none
+bg error Cannot read request body as underlying resource unavailable
+EXIT=0

@@ -1,0 +1,9 @@
+date: 2026-12-03T15:50:13-08:00
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8))
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36809/.de-runtime timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 repro.ts
+2.9.8: body read failed: BadResource: Cannot read body as underlying resource unavailable
+EXIT: 0
+--- control: release deno 2.9.8 same repro ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36809/.de-deno timeout 20s /home/msk/.deno/bin/deno run --no-prompt --allow-net=127.0.0.1 repro.ts
+2.9.8: body read failed: BadResource: Cannot read body as underlying resource unavailable
+EXIT: 0

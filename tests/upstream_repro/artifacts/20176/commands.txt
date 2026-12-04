@@ -1,0 +1,18 @@
+# Issue 20176 - support importing local .geojson files
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+# Repro: local .geojson with a JSON import attribute
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/20176/cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/20176 /tmp/de-runtime-repro-20261203-c09b8580/cases/20176/repro.js
+exit 1
+stdout:
+stderr:
+error: Expected a Json module, but identified a TypeScript module.
+  Specifier: file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20176/data.geojson
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20176/repro.js:4:18
+
+# Positive control: identical content and attribute, .json extension
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/20176/cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/20176 /tmp/de-runtime-repro-20261203-c09b8580/cases/20176/control.js
+exit 0
+stdout: json import succeeded: world
+
+Artifacts: repro.stdout, repro.stderr, control.stdout, control.stderr

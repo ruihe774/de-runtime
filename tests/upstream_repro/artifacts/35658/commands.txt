@@ -1,0 +1,14 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8)); Deno.version.v8=15.2.124.1-rusty
+rusty_v8 (libs/deno_v8/Cargo.toml): v8 152.2.0
+Case: /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js, /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/worker.js, /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/wasm.js (hand-assembled shared-memory wasm)
+Working dir: /tmp/de-runtime-repro-20261203-c09b8580/cases/35658
+
+# module sanity: validate + memory.size
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/wasm.js
+# positive control: memory grown before wasm function entry -> load at 131072 succeeds
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658 /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js load-before-loop
+# bug check: memory grown by main thread while worker is inside the wasm loop -> load at 131072
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658 /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js load-during-loop
+# controls on memory.size visibility
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658 /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js grow-before-loop
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35658 /tmp/de-runtime-repro-20261203-c09b8580/cases/35658/repro.js grow-during-loop

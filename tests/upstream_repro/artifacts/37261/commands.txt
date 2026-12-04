@@ -1,0 +1,18 @@
+# Issue 37261 - import() resolves early for a module in TLA that is a static
+# dependency of another dynamic import
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Scripts are the issue's own slow.mjs / parent.mjs / run.mjs, unchanged. Only
+# the command was adapted from `deno run -A` to the least privilege needed
+# (--allow-read of the case dir; no network or other access is involved).
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37261/cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/37261 /tmp/de-runtime-repro-20261203-c09b8580/cases/37261/run.mjs
+exit 0
+stdout: {"second":"threw Cannot access 'default' before initialization"}
+
+# Positive control: awaiting the first dynamic import (so slow.mjs finishes its
+# TLA) before importing it yields the default export.
+$ DE_RUNTIME_DIR=... timeout 15s ... run --no-prompt --allow-read=... /tmp/de-runtime-repro-20261203-c09b8580/cases/37261/control.mjs
+exit 0
+stdout: {"second":"default is function"}
+
+Artifacts: repro.stdout, repro.stderr, control.stdout, control.stderr

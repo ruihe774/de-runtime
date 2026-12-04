@@ -1,0 +1,5 @@
+Issue 35024 - exact executed commands:
+  cd cases/35024 && DE_RUNTIME_DIR=<case>/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-config --no-prompt main.ts
+    (control: fails with "Requires read access to .../worker.ts", exit 1)
+  cd cases/35024 && DE_RUNTIME_DIR=<case>/.deno timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-config --no-prompt --allow-read=<case> main.ts
+Exit code: 0. Output in run.log (the successful run).

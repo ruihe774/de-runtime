@@ -1,0 +1,4 @@
+[0m[1m[31merror[0m: Uncaught (in worker "") (in promise) Error: boom from worker
+throw new Error("boom from worker");
+[0m[31m      ^[0m
+    at [0m[36mfile:///tmp/de-runtime-repro-20261203-c09b8580/cases/27753/worker.js[0m:[0m[33m2[0m:[0m[33m7[0m

@@ -1,0 +1,4 @@
+unbound error: TypeError: this is not a constructor
+direct ok: https://example.com/
+subclass: instanceof MyURL=true instanceof URL=true ctor=MyURL
+exit=0

@@ -1,0 +1,18 @@
+# denoland/deno#11561 reproduction commands (Linux x86_64, 2026-12-03)
+# Binary under test: de-runtime 2.9.8+post.4 (implements deno 2.9.8), target/debug
+# Worker ping-pong, 100000 round trips; Node v22.22.1 baseline.
+# DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/11561/.deno-dir
+
+timeout 60s node cases/11561/node-main.mjs 100000
+# exit 0; messages=100000 elapsed_ms=560.2
+
+DE_RUNTIME_DIR=... timeout 120s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=cases/11561 cases/11561/main.mjs 100000
+# exit 0; messages=100000 elapsed_ms=2675.8
+
+DE_RUNTIME_DIR=... timeout 60s /mnt/workspace/de-runtime/target/release/de-runtime run --no-prompt --allow-read=cases/11561 cases/11561/main.mjs 100000
+# exit 0; messages=100000 elapsed_ms=873.0
+# (release binary is an extra control only; the assigned binary is target/debug)
+
+# Steady-state variant (timer starts after worker readiness); see bench-release-node.log
+timeout 60s /mnt/workspace/de-runtime/target/release/de-runtime run --no-prompt --allow-read=cases/11561 cases/11561/main-steady.mjs 100000
+timeout 60s node cases/11561/node-main-steady.mjs 100000

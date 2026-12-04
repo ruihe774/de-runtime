@@ -1,0 +1,6 @@
+# Issue 20980 - executed commands (cwd: cases/20980)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/20980/de_runtime_dir timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/20980/bench_headers.js
+# exit: 0
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/20980/de_runtime_dir timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/20980/bench_headers.js
+# exit: 0

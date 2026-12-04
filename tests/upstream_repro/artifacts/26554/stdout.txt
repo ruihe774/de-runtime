@@ -1,0 +1,4 @@
+{"request":"missing Host (HTTP/1.1 GET)","statusLine":"HTTP/1.1 200 OK","body":"{\"url\":\"http://localhost:42233/p\",\"host\":null}"}
+{"request":"duplicate Host (HTTP/1.1 GET)","statusLine":"HTTP/1.1 400 Bad Request","body":""}
+{"request":"valid single Host (control)","statusLine":"HTTP/1.1 200 OK","body":"{\"url\":\"http://example.test/p\",\"host\":\"example.test\"}"}
+{"request":"HTTP/1.0 no Host (control, legal)","statusLine":"HTTP/1.0 200 OK","body":"{\"url\":\"http://localhost:42233/p\",\"host\":null}"}

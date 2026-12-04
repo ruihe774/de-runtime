@@ -1,0 +1,72 @@
+### Windows stdin path in ext/io/lib.rs (current fork)
+$ grep -n 'fn stdio_fd' -A14 ext/io/lib.rs
+204:fn stdio_fd(fd: i32) -> StdFile {
+205-  // SAFETY: fd is a valid stdio descriptor (0, 1, or 2).
+206-  unsafe { StdFile::from_raw_fd(fd) }
+207-}
+208-
+209-#[cfg(unix)]
+210-fn inherited_extra_stdio_fd(fd: i32) -> Option<StdFile> {
+211-  if fd < 3 {
+212-    return None;
+213-  }
+214-  // The dup exists purely for in-process node:fs use, so mark it
+215-  // close-on-exec: unlike the original fd (which must stay inheritable, as
+216-  // in Node), the dup must not leak into spawned grandchildren, where it
+217-  // would hold pipe ends open and delay EOF for the parent.
+218-  // SAFETY: fcntl validates the descriptor and gives FdTable its own handle.
+--
+262:fn stdio_fd(fd: i32) -> StdFile {
+263-  let std_handle = match fd {
+264-    0 => STD_INPUT_HANDLE,
+265-    1 => STD_OUTPUT_HANDLE,
+266-    2 => STD_ERROR_HANDLE,
+267-    _ => panic!("Invalid stdio fd {fd}"),
+268-  };
+269-  // SAFETY: GetStdHandle returns a valid handle for the given std device.
+270-  unsafe { StdFile::from_raw_handle(GetStdHandle(std_handle)) }
+271-}
+272-
+273-deno_core::extension!(deno_io,
+274-  deps = [ deno_web ],
+275-  esm = [ "ext:deno_io/12_io.js" = "12_io.ts" ],
+276-  options = {
+
+$ grep -n 'async fn handle_stdin_read' -A12 ext/io/lib.rs
+854:  async fn handle_stdin_read(
+855-    &self,
+856-    state: Arc<Mutex<WinTtyState>>,
+857-    mut buf: BufMutView,
+858-  ) -> FsResult<(usize, BufMutView)> {
+859-    loop {
+860-      let state = state.clone();
+861-
+862-      #[allow(
+863-        clippy::result_large_err,
+864-        reason = "error carries the buffer back for reuse"
+865-      )]
+866-      let fut = self.with_inner_blocking_task(move |file| {
+
+$ grep -n 'StdFileResourceKind::Stdin(state)' -A4 ext/io/lib.rs
+1425:      StdFileResourceKind::Stdin(state) => {
+1426-        self.handle_stdin_read(state.clone(), buf).await
+1427-      }
+1428-      #[cfg(not(windows))]
+1429-      StdFileResourceKind::Stdin(_) => {
+
+$ sed -n '866,880p' ext/io/lib.rs  (the blocking read on the console handle)
+      let fut = self.with_inner_blocking_task(move |file| {
+        let _terminal_input_guard =
+          deno_permissions::prompter::lock_terminal_input();
+        /* Start reading, and set the reading flag to true */
+        state.lock().reading = true;
+        let nread = match file.read(&mut buf) {
+          Ok(nread) => nread,
+          Err(e) => return Err((e.into(), buf)),
+        };
+
+        let mut state = state.lock();
+        state.reading = false;
+
+        /* If we canceled the read by sending a VK_RETURN event, restore
+        the screen state to undo the visual effect of the VK_RETURN event */

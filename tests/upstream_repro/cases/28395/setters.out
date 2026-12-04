@@ -1,0 +1,6 @@
+opaque set pathname 'c ' {"before":"a:b","href":"a:b","reparse":"a:b","roundtrips":true,"pathname":"b"}
+opaque set pathname 'c' {"before":"a:b","href":"a:b","reparse":"a:b","roundtrips":true,"pathname":"b"}
+opaque search remove after space {"before":"a:b ?q","href":"a:b","reparse":"a:b","roundtrips":true,"pathname":"b"}
+opaque hash remove after space {"before":"a:b #f","href":"a:b","reparse":"a:b","roundtrips":true,"pathname":"b"}
+opaque search remove space only {"before":"a:b ?","href":"a:b","reparse":"a:b","roundtrips":true,"pathname":"b"}
+opaque base join space {"before":"a:b","threw":"TypeError: Invalid URL: 'c '"}

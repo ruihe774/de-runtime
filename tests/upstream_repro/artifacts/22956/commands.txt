@@ -1,0 +1,5 @@
+Issue 22956 - exact executed commands (through cases/22956/run.sh):
+  DE_RUNTIME_DIR=<case>/deno-prompt  timeout 15s python3 -I cases/22956/pty_ctrl_d.py /mnt/workspace/de-runtime/target/debug/de-runtime 'prompt()'
+  DE_RUNTIME_DIR=<case>/deno-confirm timeout 15s python3 -I cases/22956/pty_ctrl_d.py /mnt/workspace/de-runtime/target/debug/de-runtime 'confirm()'
+The probe allocates a pty, waits for "Prompt " or "[y/N] ", writes 0x04 (Ctrl+D),
+then records the exact bytes until exit. Output in run.log.

@@ -1,0 +1,7 @@
+set pathname="//foo" | pathname="/foo" | href="file:///foo"
+set pathname="\\\\" | pathname="/" | href="file:///"
+set pathname="//\\/" | pathname="/" | href="file:///"
+set pathname="//monkey/..//" | pathname="/" | href="file:///"
+set pathname="/foo" | pathname="/foo" | href="file:///foo"
+https set pathname="//foo" | pathname="//foo" | href="https://example.com//foo"
+https set pathname="//monkey/..//" | pathname="///" | href="https://example.com///"

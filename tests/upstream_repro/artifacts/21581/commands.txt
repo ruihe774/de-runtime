@@ -1,0 +1,5 @@
+# binary: de-runtime 2.9.8+post.4
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/21581
+DE_RUNTIME_DIR=$PWD/.deno timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD --v8-flags=--expose-gc repro.js 1000 unique   # exit 0
+DE_RUNTIME_DIR=$PWD/.deno timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD --v8-flags=--expose-gc repro.js 1000 same     # exit 0
+DE_RUNTIME_DIR=$PWD/.deno timeout 90s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD --v8-flags=--expose-gc repro.js 2000 unique   # exit 0

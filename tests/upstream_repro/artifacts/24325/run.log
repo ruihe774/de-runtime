@@ -1,0 +1,27 @@
+date: 2026-12-03T15:50:21-08:00
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8))
+ulimit -c 0 (no core dumps)
+generate: python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/24325/gen.py 20000 /tmp/de-runtime-repro-20261203-c09b8580/cases/24325/big20000.ts
+20000
+--- TS, 20000 concatenated terms: transpiled by cli/loader.rs ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/24325/.de-runtime-crash timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt big20000.ts
+
+thread 'main' (460513) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+/bin/bash: line 32: 460512 Aborted                    DE_RUNTIME_DIR=$C/24325/.de-runtime-crash timeout 20s $BIN run --no-prompt big20000.ts
+EXIT: 134
+--- control: identical expression in a .js file (no TS transpile) ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/24325/.de-runtime-js timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt big20000.js
+20000
+EXIT: 0
+--- control: .js that the loader parses with swc (comment containing import() ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/24325/.de-runtime-parse timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt big20000_parse.js
+20000
+EXIT: 0
+--- control: release deno 2.9.8, same big20000.ts ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/24325/.de-deno timeout 20s /home/msk/.deno/bin/deno run --no-prompt big20000.ts
+
+thread 'tokio-runtime-worker' (486867) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+/bin/bash: line 31: 486861 Aborted                    DE_RUNTIME_DIR=$C/24325/.de-deno timeout 20s $DENO run --no-prompt big20000.ts 2>&1
+EXIT: 134

@@ -1,0 +1,15 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ /mnt/workspace/de-runtime/target/debug/de-runtime eval "console.log(Deno.version.deno, Deno.version.v8)"
+2.9.8 15.2.124.1-rusty
+exit=0
+
+# bounded WeakRef churn probe (external btakita/weakref-benchmark unavailable offline)
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/23302/.deno-cache timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --v8-flags=--expose-gc /tmp/de-runtime-repro-20261203-c09b8580/cases/23302/weakref_probe.js
+round 5: heapUsed=11.7MB finalized=80000
+round 10: heapUsed=15.9MB finalized=180000
+round 15: heapUsed=19.9MB finalized=280000
+round 20: heapUsed=24.4MB finalized=380000
+refs=400000 alive=20000 finalized=380000 base=2.4MB max=24.4MB stopped=false
+exit=0

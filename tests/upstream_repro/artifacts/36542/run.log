@@ -1,0 +1,48 @@
+=== binary ===
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+=== normal keep-alive (control) ===
+{
+  "cmd": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "--allow-net=127.0.0.1",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/36542/fetch_two.js",
+    "37909"
+  ],
+  "mode": "normal",
+  "port": 37909,
+  "server": {
+    "accepts": 1,
+    "requests": 2,
+    "stopped_connections": 0
+  },
+  "deno_exit": 0,
+  "deno_stdout": "fetch1 ok status=200 body=ok1 in 6ms\nfetch2 ok status=200 body=ok2 in 3ms\n",
+  "deno_stderr": ""
+}
+driver_exit=0
+
+=== blackholed pooled connection probe ===
+{
+  "cmd": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "--allow-net=127.0.0.1",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/36542/fetch_two.js",
+    "41041"
+  ],
+  "mode": "blackhole",
+  "port": 41041,
+  "server": {
+    "accepts": 1,
+    "requests": 1,
+    "stopped_connections": 1
+  },
+  "deno_exit": 0,
+  "deno_stdout": "fetch1 ok status=200 body=ok1 in 6ms\nfetch2 failed after 2005ms: TimeoutError: The operation was aborted due to timeout\n",
+  "deno_stderr": ""
+}
+driver_exit=0

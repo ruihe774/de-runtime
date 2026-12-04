@@ -1,0 +1,22 @@
+start	rss=63.49MB	heapUsed=2.51MB
+500	rss=80.30MB	heapUsed=2.75MB
+1000	rss=80.60MB	heapUsed=2.80MB
+1500	rss=81.40MB	heapUsed=2.82MB
+2000	rss=81.61MB	heapUsed=2.82MB
+2500	rss=81.86MB	heapUsed=2.82MB
+3000	rss=82.13MB	heapUsed=2.82MB
+3500	rss=87.39MB	heapUsed=2.82MB
+4000	rss=88.07MB	heapUsed=2.82MB
+4500	rss=88.45MB	heapUsed=2.82MB
+5000	rss=89.05MB	heapUsed=2.82MB
+5500	rss=89.35MB	heapUsed=2.82MB
+6000	rss=90.09MB	heapUsed=2.83MB
+6500	rss=90.41MB	heapUsed=2.83MB
+7000	rss=91.09MB	heapUsed=2.83MB
+7500	rss=91.80MB	heapUsed=2.83MB
+8000	rss=91.90MB	heapUsed=2.83MB
+end	rss=91.91MB	heapUsed=2.82MB
+idle+1000	rss=92.21MB	heapUsed=2.80MB
+idle+2000	rss=92.22MB	heapUsed=2.72MB
+idle+5000	rss=92.23MB	heapUsed=2.73MB
+elapsed_ms=89831

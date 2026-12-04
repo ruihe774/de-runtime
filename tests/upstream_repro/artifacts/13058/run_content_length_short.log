@@ -1,0 +1,3 @@
+STATUS status=200
+FETCH_ERROR stage=body name=TypeError
+FETCH_ERROR message=error reading a body from connection

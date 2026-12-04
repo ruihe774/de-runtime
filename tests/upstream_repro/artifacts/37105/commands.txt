@@ -1,0 +1,21 @@
+Issue 37105 - structuredClone transfer-list ordering and detachment
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64.
+
+Command (cwd cases/37105; exit code in brackets):
+  DE_RUNTIME_DIR=$PWD/deno_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime \
+    run --no-config repro.js   # [0]
+
+Observed output matches the issue's "Actual behavior" line for line:
+  getter throws: Error 0
+  function value: DataCloneError 0
+  invalid entry after buffer: DataCloneError 0
+  invalid entry: DataCloneError 1
+  invalid entry, getter throws: Error
+  duplicate entry: no error 1 0
+
+Source: ext/web/13_message_port.ts serializeJsMessageData calls core.serialize
+before the "Value not transferable" loop (and structuredClone has no duplicate
+check); libs/core/ops_builtin_v8.rs::op_serialize detaches buffers before
+checking scope.has_caught().

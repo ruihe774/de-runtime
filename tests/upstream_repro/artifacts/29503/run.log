@@ -1,0 +1,24 @@
+date: 2026-12-03T15:52:09-08:00
+binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+adaptation: jsr:@std/text -> http://127.0.0.1:<port>/mod_{lit,dyn}.js served locally
+cmd: bash /tmp/de-runtime-repro-20261203-c09b8580/cases/29503/run.sh
+server: python3 -I server.py /tmp/de-runtime-repro-20261203-c09b8580/cases/29503/serve  (127.0.0.1:36641)
+--- worker import:false, parent --allow-import=127.0.0.1:36641 ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29503/.de-runtime-lit timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --unstable-worker-options --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/29503 --allow-import=127.0.0.1:36641 test.ts
+Download http://127.0.0.1:36641/mod_lit.js
+LITERAL_IMPORT_OK REMOTE_LITERAL_OK
+NONANALYZABLE_IMPORT_ERR Requires import access to "127.0.0.1:36641", run again with the --allow-import flag
+EXIT: 0
+--- control A: worker import:[127.0.0.1:36641], parent allows ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29503/.de-runtime-allow timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --unstable-worker-options --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/29503 --allow-import=127.0.0.1:36641 test_allow.ts
+Download http://127.0.0.1:36641/mod_lit.js
+LITERAL_IMPORT_OK REMOTE_LITERAL_OK
+Download http://127.0.0.1:36641/mod_dyn.js
+NONANALYZABLE_IMPORT_OK REMOTE_DYNAMIC_OK
+EXIT: 0
+--- control B: parent --allow-import=deny.invalid, worker import:false ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29503/.de-runtime-denyparent timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --unstable-worker-options --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/29503 --allow-import=deny.invalid test.ts
+LITERAL_IMPORT_ERR Requires import access to "127.0.0.1:36641", run again with the --allow-import flag
+NONANALYZABLE_IMPORT_ERR Requires import access to "127.0.0.1:36641", run again with the --allow-import flag
+EXIT: 0
+EXIT: 0

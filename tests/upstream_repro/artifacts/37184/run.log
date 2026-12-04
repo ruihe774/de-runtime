@@ -1,0 +1,5 @@
+AsyncLocalStorage global: undefined
+Deno.core: undefined
+node:async_hooks: REJECTED `node:async_hooks` is not supported by de-runtime (node: specifiers are not implemented)
+node:test: REJECTED `node:test` is not supported by de-runtime (node: specifiers are not implemented)
+data: dynamic import default = 1

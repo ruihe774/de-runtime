@@ -1,0 +1,40 @@
+Source inspection for denoland/deno#37159 (no CLI runtime surface).
+
+libs/core/extensions.rs:766-773
+  pub fn init_ops(&mut self) -> &[OpDecl] {
+    if !self.enabled {
+      for op in self.ops.to_mut() {
+        op.disable();          // <- returns a disabled copy; result discarded
+      }
+    }
+    self.ops.as_ref()
+  }
+
+libs/core/extensions.rs:783-786
+  pub fn init_method_ops(&self) -> &[OpMethodDecl] {
+    self.objects.as_ref()      // <- never consults self.enabled
+  }
+
+libs/core/extensions.rs:274-286: OpDecl::disable(self) -> Self returns a copy with
+the slow fn replaced by bindings::op_disabled_fn and fast fns by NOOP_FN. Because
+the returned copy is dropped, a disabled extension's ops keep their real
+implementations.
+
+Fork use of disablement:
+  runtime/worker.rs:963  web_worker: ops::web_worker::deno_web_worker::init().disable()
+  runtime/web_worker.rs:484  web_worker: ops::web_worker::deno_web_worker::init()   (enabled)
+No deno_webstorage extension exists in this fork (grep found none).
+deno_web_worker declares only ops = [...], no objects = [...], so the
+init_method_ops half of the report has no target here.
+
+Reachability:
+- User scripts cannot reach Deno.core (typeof undefined) and `ext:` imports are
+  rejected outside ext:/node: modules (see no_core_surface.txt and
+  ext_import_rejected.txt).
+- The op_worker_* imports in runtime/js/99_main.ts are called only from the worker
+  bootstrap path; on the main thread the extension is the disabled one but those
+  functions are never invoked.
+Therefore the defect is present in retained library code but has no observable
+surface in the de-runtime binary; an embedding test (a Rust binary that builds a
+JsRuntime with an extension built via `test_ext::init().disable()` and evaluates
+the scripts from the issue) is required to demonstrate it.

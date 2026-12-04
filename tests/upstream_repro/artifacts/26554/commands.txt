@@ -1,0 +1,16 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/26554
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/26554/.de-runtime \
+  timeout 25s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt \
+  --allow-net=127.0.0.1 repro.js
+exit=0
+
+Requests sent over loopback raw TCP to Deno.serve:
+  1. GET /p HTTP/1.1 + Connection: close, no Host
+  2. GET /p HTTP/1.1 with two Host lines
+  3. GET /p HTTP/1.1 with one Host (control)
+  4. GET /p HTTP/1.0 with no Host (control, legal)
+See stdout.txt.
