@@ -72,9 +72,9 @@ webidl.converters["PerformanceMarkOptions"] = webidl.createDictionaryConverter(
 
 webidl.converters["DOMString or DOMHighResTimeStamp"] = (
   V: any,
-  prefix: string,
-  context: string,
-  opts?: any,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   if (webidl.type(V) === "Number" && V !== null) {
     return webidl.converters.DOMHighResTimeStamp(V, prefix, context, opts);
@@ -104,9 +104,9 @@ webidl.converters["PerformanceMeasureOptions"] =
 
 webidl.converters["DOMString or PerformanceMeasureOptions"] = (
   V: any,
-  prefix: string,
-  context: string,
-  opts?: any,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   if (webidl.type(V) === "Object" && V !== null) {
     return webidl.converters["PerformanceMeasureOptions"](

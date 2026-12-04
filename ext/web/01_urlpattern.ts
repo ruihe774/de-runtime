@@ -500,9 +500,9 @@ webidl.converters.URLPatternInit = webidl.createDictionaryConverter(
 webidl.converters["URLPatternInput"] = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- WebIDL converter takes an arbitrary value
   V: any,
-  prefix: string,
-  context: string,
-  opts: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for (URLPatternInit or USVString)
   if (typeof V == "object") {

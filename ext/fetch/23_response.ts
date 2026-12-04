@@ -935,9 +935,9 @@ const webidlConvertersResponseInitFast = (webidl.converters[
   "ResponseInit_fast"
 ] = function (
   init: any,
-  prefix: string,
-  context: string,
-  opts?: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ): ResponseInitInternal {
   if (init === undefined || init === null) {
     return { status: 200, statusText: "", headers: undefined };

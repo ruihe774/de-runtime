@@ -162,7 +162,7 @@ class TextDecoder {
         const prefix = "Failed to execute 'decode' on 'TextDecoder'";
         input = webidl.converters.BufferSource(input, prefix, "Argument 1", {
           allowShared: true,
-        });
+        }) as Uint8Array;
       }
     }
     let stream = false;
@@ -414,7 +414,7 @@ class TextDecoderStream {
       transform: (chunk: unknown, controller: StreamController<string>) => {
         const buffer = webidl.converters.BufferSource(chunk, prefix, "chunk", {
           allowShared: true,
-        });
+        }) as Uint8Array;
         const decoded = this.#decoder.decode(buffer, { stream: true });
         if (decoded) {
           controller.enqueue(decoded);

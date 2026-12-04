@@ -259,9 +259,9 @@ function fillHeaderList(
   list: HeaderList,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted init: a Headers, an array or a record, narrowed below
   object: any,
-  prefix: string,
-  context: string,
-  opts?: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) {
   // Fast path: initializing from an existing `Headers` object, e.g.
   // `new Response(body, otherResponse)` / `new Request(input, { headers })` /
@@ -297,7 +297,7 @@ function fillHeaderList(
           `Invalid header: length must be 2, but is ${header.length}`,
         );
       }
-      appendHeaderToList(list, header[0], header[1]);
+      appendHeaderToList(list, header[0]!, header[1]!);
     }
     return;
   }
@@ -712,9 +712,9 @@ markNotSerializable(HeadersPrototype);
 webidl.converters["HeadersInit"] = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted value whose members are probed by this converter
   V: any,
-  prefix: string,
-  context: string,
-  opts: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for (sequence<sequence<ByteString>> or record<ByteString, ByteString>)
   if (webidl.type(V) === "Object" && V !== null) {

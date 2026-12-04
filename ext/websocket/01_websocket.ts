@@ -102,9 +102,9 @@ webidl.converters["WebSocketInit"] = webidl.createDictionaryConverter(
 
 webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"] = (
   V: any,
-  prefix: string,
-  context: string,
-  opts?: any,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for (WebSocketInit or sequence<DOMString> or DOMString)
   if (V === null || V === undefined) {
@@ -121,9 +121,9 @@ webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"] = (
 
 webidl.converters["WebSocketSend"] = (
   V: any,
-  prefix: string,
-  context: string,
-  opts?: any,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for (Blob or ArrayBufferView or ArrayBuffer or USVString)
   if (ObjectPrototypeIsPrototypeOf(BlobPrototype, V)) {
@@ -667,7 +667,10 @@ class WebSocket extends EventTarget {
     }
   }
 
-  close(code = undefined, reason = undefined) {
+  close(
+    code: number | undefined = undefined,
+    reason: string | undefined = undefined,
+  ) {
     webidl.assertBranded(this, WebSocketPrototype);
     const prefix = "Failed to execute 'close' on 'WebSocket'";
 

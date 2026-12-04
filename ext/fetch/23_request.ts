@@ -722,9 +722,9 @@ webidl.converters["Request"] = webidl.createInterfaceConverter(
 );
 webidl.converters["RequestInfo_DOMString"] = (
   V: any,
-  prefix: string,
-  context: string,
-  opts: any,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for (Request or USVString)
   if (typeof V == "object") {

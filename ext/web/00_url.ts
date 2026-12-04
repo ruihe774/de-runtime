@@ -1254,14 +1254,14 @@ function parseUrlEncoded(bytes: Uint8Array): [string, string][] {
 webidl.converters[
   "sequence<sequence<USVString>> or record<USVString, USVString> or USVString"
 ] = (
-  V: Record<symbol, unknown> | null,
+  V: unknown,
   prefix?: string,
   context?: string,
-  opts?: unknown,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for (sequence<sequence<USVString>> or record<USVString, USVString> or USVString)
   if (webidl.type(V) === "Object" && V !== null) {
-    if (V[SymbolIterator] !== undefined) {
+    if ((V as Record<symbol, unknown>)[SymbolIterator] !== undefined) {
       return webidl.converters["sequence<sequence<USVString>>"](
         V,
         prefix,

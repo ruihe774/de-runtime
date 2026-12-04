@@ -7607,7 +7607,7 @@ class ReadableStreamDefaultController<R = any> {
   enqueue(chunk: R | undefined = undefined): void {
     webidl.assertBranded(this, ReadableStreamDefaultControllerPrototype);
     if (chunk !== undefined) {
-      chunk = webidl.converters.any(chunk);
+      chunk = webidl.converters.any(chunk) as R;
     }
     if (readableStreamDefaultControllerCanCloseOrEnqueue(this) === false) {
       throw new TypeError("The stream controller cannot close or enqueue");
@@ -7781,7 +7781,7 @@ class TransformStream<I = any, O = any> {
           transformer,
           webidl.converters.any,
           "Failed to execute 'start' on 'TransformStreamDefaultController'",
-        ),
+        ) as PromiseLike<void>,
       );
     } else {
       startPromise.resolve(undefined);
@@ -7853,7 +7853,7 @@ class TransformStreamDefaultController<O = any> {
   enqueue(chunk: O | undefined = undefined): void {
     webidl.assertBranded(this, TransformStreamDefaultController.prototype);
     if (chunk !== undefined) {
-      chunk = webidl.converters.any(chunk);
+      chunk = webidl.converters.any(chunk) as O;
     }
     transformStreamDefaultControllerEnqueue(this, chunk as O);
   }
@@ -8157,7 +8157,7 @@ class WritableStreamDefaultWriter<W = any> {
     try {
       webidl.assertBranded(this, WritableStreamDefaultWriterPrototype);
       if (chunk !== undefined) {
-        chunk = webidl.converters.any(chunk);
+        chunk = webidl.converters.any(chunk) as W;
       }
     } catch (err) {
       return PromiseReject(err);

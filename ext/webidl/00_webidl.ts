@@ -331,7 +331,62 @@ function createLongLongConversion(
   };
 }
 
-const converters: any = [];
+/** The converters of the IDL types, by IDL name. Other extensions register theirs here. */
+interface Converters extends RegisteredConverters {
+  any: Converter<unknown>;
+  boolean: Converter<boolean>;
+  byte: Converter<number>;
+  octet: Converter<number>;
+  short: Converter<number>;
+  "unsigned short": Converter<number>;
+  "unsigned short?": Converter<number | null>;
+  long: Converter<number>;
+  "unsigned long": Converter<number>;
+  "unsigned long?": Converter<number | null>;
+  "long long": Converter<number>;
+  "unsigned long long": Converter<number>;
+  float: Converter<number>;
+  "unrestricted float": Converter<number>;
+  double: Converter<number>;
+  "unrestricted double": Converter<number>;
+  "unrestricted double?": Converter<number | null>;
+  DOMString: Converter<string>;
+  ByteString: Converter<string>;
+  USVString: Converter<string>;
+  object: Converter<object>;
+  ArrayBuffer: Converter<ArrayBuffer>;
+  DataView: Converter<DataView>;
+  ArrayBufferView: Converter<ArrayBufferView>;
+  DOMTimeStamp: Converter<number>;
+  DOMHighResTimeStamp: Converter<number>;
+  Int8Array: Converter<Int8Array>;
+  Int16Array: Converter<Int16Array>;
+  Int32Array: Converter<Int32Array>;
+  Uint8Array: Converter<Uint8Array>;
+  Uint16Array: Converter<Uint16Array>;
+  Uint32Array: Converter<Uint32Array>;
+  Uint8ClampedArray: Converter<Uint8ClampedArray>;
+  Float32Array: Converter<Float32Array>;
+  Float64Array: Converter<Float64Array>;
+  BufferSource: Converter<ArrayBuffer | ArrayBufferView>;
+  Function: Converter<any>;
+  VoidFunction: Converter<any>;
+  "UVString?": Converter<string | null>;
+  "sequence<double>": Converter<number[]>;
+  "sequence<unrestricted double>": Converter<number[]>;
+  "sequence<object>": Converter<object[]>;
+  "Promise<undefined>": Converter<Promise<undefined>>;
+  "sequence<ByteString>": Converter<string[]>;
+  "sequence<sequence<ByteString>>": Converter<string[][]>;
+  "record<ByteString, ByteString>": Converter<Record<string, string>>;
+  "sequence<USVString>": Converter<string[]>;
+  "sequence<sequence<USVString>>": Converter<string[][]>;
+  "record<USVString, USVString>": Converter<Record<string, string>>;
+  "sequence<DOMString>": Converter<string[]>;
+}
+
+// An array, as upstream has it; only the named properties are used.
+const converters = [] as unknown as Converters;
 
 converters.any = (V: any) => {
   return V;
@@ -605,7 +660,8 @@ ArrayPrototypeForEach(
     const article = RegExpPrototypeTest(new SafeRegExp(/^[AEIOU]/), name)
       ? "an"
       : "a";
-    converters[name] = (
+    // The typed-array names are dynamic keys, so the registry is indexed untyped here.
+    (converters as unknown as Record<string, Converter>)[name] = (
       V: any,
       prefix: string | undefined = undefined,
       context: string | undefined = undefined,
@@ -798,10 +854,10 @@ function requiredArguments(
   }
 }
 
-function createDictionaryConverter(
+function createDictionaryConverter<T = Record<string, unknown>>(
   name: string,
   ...dictionaries: DictionaryMember[][]
-) {
+): Converter<T> {
   let hasRequiredKey = false;
   const allMembers: DictionaryMember[] = [];
   for (let i = 0; i < dictionaries.length; ++i) {
@@ -951,8 +1007,11 @@ function createDictionaryConverter(
 }
 
 // https://heycam.github.io/webidl/#es-enumeration
-function createEnumConverter(name: string, values: string[]) {
-  const E = new SafeSet(values);
+function createEnumConverter<const Member extends string>(
+  name: string,
+  values: readonly Member[],
+): Converter<Member> {
+  const E = new SafeSet<string>(values);
 
   return function (
     V: any,
@@ -973,11 +1032,13 @@ function createEnumConverter(name: string, values: string[]) {
       throw err;
     }
 
-    return S;
+    return S as Member;
   };
 }
 
-function createNullableConverter(converter: Converter) {
+function createNullableConverter<T>(
+  converter: Converter<T>,
+): Converter<T | null> {
   return (
     V: any,
     prefix: string | undefined = undefined,
@@ -996,7 +1057,7 @@ function createNullableConverter(converter: Converter) {
 }
 
 // https://heycam.github.io/webidl/#es-sequence
-function createSequenceConverter(converter: Converter) {
+function createSequenceConverter<T>(converter: Converter<T>): Converter<T[]> {
   return function (
     V: any,
     prefix: string | undefined = undefined,
@@ -1043,7 +1104,7 @@ function createSequenceConverter(converter: Converter) {
       );
       ArrayPrototypePush(array, val);
     }
-    return array;
+    return array as T[];
   };
 }
 
@@ -1124,7 +1185,19 @@ const AsyncSequence = Symbol("[[asyncSequence]]");
 
 // https://webidl.spec.whatwg.org/#js-async-iterable
 // https://webidl.spec.whatwg.org/#async-sequence-open
-function createAsyncSequenceConverter(converter: Converter) {
+/** What `createAsyncSequenceConverter` converts to: call `open()` (or iterate it) to get the iterator. */
+interface AsyncSequenceValue {
+  open(openContext?: string): {
+    next(): Promise<IteratorResult<unknown>>;
+    return(reason?: unknown): Promise<undefined>;
+    [key: symbol]: unknown;
+  };
+  [key: symbol]: unknown;
+}
+
+function createAsyncSequenceConverter(
+  converter: Converter,
+): Converter<AsyncSequenceValue> {
   return function (
     V: any,
     prefix: string | undefined = undefined,
@@ -1248,10 +1321,10 @@ function createAsyncSequenceConverter(converter: Converter) {
   };
 }
 
-function createRecordConverter(
-  keyConverter: Converter,
-  valueConverter: Converter,
-) {
+function createRecordConverter<K extends PropertyKey, V>(
+  keyConverter: Converter<K>,
+  valueConverter: Converter<V>,
+): Converter<Record<K, V>> {
   return (
     V: any,
     prefix: string | undefined,
@@ -1296,7 +1369,9 @@ function createRecordConverter(
   };
 }
 
-function createPromiseConverter(converter: Converter) {
+function createPromiseConverter<T>(
+  converter: Converter<T>,
+): Converter<Promise<T>> {
   return (
     V: any,
     prefix: string | undefined,
@@ -1305,27 +1380,28 @@ function createPromiseConverter(converter: Converter) {
   ) =>
     // should be able to handle thenables
     // see: https://github.com/web-platform-tests/wpt/blob/a31d3ba53a79412793642366f3816c9a63f0cf57/streams/writable-streams/close.any.js#L207
-    typeof V?.then === "function"
+    (typeof V?.then === "function"
       ? PromisePrototypeThen(PromiseResolve(V), (V) =>
           converter(V, prefix, context, opts),
         )
-      : PromiseResolve(converter(V, prefix, context, opts));
+      : PromiseResolve(converter(V, prefix, context, opts))) as Promise<T>;
 }
 
-function invokeCallbackFunction(
+function invokeCallbackFunction<T>(
   callable: (this: unknown, ...args: any[]) => unknown,
   args: unknown[],
   thisArg: unknown,
-  returnValueConverter: Converter,
+  returnValueConverter: Converter<T>,
   prefix: string | undefined,
   returnsPromise?: boolean,
-) {
+): T {
   try {
     const rv = ReflectApply(callable, thisArg, args);
     return returnValueConverter(rv, prefix, "return value");
   } catch (err) {
     if (returnsPromise === true) {
-      return PromiseReject(err);
+      // The caller declared a promise-returning callback, so `T` is a promise type.
+      return PromiseReject(err) as unknown as T;
     }
     throw err;
   }
@@ -1338,7 +1414,22 @@ const brand: typeof brandSymbol = Symbol(
   "[[webidl.brand]]",
 ) as typeof brandSymbol;
 
-type Converter = (V: any, prefix?: string, context?: string, opts?: any) => any;
+/** Options a caller can pass down to a converter (`[Clamp]`, `[EnforceRange]`, `[AllowShared]`, ...). */
+interface ConverterOptions {
+  clamp?: boolean;
+  enforceRange?: boolean;
+  allowShared?: boolean;
+  treatNullAsEmptyString?: boolean;
+  [key: string]: unknown;
+}
+
+/** A WebIDL conversion of an ECMAScript value to the IDL type `T`. */
+type Converter<T = unknown> = (
+  V: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: ConverterOptions,
+) => T;
 
 interface DictionaryMember {
   key: string;
@@ -1347,7 +1438,10 @@ interface DictionaryMember {
   defaultValue?: unknown;
 }
 
-function createInterfaceConverter(name: string, prototype: object) {
+function createInterfaceConverter<T extends object = object>(
+  name: string,
+  prototype: object,
+): Converter<T> {
   return (
     V: any,
     prefix: string | undefined,
@@ -1748,6 +1842,7 @@ internals.webidl = ObjectFreeze({
   }),
 });
 
+export type { Converter, ConverterOptions, Converters };
 export {
   assertBranded,
   AsyncSequence,

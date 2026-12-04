@@ -503,9 +503,9 @@ webidl.converters["Blob"] = webidl.createInterfaceConverter(
 webidl.converters["BlobPart"] = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- WebIDL converter takes an arbitrary value
   V: any,
-  prefix: string,
-  context: string,
-  opts: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for ((ArrayBuffer or ArrayBufferView) or Blob or USVString)
   if (typeof V == "object") {
