@@ -574,8 +574,8 @@ fn fast_uuid_v4(bytes: &mut [u8; 16]) -> String {
 
 #[test]
 fn test_fast_uuid_v4_correctness() {
-  use rand::Rng;
-  let mut rng = rand::thread_rng();
+  use rand::RngExt;
+  let mut rng = rand::rng();
   let mut bytes = [0u8; 16];
   rng.fill(&mut bytes);
   let uuid = fast_uuid_v4(&mut bytes.clone());
