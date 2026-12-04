@@ -32,6 +32,7 @@ const {
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
   parseUrlEncoded,
+  serializeUrlSearchParams,
   URLSearchParamsPrototype,
 } from "ext:deno_web/00_url.js";
 import {
@@ -543,9 +544,7 @@ function extractBody(
     length = res.size;
     contentType = res.type;
   } else if (ObjectPrototypeIsPrototypeOf(URLSearchParamsPrototype, object)) {
-    // TODO(@satyarohith): not sure what primordial here.
-    // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: URLSearchParams.prototype.toString has no primordial (see TODO above)
-    source = object.toString();
+    source = serializeUrlSearchParams(object);
     contentType = "application/x-www-form-urlencoded;charset=UTF-8";
   } else if (ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, object)) {
     if (object.locked || isReadableStreamDisturbed(object)) {

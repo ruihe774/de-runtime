@@ -326,7 +326,7 @@ const FORM_DETA_SERIALIZE_PATTERN = new SafeRegExp(/\r(?!\n)|(?<!\r)\n/g);
  * convert FormData to a Blob synchronous without reading all of the files
  * @param {globalThis.FormData} formData
  */
-function formDataToBlob(formData: Iterable<[string, FormDataEntryValue]>) {
+function formDataToBlob(formData: FormData) {
   const boundary = StringPrototypePadStart(
     StringPrototypeSlice(
       StringPrototypeReplaceAll(`${MathRandom()}${MathRandom()}`, ".", ""),
@@ -338,8 +338,9 @@ function formDataToBlob(formData: Iterable<[string, FormDataEntryValue]>) {
   const chunks: (string | Blob)[] = [];
   const prefix = `--${boundary}\r\nContent-Disposition: form-data; name="`;
 
-  // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: iterates a FormData through its public iterator; no SafeIterator wrapper for it
-  for (const { 0: name, 1: value } of formData) {
+  const entries = formData[entryList];
+  for (let i = 0; i < entries.length; ++i) {
+    const { name, value } = entries[i]!;
     if (typeof value === "string") {
       ArrayPrototypePush(
         chunks,
