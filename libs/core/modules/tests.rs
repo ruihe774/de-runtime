@@ -1779,7 +1779,7 @@ fn main_and_side_module() {
 
 #[test]
 fn dynamic_imports_snapshot() {
-  let _snapshot_lock = crate::runtime::tests::snapshot_test_lock();
+  crate::runtime::tests::isolated_snapshot_test!();
   //TODO: Once the issue with the ModuleNamespaceEntryGetter is fixed, we can maintain a reference to the module
   // and use it when loading the snapshot
   let snapshot = {
@@ -1820,7 +1820,7 @@ fn dynamic_imports_snapshot() {
 
 #[test]
 fn import_meta_snapshot() {
-  let _snapshot_lock = crate::runtime::tests::snapshot_test_lock();
+  crate::runtime::tests::isolated_snapshot_test!();
   let snapshot = {
     const MAIN_WITH_CODE_SRC: &str = r#"
       if (import.meta.url != 'file:///main_with_code.js') throw Error();

@@ -15,7 +15,7 @@ use crate::*;
 
 #[test]
 fn will_snapshot() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime.execute_script("a.js", "a = 1 + 2").unwrap();
@@ -34,7 +34,7 @@ fn will_snapshot() {
 
 #[test]
 fn will_snapshot2() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let startup_data = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime.execute_script("a.js", "let a = 1 + 2").unwrap();
@@ -72,7 +72,7 @@ fn will_snapshot2() {
 
 #[test]
 fn test_snapshot_callbacks() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime
@@ -133,6 +133,7 @@ if (SharedArrayBufferPrototypeGetByteLength(sab) !== 4) {
 /// that destructure it at IIFE evaluation time get the real constructor.
 #[test]
 fn shared_array_buffer_available_during_snapshot() {
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime
@@ -182,6 +183,7 @@ if (!Deno.core.isSharedArrayBuffer(sab)) {
 
 #[test]
 fn shared_array_buffer_primordial_from_snapshot() {
+  super::isolated_snapshot_test!();
   let snapshot = {
     let runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime.snapshot()
@@ -222,7 +224,7 @@ if (SharedArrayBufferPrototypeGetByteLength(sliced) !== 4) {
 
 #[test]
 fn test_from_snapshot() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(Default::default());
     runtime.execute_script("a.js", "a = 1 + 2").unwrap();
@@ -242,7 +244,7 @@ fn test_from_snapshot() {
 /// Smoke test for create_snapshot.
 #[test]
 fn test_snapshot_creator() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let output = create_snapshot(
     CreateSnapshotOptions {
       cargo_manifest_dir: "",
@@ -270,7 +272,7 @@ fn test_snapshot_creator() {
 
 #[test]
 fn test_snapshot_creator_warmup() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let counter = Rc::new(RefCell::new(0));
 
   let c = counter.clone();
@@ -307,7 +309,7 @@ fn test_snapshot_creator_warmup() {
 
 #[test]
 fn es_snapshot() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   fn create_module(
     runtime: &mut JsRuntime,
     i: usize,
@@ -464,7 +466,7 @@ fn es_snapshot() {
 
 #[test]
 pub(crate) fn es_snapshot_without_runtime_module_loader() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let startup_data = {
     deno_core::extension!(
       module_snapshot,
@@ -537,7 +539,7 @@ pub(crate) fn es_snapshot_without_runtime_module_loader() {
 
 #[test]
 pub fn snapshot_with_additional_extensions() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   #[op2]
   #[string]
   fn op_before() -> String {
@@ -611,7 +613,7 @@ deno_core::extension!(fast_probe_ext, ops = [op_fast_probe]);
 /// variant also shows that the slot is resolved against the new op context.
 #[test]
 fn fast_calls_survive_snapshot() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
       extensions: vec![fast_probe_ext::init()],
@@ -709,7 +711,7 @@ deno_core::extension!(fast_accessor_ext, objects = [FastProbeObj]);
 /// cppgc-wrapped instances.
 #[test]
 fn fast_accessors_survive_snapshot() {
-  let _snapshot_lock = super::snapshot_test_lock();
+  super::isolated_snapshot_test!();
   let snapshot = {
     let mut runtime = JsRuntimeForSnapshot::new(RuntimeOptions {
       extensions: vec![fast_accessor_ext::init()],
