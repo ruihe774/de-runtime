@@ -8,7 +8,9 @@ const {
   ArrayPrototypeFind,
   ArrayPrototypeJoin,
   ArrayPrototypePush,
+  FunctionPrototypeCall,
   Number,
+  PromisePrototypeThen,
   NumberIsFinite,
   NumberIsNaN,
   ObjectDefineProperties,
@@ -31,7 +33,11 @@ import {
   EventTarget,
   setIsTrusted,
 } from "ext:deno_web/02_event.js";
-import { TransformStream } from "ext:deno_web/06_streams.js";
+import {
+  ReadableStream,
+  ReadableStreamDefaultReader,
+  TransformStream,
+} from "ext:deno_web/06_streams.js";
 import { TextDecoderStream } from "ext:deno_web/08_text_encoding.js";
 import { getLocationHref } from "ext:deno_web/12_location.js";
 import { newInnerRequest } from "ext:deno_fetch/23_request.js";
@@ -149,6 +155,12 @@ declare const customInspectSym: unique symbol;
 const customInspect: typeof customInspectSym = SymbolFor(
   "Deno.privateCustomInspect",
 ) as unknown as typeof customInspectSym;
+
+// Captured at load so user patches of ReadableStream.prototype are not observed.
+const readableStreamPipeThrough = ReadableStream.prototype.pipeThrough;
+const readableStreamGetReader = ReadableStream.prototype.getReader;
+const readerRead = ReadableStreamDefaultReader.prototype.read;
+const readerCancel = ReadableStreamDefaultReader.prototype.cancel;
 
 const CONNECTING = 0;
 const OPEN = 1;
@@ -304,71 +316,91 @@ class EventSource extends EventTarget {
     let lastEventId = this.#lastEventId;
 
     try {
-      for await (// deno-lint-ignore deno-internal/prefer-primordials
-      const chunk of res.body.stream
-        .pipeThrough(new TextDecoderStream())
-        .pipeThrough(new TextLineStream({ allowCR: true }))) {
-        if (chunk === "") {
-          this.#lastEventId = lastEventId;
-          if (data === "") {
+      const lines = FunctionPrototypeCall(
+        readableStreamPipeThrough,
+        FunctionPrototypeCall(
+          readableStreamPipeThrough,
+          res.body!.stream,
+          new TextDecoderStream(),
+        ),
+        new TextLineStream({ allowCR: true }),
+      );
+      const reader = FunctionPrototypeCall(readableStreamGetReader, lines);
+      try {
+        while (true) {
+          const result = await FunctionPrototypeCall(readerRead, reader);
+          if (result.done) break;
+          const chunk: string = result.value;
+          if (chunk === "") {
+            this.#lastEventId = lastEventId;
+            if (data === "") {
+              eventType = "";
+              continue;
+            }
+            if (StringPrototypeEndsWith(data, "\n")) {
+              data = StringPrototypeSlice(data, 0, -1);
+            }
+            const event = new MessageEvent(eventType || "message", {
+              data,
+              origin: res.url(),
+              lastEventId: this.#lastEventId,
+            });
+            setIsTrusted(event, true);
+            data = "";
             eventType = "";
+            if (this.#readyState !== CLOSED) {
+              this.dispatchEvent(event);
+            }
+          } else if (StringPrototypeStartsWith(chunk, ":")) {
             continue;
-          }
-          if (StringPrototypeEndsWith(data, "\n")) {
-            data = StringPrototypeSlice(data, 0, -1);
-          }
-          const event = new MessageEvent(eventType || "message", {
-            data,
-            origin: res.url(),
-            lastEventId: this.#lastEventId,
-          });
-          setIsTrusted(event, true);
-          data = "";
-          eventType = "";
-          if (this.#readyState !== CLOSED) {
-            this.dispatchEvent(event);
-          }
-        } else if (StringPrototypeStartsWith(chunk, ":")) {
-          continue;
-        } else {
-          let field = chunk;
-          let value = "";
-          const colonIndex = StringPrototypeIndexOf(chunk, ":");
-          if (colonIndex !== -1) {
-            field = StringPrototypeSlice(chunk, 0, colonIndex);
-            value = StringPrototypeSlice(chunk, colonIndex + 1);
-            if (StringPrototypeStartsWith(value, " ")) {
-              value = StringPrototypeSlice(value, 1);
+          } else {
+            let field = chunk;
+            let value = "";
+            const colonIndex = StringPrototypeIndexOf(chunk, ":");
+            if (colonIndex !== -1) {
+              field = StringPrototypeSlice(chunk, 0, colonIndex);
+              value = StringPrototypeSlice(chunk, colonIndex + 1);
+              if (StringPrototypeStartsWith(value, " ")) {
+                value = StringPrototypeSlice(value, 1);
+              }
             }
-          }
 
-          switch (field) {
-            case "event": {
-              eventType = value;
-              break;
-            }
-            case "data": {
-              data += value + "\n";
-              break;
-            }
-            case "id": {
-              if (!StringPrototypeIncludes(value, "\0")) {
-                lastEventId = value;
+            switch (field) {
+              case "event": {
+                eventType = value;
+                break;
               }
-              break;
-            }
-            case "retry": {
-              const reconnectionTime = Number(value);
-              if (
-                !NumberIsNaN(reconnectionTime) &&
-                NumberIsFinite(reconnectionTime)
-              ) {
-                this.#reconnectionTime = reconnectionTime;
+              case "data": {
+                data += value + "\n";
+                break;
               }
-              break;
+              case "id": {
+                if (!StringPrototypeIncludes(value, "\0")) {
+                  lastEventId = value;
+                }
+                break;
+              }
+              case "retry": {
+                const reconnectionTime = Number(value);
+                if (
+                  !NumberIsNaN(reconnectionTime) &&
+                  NumberIsFinite(reconnectionTime)
+                ) {
+                  this.#reconnectionTime = reconnectionTime;
+                }
+                break;
+              }
             }
           }
         }
+      } catch (e) {
+        // Like leaving a `for await` loop early: release the stream.
+        PromisePrototypeThen(
+          FunctionPrototypeCall(readerCancel, reader, e),
+          undefined,
+          () => {},
+        );
+        throw e;
       }
     } catch {
       // The connection is reestablished below

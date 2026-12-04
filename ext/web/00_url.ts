@@ -243,8 +243,7 @@ class URLSearchParams {
     if (url === null) {
       return;
     }
-    // deno-lint-ignore deno-internal/prefer-primordials
-    url[_updateUrlSearch](this.toString());
+    url[_updateUrlSearch](op_url_stringify_search_params(this[_list]));
   }
 
   /**
@@ -1279,8 +1278,14 @@ webidl.converters[
   return webidl.converters.USVString(V, prefix, context, opts);
 };
 
+/** Serializes the list of `params` without looking up `toString`. */
+function serializeUrlSearchParams(params: URLSearchParams): string {
+  return op_url_stringify_search_params(params[_list]);
+}
+
 export {
   parseUrlEncoded,
+  serializeUrlSearchParams,
   URL,
   URLPrototype,
   URLSearchParams,

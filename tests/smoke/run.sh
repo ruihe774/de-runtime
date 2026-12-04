@@ -118,6 +118,7 @@ load
 timer
 beforeunload
 unload" -- run events.js
+check "primordials: serialization ignores patched methods" 0 "ok" -- run --allow-net primordial_tamper.js
 check "events: load handler throws" 1 "load boom" -- run events_throw.js load
 check "events: beforeunload handler throws" 1 "beforeunload boom" -- run events_throw.js beforeunload
 check "events: unload handler throws" 1 "unload boom" -- run events_throw.js unload
