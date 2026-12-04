@@ -11,7 +11,7 @@ const {
   TypeError,
 } = primordials;
 
-function bindSignal(signo: number) {
+function bindSignal(signo: string) {
   return op_signal_bind(signo);
 }
 
@@ -32,10 +32,10 @@ interface SignalData {
   listeners: Set<() => void>;
 }
 
-const signalData: Record<number, SignalData> = ObjectCreate(null);
+const signalData: Record<string, SignalData> = ObjectCreate(null);
 
 /** Gets the signal handlers and resource data of the given signal */
-function getSignalData(signo: number): SignalData {
+function getSignalData(signo: string): SignalData {
   return (
     signalData[signo] ??
     (signalData[signo] = { rid: undefined, listeners: new SafeSet() })
@@ -50,7 +50,7 @@ function checkSignalListenerType(listener: unknown) {
   }
 }
 
-function addSignalListener(signo: number, listener: () => void) {
+function addSignalListener(signo: string, listener: () => void) {
   checkSignalListenerType(listener);
 
   const sigData = getSignalData(signo);
@@ -64,7 +64,7 @@ function addSignalListener(signo: number, listener: () => void) {
   }
 }
 
-function removeSignalListener(signo: number, listener: () => void) {
+function removeSignalListener(signo: string, listener: () => void) {
   checkSignalListenerType(listener);
 
   const sigData = getSignalData(signo);

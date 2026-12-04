@@ -978,7 +978,7 @@ function writeTextFile(
     );
   } else {
     const encoder = new TextEncoder();
-    return writeFile(path, encoder.encode(data), options);
+    return writeFile(path, encoder.encode(data as string), options);
   }
 }
 

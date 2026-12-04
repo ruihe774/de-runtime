@@ -1425,7 +1425,7 @@ function serveHttpOn(context: CallbackContext, addr: unknown) {
         !ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object) &&
         !ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error as object)
       ) {
-        throw new Deno.errors.Http(error);
+        throw new Deno.errors.Http(error as string);
       }
     }
 
@@ -1534,7 +1534,8 @@ function registerDeclarativeServer(exports: {
     serveHost: string;
     workerCountWhenMain: number | null | undefined;
   }) => {
-    const server = Deno.serve({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Deno.serve is installed after this module is evaluated (undefined in the namespace literal)
+    const server = (Deno as any).serve({
       port: servePort,
       hostname: serveHost,
       [kLoadBalanced]:
