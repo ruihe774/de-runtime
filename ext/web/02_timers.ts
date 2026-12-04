@@ -38,7 +38,7 @@ const activeTimers = new SafeMap();
 // WHATWG timer nesting depth tracking.
 let timerDepth = 0;
 
-function checkThis(thisArg) {
+function checkThis(thisArg: unknown) {
   if (thisArg !== null && thisArg !== undefined && thisArg !== globalThis) {
     throw new TypeError("Illegal invocation");
   }
@@ -47,13 +47,18 @@ function checkThis(thisArg) {
 /**
  * Call a callback function after a delay.
  */
-function setTimeout(this: unknown, callback, timeout = 0, ...args) {
+function setTimeout(
+  this: unknown,
+  callback: unknown,
+  timeout = 0,
+  ...args: unknown[]
+) {
   checkThis(this);
   if (typeof callback !== "function") {
     const unboundCallback = webidl.converters.DOMString(callback);
     callback = () => indirectEval(unboundCallback);
   }
-  const unboundCallback = callback;
+  const unboundCallback = callback as (...args: unknown[]) => unknown;
   const asyncContext = getAsyncContext();
   const depth = timerDepth;
   let id = 0;
@@ -80,13 +85,18 @@ function setTimeout(this: unknown, callback, timeout = 0, ...args) {
 /**
  * Call a callback function repeatedly at a given interval.
  */
-function setInterval(this: unknown, callback, timeout = 0, ...args) {
+function setInterval(
+  this: unknown,
+  callback: unknown,
+  timeout = 0,
+  ...args: unknown[]
+) {
   checkThis(this);
   if (typeof callback !== "function") {
     const unboundCallback = webidl.converters.DOMString(callback);
     callback = () => indirectEval(unboundCallback);
   }
-  const unboundCallback = callback;
+  const unboundCallback = callback as (...args: unknown[]) => unknown;
   const asyncContext = getAsyncContext();
   const depth = timerDepth;
   const wrappedCallback = function () {
@@ -137,7 +147,7 @@ function clearInterval(this: unknown, id = 0) {
 /**
  * Mark a timer as not blocking event loop exit.
  */
-function unrefTimer(id) {
+function unrefTimer(id: number | { unref?(): void }) {
   if (typeof id !== "number") {
     // NodeJS.Timeout (or compatible): delegate to its own unref().
     id?.unref?.();
@@ -152,7 +162,7 @@ function unrefTimer(id) {
 /**
  * Mark a timer as blocking event loop exit.
  */
-function refTimer(id) {
+function refTimer(id: number | { ref?(): void }) {
   if (typeof id !== "number") {
     id?.ref?.();
     return;
@@ -166,7 +176,7 @@ function refTimer(id) {
 // Defer to avoid starving the event loop. Not using queueMicrotask()
 // for that reason: it lets promises make forward progress but can
 // still starve other parts of the event loop.
-function defer(go) {
+function defer(go: () => void) {
   PromisePrototypeThen(op_defer(), () => go());
 }
 

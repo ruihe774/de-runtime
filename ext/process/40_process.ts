@@ -40,6 +40,7 @@ const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 import { FsFile, fsFileConstructorKey } from "ext:deno_fs/30_fs.js";
 import { readAll } from "ext:deno_io/12_io.js";
 import { assert, pathFromURL } from "ext:deno_web/00_infra.js";
+import type { URL } from "ext:deno_web/00_url.js";
 import { packageData } from "ext:deno_fetch/22_body.js";
 import * as abortSignal from "ext:deno_web/03_abort_signal.js";
 import {
@@ -53,30 +54,92 @@ import {
 } from "ext:deno_web/06_streams.js";
 
 // The key for private `input` option for `Deno.Command`
-const kInputOption = Symbol("kInputOption");
+const kInputOption: typeof kInputOptionSym = Symbol(
+  "kInputOption",
+) as unknown as typeof kInputOptionSym;
 // The key for private `timeout` option for `Deno.Command`
-const kTimeoutOption = Symbol("kTimeoutOption");
+const kTimeoutOption: typeof kTimeoutOptionSym = Symbol(
+  "kTimeoutOption",
+) as unknown as typeof kTimeoutOptionSym;
 // The key for private `killSignal` option for `Deno.Command`
-const kKillSignalOption = Symbol("kKillSignalOption");
+const kKillSignalOption: typeof kKillSignalOptionSym = Symbol(
+  "kKillSignalOption",
+) as unknown as typeof kKillSignalOptionSym;
 
-function opKill(pid, signo, apiName) {
+// A destructured primordial is a plain `symbol`; these keys are unique symbols.
+declare const kInputOptionSym: unique symbol;
+declare const kTimeoutOptionSym: unique symbol;
+declare const kKillSignalOptionSym: unique symbol;
+
+interface SpawnOptions {
+  args?: string[] | undefined;
+  cwd?: string | URL | undefined;
+  clearEnv?: boolean | undefined;
+  env?: Record<string, string> | undefined;
+  uid?: number | undefined;
+  gid?: number | undefined;
+  signal?: abortSignal.AbortSignal | undefined;
+  stdin?: string | undefined;
+  stdout?: string | undefined;
+  stderr?: string | undefined;
+  windowsRawArguments?: boolean | undefined;
+  detached?: boolean | undefined;
+  [kInputOptionSym]?: Uint8Array | undefined;
+  [kTimeoutOptionSym]?: number | undefined;
+  [kKillSignalOptionSym]?: string | undefined;
+}
+
+interface RunOptions {
+  cmd: (string | URL)[];
+  cwd?: string | undefined;
+  env?: Record<string, string>;
+  stdout?: string;
+  stderr?: string;
+  stdin?: string;
+}
+
+interface ProcessResource {
+  rid: number;
+  pid: number;
+  stdinRid?: number | null;
+  stdoutRid?: number | null;
+  stderrRid?: number | null;
+}
+
+interface ChildResource {
+  signal?: abortSignal.AbortSignal | undefined;
+  rid: number;
+  pid: number;
+  stdinRid: number | null;
+  stdoutRid: number | null;
+  stderrRid: number | null;
+  extraPipeRids: number[];
+}
+
+interface ChildStatus {
+  success: boolean;
+  code: number;
+  signal: string | null;
+}
+
+function opKill(pid: number, signo: string, apiName: string) {
   op_kill(pid, signo, apiName);
 }
 
-function kill(pid, signo = "SIGTERM") {
+function kill(pid: number, signo: string = "SIGTERM") {
   opKill(pid, signo, "Deno.kill()");
 }
 
-function opRunStatus(rid) {
+function opRunStatus(rid: number) {
   return op_run_status(rid);
 }
 
-function opRun(request) {
+function opRun(request: any) {
   assert(request.cmd.length > 0);
   return op_run(request);
 }
 
-async function runStatus(rid) {
+async function runStatus(rid: number) {
   const res = await opRunStatus(rid);
 
   if (res.gotSignal) {
@@ -96,7 +159,7 @@ class Process {
   declare stdout: any;
   declare stderr: any;
 
-  constructor(res) {
+  constructor(res: ProcessResource) {
     this.rid = res.rid;
     this.pid = res.pid;
 
@@ -149,7 +212,7 @@ class Process {
     core.close(this.rid);
   }
 
-  kill(signo = "SIGTERM") {
+  kill(signo: string = "SIGTERM") {
     opKill(this.pid, signo, "Deno.Process.kill()");
   }
 }
@@ -163,7 +226,7 @@ function run({
   stdout = "inherit",
   stderr = "inherit",
   stdin = "inherit",
-}) {
+}: RunOptions) {
   if (cmd[0] != null) {
     cmd = [
       pathFromURL(cmd[0]),
@@ -183,7 +246,7 @@ function run({
 
 const illegalConstructorKey = Symbol("illegalConstructorKey");
 
-function spawnChildInner(command, apiName, {
+function spawnChildInner(command: string | URL, apiName: string, {
   args = [],
   cwd = undefined,
   clearEnv = false,
@@ -196,11 +259,11 @@ function spawnChildInner(command, apiName, {
   stderr = "piped",
   windowsRawArguments = false,
   detached = false,
-} = EMPTY_OPTIONS) {
+}: SpawnOptions = EMPTY_OPTIONS) {
   const child = op_spawn_child({
     cmd: pathFromURL(command),
     args: ArrayPrototypeMap(args, String),
-    cwd: pathFromURL(cwd),
+    cwd: cwd === undefined ? undefined : pathFromURL(cwd),
     clearEnv,
     env: ObjectEntries(env),
     uid,
@@ -218,7 +281,10 @@ function spawnChildInner(command, apiName, {
   });
 }
 
-function spawnChild(command, options = EMPTY_OPTIONS) {
+function spawnChild(
+  command: string | URL,
+  options: SpawnOptions = EMPTY_OPTIONS,
+) {
   return spawnChildInner(
     command,
     "Deno.Command().spawn()",
@@ -226,7 +292,7 @@ function spawnChild(command, options = EMPTY_OPTIONS) {
   );
 }
 
-function collectOutput(readableStream) {
+function collectOutput(readableStream: any) {
   if (
     !(ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, readableStream))
   ) {
@@ -238,8 +304,8 @@ function collectOutput(readableStream) {
 
 const READ_PER_ITER = 64 * 1024;
 
-async function readAllRid(rid) {
-  const buffers = [];
+async function readAllRid(rid: number) {
+  const buffers: Uint8Array[] = [];
   try {
     while (true) {
       const buf = new Uint8Array(READ_PER_ITER);
@@ -251,37 +317,37 @@ async function readAllRid(rid) {
     core.tryClose(rid);
   }
   let totalLen = 0;
-  for (let i = 0; i < buffers.length; i++) totalLen += buffers[i].length;
+  for (let i = 0; i < buffers.length; i++) totalLen += buffers[i]!.length;
   const result = new Uint8Array(totalLen);
   let offset = 0;
   for (let i = 0; i < buffers.length; i++) {
-    TypedArrayPrototypeSet(result, buffers[i], offset);
-    offset += buffers[i].length;
+    TypedArrayPrototypeSet(result, buffers[i]!, offset);
+    offset += buffers[i]!.length;
   }
   return result;
 }
 
-const _extraPipeRids = Symbol("[[_extraPipeRids]]");
-const _stdinRid = Symbol("[[stdinRid]]");
-const _stdoutRid = Symbol("[[stdoutRid]]");
-const _stderrRid = Symbol("[[stderrRid]]");
+const _extraPipeRids: unique symbol = Symbol("[[_extraPipeRids]]") as any;
+const _stdinRid: unique symbol = Symbol("[[stdinRid]]") as any;
+const _stdoutRid: unique symbol = Symbol("[[stdoutRid]]") as any;
+const _stderrRid: unique symbol = Symbol("[[stderrRid]]") as any;
 
 class ChildProcess {
-  #rid;
-  #waitPromise;
+  #rid: number;
+  #waitPromise: Promise<ChildStatus>;
   #waitComplete = false;
 
-  [_extraPipeRids];
-  [_stdinRid];
-  [_stdoutRid];
-  [_stderrRid];
+  [_extraPipeRids]: number[];
+  [_stdinRid]: number | null;
+  [_stdoutRid]: number | null;
+  [_stderrRid]: number | null;
 
-  #pid;
+  #pid: number;
   get pid() {
     return this.#pid;
   }
 
-  #stdin = null;
+  #stdin: ReturnType<typeof writableStreamForRid> | null = null;
   get stdin() {
     if (this.#stdin == null) {
       throw new TypeError("Cannot get 'stdin': 'stdin' is not piped");
@@ -289,7 +355,7 @@ class ChildProcess {
     return this.#stdin;
   }
 
-  #stdout = null;
+  #stdout: ReadableStream<Uint8Array> | null = null;
   get stdout() {
     if (this.#stdout == null) {
       throw new TypeError("Cannot get 'stdout': 'stdout' is not piped");
@@ -297,7 +363,7 @@ class ChildProcess {
     return this.#stdout;
   }
 
-  #stderr = null;
+  #stderr: ReadableStream<Uint8Array> | null = null;
   get stderr() {
     if (this.#stderr == null) {
       throw new TypeError("Cannot get 'stderr': 'stderr' is not piped");
@@ -305,7 +371,7 @@ class ChildProcess {
     return this.#stderr;
   }
 
-  constructor(key = null, {
+  constructor(key: unknown = null, {
     signal,
     rid,
     pid,
@@ -313,7 +379,7 @@ class ChildProcess {
     stdoutRid,
     stderrRid,
     extraPipeRids,
-  } = null) {
+  }: ChildResource = null as unknown as ChildResource) {
     if (key !== illegalConstructorKey) {
       throw new TypeError("Illegal constructor");
     }
@@ -353,14 +419,14 @@ class ChildProcess {
     signal?.[abortSignal.add](onAbort);
     const waitPromise = op_spawn_wait(this.#rid);
     this.#waitPromise = waitPromise;
-    this.#status = PromisePrototypeThen(waitPromise, (res) => {
+    this.#status = PromisePrototypeThen(waitPromise, (res: ChildStatus) => {
       signal?.[abortSignal.remove](onAbort);
       this.#waitComplete = true;
       return res;
-    });
+    }) as Promise<ChildStatus>;
   }
 
-  #status;
+  #status: Promise<ChildStatus>;
   get status() {
     return this.#status;
   }
@@ -402,7 +468,7 @@ class ChildProcess {
     };
   }
 
-  kill(signo = "SIGTERM") {
+  kill(signo: string = "SIGTERM") {
     if (this.#waitComplete) {
       throw new TypeError("Child process has already terminated");
     }
@@ -438,7 +504,7 @@ class ChildProcess {
 }
 
 class ReadableStreamWithCollectors extends ReadableStream {
-  constructor(underlyingSource = undefined, strategy = undefined) {
+  constructor(underlyingSource: any = undefined, strategy: any = undefined) {
     super(underlyingSource, strategy);
   }
 
@@ -463,7 +529,7 @@ class ReadableStreamWithCollectors extends ReadableStream {
   }
 }
 
-function spawnInner(command, {
+function spawnInner(command: string | URL, {
   args = [],
   cwd = undefined,
   clearEnv = false,
@@ -475,7 +541,7 @@ function spawnInner(command, {
   stdout = "piped",
   stderr = "piped",
   windowsRawArguments = false,
-} = EMPTY_OPTIONS) {
+}: SpawnOptions = EMPTY_OPTIONS) {
   if (stdin === "piped") {
     throw new TypeError(
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
@@ -488,7 +554,7 @@ function spawnInner(command, {
   const child = op_spawn_child({
     cmd: pathFromURL(command),
     args: ArrayPrototypeMap(args, String),
-    cwd: pathFromURL(cwd),
+    cwd: cwd === undefined ? undefined : pathFromURL(cwd),
     clearEnv,
     env: ObjectEntries(env),
     uid,
@@ -528,7 +594,7 @@ function spawnInner(command, {
     ]),
     ({ 0: status, 1: stdout, 2: stderr }) => {
       if (onAbort !== null) {
-        signal[abortSignal.remove](onAbort);
+        signal?.[abortSignal.remove](onAbort);
       }
       return {
         success: status.success,
@@ -551,7 +617,7 @@ function spawnInner(command, {
   );
 }
 
-function spawnSyncInner(command, {
+function spawnSyncInner(command: string | URL, {
   args = [],
   cwd = undefined,
   clearEnv = false,
@@ -565,7 +631,7 @@ function spawnSyncInner(command, {
   [kInputOption]: input,
   [kTimeoutOption]: timeout,
   [kKillSignalOption]: killSignal,
-} = EMPTY_OPTIONS) {
+}: SpawnOptions = EMPTY_OPTIONS) {
   if (stdin === "piped") {
     throw new TypeError(
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
@@ -574,7 +640,7 @@ function spawnSyncInner(command, {
   const spawnArgs: any = {
     cmd: pathFromURL(command),
     args: ArrayPrototypeMap(args, String),
-    cwd: pathFromURL(cwd),
+    cwd: cwd === undefined ? undefined : pathFromURL(cwd),
     clearEnv,
     env: ObjectEntries(env),
     uid,
@@ -615,10 +681,10 @@ function spawnSyncInner(command, {
 }
 
 class Command {
-  #command;
-  #options;
+  #command: string | URL;
+  #options: SpawnOptions | undefined;
 
-  constructor(command, options) {
+  constructor(command: string | URL, options?: SpawnOptions) {
     this.#command = command;
     this.#options = options;
   }
@@ -653,7 +719,11 @@ class Command {
   }
 }
 
-function spawn(command, argsOrOptions, maybeOptions) {
+function spawn(
+  command: string | URL,
+  argsOrOptions?: string[] | SpawnOptions,
+  maybeOptions?: SpawnOptions,
+) {
   if (ArrayIsArray(argsOrOptions)) {
     const options = maybeOptions ?? {};
     if (options.args !== undefined) {
@@ -666,7 +736,11 @@ function spawn(command, argsOrOptions, maybeOptions) {
   return new Command(command, argsOrOptions).spawn();
 }
 
-function spawnAndWait(command, argsOrOptions, maybeOptions) {
+function spawnAndWait(
+  command: string | URL,
+  argsOrOptions?: string[] | SpawnOptions,
+  maybeOptions?: SpawnOptions,
+) {
   if (ArrayIsArray(argsOrOptions)) {
     const options = maybeOptions ?? {};
     if (options.args !== undefined) {
@@ -679,7 +753,11 @@ function spawnAndWait(command, argsOrOptions, maybeOptions) {
   return new Command(command, argsOrOptions).output();
 }
 
-function spawnAndWaitSync(command, argsOrOptions, maybeOptions) {
+function spawnAndWaitSync(
+  command: string | URL,
+  argsOrOptions?: string[] | SpawnOptions,
+  maybeOptions?: SpawnOptions,
+) {
   if (ArrayIsArray(argsOrOptions)) {
     const options = maybeOptions ?? {};
     if (options.args !== undefined) {

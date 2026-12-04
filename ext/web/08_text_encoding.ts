@@ -42,7 +42,23 @@ const {
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
+interface TextDecoderOptions {
+  fatal?: boolean;
+  ignoreBOM?: boolean;
+}
+
+interface TextDecodeOptions {
+  stream?: boolean;
+}
+
+interface StreamController<T> {
+  enqueue(chunk: T): void;
+}
+
+type CustomInspect = (value: unknown, options: unknown) => string;
+
 class TextDecoder {
+  declare [webidl.brand]: typeof webidl.brand;
   /** @type {string} */
   #encoding;
   /** @type {boolean} */
@@ -59,10 +75,13 @@ class TextDecoder {
    * @param {string} label
    * @param {TextDecoderOptions} options
    */
-  constructor(label = "utf-8", options = undefined) {
+  constructor(
+    label = "utf-8",
+    options: TextDecoderOptions | undefined = undefined,
+  ) {
     const prefix = "Failed to construct 'TextDecoder'";
     label = webidl.converters.DOMString(label, prefix, "Argument 1");
-    options = webidl.converters.TextDecoderOptions(
+    const converted = webidl.converters.TextDecoderOptions(
       options,
       prefix,
       "Argument 2",
@@ -89,9 +108,9 @@ class TextDecoder {
       }
     }
     this.#encoding = encoding;
-    this.#fatal = options.fatal;
-    this.#ignoreBOM = options.ignoreBOM;
-    this.#utf8SinglePass = encoding === "utf-8" && !options.fatal;
+    this.#fatal = converted.fatal;
+    this.#ignoreBOM = converted.ignoreBOM;
+    this.#utf8SinglePass = encoding === "utf-8" && !converted.fatal;
     this[webidl.brand] = webidl.brand;
   }
 
@@ -117,7 +136,10 @@ class TextDecoder {
    * @param {BufferSource} [input]
    * @param {TextDecodeOptions} options
    */
-  decode(input = new Uint8Array(), options = undefined) {
+  decode(
+    input: Uint8Array = new Uint8Array(),
+    options: TextDecodeOptions | undefined = undefined,
+  ) {
     webidl.assertBranded(this, TextDecoderPrototype);
     // Hyper-fast path: handles the dominant case of
     // `new TextDecoder().decode(bytes)` on a regular (non-SAB) Uint8Array.
@@ -147,12 +169,12 @@ class TextDecoder {
     let stream = false;
     if (options !== undefined) {
       const prefix = "Failed to execute 'decode' on 'TextDecoder'";
-      options = webidl.converters.TextDecodeOptions(
+      const converted = webidl.converters.TextDecodeOptions(
         options,
         prefix,
         "Argument 2",
       );
-      stream = options.stream;
+      stream = converted.stream;
     }
 
     if (stream && input.length === 0) {
@@ -254,7 +276,10 @@ class TextDecoder {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: CustomInspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -274,6 +299,7 @@ webidl.configureInterface(TextDecoder);
 const TextDecoderPrototype = TextDecoder.prototype;
 
 class TextEncoder {
+  declare [webidl.brand]: typeof webidl.brand;
   constructor() {
     this[webidl.brand] = webidl.brand;
   }
@@ -306,7 +332,7 @@ class TextEncoder {
    * @param {Uint8Array} destination
    * @returns {TextEncoderEncodeIntoResult}
    */
-  encodeInto(source, destination) {
+  encodeInto(source: string, destination: Uint8Array) {
     webidl.assertBranded(this, TextEncoderPrototype);
     // Fast path: source is already a string and destination is already a
     // regular Uint8Array. Skips the DOMString and Uint8Array WebIDL converters
@@ -343,7 +369,10 @@ class TextEncoder {
     };
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: CustomInspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -365,6 +394,7 @@ webidl.configureInterface(TextEncoder);
 const TextEncoderPrototype = TextEncoder.prototype;
 
 class TextDecoderStream {
+  declare [webidl.brand]: typeof webidl.brand;
   /** @type {TextDecoder} */
   #decoder;
   /** @type {TransformStream<BufferSource, string>} */
@@ -374,31 +404,34 @@ class TextDecoderStream {
    * @param {string} label
    * @param {TextDecoderOptions} options
    */
-  constructor(label = "utf-8", options = undefined) {
+  constructor(
+    label = "utf-8",
+    options: TextDecoderOptions | undefined = undefined,
+  ) {
     const prefix = "Failed to construct 'TextDecoderStream'";
     label = webidl.converters.DOMString(label, prefix, "Argument 1");
-    options = webidl.converters.TextDecoderOptions(
+    const converted = webidl.converters.TextDecoderOptions(
       options,
       prefix,
       "Argument 2",
     );
-    this.#decoder = new TextDecoder(label, options);
+    this.#decoder = new TextDecoder(label, converted);
     this.#transform = new TransformStream({
       // The transform and flush functions need access to TextDecoderStream's
       // `this`, so they are defined as functions rather than methods.
       // Synchronous transform: the TransformStream fast path resolves the write
       // without a per-chunk promise or microtask hop when transform() returns
       // undefined. Throws propagate to the stream via transformAlgorithm.
-      transform: (chunk, controller) => {
-        chunk = webidl.converters.BufferSource(chunk, prefix, "chunk", {
+      transform: (chunk: unknown, controller: StreamController<string>) => {
+        const buffer = webidl.converters.BufferSource(chunk, prefix, "chunk", {
           allowShared: true,
         });
-        const decoded = this.#decoder.decode(chunk, { stream: true });
+        const decoded = this.#decoder.decode(buffer, { stream: true });
         if (decoded) {
           controller.enqueue(decoded);
         }
       },
-      flush: (controller) => {
+      flush: (controller: StreamController<string>) => {
         try {
           const final = this.#decoder.decode();
           if (final) {
@@ -409,9 +442,9 @@ class TextDecoderStream {
           return PromiseReject(err);
         }
       },
-      cancel: (_reason) => {
+      cancel: (_reason: unknown) => {
         try {
-          const _ = this.#decoder.decode();
+          this.#decoder.decode();
           return PromiseResolve();
         } catch (err) {
           return PromiseReject(err);
@@ -451,7 +484,10 @@ class TextDecoderStream {
     return this.#transform.writable;
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: CustomInspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -476,8 +512,9 @@ webidl.configureInterface(TextDecoderStream);
 const TextDecoderStreamPrototype = TextDecoderStream.prototype;
 
 class TextEncoderStream {
+  declare [webidl.brand]: typeof webidl.brand;
   /** @type {string | null} */
-  #pendingHighSurrogate = null;
+  #pendingHighSurrogate: string | null = null;
   /** @type {TransformStream<string, Uint8Array>} */
   #transform;
 
@@ -488,7 +525,7 @@ class TextEncoderStream {
       // Synchronous transform: the TransformStream fast path resolves the write
       // without a per-chunk promise or microtask hop when transform() returns
       // undefined. Throws propagate to the stream via transformAlgorithm.
-      transform: (chunk, controller) => {
+      transform: (chunk: string, controller: StreamController<Uint8Array>) => {
         chunk = webidl.converters.DOMString(chunk);
         if (chunk === "") {
           return;
@@ -510,7 +547,7 @@ class TextEncoderStream {
           controller.enqueue(core.encode(chunk));
         }
       },
-      flush: (controller) => {
+      flush: (controller: StreamController<Uint8Array>) => {
         try {
           if (this.#pendingHighSurrogate !== null) {
             controller.enqueue(new Uint8Array([0xEF, 0xBF, 0xBD]));
@@ -542,7 +579,10 @@ class TextEncoderStream {
     return this.#transform.writable;
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: CustomInspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -593,7 +633,7 @@ webidl.converters.TextDecodeOptions = webidl.createDictionaryConverter(
 /**
  * @param {Uint8Array} bytes
  */
-function decode(bytes, encoding) {
+function decode(bytes: Uint8Array, encoding: string) {
   const BOMEncoding = BOMSniff(bytes);
   if (BOMEncoding !== null) {
     encoding = BOMEncoding;
@@ -606,7 +646,7 @@ function decode(bytes, encoding) {
 /**
  * @param {Uint8Array} bytes
  */
-function BOMSniff(bytes) {
+function BOMSniff(bytes: Uint8Array) {
   if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
     return "UTF-8";
   }

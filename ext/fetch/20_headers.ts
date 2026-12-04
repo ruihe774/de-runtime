@@ -4,6 +4,7 @@
 
 import { core, primordials } from "ext:core/mod.js";
 const {
+  ObjectCreate,
   ArrayFrom,
   ArrayIsArray,
   ArrayPrototypePush,
@@ -34,15 +35,55 @@ import {
   httpTrim,
 } from "ext:deno_web/00_infra.js";
 
-const _headerList = Symbol("header list");
-const _lowerNames = Symbol("lowercase header names");
-const _iterableHeaders = Symbol("iterable headers");
-const _iterableHeadersCache = Symbol("iterable headers cache");
-const _guard = Symbol("guard");
-const _headerListGetter = Symbol("header list getter");
-const _headerGet = Symbol("header get");
-const _headerTarget = Symbol("header target");
-const _brand = webidl.brand;
+declare const customInspectSym: unique symbol;
+declare const _headerListSym: unique symbol;
+const _headerList: typeof _headerListSym = Symbol(
+  "header list",
+) as unknown as typeof _headerListSym;
+declare const _lowerNamesSym: unique symbol;
+const _lowerNames: typeof _lowerNamesSym = Symbol(
+  "lowercase header names",
+) as unknown as typeof _lowerNamesSym;
+declare const _iterableHeadersSym: unique symbol;
+const _iterableHeaders: typeof _iterableHeadersSym = Symbol(
+  "iterable headers",
+) as unknown as typeof _iterableHeadersSym;
+declare const _iterableHeadersCacheSym: unique symbol;
+const _iterableHeadersCache: typeof _iterableHeadersCacheSym = Symbol(
+  "iterable headers cache",
+) as unknown as typeof _iterableHeadersCacheSym;
+declare const _guardSym: unique symbol;
+const _guard: typeof _guardSym = Symbol("guard") as unknown as typeof _guardSym;
+declare const _headerListGetterSym: unique symbol;
+const _headerListGetter: typeof _headerListGetterSym = Symbol(
+  "header list getter",
+) as unknown as typeof _headerListGetterSym;
+declare const _headerGetSym: unique symbol;
+const _headerGet: typeof _headerGetSym = Symbol(
+  "header get",
+) as unknown as typeof _headerGetSym;
+declare const _headerTargetSym: unique symbol;
+const _headerTarget: typeof _headerTargetSym = Symbol(
+  "header target",
+) as unknown as typeof _headerTargetSym;
+const _brand: typeof webidl.brand = webidl.brand;
+const _customInspect: typeof customInspectSym = SymbolFor(
+  "Deno.privateCustomInspect",
+) as unknown as typeof customInspectSym;
+
+type Header = [string, string];
+type HeaderList = Header[];
+type HeadersGuard =
+  | "immutable"
+  | "request"
+  | "request-no-cors"
+  | "response"
+  | "none";
+interface HeaderTarget {
+  header(name: string): string | null;
+  headerList: HeaderList;
+}
+
 const webidlConverterByteString = webidl.converters.ByteString;
 const webidlConverterSequenceByteString =
   webidl.converters["sequence<ByteString>"];
@@ -59,13 +100,13 @@ const webidlConverterSequenceByteString =
  * directly and pushes to both arrays in lockstep, so its mutation no longer
  * relies on the length-divergence rebuild.
  */
-function ensureLowerNames(headers) {
+function ensureLowerNames(headers: Headers): string[] {
   let lower = headers[_lowerNames];
   const list = headerListFromHeaders(headers);
   if (lower === null || lower.length !== list.length) {
     lower = [];
     for (let i = 0; i < list.length; i++) {
-      lower[i] = byteLowerCase(list[i][0]);
+      lower[i] = byteLowerCase(list[i]![0]);
     }
     headers[_lowerNames] = lower;
   }
@@ -86,7 +127,7 @@ function ensureLowerNames(headers) {
  * @param {string} potentialValue
  * @returns {string}
  */
-function normalizeHeaderValue(potentialValue) {
+function normalizeHeaderValue(potentialValue: string): string {
   return httpTrim(potentialValue);
 }
 
@@ -94,28 +135,31 @@ function normalizeHeaderValue(potentialValue) {
  * @param {Headers} headers
  * @param {HeadersInit} object
  */
-function fillHeaders(headers, object) {
+function fillHeaders(
+  headers: Headers,
+  object: string[][] | Record<string, string>,
+) {
   if (ArrayIsArray(object)) {
     for (let i = 0; i < object.length; ++i) {
-      const header = object[i];
+      const header = object[i]!;
       if (header.length !== 2) {
         throw new TypeError(
           `Invalid header: length must be 2, but is ${header.length}`,
         );
       }
-      appendHeader(headers, header[0], header[1]);
+      appendHeader(headers, header[0]!, header[1]!);
     }
   } else {
     for (const key in object) {
       if (!ObjectHasOwn(object, key)) {
         continue;
       }
-      appendHeader(headers, key, object[key]);
+      appendHeader(headers, key, object[key]!);
     }
   }
 }
 
-function checkForInvalidValueChars(value) {
+function checkForInvalidValueChars(value: string) {
   for (let i = 0; i < value.length; i++) {
     const c = StringPrototypeCharCodeAt(value, i);
 
@@ -127,7 +171,7 @@ function checkForInvalidValueChars(value) {
   return true;
 }
 
-function isByteString(value) {
+function isByteString(value: string) {
   for (let i = 0; i < value.length; i++) {
     if (StringPrototypeCharCodeAt(value, i) > 0xff) {
       return false;
@@ -136,10 +180,10 @@ function isByteString(value) {
   return true;
 }
 
-let HEADER_NAME_CACHE = { __proto__: null };
+let HEADER_NAME_CACHE: Record<string, boolean> = ObjectCreate(null);
 let HEADER_CACHE_SIZE = 0;
 const HEADER_NAME_CACHE_SIZE_BOUNDARY = 4096;
-function checkHeaderNameForHttpTokenCodePoint(name) {
+function checkHeaderNameForHttpTokenCodePoint(name: string) {
   const fromCache = HEADER_NAME_CACHE[name];
   if (fromCache !== undefined) {
     return fromCache;
@@ -148,7 +192,7 @@ function checkHeaderNameForHttpTokenCodePoint(name) {
   const valid = RegExpPrototypeTest(HTTP_TOKEN_CODE_POINT_RE, name);
 
   if (HEADER_CACHE_SIZE > HEADER_NAME_CACHE_SIZE_BOUNDARY) {
-    HEADER_NAME_CACHE = { __proto__: null };
+    HEADER_NAME_CACHE = ObjectCreate(null);
     HEADER_CACHE_SIZE = 0;
   }
   HEADER_CACHE_SIZE++;
@@ -163,7 +207,7 @@ function checkHeaderNameForHttpTokenCodePoint(name) {
  * @param {string} name
  * @param {string} value
  */
-function appendHeader(headers, name, value) {
+function appendHeader(headers: Headers, name: string, value: string) {
   // 1.
   value = normalizeHeaderValue(value);
 
@@ -186,7 +230,7 @@ function appendHeader(headers, name, value) {
   const lowercaseName = byteLowerCase(name);
   for (let i = 0; i < lowerNames.length; i++) {
     if (lowerNames[i] === lowercaseName) {
-      name = list[i][0];
+      name = list[i]![0];
       break;
     }
   }
@@ -194,7 +238,7 @@ function appendHeader(headers, name, value) {
   ArrayPrototypePush(lowerNames, lowercaseName);
 }
 
-function appendHeaderToList(list, name, value) {
+function appendHeaderToList(list: HeaderList, name: string, value: string) {
   value = normalizeHeaderValue(value);
   if (!checkHeaderNameForHttpTokenCodePoint(name)) {
     throw new TypeError(`Invalid header name: "${name}"`);
@@ -206,8 +250,8 @@ function appendHeaderToList(list, name, value) {
   if (list.length !== 0) {
     const lowercaseName = byteLowerCase(name);
     for (let i = 0; i < list.length; i++) {
-      if (byteLowerCase(list[i][0]) === lowercaseName) {
-        name = list[i][0];
+      if (byteLowerCase(list[i]![0]) === lowercaseName) {
+        name = list[i]![0];
         break;
       }
     }
@@ -217,7 +261,13 @@ function appendHeaderToList(list, name, value) {
 
 // Used by constructors to initialize a fresh list. This intentionally appends
 // directly to `list`; callers must not use it to mutate guarded Headers.
-function fillHeaderList(list, object, prefix, context, opts?) {
+function fillHeaderList(
+  list: HeaderList,
+  object: any,
+  prefix: string,
+  context: string,
+  opts?: unknown,
+) {
   // Fast path: initializing from an existing `Headers` object, e.g.
   // `new Response(body, otherResponse)` / `new Request(input, { headers })` /
   // `new Headers(headers)`. This is extremely common (frameworks reconstruct
@@ -234,7 +284,7 @@ function fillHeaderList(list, object, prefix, context, opts?) {
     // revalidation and casing dedup.
     const entries = object[_iterableHeaders];
     for (let i = 0; i < entries.length; ++i) {
-      const entry = entries[i];
+      const entry = entries[i]!;
       ArrayPrototypePush(list, [entry[0], entry[1]]);
     }
     return;
@@ -291,12 +341,12 @@ function fillHeaderList(list, object, prefix, context, opts?) {
  * @param {HeaderList} list
  * @param {string} name
  */
-function getHeader(list, name) {
+function getHeader(list: HeaderList, name: string): string | null {
   const lowercaseName = byteLowerCase(name);
-  let value = null;
+  let value: string | null = null;
   for (let i = 0; i < list.length; i++) {
-    if (byteLowerCase(list[i][0]) === lowercaseName) {
-      value = value === null ? list[i][1] : value + "\x2C\x20" + list[i][1];
+    if (byteLowerCase(list[i]![0]) === lowercaseName) {
+      value = value === null ? list[i]![1] : value + "\x2C\x20" + list[i]![1];
     }
   }
   return value;
@@ -308,19 +358,19 @@ function getHeader(list, name) {
  * @param {string} name
  * @returns {string[] | null}
  */
-function getDecodeSplitHeader(list, name) {
+function getDecodeSplitHeader(list: HeaderList, name: string): string[] | null {
   const initialValue = getHeader(list, name);
   if (initialValue === null) return null;
   const input = initialValue;
   let position = 0;
-  const values = [];
+  const values: string[] = [];
   let value = "";
   while (position < initialValue.length) {
     // 7.1. collect up to " or ,
     const res = collectSequenceOfCodepoints(
       initialValue,
       position,
-      (c) => c !== "\u0022" && c !== "\u002C",
+      (c: string) => c !== "\u0022" && c !== "\u002C",
     );
     value += res.result;
     position = res.position;
@@ -350,16 +400,16 @@ function getDecodeSplitHeader(list, name) {
 
 class Headers {
   /** @type {HeaderList} */
-  [_headerList] = [];
-  /** @type {string[] | null} parallel to _headerList, lazily populated */
-  [_lowerNames] = null;
-  [_headerListGetter] = null;
-  [_headerGet] = null;
-  [_headerTarget] = null;
-  /** @type {"immutable" | "request" | "request-no-cors" | "response" | "none"} */
-  [_guard];
+  [_headerList]: HeaderList | null = [];
+  /** parallel to _headerList, lazily populated */
+  [_lowerNames]: string[] | null = null;
+  [_headerListGetter]: (() => HeaderList) | null = null;
+  [_headerGet]: ((name: string) => string | null) | null = null;
+  [_headerTarget]: HeaderTarget | null = null;
+  [_guard]!: HeadersGuard;
+  declare [_iterableHeadersCache]: Header[] | undefined;
 
-  get [_iterableHeaders]() {
+  get [_iterableHeaders](): Header[] {
     const list = headerListFromHeaders(this);
 
     if (
@@ -371,10 +421,10 @@ class Headers {
 
     // The order of steps are not similar to the ones suggested by the
     // spec but produce the same result.
-    const seenHeaders = { __proto__: null };
-    const entries = [];
+    const seenHeaders: Record<string, number> = ObjectCreate(null);
+    const entries: Header[] = [];
     for (let i = 0; i < list.length; ++i) {
-      const entry = list[i];
+      const entry = list[i]!;
       const name = byteLowerCase(entry[0]);
       const value = entry[1];
       if (value === null) throw new TypeError("Unreachable");
@@ -391,8 +441,8 @@ class Headers {
         // instead gradually combines them as they are found.
         const seenHeaderIndex = seenHeaders[name];
         if (seenHeaderIndex !== undefined) {
-          const entryValue = entries[seenHeaderIndex][1];
-          entries[seenHeaderIndex][1] = entryValue.length > 0
+          const entryValue = entries[seenHeaderIndex]![1];
+          entries[seenHeaderIndex]![1] = entryValue.length > 0
             ? entryValue + "\x2C\x20" + value
             : value;
         } else {
@@ -404,7 +454,7 @@ class Headers {
 
     ArrayPrototypeSort(
       entries,
-      (a, b) => {
+      (a: Header, b: Header) => {
         const akey = a[0];
         const bkey = b[0];
         if (akey > bkey) return 1;
@@ -419,9 +469,9 @@ class Headers {
   }
 
   /** @param {HeadersInit} [init] */
-  constructor(init = undefined) {
+  constructor(init: any = undefined) {
     if (init === _brand) {
-      this[_brand] = _brand;
+      (this as Record<symbol, unknown>)[webidl.brand] = _brand;
       return;
     }
 
@@ -430,7 +480,7 @@ class Headers {
       init = webidl.converters["HeadersInit"](init, prefix, "Argument 1");
     }
 
-    this[_brand] = _brand;
+    (this as Record<symbol, unknown>)[webidl.brand] = _brand;
     this[_guard] = "none";
     if (init !== undefined) {
       fillHeaders(this, init);
@@ -441,7 +491,7 @@ class Headers {
    * @param {string} name
    * @param {string} value
    */
-  append(name, value) {
+  append(name: string, value: string) {
     webidl.assertBranded(this, HeadersPrototype);
     const prefix = "Failed to execute 'append' on 'Headers'";
     webidl.requiredArguments(arguments.length, 2, prefix);
@@ -453,7 +503,7 @@ class Headers {
   /**
    * @param {string} name
    */
-  delete(name) {
+  delete(name: string) {
     webidl.assertBranded(this, HeadersPrototype);
     const prefix = "Failed to execute 'delete' on 'Headers'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -472,8 +522,8 @@ class Headers {
     let writeIdx = 0;
     for (let i = 0; i < lowerNames.length; i++) {
       if (lowerNames[i] !== lowercaseName) {
-        list[writeIdx] = list[i];
-        lowerNames[writeIdx] = lowerNames[i];
+        list[writeIdx] = list[i]!;
+        lowerNames[writeIdx] = lowerNames[i]!;
         writeIdx++;
       }
     }
@@ -486,7 +536,7 @@ class Headers {
   /**
    * @param {string} name
    */
-  get(name) {
+  get(name: string) {
     webidl.assertBranded(this, HeadersPrototype);
     const prefix = "Failed to execute 'get' on 'Headers'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -526,10 +576,10 @@ class Headers {
     // skips the intermediate entries array and the trailing join.
     const lowerNames = ensureLowerNames(this);
     const lowercaseName = byteLowerCase(name);
-    let value = null;
+    let value: string | null = null;
     for (let i = 0; i < lowerNames.length; i++) {
       if (lowerNames[i] === lowercaseName) {
-        value = value === null ? list[i][1] : value + "\x2C\x20" + list[i][1];
+        value = value === null ? list[i]![1] : value + "\x2C\x20" + list[i]![1];
       }
     }
     return value;
@@ -540,10 +590,10 @@ class Headers {
     const list = headerListFromHeaders(this);
     const lowerNames = ensureLowerNames(this);
 
-    const entries = [];
+    const entries: string[] = [];
     for (let i = 0; i < lowerNames.length; i++) {
       if (lowerNames[i] === "set-cookie") {
-        ArrayPrototypePush(entries, list[i][1]);
+        ArrayPrototypePush(entries, list[i]![1]);
       }
     }
 
@@ -553,7 +603,7 @@ class Headers {
   /**
    * @param {string} name
    */
-  has(name) {
+  has(name: string) {
     webidl.assertBranded(this, HeadersPrototype);
     const prefix = "Failed to execute 'has' on 'Headers'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -577,7 +627,7 @@ class Headers {
    * @param {string} name
    * @param {string} value
    */
-  set(name, value) {
+  set(name: string, value: string) {
     webidl.assertBranded(this, HeadersPrototype);
     const prefix = "Failed to execute 'set' on 'Headers'";
     webidl.requiredArguments(arguments.length, 2, prefix);
@@ -606,16 +656,16 @@ class Headers {
     for (let i = 0; i < lowerNames.length; i++) {
       if (lowerNames[i] === lowercaseName) {
         if (!added) {
-          const entry = list[i];
+          const entry = list[i]!;
           entry[1] = value;
           list[writeIdx] = entry;
-          lowerNames[writeIdx] = lowerNames[i];
+          lowerNames[writeIdx] = lowerNames[i]!;
           writeIdx++;
           added = true;
         }
       } else {
-        list[writeIdx] = list[i];
-        lowerNames[writeIdx] = lowerNames[i];
+        list[writeIdx] = list[i]!;
+        lowerNames[writeIdx] = lowerNames[i]!;
         writeIdx++;
       }
     }
@@ -628,10 +678,15 @@ class Headers {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [_customInspect](
+    inspect: (value: unknown, options: unknown) => unknown,
+    inspectOptions: unknown,
+  ) {
     if (ObjectPrototypeIsPrototypeOf(HeadersPrototype, this)) {
-      const headers = {};
-      for (const entry of new SafeArrayIterator(ArrayFrom(this as any))) {
+      const headers: Record<string, string> = {};
+      for (
+        const entry of new SafeArrayIterator(ArrayFrom(this as any) as Header[])
+      ) {
         const name = entry[0];
         let value = entry[1];
         if (ObjectHasOwn(headers, name)) {
@@ -658,7 +713,12 @@ webidl.configureInterface(Headers);
 const HeadersPrototype = Headers.prototype;
 markNotSerializable(HeadersPrototype);
 
-webidl.converters["HeadersInit"] = (V, prefix, context, opts) => {
+webidl.converters["HeadersInit"] = (
+  V: any,
+  prefix: string,
+  context: string,
+  opts: unknown,
+) => {
   // Union for (sequence<sequence<ByteString>> or record<ByteString, ByteString>)
   if (webidl.type(V) === "Object" && V !== null) {
     if (V[SymbolIterator] !== undefined) {
@@ -694,7 +754,7 @@ webidl.converters["Headers"] = webidl.createInterfaceConverter(
  * @param {"immutable" | "request" | "request-no-cors" | "response" | "none"} guard
  * @returns {Headers}
  */
-function headersFromHeaderList(list, guard) {
+function headersFromHeaderList(list: HeaderList, guard: HeadersGuard): Headers {
   const headers = new Headers(_brand);
   headers[_headerList] = list;
   headers[_lowerNames] = null;
@@ -702,7 +762,11 @@ function headersFromHeaderList(list, guard) {
   return headers;
 }
 
-function headersFromHeaderListLazy(headerList, guard, getHeader) {
+function headersFromHeaderListLazy(
+  headerList: () => HeaderList,
+  guard: HeadersGuard,
+  getHeader: (name: string) => string | null,
+): Headers {
   const headers = new Headers(_brand);
   headers[_headerList] = null;
   headers[_lowerNames] = null;
@@ -713,7 +777,10 @@ function headersFromHeaderListLazy(headerList, guard, getHeader) {
   return headers;
 }
 
-function headersFromHeaderListLazyTarget(target, guard) {
+function headersFromHeaderListLazyTarget(
+  target: HeaderTarget,
+  guard: HeadersGuard,
+): Headers {
   const headers = new Headers(_brand);
   headers[_headerList] = null;
   headers[_lowerNames] = null;
@@ -740,11 +807,11 @@ function headersFromHeaderListLazyTarget(target, guard) {
  * @param {Headers} headers
  * @returns {HeaderList}
  */
-function headerListFromHeaders(headers) {
+function headerListFromHeaders(headers: Headers): HeaderList {
   let list = headers[_headerList];
   if (list === null) {
     const target = headers[_headerTarget];
-    list = target === null ? headers[_headerListGetter]() : target.headerList;
+    list = target === null ? headers[_headerListGetter]!() : target.headerList;
     headers[_headerList] = list;
     headers[_lowerNames] = null;
     headers[_headerListGetter] = null;
@@ -758,7 +825,7 @@ function headerListFromHeaders(headers) {
  * @param {Headers} headers
  * @returns {"immutable" | "request" | "request-no-cors" | "response" | "none"}
  */
-function guardFromHeaders(headers) {
+function guardFromHeaders(headers: Headers): HeadersGuard {
   return headers[_guard];
 }
 
@@ -766,7 +833,7 @@ function guardFromHeaders(headers) {
  * @param {Headers} headers
  * @returns {[string, string][]}
  */
-function headersEntries(headers) {
+function headersEntries(headers: Headers): Header[] {
   return headers[_iterableHeaders];
 }
 

@@ -32,7 +32,7 @@ const {
   TypedArrayPrototypeGetSymbolToStringTag,
   Uint8Array,
 } = primordials;
-import { _ws } from "ext:deno_http/02_websocket.ts";
+import { _ws } from "ext:deno_http/02_websocket.js";
 import { InnerBody } from "ext:deno_fetch/22_body.js";
 import { Event } from "ext:deno_web/02_event.js";
 import { BlobPrototype } from "ext:deno_web/09_file.js";
@@ -58,14 +58,11 @@ import {
 
 const connErrorSymbol = Symbol("connError");
 
-/** @type {(self: HttpConn, rid: number) => boolean} */
-let deleteManagedResource;
+let deleteManagedResource: (self: HttpConn, rid: number) => boolean;
 
 class HttpConn {
   #rid = 0;
   #closed = false;
-  #remoteAddr;
-  #localAddr;
 
   // This set holds resource ids of resources
   // that were created during lifecycle of this request.
@@ -74,14 +71,12 @@ class HttpConn {
   #managedResources = new SafeSet();
 
   static {
-    deleteManagedResource = (self, rid) =>
+    deleteManagedResource = (self: HttpConn, rid: number) =>
       SetPrototypeDelete(self.#managedResources, rid);
   }
 
-  constructor(rid, remoteAddr, localAddr) {
+  constructor(rid: number) {
     this.#rid = rid;
-    this.#remoteAddr = remoteAddr;
-    this.#localAddr = localAddr;
   }
 
   /** @returns {number} */
@@ -189,12 +184,12 @@ class HttpConn {
 }
 
 function createRespondWith(
-  httpConn,
-  request,
-  readStreamRid,
-  writeStreamRid,
+  httpConn: any,
+  request: any,
+  readStreamRid: number,
+  writeStreamRid: number,
 ) {
-  return async function respondWith(resp) {
+  return async function respondWith(resp: any) {
     try {
       resp = await resp;
       if (!(ObjectPrototypeIsPrototypeOf(ResponsePrototype, resp))) {
@@ -267,7 +262,7 @@ function createRespondWith(
           wireHeaderList(innerResp),
           isStreamingResponseBody ? null : respBody,
         );
-      } catch (error) {
+      } catch (error: any) {
         const connError = httpConn[connErrorSymbol];
         if (
           ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
@@ -308,7 +303,7 @@ function createRespondWith(
             releaseReadableStreamResourceBacking(respBody, resourceBacking);
             readableStreamClose(respBody); // Release JS lock.
             success = true;
-          } catch (error) {
+          } catch (error: any) {
             const connError = httpConn[connErrorSymbol];
             if (
               ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
@@ -333,7 +328,7 @@ function createRespondWith(
             }
             try {
               await op_http_write(writeStreamRid, value);
-            } catch (error) {
+            } catch (error: any) {
               const connError = httpConn[connErrorSymbol];
               if (
                 ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
@@ -408,9 +403,9 @@ function createRespondWith(
   };
 }
 
-function serveHttp(conn) {
+function serveHttp(conn: any) {
   const rid = op_http_start(conn[internalRidSymbol]);
-  return new HttpConn(rid, conn.remoteAddr, conn.localAddr);
+  return new HttpConn(rid);
 }
 
 export { HttpConn, serveHttp };

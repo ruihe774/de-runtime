@@ -15,11 +15,23 @@ const {
   TypeError,
 } = primordials;
 
+interface HttpClientProxy {
+  url: string;
+  transport?: string;
+  [key: string]: unknown;
+}
+
+interface HttpClientOptions {
+  caCerts?: string[];
+  proxy?: HttpClientProxy;
+  [key: string]: unknown;
+}
+
 /**
  * @param {Deno.CreateHttpClientOptions} options
  * @returns {HttpClient}
  */
-function createHttpClient(options) {
+function createHttpClient(options: HttpClientOptions) {
   // Don't mutate the caller's options object. Historically `caCerts` and
   // `proxy.transport` were written back onto whatever the user passed in,
   // which broke reuse of a single options object across multiple calls
@@ -99,12 +111,12 @@ function createHttpClient(options) {
 }
 
 class HttpClient {
-  #rid;
+  #rid: number;
 
   /**
    * @param {number} rid
    */
-  constructor(rid) {
+  constructor(rid: number) {
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
       enumerable: false,

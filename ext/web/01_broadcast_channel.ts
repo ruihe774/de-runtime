@@ -31,23 +31,33 @@ import {
 import { defer } from "ext:deno_web/02_timers.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
-const _name = Symbol("[[name]]");
-const _closed = Symbol("[[closed]]");
-const _refed = Symbol("[[refed]]");
-const refBroadcastChannel = Symbol("refBroadcastChannel");
+// A destructured primordial `Symbol` yields a plain `symbol`, which would make
+// members named by it symbol index signatures; these keys are unique symbols.
+declare const _nameSym: unique symbol;
+const _name: typeof _nameSym = Symbol("[[name]]") as typeof _nameSym;
+declare const _closedSym: unique symbol;
+const _closed: typeof _closedSym = Symbol("[[closed]]") as typeof _closedSym;
+declare const _refedSym: unique symbol;
+const _refed: typeof _refedSym = Symbol("[[refed]]") as typeof _refedSym;
+const customInspect = SymbolFor("Deno.privateCustomInspect");
+declare const refBroadcastChannelSym: unique symbol;
+const refBroadcastChannel: typeof refBroadcastChannelSym = Symbol(
+  "refBroadcastChannel",
+) as typeof refBroadcastChannelSym;
 
-const channels = [];
-let rid = null;
-let recvPromise = null;
+const channels: BroadcastChannel[] = [];
+let rid: number | null = null;
+let recvPromise: Promise<unknown> | null = null;
 let refedBroadcastChannelsCount = 0;
 
 async function recv() {
   while (channels.length > 0) {
-    recvPromise = op_broadcast_recv(rid);
+    const promise = op_broadcast_recv(rid);
+    recvPromise = promise;
     if (refedBroadcastChannelsCount === 0) {
-      core.unrefOpPromise(recvPromise);
+      core.unrefOpPromise(promise);
     }
-    const message = await recvPromise;
+    const message = await promise;
     recvPromise = null;
 
     if (message === null) {
@@ -61,13 +71,18 @@ async function recv() {
     if (sabId !== 0) op_broadcast_free(sabId);
   }
 
-  core.close(rid);
+  core.close(rid as number);
   rid = null;
 }
 
-function dispatch(source, name, data, sabId) {
+function dispatch(
+  source: BroadcastChannel | null,
+  name: string,
+  data: Uint8Array,
+  sabId: number,
+) {
   for (let i = 0; i < channels.length; ++i) {
-    const channel = channels[i];
+    const channel = channels[i]!;
 
     if (channel === source) continue; // Don't self-send.
     if (channel[_name] !== name) continue;
@@ -100,7 +115,8 @@ function dispatch(source, name, data, sabId) {
   }
 }
 class BroadcastChannel extends EventTarget {
-  [_name];
+  [_name]: string;
+  declare [webidl.brand]: typeof webidl.brand;
   [_closed] = false;
   [_refed] = true;
 
@@ -108,7 +124,7 @@ class BroadcastChannel extends EventTarget {
     return this[_name];
   }
 
-  constructor(name) {
+  constructor(name: string) {
     super();
 
     const prefix = "Failed to construct 'BroadcastChannel'";
@@ -129,7 +145,7 @@ class BroadcastChannel extends EventTarget {
     }
   }
 
-  postMessage(message) {
+  postMessage(message: unknown) {
     webidl.assertBranded(this, BroadcastChannelPrototype);
 
     const prefix = "Failed to execute 'postMessage' on 'BroadcastChannel'";
@@ -162,7 +178,7 @@ class BroadcastChannel extends EventTarget {
     if (sabId !== 0) op_broadcast_free(sabId);
   }
 
-  [refBroadcastChannel](ref) {
+  [refBroadcastChannel](ref: boolean) {
     if (ref && !this[_refed] && !this[_closed]) {
       refedBroadcastChannelsCount++;
       if (refedBroadcastChannelsCount === 1 && recvPromise) {
@@ -199,7 +215,10 @@ class BroadcastChannel extends EventTarget {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [customInspect](
+    inspect: (value: unknown, options: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,

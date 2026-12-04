@@ -1,5 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 import { primordials } from "ext:core/mod.js";
 import { op_now, op_time_origin } from "ext:core/ops";
 const {
@@ -35,21 +37,23 @@ import { EventTarget } from "ext:deno_web/02_event.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 const illegalConstructorKey = Symbol("illegalConstructorKey");
-let performanceEntries = [];
-let timeOrigin;
-const performanceObservers = [];
+type Inspect = (value: unknown, options?: unknown) => string;
+
+let performanceEntries: PerformanceEntry[] = [];
+let timeOrigin: number;
+const performanceObservers: PerformanceObserver[] = [];
 
 const hrU8 = new Uint8Array(8);
 const hr = new Uint32Array(TypedArrayPrototypeGetBuffer(hrU8));
 
 function setTimeOrigin() {
   op_time_origin(hrU8);
-  timeOrigin = hr[0] * 1000 + hr[1] / 1e6;
+  timeOrigin = hr[0]! * 1000 + hr[1]! / 1e6;
 }
 
 function now() {
   op_now(hrU8);
-  return hr[0] * 1000 + hr[1] / 1e6;
+  return hr[0]! * 1000 + hr[1]! / 1e6;
 }
 
 webidl.converters["PerformanceMarkOptions"] = webidl
@@ -68,10 +72,10 @@ webidl.converters["PerformanceMarkOptions"] = webidl
   );
 
 webidl.converters["DOMString or DOMHighResTimeStamp"] = (
-  V,
-  prefix,
-  context,
-  opts,
+  V: any,
+  prefix: string,
+  context: string,
+  opts?: any,
 ) => {
   if (webidl.type(V) === "Number" && V !== null) {
     return webidl.converters.DOMHighResTimeStamp(V, prefix, context, opts);
@@ -103,10 +107,10 @@ webidl.converters["PerformanceMeasureOptions"] = webidl
   );
 
 webidl.converters["DOMString or PerformanceMeasureOptions"] = (
-  V,
-  prefix,
-  context,
-  opts,
+  V: any,
+  prefix: string,
+  context: string,
+  opts?: any,
 ) => {
   if (webidl.type(V) === "Object" && V !== null) {
     return webidl.converters["PerformanceMeasureOptions"](
@@ -120,18 +124,19 @@ webidl.converters["DOMString or PerformanceMeasureOptions"] = (
 };
 
 function findMostRecent(
-  name,
-  type,
-) {
+  name: string,
+  type: string,
+): PerformanceEntry | undefined {
   for (let i = performanceEntries.length - 1; i >= 0; --i) {
-    const entry = performanceEntries[i];
+    const entry = performanceEntries[i]!;
     if (entry.name === name && entry.entryType === type) {
       return entry;
     }
   }
+  return undefined;
 }
 
-function convertMarkToTimestamp(mark) {
+function convertMarkToTimestamp(mark: string | number): number {
   if (typeof mark === "string") {
     const entry = findMostRecent(mark, "mark");
     if (!entry) {
@@ -149,8 +154,8 @@ function convertMarkToTimestamp(mark) {
 }
 
 function filterByNameType(
-  name?,
-  type?,
+  name?: string,
+  type?: string,
 ) {
   return ArrayPrototypeFilter(
     performanceEntries,
@@ -175,6 +180,7 @@ const _duration: typeof _durationSym = Symbol(
   "[[duration]]",
 ) as unknown as typeof _durationSym;
 class PerformanceEntry {
+  declare [webidl.brand]: typeof webidl.brand;
   [_name] = "";
   [_entryType] = "";
   [_startTime] = 0;
@@ -201,21 +207,23 @@ class PerformanceEntry {
   }
 
   constructor(
-    name = null,
-    entryType = null,
-    startTime = null,
-    duration = null,
-    key = undefined,
+    name: string | null = null,
+    entryType: string | null = null,
+    startTime: number | null = null,
+    duration: number | null = null,
+    key: symbol | undefined = undefined,
   ) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
     this[webidl.brand] = webidl.brand;
 
-    this[_name] = name;
-    this[_entryType] = entryType;
-    this[_startTime] = startTime;
-    this[_duration] = duration;
+    // The constructor above throws unless the internal key was passed, and
+    // internal callers always pass real values.
+    this[_name] = name as string;
+    this[_entryType] = entryType as string;
+    this[_startTime] = startTime as number;
+    this[_duration] = duration as number;
   }
 
   toJSON() {
@@ -228,7 +236,10 @@ class PerformanceEntry {
     };
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -250,23 +261,26 @@ class PerformanceEntry {
 webidl.configureInterface(PerformanceEntry);
 const PerformanceEntryPrototype = PerformanceEntry.prototype;
 
-const _detail = Symbol("[[detail]]");
+declare const _detailSym: unique symbol;
+const _detail: typeof _detailSym = Symbol(
+  "[[detail]]",
+) as unknown as typeof _detailSym;
 class PerformanceMark extends PerformanceEntry {
-  [_detail] = null;
+  [_detail]: unknown = null;
 
   get detail() {
     webidl.assertBranded(this, PerformanceMarkPrototype);
     return this[_detail];
   }
 
-  get entryType() {
+  override get entryType() {
     webidl.assertBranded(this, PerformanceMarkPrototype);
     return "mark";
   }
 
   constructor(
-    name,
-    options = undefined,
+    name: string,
+    options: any = undefined,
   ) {
     const prefix = "Failed to construct 'PerformanceMark'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -291,7 +305,7 @@ class PerformanceMark extends PerformanceEntry {
     this[_detail] = structuredClone(detail);
   }
 
-  toJSON() {
+  override toJSON() {
     webidl.assertBranded(this, PerformanceMarkPrototype);
     return {
       name: this.name,
@@ -302,7 +316,10 @@ class PerformanceMark extends PerformanceEntry {
     };
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -322,24 +339,24 @@ class PerformanceMark extends PerformanceEntry {
 webidl.configureInterface(PerformanceMark);
 const PerformanceMarkPrototype = PerformanceMark.prototype;
 class PerformanceMeasure extends PerformanceEntry {
-  [_detail] = null;
+  [_detail]: unknown = null;
 
   get detail() {
     webidl.assertBranded(this, PerformanceMeasurePrototype);
     return this[_detail];
   }
 
-  get entryType() {
+  override get entryType() {
     webidl.assertBranded(this, PerformanceMeasurePrototype);
     return "measure";
   }
 
   constructor(
-    name = null,
-    startTime = null,
-    duration = null,
-    detail = null,
-    key = undefined,
+    name: string | null = null,
+    startTime: number | null = null,
+    duration: number | null = null,
+    detail: unknown = null,
+    key: symbol | undefined = undefined,
   ) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
@@ -350,7 +367,7 @@ class PerformanceMeasure extends PerformanceEntry {
     this[_detail] = structuredClone(detail);
   }
 
-  toJSON() {
+  override toJSON() {
     webidl.assertBranded(this, PerformanceMeasurePrototype);
     return {
       name: this.name,
@@ -361,7 +378,10 @@ class PerformanceMeasure extends PerformanceEntry {
     };
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -384,7 +404,24 @@ class PerformanceMeasure extends PerformanceEntry {
 webidl.configureInterface(PerformanceMeasure);
 const PerformanceMeasurePrototype = PerformanceMeasure.prototype;
 
-function scheduleObserverCallback(observer) {
+declare const _callbackSym: unique symbol;
+const _callback: typeof _callbackSym = Symbol(
+  "[[callback]]",
+) as unknown as typeof _callbackSym;
+declare const _entryTypesSym: unique symbol;
+const _entryTypes: typeof _entryTypesSym = Symbol(
+  "[[entryTypes]]",
+) as unknown as typeof _entryTypesSym;
+declare const _bufferSym: unique symbol;
+const _buffer: typeof _bufferSym = Symbol(
+  "[[buffer]]",
+) as unknown as typeof _bufferSym;
+declare const _scheduledSym: unique symbol;
+const _scheduled: typeof _scheduledSym = Symbol(
+  "[[scheduled]]",
+) as unknown as typeof _scheduledSym;
+
+function scheduleObserverCallback(observer: PerformanceObserver) {
   if (observer[_scheduled]) {
     return;
   }
@@ -398,14 +435,14 @@ function scheduleObserverCallback(observer) {
         entries,
         illegalConstructorKey,
       );
-      observer[_callback](entryList, observer);
+      observer[_callback]!(entryList, observer);
     }
   });
 }
 
-function queuePerformanceEntry(entry) {
+function queuePerformanceEntry(entry: PerformanceEntry) {
   for (let i = 0; i < performanceObservers.length; i++) {
-    const observer = performanceObservers[i];
+    const observer = performanceObservers[i]!;
     if (ArrayPrototypeIncludes(observer[_entryTypes], entry.entryType)) {
       ArrayPrototypePush(observer[_buffer], entry);
       scheduleObserverCallback(observer);
@@ -419,9 +456,13 @@ const _entries: typeof _entriesSym = Symbol(
 ) as unknown as typeof _entriesSym;
 
 class PerformanceObserverEntryList {
-  [_entries] = [];
+  declare [webidl.brand]: typeof webidl.brand;
+  [_entries]: PerformanceEntry[] = [];
 
-  constructor(entries, key = undefined) {
+  constructor(
+    entries: PerformanceEntry[],
+    key: symbol | undefined = undefined,
+  ) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -434,7 +475,7 @@ class PerformanceObserverEntryList {
     return ArrayPrototypeSlice(this[_entries]);
   }
 
-  getEntriesByType(type) {
+  getEntriesByType(type: string) {
     webidl.assertBranded(this, PerformanceObserverEntryListPrototype);
     const prefix =
       "Failed to execute 'getEntriesByType' on 'PerformanceObserverEntryList'";
@@ -446,7 +487,7 @@ class PerformanceObserverEntryList {
     );
   }
 
-  getEntriesByName(name, type = undefined) {
+  getEntriesByName(name: string, type: string | undefined = undefined) {
     webidl.assertBranded(this, PerformanceObserverEntryListPrototype);
     const prefix =
       "Failed to execute 'getEntriesByName' on 'PerformanceObserverEntryList'";
@@ -466,22 +507,24 @@ webidl.configureInterface(PerformanceObserverEntryList);
 const PerformanceObserverEntryListPrototype =
   PerformanceObserverEntryList.prototype;
 
-const _callback = Symbol("[[callback]]");
-const _entryTypes = Symbol("[[entryTypes]]");
-const _buffer = Symbol("[[buffer]]");
-const _scheduled = Symbol("[[scheduled]]");
+type PerformanceObserverCallback = (
+  entries: PerformanceObserverEntryList,
+  observer: PerformanceObserver,
+) => void;
 
 class PerformanceObserver {
+  declare [webidl.brand]: typeof webidl.brand;
+
   static get supportedEntryTypes() {
     return ["mark", "measure"];
   }
 
-  [_callback] = null;
-  [_entryTypes] = [];
-  [_buffer] = [];
+  [_callback]: PerformanceObserverCallback | null = null;
+  [_entryTypes]: string[] = [];
+  [_buffer]: PerformanceEntry[] = [];
   [_scheduled] = false;
 
-  constructor(callback) {
+  constructor(callback: PerformanceObserverCallback) {
     const prefix = "Failed to construct 'PerformanceObserver'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     if (typeof callback !== "function") {
@@ -493,7 +536,7 @@ class PerformanceObserver {
     this[_callback] = callback;
   }
 
-  observe(options = EMPTY_OPTIONS) {
+  observe(options: any = EMPTY_OPTIONS) {
     webidl.assertBranded(this, PerformanceObserverPrototype);
     const prefix = "Failed to execute 'observe' on 'PerformanceObserver'";
 
@@ -517,7 +560,7 @@ class PerformanceObserver {
       );
     }
 
-    let types;
+    let types: string[];
     if (entryTypes !== undefined) {
       if (!ArrayIsArray(entryTypes)) {
         throw new TypeError(`${prefix}: 'entryTypes' must be an array.`);
@@ -552,7 +595,7 @@ class PerformanceObserver {
     if (type !== undefined && options.buffered === true) {
       let appended = false;
       for (let i = 0; i < performanceEntries.length; i++) {
-        const entry = performanceEntries[i];
+        const entry = performanceEntries[i]!;
         if (entry.entryType === type) {
           ArrayPrototypePush(this[_buffer], entry);
           appended = true;
@@ -585,7 +628,9 @@ webidl.configureInterface(PerformanceObserver);
 const PerformanceObserverPrototype = PerformanceObserver.prototype;
 
 class Performance extends EventTarget {
-  constructor(key = null) {
+  declare [webidl.brand]: typeof webidl.brand;
+
+  constructor(key: symbol | null = null) {
     if (key != illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -599,7 +644,7 @@ class Performance extends EventTarget {
     return timeOrigin;
   }
 
-  clearMarks(markName = undefined) {
+  clearMarks(markName: string | undefined = undefined) {
     webidl.assertBranded(this, PerformancePrototype);
     if (markName !== undefined) {
       markName = webidl.converters.DOMString(
@@ -620,7 +665,7 @@ class Performance extends EventTarget {
     }
   }
 
-  clearMeasures(measureName = undefined) {
+  clearMeasures(measureName: string | undefined = undefined) {
     webidl.assertBranded(this, PerformancePrototype);
     if (measureName !== undefined) {
       measureName = webidl.converters.DOMString(
@@ -650,7 +695,7 @@ class Performance extends EventTarget {
     );
   }
 
-  setResourceTimingBufferSize(_maxSize) {
+  setResourceTimingBufferSize(_maxSize: unknown) {
     webidl.assertBranded(this, PerformancePrototype);
     webidl.requiredArguments(
       arguments.length,
@@ -666,8 +711,8 @@ class Performance extends EventTarget {
   }
 
   getEntriesByName(
-    name,
-    type = undefined,
+    name: string,
+    type: string | undefined = undefined,
   ) {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'getEntriesByName' on 'Performance'";
@@ -682,7 +727,7 @@ class Performance extends EventTarget {
     return filterByNameType(name, type);
   }
 
-  getEntriesByType(type) {
+  getEntriesByType(type: string) {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'getEntriesByName' on 'Performance'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -693,8 +738,8 @@ class Performance extends EventTarget {
   }
 
   mark(
-    markName,
-    markOptions = undefined,
+    markName: string,
+    markOptions: any = undefined,
   ) {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'mark' on 'Performance'";
@@ -718,9 +763,9 @@ class Performance extends EventTarget {
   }
 
   measure(
-    measureName,
-    startOrMeasureOptions = EMPTY_OPTIONS,
-    endMark = undefined,
+    measureName: string,
+    startOrMeasureOptions: any = EMPTY_OPTIONS,
+    endMark: string | undefined = undefined,
   ) {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'measure' on 'Performance'";
@@ -760,7 +805,7 @@ class Performance extends EventTarget {
         );
       }
     }
-    let endTime;
+    let endTime: number;
     if (endMark) {
       endTime = convertMarkToTimestamp(endMark);
     } else if (
@@ -779,7 +824,7 @@ class Performance extends EventTarget {
     } else {
       endTime = now();
     }
-    let startTime;
+    let startTime: number;
     if (
       typeof startOrMeasureOptions === "object" &&
       ReflectHas(startOrMeasureOptions, "start")
@@ -824,7 +869,10 @@ class Performance extends EventTarget {
     };
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,

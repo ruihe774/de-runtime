@@ -35,11 +35,13 @@ import {
   getDecodeSplitHeader,
   guardFromHeaders,
   headerListFromHeaders,
+  type Headers,
   headersFromHeaderList,
   headersFromHeaderListLazyTarget,
 } from "ext:deno_fetch/20_headers.js";
 import { HttpClientPrototype } from "ext:deno_fetch/22_http_client.js";
 import {
+  type AbortSignal,
   createDependentAbortSignal,
   newSignal,
   signalAbort,
@@ -48,27 +50,26 @@ import { DOMException } from "ext:deno_web/01_dom_exception.js";
 import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 const { internalRidSymbol } = core;
 
-const _request = Symbol("request");
-const _headers = Symbol("headers");
-const _getHeaders = Symbol("get headers");
-const _headersCache = Symbol("headers cache");
-const _headersGuard = Symbol("headers guard");
-const _signal = Symbol("signal");
-const _signalCache = Symbol("signalCache");
-const _mimeType = Symbol("mime type");
-const _body = Symbol("body");
-const _url = Symbol("url");
-const _method = Symbol("method");
-const _brand = webidl.brand;
+const _request: unique symbol = Symbol("request") as any;
+const _headers: unique symbol = Symbol("headers") as any;
+const _getHeaders: unique symbol = Symbol("get headers") as any;
+const _headersCache: unique symbol = Symbol("headers cache") as any;
+const _headersGuard: unique symbol = Symbol("headers guard") as any;
+const _signal: unique symbol = Symbol("signal") as any;
+const _signalCache: unique symbol = Symbol("signalCache") as any;
+const _mimeType: unique symbol = Symbol("mime type") as any;
+const _body: unique symbol = Symbol("body") as any;
+const _url: unique symbol = Symbol("url") as any;
+const _method: unique symbol = Symbol("method") as any;
+const _brand: unique symbol = webidl.brand as any;
 
-/**
- * @param {(() => string)[]} urlList
- * @param {string[]} urlListProcessed
- */
-function processUrlList(urlList, urlListProcessed) {
+function processUrlList(
+  urlList: (() => string)[],
+  urlListProcessed: string[],
+): string[] {
   for (let i = 0; i < urlList.length; i++) {
     if (urlListProcessed[i] === undefined) {
-      urlListProcessed[i] = urlList[i]();
+      urlListProcessed[i] = urlList[i]!();
     }
   }
   return urlListProcessed;
@@ -80,38 +81,56 @@ function processUrlList(urlList, urlListProcessed) {
  * them away from the spec default. Leaving them off the object literal keeps
  * the V8 hidden class for `Deno.serve()`-created requests unchanged. The
  * getters substitute the spec defaults when a field is missing.
- *
- * @typedef InnerRequest
- * @property {() => string} method
- * @property {() => string} url
- * @property {() => string} currentUrl
- * @property {() => [string, string][]} headerList
- * @property {null | typeof __window.bootstrap.fetchBody.InnerBody} body
- * @property {undefined | "default" | "no-store" | "reload" | "no-cache" | "force-cache" | "only-if-cached"} [cacheMode]
- * @property {undefined | "omit" | "same-origin" | "include"} [credentialsMode]
- * @property {undefined | string} [integrity]
- * @property {undefined | boolean} [keepalive]
- * @property {undefined | "same-origin" | "no-cors" | "cors" | "navigate"} [mode]
- * @property {undefined | "auto" | "low" | "high"} [priority]
- * @property {"follow" | "error" | "manual"} redirectMode
- * @property {undefined | string} [referrer] "client", "no-referrer", or a serialized URL
- * @property {undefined | "" | "no-referrer" | "no-referrer-when-downgrade" | "same-origin" | "origin" | "strict-origin" | "origin-when-cross-origin" | "strict-origin-when-cross-origin" | "unsafe-url"} [referrerPolicy]
- * @property {number} redirectCount
- * @property {(() => string)[]} urlList
- * @property {string[]} urlListProcessed
- * @property {number | null} clientRid NOTE: non standard extension for `Deno.HttpClient`.
- * @property {Blob | null} blobUrlEntry
  */
 
-/**
- * @param {string} method
- * @param {string | () => string} url
- * @param {() => [string, string][]} headerList
- * @param {typeof __window.bootstrap.fetchBody.InnerBody} body
- * @param {boolean} maybeBlob
- * @returns {InnerRequest}
- */
-function newInnerRequest(method, url, headerList, body, maybeBlob) {
+type HeadersGuard =
+  | "immutable"
+  | "request"
+  | "request-no-cors"
+  | "response"
+  | "none";
+
+interface InnerRequest {
+  method: string;
+  url: () => string;
+  currentUrl: () => string;
+  headerList: [string, string][];
+  body: any;
+  cacheMode?:
+    | "default"
+    | "no-store"
+    | "reload"
+    | "no-cache"
+    | "force-cache"
+    | "only-if-cached";
+  credentialsMode?: "omit" | "same-origin" | "include";
+  integrity?: string;
+  keepalive?: boolean;
+  mode?: "same-origin" | "no-cors" | "cors" | "navigate";
+  priority?: "auto" | "low" | "high";
+  redirectMode: "follow" | "error" | "manual";
+  referrer?: string;
+  referrerPolicy?: string;
+  redirectCount: number;
+  urlList: (() => string)[];
+  urlListProcessed: string[];
+  /** NOTE: non standard extension for `Deno.HttpClient`. */
+  clientRid: number | null;
+  blobUrlEntry: any;
+  methodInner?: string;
+  headerListInner?: [string, string][] | null;
+  header?(name: string): string | null;
+  onCancel?: (cb: () => void) => void;
+  consumeTextBody?: () => string | null | undefined;
+}
+
+function newInnerRequest(
+  method: string,
+  url: string | (() => string),
+  headerList: () => [string, string][],
+  body: any,
+  maybeBlob: boolean,
+): InnerRequest {
   let blobUrlEntry = null;
   if (
     maybeBlob &&
@@ -120,7 +139,7 @@ function newInnerRequest(method, url, headerList, body, maybeBlob) {
   ) {
     blobUrlEntry = blobFromObjectUrl(url);
   }
-  return {
+  const inner: any = {
     methodInner: method,
     get method() {
       return this.methodInner;
@@ -146,7 +165,7 @@ function newInnerRequest(method, url, headerList, body, maybeBlob) {
     redirectMode: "follow",
     redirectCount: 0,
     urlList: [typeof url === "string" ? () => url : url],
-    urlListProcessed: [],
+    urlListProcessed: [] as string[],
     clientRid: null,
     blobUrlEntry,
     url() {
@@ -171,18 +190,17 @@ function newInnerRequest(method, url, headerList, body, maybeBlob) {
       return this.urlListProcessed[currentIndex];
     },
   };
+  return inner;
 }
 
-/**
- * https://fetch.spec.whatwg.org/#concept-request-clone
- * @param {InnerRequest} request
- * @param {boolean} skipBody
- * @returns {InnerRequest}
- */
-function cloneInnerRequest(request, skipBody = false) {
+/** https://fetch.spec.whatwg.org/#concept-request-clone */
+function cloneInnerRequest(
+  request: InnerRequest,
+  skipBody = false,
+): InnerRequest {
   const headerList = ArrayPrototypeMap(
     request.headerList,
-    (x) => [x[0], x[1]],
+    (x: [string, string]) => [x[0], x[1]],
   );
 
   let body = null;
@@ -253,13 +271,9 @@ const KNOWN_METHODS = {
   "post": "POST",
   "PUT": "PUT",
   "put": "PUT",
-};
+} as { [method: string]: string | null | undefined };
 
-/**
- * @param {string} m
- * @returns {string}
- */
-function validateAndNormalizeMethod(m) {
+function validateAndNormalizeMethod(m: string): string {
   if (RegExpPrototypeExec(HTTP_TOKEN_CODE_POINT_RE, m) === null) {
     throw new TypeError("Method is not valid");
   }
@@ -281,18 +295,16 @@ function validateAndNormalizeMethod(m) {
 }
 
 class Request {
-  /** @type {InnerRequest} */
-  [_request];
-  /** @type {Headers} */
-  [_headersCache];
-  [_getHeaders];
-  [_headersGuard];
-  [_signalCache];
-  [_url];
-  [_method];
+  [_request]!: InnerRequest;
+  [_headersCache]!: Headers | undefined;
+  [_getHeaders]!: (() => Headers) | null | undefined;
+  [_headersGuard]!: HeadersGuard;
+  [_signalCache]!: AbortSignal | false | undefined;
+  [_url]!: string | undefined;
+  [_method]!: string | undefined;
+  [_brand]!: typeof _brand;
 
-  /** @type {Headers} */
-  get [_headers]() {
+  get [_headers](): Headers {
     if (this[_headersCache] === undefined) {
       const getHeaders = this[_getHeaders];
       if (getHeaders !== undefined && getHeaders !== null) {
@@ -303,19 +315,21 @@ class Request {
         if (typeof inner.header !== "function") {
           this[_headersCache] = headersFromHeaderList(inner.headerList, guard);
         } else {
-          this[_headersCache] = headersFromHeaderListLazyTarget(inner, guard);
+          this[_headersCache] = headersFromHeaderListLazyTarget(
+            inner as InnerRequest & { header(name: string): string | null },
+            guard,
+          );
         }
       }
     }
     return this[_headersCache];
   }
 
-  set [_headers](value) {
+  set [_headers](value: Headers) {
     this[_headersCache] = value;
   }
 
-  /** @type {AbortSignal} */
-  get [_signal]() {
+  get [_signal](): AbortSignal {
     const signal = this[_signalCache];
     // This signal has not been created yet, but the request has already completed
     if (signal === false) {
@@ -353,12 +367,8 @@ class Request {
     return this[_request].body;
   }
 
-  /**
-   * https://fetch.spec.whatwg.org/#dom-request
-   * @param {RequestInfo} input
-   * @param {RequestInit} init
-   */
-  constructor(input, init = undefined) {
+  /** https://fetch.spec.whatwg.org/#dom-request */
+  constructor(input: any, init: any = undefined) {
     if (input === _brand) {
       this[_brand] = _brand;
       return;
@@ -375,8 +385,7 @@ class Request {
 
     this[_brand] = _brand;
 
-    /** @type {InnerRequest} */
-    let request;
+    let request: InnerRequest;
     const baseURL = getLocationHref();
 
     // 4.
@@ -680,7 +689,10 @@ class Request {
     return request;
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: (value: unknown, options: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -726,7 +738,12 @@ webidl.converters["Request"] = webidl.createInterfaceConverter(
   "Request",
   RequestPrototype,
 );
-webidl.converters["RequestInfo_DOMString"] = (V, prefix, context, opts) => {
+webidl.converters["RequestInfo_DOMString"] = (
+  V: any,
+  prefix: string,
+  context: string,
+  opts: any,
+) => {
   // Union for (Request or USVString)
   if (typeof V == "object") {
     if (ObjectPrototypeIsPrototypeOf(RequestPrototype, V)) {
@@ -824,30 +841,24 @@ webidl.converters["RequestInit"] = webidl.createDictionaryConverter(
   ],
 );
 
-/**
- * @param {Request} request
- * @returns {InnerRequest}
- */
-function toInnerRequest(request) {
+function toInnerRequest(request: Request): InnerRequest {
   return request[_request];
 }
 
-function requestHeadersExposed(request) {
+function requestHeadersExposed(request: Request | null | undefined): boolean {
   return request?.[_headersCache] !== undefined;
 }
 
-function cacheRequestHeaders(request) {
+function cacheRequestHeaders(request: Request | null | undefined): void {
   if (request?.[_headersCache] !== undefined) {
     headerListFromHeaders(request[_headersCache]);
   }
 }
 
-/**
- * @param {InnerRequest} inner
- * @param {"request" | "immutable" | "request-no-cors" | "response" | "none"} guard
- * @returns {Request}
- */
-function fromInnerRequest(inner, guard) {
+function fromInnerRequest(
+  inner: InnerRequest,
+  guard: HeadersGuard,
+): Request {
   const request = new Request(_brand);
   request[_request] = inner;
   request[_headersGuard] = guard;
@@ -856,7 +867,7 @@ function fromInnerRequest(inner, guard) {
 
 const MESSAGE_REQUEST_CANCELLED = "The request has been cancelled.";
 
-function abortRequest(request) {
+function abortRequest(request: Request): void {
   if (request[_signalCache] !== undefined) {
     request[_signal][signalAbort](
       new DOMException(MESSAGE_REQUEST_CANCELLED, "AbortError"),
@@ -866,7 +877,7 @@ function abortRequest(request) {
   }
 }
 
-function getCachedAbortSignal(request) {
+function getCachedAbortSignal(request: Request) {
   return request[_signalCache];
 }
 

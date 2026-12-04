@@ -22,6 +22,10 @@ const {
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
 import * as streams from "ext:deno_web/06_streams.js";
+import type {
+  ReadableStream,
+  WritableStream,
+} from "ext:deno_web/06_streams.js";
 
 // Seek whence values.
 // https://golang.org/pkg/io/#pkg-constants
@@ -35,30 +39,32 @@ const SeekMode = {
   End: 2,
 };
 
-function readSync(rid, buffer) {
+function readSync(rid: number, buffer: Uint8Array): number | null {
   if (buffer.length === 0) return 0;
   const nread = core.readSync(rid, buffer);
   return nread === 0 ? null : nread;
 }
 
-async function read(rid, buffer) {
+async function read(rid: number, buffer: Uint8Array): Promise<number | null> {
   if (buffer.length === 0) return 0;
   const nread = await core.read(rid, buffer);
   return nread === 0 ? null : nread;
 }
 
-function writeSync(rid, data) {
+function writeSync(rid: number, data: Uint8Array): number {
   return core.writeSync(rid, data);
 }
 
-function write(rid, data) {
+function write(rid: number, data: Uint8Array): Promise<number> {
   return core.write(rid, data);
 }
 
 const READ_PER_ITER = 64 * 1024; // 64kb
 
-async function readAll(r) {
-  const buffers = [];
+async function readAll(
+  r: { read(p: Uint8Array): Promise<number | null> },
+): Promise<Uint8Array> {
+  const buffers: Uint8Array[] = [];
 
   while (true) {
     const buf = new Uint8Array(READ_PER_ITER);
@@ -73,8 +79,10 @@ async function readAll(r) {
   return concatBuffers(buffers);
 }
 
-function readAllSync(r) {
-  const buffers = [];
+function readAllSync(
+  r: { readSync(p: Uint8Array): number | null },
+): Uint8Array {
+  const buffers: Uint8Array[] = [];
 
   while (true) {
     const buf = new Uint8Array(READ_PER_ITER);
@@ -89,17 +97,17 @@ function readAllSync(r) {
   return concatBuffers(buffers);
 }
 
-function concatBuffers(buffers) {
+function concatBuffers(buffers: Uint8Array[]): Uint8Array {
   let totalLen = 0;
   for (let i = 0; i < buffers.length; ++i) {
-    totalLen += TypedArrayPrototypeGetByteLength(buffers[i]);
+    totalLen += TypedArrayPrototypeGetByteLength(buffers[i]!);
   }
 
   const contents = new Uint8Array(totalLen);
 
   let n = 0;
   for (let i = 0; i < buffers.length; ++i) {
-    const buf = buffers[i];
+    const buf = buffers[i]!;
     TypedArrayPrototypeSet(contents, buf, n);
     n += TypedArrayPrototypeGetByteLength(buf);
   }
@@ -117,8 +125,8 @@ const UNREF = Symbol("UNREF");
 class Stdin {
   #rid = STDIN_RID;
   #ref = true;
-  #readable;
-  #opPromise;
+  #readable: ReadableStream<Uint8Array> | undefined;
+  #opPromise: Promise<number> | undefined;
 
   constructor() {
   }
@@ -127,7 +135,7 @@ class Stdin {
     return this.#rid;
   }
 
-  async read(p) {
+  async read(p: Uint8Array): Promise<number | null> {
     if (p.length === 0) return 0;
     this.#opPromise = core.read(this.#rid, p);
     if (!this.#ref) {
@@ -137,7 +145,7 @@ class Stdin {
     return nread === 0 ? null : nread;
   }
 
-  readSync(p) {
+  readSync(p: Uint8Array): number | null {
     return readSync(this.#rid, p);
   }
 
@@ -152,7 +160,10 @@ class Stdin {
     return this.#readable;
   }
 
-  setRaw(mode, options = EMPTY_OPTIONS) {
+  setRaw(
+    mode: boolean,
+    options: { cbreak?: boolean } = EMPTY_OPTIONS,
+  ): void {
     const cbreak = !!(options.cbreak ?? false);
     op_set_raw(this.#rid, mode, cbreak);
   }
@@ -178,7 +189,7 @@ class Stdin {
 
 class Stdout {
   #rid = STDOUT_RID;
-  #writable;
+  #writable: WritableStream<Uint8Array> | undefined;
 
   constructor() {
   }
@@ -187,11 +198,11 @@ class Stdout {
     return this.#rid;
   }
 
-  write(p) {
+  write(p: Uint8Array): Promise<number> {
     return write(this.#rid, p);
   }
 
-  writeSync(p) {
+  writeSync(p: Uint8Array): number {
     return writeSync(this.#rid, p);
   }
 
@@ -213,7 +224,7 @@ class Stdout {
 
 class Stderr {
   #rid = STDERR_RID;
-  #writable;
+  #writable: WritableStream<Uint8Array> | undefined;
 
   constructor() {
   }
@@ -222,11 +233,11 @@ class Stderr {
     return this.#rid;
   }
 
-  write(p) {
+  write(p: Uint8Array): Promise<number> {
     return write(this.#rid, p);
   }
 
-  writeSync(p) {
+  writeSync(p: Uint8Array): number {
     return writeSync(this.#rid, p);
   }
 

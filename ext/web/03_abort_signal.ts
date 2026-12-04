@@ -34,21 +34,57 @@ import {
   setIsTrusted,
 } from "ext:deno_web/02_event.js";
 
-const add = Symbol("[[add]]");
-const signalAbort = Symbol("[[signalAbort]]");
-const remove = Symbol("[[remove]]");
-const runAbortSteps = Symbol("[[runAbortSteps]]");
-const abortReason = Symbol("[[abortReason]]");
-const abortAlgos = Symbol("[[abortAlgos]]");
-const dependent = Symbol("[[dependent]]");
-const sourceSignals = Symbol("[[sourceSignals]]");
-const dependentSignals = Symbol("[[dependentSignals]]");
+declare const addSym: unique symbol;
+const add: typeof addSym = Symbol("[[add]]") as unknown as typeof addSym;
+declare const signalAbortSym: unique symbol;
+const signalAbort: typeof signalAbortSym = Symbol(
+  "[[signalAbort]]",
+) as unknown as typeof signalAbortSym;
+declare const removeSym: unique symbol;
+const remove: typeof removeSym = Symbol(
+  "[[remove]]",
+) as unknown as typeof removeSym;
+declare const runAbortStepsSym: unique symbol;
+const runAbortSteps: typeof runAbortStepsSym = Symbol(
+  "[[runAbortSteps]]",
+) as unknown as typeof runAbortStepsSym;
+declare const abortReasonSym: unique symbol;
+const abortReason: typeof abortReasonSym = Symbol(
+  "[[abortReason]]",
+) as unknown as typeof abortReasonSym;
+declare const abortAlgosSym: unique symbol;
+const abortAlgos: typeof abortAlgosSym = Symbol(
+  "[[abortAlgos]]",
+) as unknown as typeof abortAlgosSym;
+declare const dependentSym: unique symbol;
+const dependent: typeof dependentSym = Symbol(
+  "[[dependent]]",
+) as unknown as typeof dependentSym;
+declare const sourceSignalsSym: unique symbol;
+const sourceSignals: typeof sourceSignalsSym = Symbol(
+  "[[sourceSignals]]",
+) as unknown as typeof sourceSignalsSym;
+declare const dependentSignalsSym: unique symbol;
+const dependentSignals: typeof dependentSignalsSym = Symbol(
+  "[[dependentSignals]]",
+) as unknown as typeof dependentSignalsSym;
 declare const signalSym: unique symbol;
 const signal: typeof signalSym = Symbol(
   "[[signal]]",
 ) as unknown as typeof signalSym;
-const timerId = Symbol("[[timerId]]");
-const activeDependents = Symbol("[[activeDependents]]");
+declare const timerIdSym: unique symbol;
+const timerId: typeof timerIdSym = Symbol(
+  "[[timerId]]",
+) as unknown as typeof timerIdSym;
+declare const activeDependentsSym: unique symbol;
+const activeDependents: typeof activeDependentsSym = Symbol(
+  "[[activeDependents]]",
+) as unknown as typeof activeDependentsSym;
+
+declare const customInspectSym: unique symbol;
+const customInspect: typeof customInspectSym = SymbolFor(
+  "Deno.privateCustomInspect",
+) as unknown as typeof customInspectSym;
 
 const illegalConstructorKey = Symbol("illegalConstructorKey");
 
@@ -66,15 +102,16 @@ const dependentSignalCleanupRegistry = new SafeFinalizationRegistry(
 );
 
 class AbortSignal extends EventTarget {
-  [abortReason] = undefined;
-  [abortAlgos] = null;
+  [abortReason]: any = undefined;
+  [abortAlgos]: Set<() => void> | null = null;
   [dependent] = false;
-  [sourceSignals] = null;
-  [dependentSignals] = null;
-  [timerId] = null;
-  [webidl.brand] = webidl.brand;
+  [sourceSignals]: Set<WeakRef<AbortSignal>> | null = null;
+  [dependentSignals]: Set<WeakRef<AbortSignal>> | null = null;
+  [timerId]: number | null = null;
+  declare [activeDependents]: Set<AbortSignal> | undefined;
+  override [webidl.brand]: typeof webidl.brand = webidl.brand;
 
-  static any(signals) {
+  static any(signals: unknown) {
     const prefix = "Failed to execute 'AbortSignal.any'";
     // Node tags these validation errors with `ERR_INVALID_ARG_TYPE`; the
     // WebIDL machinery otherwise throws plain (code-less) TypeErrors.
@@ -111,7 +148,7 @@ class AbortSignal extends EventTarget {
     }
   }
 
-  static abort(reason = undefined) {
+  static abort(reason: any = undefined) {
     if (reason !== undefined) {
       reason = webidl.converters.any(reason);
     }
@@ -120,7 +157,7 @@ class AbortSignal extends EventTarget {
     return signal;
   }
 
-  static timeout(millis) {
+  static timeout(millis: any) {
     const prefix = "Failed to execute 'AbortSignal.timeout'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     millis = webidl.converters["unsigned long long"](
@@ -150,7 +187,7 @@ class AbortSignal extends EventTarget {
     return signal;
   }
 
-  [add](algorithm) {
+  [add](algorithm: () => void) {
     if (this.aborted) {
       return;
     }
@@ -159,14 +196,17 @@ class AbortSignal extends EventTarget {
   }
 
   [signalAbort](
-    reason = new DOMException("The signal has been aborted", "AbortError"),
+    reason: any = new DOMException(
+      "The signal has been aborted",
+      "AbortError",
+    ),
   ) {
     if (this.aborted) {
       return;
     }
     this[abortReason] = reason;
 
-    const dependentSignalsToAbort = [];
+    const dependentSignalsToAbort: AbortSignal[] = [];
     if (this[dependentSignals] !== null) {
       for (const weakRef of new SafeSetIterator(this[dependentSignals])) {
         const dependentSignal = WeakRefPrototypeDeref(weakRef);
@@ -184,7 +224,7 @@ class AbortSignal extends EventTarget {
 
     if (dependentSignalsToAbort.length !== 0) {
       for (let i = 0; i < dependentSignalsToAbort.length; ++i) {
-        const dependentSignal = dependentSignalsToAbort[i];
+        const dependentSignal = dependentSignalsToAbort[i]!;
         dependentSignal[runAbortSteps]();
       }
     }
@@ -217,11 +257,11 @@ class AbortSignal extends EventTarget {
     }
   }
 
-  [remove](algorithm) {
+  [remove](algorithm: () => void) {
     this[abortAlgos] && SetPrototypeDelete(this[abortAlgos], algorithm);
   }
 
-  constructor(key = null) {
+  constructor(key: symbol | null = null) {
     if (key !== illegalConstructorKey) {
       throw new TypeError("Illegal constructor");
     }
@@ -250,7 +290,7 @@ class AbortSignal extends EventTarget {
   // `[add]` and `[remove]` don't ref and unref the timer because they can
   // only be used by Deno internals, which use it to essentially cancel async
   // ops which would block the event loop.
-  addEventListener() {
+  override addEventListener() {
     FunctionPrototypeApply(super.addEventListener, this, arguments);
     if (listenerCount(this, "abort") > 0) {
       if (this[timerId] !== null) {
@@ -276,7 +316,7 @@ class AbortSignal extends EventTarget {
     }
   }
 
-  removeEventListener() {
+  override removeEventListener() {
     FunctionPrototypeApply(super.removeEventListener, this, arguments);
     if (listenerCount(this, "abort") === 0) {
       if (this[timerId] !== null) {
@@ -319,7 +359,10 @@ class AbortSignal extends EventTarget {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [customInspect](
+    inspect: (value: unknown, options: unknown) => unknown,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -342,6 +385,7 @@ const AbortSignalPrototype = AbortSignal.prototype;
 
 class AbortController {
   [signal] = new AbortSignal(illegalConstructorKey);
+  declare [webidl.brand]: typeof webidl.brand;
 
   constructor() {
     this[webidl.brand] = webidl.brand;
@@ -352,12 +396,15 @@ class AbortController {
     return this[signal];
   }
 
-  abort(reason) {
+  abort(reason?: any) {
     webidl.assertBranded(this, AbortControllerPrototype);
     this[signal][signalAbort](reason);
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [customInspect](
+    inspect: (value: unknown, options: unknown) => unknown,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -388,7 +435,7 @@ function newSignal() {
   return new AbortSignal(illegalConstructorKey);
 }
 
-function createDependentAbortSignal(signals, prefix) {
+function createDependentAbortSignal(signals: any, prefix: string) {
   signals = webidl.converters["sequence<AbortSignal>"](
     signals,
     prefix,

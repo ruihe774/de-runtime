@@ -72,40 +72,43 @@ const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
 const webtransportResetCodes = new SafeWeakMap();
 
-function webtransportResetReason(code) {
+function webtransportResetReason(code: unknown) {
   const reason = { __proto__: null };
   webtransportResetCodes.set(reason, code);
   return reason;
 }
 
-let getEndpointResource;
+let getEndpointResource: (endpoint: QuicEndpoint) => number;
 
-function promiseFinallyWithoutUnhandled(p, f) {
+function promiseFinallyWithoutUnhandled(
+  p: Promise<unknown>,
+  f: () => void,
+) {
   return PromisePrototypeThen(p, f, f);
 }
 
 class QuicStreamResourceTracker {
   #closed = false;
-  #resources = new SafeSet();
+  #resources = new SafeSet<number>();
 
-  constructor(closed) {
+  constructor(closed: Promise<unknown>) {
     // A connection owns all of its active stream resources. Keeping one
     // connection-close handler lets completed streams release that ownership.
     promiseFinallyWithoutUnhandled(closed, () => {
       this.#closed = true;
-      SetPrototypeForEach(this.#resources, (rid) => core.tryClose(rid));
+      SetPrototypeForEach(this.#resources, (rid: number) => core.tryClose(rid));
       SetPrototypeClear(this.#resources);
     });
   }
 
-  track(rid) {
+  track(rid: number) {
     if (this.#closed) {
       core.tryClose(rid);
       return () => {};
     }
 
     SetPrototypeAdd(this.#resources, rid);
-    let resources = this.#resources;
+    let resources: Set<number> | undefined = this.#resources;
     return () => {
       if (resources !== undefined) {
         SetPrototypeDelete(resources, rid);
@@ -114,7 +117,7 @@ class QuicStreamResourceTracker {
     };
   }
 
-  release(rid) {
+  release(rid: number) {
     SetPrototypeDelete(this.#resources, rid);
     core.tryClose(rid);
   }
@@ -122,6 +125,49 @@ class QuicStreamResourceTracker {
   get size() {
     return SetPrototypeGetSize(this.#resources);
   }
+}
+
+interface QuicTransportOptions {
+  keepAliveInterval?: unknown;
+  maxIdleTimeout?: unknown;
+  maxConcurrentBidirectionalStreams?: unknown;
+  maxConcurrentUnidirectionalStreams?: unknown;
+  preferredAddressV4?: unknown;
+  preferredAddressV6?: unknown;
+  congestionControl?: unknown;
+}
+
+interface QuicStreamOptions {
+  sendOrder?: number | null;
+  waitUntilAvailable?: boolean;
+}
+
+interface QuicCloseInfo {
+  closeCode?: number;
+  reason?: string;
+}
+
+interface QuicAcceptOptions extends QuicTransportOptions {
+  zeroRtt?: boolean;
+}
+
+interface QuicListenOptions extends QuicTransportOptions {
+  cert?: string;
+  key?: string;
+  alpnProtocols: string[];
+}
+
+interface QuicConnectOptions extends QuicTransportOptions {
+  endpoint?: QuicEndpoint;
+  hostname: string;
+  port: number;
+  cert?: string;
+  key?: string;
+  caCerts?: string[];
+  alpnProtocols: string[];
+  serverName?: string;
+  serverCertificateHashes?: unknown;
+  zeroRtt?: boolean;
 }
 
 function transportOptions({
@@ -132,7 +178,7 @@ function transportOptions({
   preferredAddressV4,
   preferredAddressV6,
   congestionControl,
-}) {
+}: QuicTransportOptions) {
   return {
     keepAliveInterval,
     maxIdleTimeout,
@@ -147,7 +193,7 @@ function transportOptions({
 const kRid = Symbol("rid");
 
 class QuicEndpoint {
-  #endpoint;
+  #endpoint: number;
 
   constructor(
     { hostname = "::", port = 0, [kRid]: rid } = EMPTY_OPTIONS,
@@ -159,7 +205,7 @@ class QuicEndpoint {
     return op_quic_endpoint_get_addr(this.#endpoint);
   }
 
-  listen(options) {
+  listen(options: QuicListenOptions) {
     const keyPair = loadTlsKeyPair("Deno.QuicEndpoint.listen", {
       cert: options.cert,
       key: options.key,
@@ -173,20 +219,20 @@ class QuicEndpoint {
     return new QuicListener(listener, this);
   }
 
-  close({ closeCode = 0, reason = "" } = EMPTY_OPTIONS) {
+  close({ closeCode = 0, reason = "" }: QuicCloseInfo = EMPTY_OPTIONS) {
     op_quic_endpoint_close(this.#endpoint, closeCode, reason);
   }
 
   static {
-    getEndpointResource = (e) => e.#endpoint;
+    getEndpointResource = (e: QuicEndpoint) => e.#endpoint;
   }
 }
 
 class QuicListener {
-  #listener;
-  #endpoint;
+  #listener: unknown;
+  #endpoint: QuicEndpoint;
 
-  constructor(listener, endpoint) {
+  constructor(listener: unknown, endpoint: QuicEndpoint) {
     this.#listener = listener;
     this.#endpoint = endpoint;
   }
@@ -211,7 +257,7 @@ class QuicListener {
       const incoming = await this.incoming();
       return { value: incoming, done: false };
     } catch (error) {
-      if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error)) {
+      if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object)) {
         return { value: undefined, done: true };
       }
       throw error;
@@ -228,10 +274,10 @@ class QuicListener {
 }
 
 class QuicIncoming {
-  #incoming;
-  #endpoint;
+  #incoming: unknown;
+  #endpoint: QuicEndpoint;
 
-  constructor(incoming, endpoint) {
+  constructor(incoming: unknown, endpoint: QuicEndpoint) {
     this.#incoming = incoming;
     this.#endpoint = endpoint;
   }
@@ -248,7 +294,7 @@ class QuicIncoming {
     return op_quic_incoming_remote_addr_validated(this.#incoming);
   }
 
-  accept(options?) {
+  accept(options?: QuicAcceptOptions) {
     const tOptions = options ? transportOptions(options) : null;
     if (options?.zeroRtt) {
       const conn = op_quic_incoming_accept_0rtt(
@@ -259,7 +305,7 @@ class QuicIncoming {
     }
     return PromisePrototypeThen(
       op_quic_incoming_accept(this.#incoming, tOptions),
-      (conn) => new QuicConn(conn, this.#endpoint),
+      (conn: unknown) => new QuicConn(conn, this.#endpoint),
     );
   }
 
@@ -272,20 +318,20 @@ class QuicIncoming {
   }
 }
 
-let webtransportConnect;
-let webtransportAccept;
-let getQuicStreamResourceCount;
+let webtransportConnect: (conn: QuicConn, url: string) => Promise<unknown>;
+let webtransportAccept: (conn: QuicConn) => Promise<unknown>;
+let getQuicStreamResourceCount: (conn: QuicConn) => number;
 
 class QuicConn {
-  #resource;
-  #bidiStream = null;
-  #uniStream = null;
-  #closed;
-  #handshake;
-  #endpoint;
-  #streamResources;
+  #resource: unknown;
+  #bidiStream: ReadableStream | null = null;
+  #uniStream: ReadableStream | null = null;
+  #closed: Promise<unknown>;
+  #handshake: Promise<unknown> | undefined;
+  #endpoint: QuicEndpoint;
+  #streamResources: QuicStreamResourceTracker;
 
-  constructor(resource, endpoint) {
+  constructor(resource: unknown, endpoint: QuicEndpoint) {
     this.#resource = resource;
     this.#endpoint = endpoint;
 
@@ -311,7 +357,7 @@ class QuicConn {
   }
 
   async createBidirectionalStream(
-    { sendOrder, waitUntilAvailable } = EMPTY_OPTIONS,
+    { sendOrder, waitUntilAvailable }: QuicStreamOptions = EMPTY_OPTIONS,
   ) {
     const { 0: txRid, 1: rxRid } = await op_quic_connection_open_bi(
       this.#resource,
@@ -334,7 +380,7 @@ class QuicConn {
   }
 
   async createUnidirectionalStream(
-    { sendOrder, waitUntilAvailable } = EMPTY_OPTIONS,
+    { sendOrder, waitUntilAvailable }: QuicStreamOptions = EMPTY_OPTIONS,
   ) {
     const rid = await op_quic_connection_open_uni(
       this.#resource,
@@ -378,7 +424,7 @@ class QuicConn {
     return buffer;
   }
 
-  async sendDatagram(data) {
+  async sendDatagram(data: ArrayBufferView) {
     await op_quic_connection_send_datagram(this.#resource, data);
   }
 
@@ -394,14 +440,17 @@ class QuicConn {
     return this.#closed;
   }
 
-  close({ closeCode = 0, reason = "" } = EMPTY_OPTIONS) {
+  close({ closeCode = 0, reason = "" }: QuicCloseInfo = EMPTY_OPTIONS) {
     op_quic_connection_close(this.#resource, closeCode, reason);
   }
 
   static {
-    getQuicStreamResourceCount = (conn) => conn.#streamResources.size;
+    getQuicStreamResourceCount = (conn: QuicConn) => conn.#streamResources.size;
 
-    webtransportConnect = async function webtransportConnect(conn, url) {
+    webtransportConnect = async function webtransportConnect(
+      conn: QuicConn,
+      url: string,
+    ) {
       const {
         0: connectTxRid,
         1: connectRxRid,
@@ -432,7 +481,7 @@ class QuicConn {
       }
     };
 
-    webtransportAccept = async function webtransportAccept(conn) {
+    webtransportAccept = async function webtransportAccept(conn: QuicConn) {
       const {
         0: url,
         1: connectTxRid,
@@ -473,7 +522,7 @@ class QuicSendStream extends WritableStream {
     );
   }
 
-  set sendOrder(p) {
+  set sendOrder(p: number) {
     op_quic_send_stream_set_priority(
       getWritableStreamResourceBacking(this).rid,
       p,
@@ -490,18 +539,18 @@ class QuicSendStream extends WritableStream {
 class QuicReceiveStream extends ReadableStream {
   get id() {
     return op_quic_recv_stream_get_id(
-      getReadableStreamResourceBacking(this).rid,
+      getReadableStreamResourceBacking(this)!.rid,
     );
   }
 }
 
-function readableStream(rid, resources) {
+function readableStream(rid: number, resources: QuicStreamResourceTracker) {
   const onClose = resources.track(rid);
   try {
     return readableStreamForRid(
       rid,
       true,
-      (...args) => ReflectConstruct(QuicReceiveStream, args),
+      (...args: unknown[]) => ReflectConstruct(QuicReceiveStream, args),
       undefined,
       onClose,
     );
@@ -511,18 +560,18 @@ function readableStream(rid, resources) {
   }
 }
 
-function writableStream(rid, resources) {
+function writableStream(rid: number, resources: QuicStreamResourceTracker) {
   const onClose = resources.track(rid);
   try {
     return writableStreamForRid(
       rid,
       true,
-      (...args) => ReflectConstruct(QuicSendStream, args),
+      (...args: unknown[]) => ReflectConstruct(QuicSendStream, args),
       {
         __proto__: null,
         onClose,
         onShutdown: () => core.shutdown(rid),
-        onAbort: (reason) =>
+        onAbort: (reason: object) =>
           op_quic_send_stream_reset(
             rid,
             webtransportResetCodes.get(reason) ?? 0n,
@@ -537,10 +586,14 @@ function writableStream(rid, resources) {
 }
 
 class QuicBidirectionalStream {
-  #readable;
-  #writable;
+  #readable: ReadableStream;
+  #writable: WritableStream;
 
-  constructor(txRid, rxRid, resources) {
+  constructor(
+    txRid: number,
+    rxRid: number,
+    resources: QuicStreamResourceTracker,
+  ) {
     try {
       this.#readable = readableStream(rxRid, resources);
       this.#writable = writableStream(txRid, resources);
@@ -560,35 +613,41 @@ class QuicBidirectionalStream {
   }
 }
 
-async function* bidiStream(conn, resources) {
+async function* bidiStream(
+  conn: unknown,
+  resources: QuicStreamResourceTracker,
+) {
   try {
     while (true) {
       const r = await op_quic_connection_accept_bi(conn);
       yield new QuicBidirectionalStream(r[0], r[1], resources);
     }
   } catch (error) {
-    if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error)) {
+    if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object)) {
       return;
     }
     throw error;
   }
 }
 
-async function* uniStream(conn, resources) {
+async function* uniStream(
+  conn: unknown,
+  resources: QuicStreamResourceTracker,
+) {
   try {
     while (true) {
       const uniRid = await op_quic_connection_accept_uni(conn);
       yield readableStream(uniRid, resources);
     }
   } catch (error) {
-    if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error)) {
+    if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object)) {
       return;
     }
     throw error;
   }
 }
 
-function connectQuic(options) {
+function connectQuic(options: QuicConnectOptions) {
   const endpoint = options.endpoint ??
     new QuicEndpoint({
       [kRid]: op_quic_endpoint_create({ hostname: "::", port: 0 }, 0, false),
@@ -622,7 +681,7 @@ function connectQuic(options) {
 
   return PromisePrototypeThen(
     op_quic_connecting_1rtt(connecting),
-    (conn) => new QuicConn(conn, endpoint),
+    (conn: unknown) => new QuicConn(conn, endpoint),
   );
 }
 

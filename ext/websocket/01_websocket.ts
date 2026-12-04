@@ -23,6 +23,7 @@ const {
   internalRidSymbol,
 } = core;
 const {
+  ObjectCreate,
   ArrayBufferIsView,
   ArrayIsArray,
   ArrayPrototypeJoin,
@@ -103,10 +104,10 @@ webidl.converters["WebSocketInit"] = webidl.createDictionaryConverter(
 );
 
 webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"] = (
-  V,
-  prefix,
-  context,
-  opts,
+  V: any,
+  prefix: string,
+  context: string,
+  opts?: any,
 ) => {
   // Union for (WebSocketInit or sequence<DOMString> or DOMString)
   if (V === null || V === undefined) {
@@ -121,7 +122,12 @@ webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"] = (
   return webidl.converters.DOMString(V, prefix, context, opts);
 };
 
-webidl.converters["WebSocketSend"] = (V, prefix, context, opts) => {
+webidl.converters["WebSocketSend"] = (
+  V: any,
+  prefix: string,
+  context: string,
+  opts?: any,
+) => {
   // Union for (Blob or ArrayBufferView or ArrayBuffer or USVString)
   if (ObjectPrototypeIsPrototypeOf(BlobPrototype, V)) {
     return webidl.converters["Blob"](V, prefix, context, opts);
@@ -166,7 +172,7 @@ const _serverHandleIdleTimeout = Symbol("[[serverHandleIdleTimeout]]");
 import { getInspectorNetwork } from "ext:deno_web/19_inspector_network.js";
 const _inspectorRequestId = Symbol("[[inspectorRequestId]]");
 
-function emitWebSocketClosed(ws) {
+function emitWebSocketClosed(ws: WebSocket) {
   const ins = getInspectorNetwork();
   const requestId = ws[_inspectorRequestId];
   if (ins === null || requestId === undefined) return;
@@ -186,7 +192,12 @@ function emitWebSocketClosed(ws) {
 // server-to-client are not - so the `mask` flag depends on direction and
 // role: a CLIENT socket masks what it sends, a SERVER socket sees masked
 // frames coming in.
-function emitWebSocketFrame(ws, eventName, opcode, payloadData) {
+function emitWebSocketFrame(
+  ws: WebSocket,
+  eventName: "frameSent" | "frameReceived",
+  opcode: number,
+  payloadData: unknown,
+) {
   const ins = getInspectorNetwork();
   const requestId = ws[_inspectorRequestId];
   if (ins === null || requestId === undefined) return;
@@ -210,7 +221,7 @@ function emitWebSocketFrame(ws, eventName, opcode, payloadData) {
 // the frame emitters in `_eventLoop` / `send` start firing for them.
 // Handshake events (`willSendHandshakeRequest`, `handshakeResponseReceived`)
 // are intentionally skipped here - those are client-side concepts.
-function installServerInspector(ws, url) {
+function installServerInspector(ws: WebSocket, url: string) {
   const ins = getInspectorNetwork();
   if (ins === null) return;
   const requestId = ins.nextRequestId();
@@ -222,7 +233,7 @@ function installServerInspector(ws, url) {
   }
 }
 
-function emitWebSocketFrameError(ws, errorMessage) {
+function emitWebSocketFrameError(ws: WebSocket, errorMessage: string) {
   const ins = getInspectorNetwork();
   const requestId = ws[_inspectorRequestId];
   if (ins === null || requestId === undefined) return;
@@ -240,7 +251,7 @@ function emitWebSocketFrameError(ws, errorMessage) {
 class WebSocket extends EventTarget {
   [key: symbol]: any;
 
-  constructor(url, initOrProtocols) {
+  constructor(url: string, initOrProtocols?: any) {
     super();
     this[webidl.brand] = webidl.brand;
     this[_rid] = undefined;
@@ -439,12 +450,12 @@ class WebSocket extends EventTarget {
       // Sec-WebSocket-Protocol. That's enough for the panel to show the
       // intent of the request; the response panel still gets the real
       // server-sent headers via `webSocketHandshakeResponseReceived`.
-      const requestHeaders = { __proto__: null };
+      const requestHeaders: Record<string, string> = ObjectCreate(null);
       if (headers !== null) {
         const list = headerListFromHeaders(headers);
         for (let i = 0; i < list.length; i++) {
-          const name = byteLowerCase(list[i][0]);
-          const value = list[i][1];
+          const { 0: rawName, 1: value } = list[i]!;
+          const name = byteLowerCase(rawName);
           if (requestHeaders[name] === undefined) {
             requestHeaders[name] = value;
           } else {
@@ -495,7 +506,9 @@ class WebSocket extends EventTarget {
         if (reqId !== undefined) {
           const ins = getInspectorNetwork();
           if (ins !== null) {
-            const responseHeaders = { __proto__: null };
+            const responseHeaders: Record<string, string> = {
+              __proto__: null,
+            } as any;
             for (let i = 0; i < create.headers.length; i++) {
               const name = byteLowerCase(create.headers[i][0]);
               const value = create.headers[i][1];
@@ -628,7 +641,7 @@ class WebSocket extends EventTarget {
     }
   }
 
-  send(data) {
+  send(data: any) {
     webidl.assertBranded(this, WebSocketPrototype);
     const prefix = "Failed to execute 'send' on 'WebSocket'";
 
@@ -863,7 +876,7 @@ class WebSocket extends EventTarget {
     }
   }
 
-  async [_queueSend](data) {
+  async [_queueSend](data: any) {
     const queue = this[_sendQueue];
 
     ArrayPrototypePush(queue, data);
@@ -952,7 +965,10 @@ class WebSocket extends EventTarget {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: (value: unknown, options?: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,

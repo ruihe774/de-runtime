@@ -101,13 +101,13 @@ const {
 const EMPTY_OPTS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
 function makeException(
-  ErrorType,
-  message,
-  prefix?,
-  context?,
-  code = undefined,
+  ErrorType: ErrorConstructor,
+  message: string,
+  prefix?: string,
+  context?: string,
+  code: string | undefined = undefined,
 ) {
-  const err = new ErrorType(
+  const err: Error & { code?: string } = new ErrorType(
     `${prefix ? prefix + ": " : ""}${context ? context : "Value"} ${message}`,
   );
   // Optional Node-compatible error code (e.g. ERR_INVALID_ARG_TYPE) so that
@@ -118,14 +118,14 @@ function makeException(
   return err;
 }
 
-function toNumber(value) {
+function toNumber(value: unknown) {
   if (typeof value === "bigint") {
     throw new TypeError("Cannot convert a BigInt value to a number");
   }
   return Number(value);
 }
 
-function type(V) {
+function type(V: any) {
   if (V === null) {
     return "Null";
   }
@@ -155,7 +155,7 @@ function type(V) {
 }
 
 // Round x to the nearest integer, choosing the even integer if it lies halfway between two.
-function evenRound(x) {
+function evenRound(x: any) {
   // There are four cases for numbers with fractional part being .5:
   //
   // case |     x     | floor(x) | round(x) | expected | x <> 0 | x % 1 | x & 1 |   example
@@ -176,15 +176,15 @@ function evenRound(x) {
   return censorNegativeZero(MathRound(x));
 }
 
-function integerPart(n) {
+function integerPart(n: any) {
   return censorNegativeZero(MathTrunc(n));
 }
 
-function sign(x) {
+function sign(x: any) {
   return x < 0 ? -1 : 1;
 }
 
-function modulo(x, y) {
+function modulo(x: any, y: any) {
   // https://tc39.github.io/ecma262/#eqn-modulo
   // Note that http://stackoverflow.com/a/4467559/3191 does NOT work for large modulos
   const signMightNotMatch = x % y;
@@ -194,11 +194,14 @@ function modulo(x, y) {
   return signMightNotMatch;
 }
 
-function censorNegativeZero(x) {
+function censorNegativeZero(x: any) {
   return x === 0 ? 0 : x;
 }
 
-function createIntegerConversion(bitLength, typeOpts) {
+function createIntegerConversion(
+  bitLength: number,
+  typeOpts: { unsigned?: boolean; [key: string]: any },
+) {
   const isSigned = !typeOpts.unsigned;
 
   let lowerBound;
@@ -217,7 +220,12 @@ function createIntegerConversion(bitLength, typeOpts) {
   const twoToTheBitLength = MathPow(2, bitLength);
   const twoToOneLessThanTheBitLength = MathPow(2, bitLength - 1);
 
-  return (V, prefix, context, opts) => {
+  return (
+    V: any,
+    prefix: string | undefined,
+    context: string | undefined,
+    opts: any,
+  ) => {
     let x = toNumber(V);
     x = censorNegativeZero(x);
 
@@ -271,12 +279,20 @@ function createIntegerConversion(bitLength, typeOpts) {
   };
 }
 
-function createLongLongConversion(bitLength, { unsigned }) {
+function createLongLongConversion(
+  bitLength: number,
+  { unsigned }: { unsigned?: boolean },
+) {
   const upperBound = NumberMAX_SAFE_INTEGER;
   const lowerBound = unsigned ? 0 : NumberMIN_SAFE_INTEGER;
   const asBigIntN = unsigned ? BigIntAsUintN : BigIntAsIntN;
 
-  return (V, prefix, context, opts) => {
+  return (
+    V: any,
+    prefix: string | undefined,
+    context: string | undefined,
+    opts: any,
+  ) => {
     let x = toNumber(V);
     x = censorNegativeZero(x);
 
@@ -322,11 +338,11 @@ function createLongLongConversion(bitLength, { unsigned }) {
 
 const converters: any = [];
 
-converters.any = (V) => {
+converters.any = (V: any) => {
   return V;
 };
 
-converters.boolean = function (val) {
+converters.boolean = function (val: unknown) {
   return !!val;
 };
 
@@ -352,7 +368,12 @@ converters["unsigned long long"] = createLongLongConversion(64, {
   unsigned: true,
 });
 
-converters.float = (V, prefix, context, _opts) => {
+converters.float = (
+  V: any,
+  prefix: string | undefined,
+  context: string | undefined,
+  _opts: any,
+) => {
   const x = toNumber(V);
 
   if (!NumberIsFinite(x)) {
@@ -382,7 +403,12 @@ converters.float = (V, prefix, context, _opts) => {
   return y;
 };
 
-converters["unrestricted float"] = (V, _prefix, _context, _opts) => {
+converters["unrestricted float"] = (
+  V: any,
+  _prefix: string | undefined,
+  _context: string | undefined,
+  _opts: any,
+) => {
   const x = toNumber(V);
 
   if (NumberIsNaN(x)) {
@@ -396,7 +422,12 @@ converters["unrestricted float"] = (V, _prefix, _context, _opts) => {
   return MathFround(x);
 };
 
-converters.double = (V, prefix, context, _opts) => {
+converters.double = (
+  V: any,
+  prefix: string | undefined,
+  context: string | undefined,
+  _opts: any,
+) => {
   const x = toNumber(V);
 
   if (!NumberIsFinite(x)) {
@@ -411,7 +442,12 @@ converters.double = (V, prefix, context, _opts) => {
   return x;
 };
 
-converters["unrestricted double"] = (V, _prefix, _context, _opts) => {
+converters["unrestricted double"] = (
+  V: any,
+  _prefix: string | undefined,
+  _context: string | undefined,
+  _opts: any,
+) => {
   const x = toNumber(V);
 
   return x;
@@ -421,7 +457,12 @@ converters["unrestricted double?"] = createNullableConverter(
   converters["unrestricted double"],
 );
 
-converters.DOMString = function (V, _prefix, _context, opts) {
+converters.DOMString = function (
+  V: any,
+  _prefix: string | undefined,
+  _context: string | undefined,
+  opts: any,
+) {
   if (typeof V === "string") {
     return V;
   } else if (V === null && opts && opts.treatNullAsEmptyString) {
@@ -437,7 +478,7 @@ converters.DOMString = function (V, _prefix, _context, opts) {
   return String(V);
 };
 
-function isByteString(input) {
+function isByteString(input: string) {
   for (let i = 0; i < input.length; i++) {
     if (StringPrototypeCharCodeAt(input, i) > 255) {
       // If a character code is greater than 255, it means the string is not a byte string.
@@ -447,7 +488,12 @@ function isByteString(input) {
   return true;
 }
 
-converters.ByteString = (V, prefix, context, opts) => {
+converters.ByteString = (
+  V: any,
+  prefix: string | undefined,
+  context: string | undefined,
+  opts: any,
+) => {
   const x = converters.DOMString(V, prefix, context, opts);
   if (!isByteString(x)) {
     throw makeException(
@@ -460,12 +506,22 @@ converters.ByteString = (V, prefix, context, opts) => {
   return x;
 };
 
-converters.USVString = (V, prefix, context, opts) => {
+converters.USVString = (
+  V: any,
+  prefix: string | undefined,
+  context: string | undefined,
+  opts: any,
+) => {
   const S = converters.DOMString(V, prefix, context, opts);
   return StringPrototypeToWellFormed(S);
 };
 
-converters.object = (V, prefix, context, _opts) => {
+converters.object = (
+  V: any,
+  prefix: string | undefined,
+  context: string | undefined,
+  _opts: any,
+) => {
   if (type(V) !== "Object") {
     throw makeException(
       TypeError,
@@ -482,7 +538,12 @@ converters.object = (V, prefix, context, _opts) => {
 
 // Neither Function nor VoidFunction is defined with [TreatNonObjectAsNull], so
 // handling for that is omitted.
-function convertCallbackFunction(V, prefix, context, _opts) {
+function convertCallbackFunction(
+  V: any,
+  prefix: string | undefined,
+  context: string | undefined,
+  _opts: any,
+) {
   if (typeof V !== "function") {
     throw makeException(
       TypeError,
@@ -495,10 +556,10 @@ function convertCallbackFunction(V, prefix, context, _opts) {
 }
 
 converters.ArrayBuffer = (
-  V,
-  prefix = undefined,
-  context = undefined,
-  opts = EMPTY_OPTS,
+  V: any,
+  prefix: string | undefined = undefined,
+  context: string | undefined = undefined,
+  opts: any = EMPTY_OPTS,
 ) => {
   if (!isArrayBuffer(V)) {
     if (opts.allowShared && !isSharedArrayBuffer(V)) {
@@ -521,10 +582,10 @@ converters.ArrayBuffer = (
 };
 
 converters.DataView = (
-  V,
-  prefix = undefined,
-  context = undefined,
-  opts = EMPTY_OPTS,
+  V: any,
+  prefix: string | undefined = undefined,
+  context: string | undefined = undefined,
+  opts: any = EMPTY_OPTS,
 ) => {
   if (!isDataView(V)) {
     throw makeException(
@@ -570,10 +631,10 @@ ArrayPrototypeForEach(
       ? "an"
       : "a";
     converters[name] = (
-      V,
-      prefix = undefined,
-      context = undefined,
-      opts = EMPTY_OPTS,
+      V: any,
+      prefix: string | undefined = undefined,
+      context: string | undefined = undefined,
+      opts: any = EMPTY_OPTS,
     ) => {
       if (TypedArrayPrototypeGetSymbolToStringTag(V) !== name) {
         throw makeException(
@@ -603,10 +664,10 @@ ArrayPrototypeForEach(
 // Common definitions
 
 converters.ArrayBufferView = (
-  V,
-  prefix = undefined,
-  context = undefined,
-  opts = EMPTY_OPTS,
+  V: any,
+  prefix: string | undefined = undefined,
+  context: string | undefined = undefined,
+  opts: any = EMPTY_OPTS,
 ) => {
   if (!ArrayBufferIsView(V)) {
     throw makeException(
@@ -636,10 +697,10 @@ converters.ArrayBufferView = (
 };
 
 converters.BufferSource = (
-  V,
-  prefix = undefined,
-  context = undefined,
-  opts = EMPTY_OPTS,
+  V: any,
+  prefix: string | undefined = undefined,
+  context: string | undefined = undefined,
+  opts: any = EMPTY_OPTS,
 ) => {
   if (ArrayBufferIsView(V)) {
     let buffer: any;
@@ -733,7 +794,12 @@ converters["sequence<DOMString>"] = createSequenceConverter(
   converters.DOMString,
 );
 
-function requiredArguments(length, required, prefix, argNames?) {
+function requiredArguments(
+  length: number,
+  required: number,
+  prefix: string | undefined,
+  argNames?: string[],
+) {
   if (length < required) {
     if (argNames !== undefined) {
       // Node-compatible error: ERR_MISSING_ARGS with a message that names the
@@ -767,13 +833,16 @@ function requiredArguments(length, required, prefix, argNames?) {
   }
 }
 
-function createDictionaryConverter(name, ...dictionaries) {
+function createDictionaryConverter(
+  name: string,
+  ...dictionaries: DictionaryMember[][]
+) {
   let hasRequiredKey = false;
-  const allMembers = [];
+  const allMembers: DictionaryMember[] = [];
   for (let i = 0; i < dictionaries.length; ++i) {
-    const members = dictionaries[i];
+    const members = dictionaries[i]!;
     for (let j = 0; j < members.length; ++j) {
-      const member = members[j];
+      const member = members[j]!;
       if (member.required) {
         hasRequiredKey = true;
       }
@@ -787,7 +856,7 @@ function createDictionaryConverter(name, ...dictionaries) {
     return a.key < b.key ? -1 : 1;
   });
 
-  const defaultValues = { __proto__: null };
+  const defaultValues: Record<PropertyKey, any> = { __proto__: null };
   // Parallel arrays of pre-resolved primitive defaults so that the
   // `V === undefined || V === null` fast path can skip the spec-shaped
   // `ObjectAssign(dict, defaultValues)` -- which has to walk enumerable
@@ -796,11 +865,11 @@ function createDictionaryConverter(name, ...dictionaries) {
   // dict member with a default has a primitive default (the common shape
   // for almost every WebIDL dictionary in this codebase), which lets us
   // skip the `defaultValues` getter machinery entirely on undefined input.
-  const primitiveDefaultKeys = [];
-  const primitiveDefaultValues = [];
-  let nonPrimitiveDefaults = null;
+  const primitiveDefaultKeys: string[] = [];
+  const primitiveDefaultValues: unknown[] = [];
+  let nonPrimitiveDefaults: string[] | null = null;
   for (let i = 0; i < allMembers.length; ++i) {
-    const member = allMembers[i];
+    const member = allMembers[i]!;
     if (ReflectHas(member, "defaultValue")) {
       const idlMemberValue = member.defaultValue;
       const imvType = typeof idlMemberValue;
@@ -813,7 +882,8 @@ function createDictionaryConverter(name, ...dictionaries) {
         imvType === "string" || imvType === "bigint" ||
         imvType === "undefined"
       ) {
-        const v = member.converter(idlMemberValue, {});
+        // The upstream code passes `{}` as `prefix` here; keep it as is.
+        const v = member.converter(idlMemberValue, {} as any);
         defaultValues[member.key] = v;
         ArrayPrototypePush(primitiveDefaultKeys, member.key);
         ArrayPrototypePush(primitiveDefaultValues, v);
@@ -821,7 +891,7 @@ function createDictionaryConverter(name, ...dictionaries) {
         ObjectDefineProperty(defaultValues, member.key, {
           __proto__: null,
           get() {
-            return member.converter(idlMemberValue, member.defaultValue);
+            return member.converter(idlMemberValue, member.defaultValue as any);
           },
           enumerable: true,
         });
@@ -832,12 +902,17 @@ function createDictionaryConverter(name, ...dictionaries) {
   }
 
   // Pre-compute context strings for each member (avoids allocation in hot path)
-  const memberContexts = [];
+  const memberContexts: string[] = [];
   for (let i = 0; i < allMembers.length; ++i) {
-    memberContexts[i] = `'${allMembers[i].key}' of '${name}'`;
+    memberContexts[i] = `'${allMembers[i]!.key}' of '${name}'`;
   }
 
-  return function (V, prefix, context, opts) {
+  return function (
+    V: any,
+    prefix: string | undefined,
+    context: string | undefined,
+    opts: any,
+  ) {
     if (V === undefined || V === null) {
       if (hasRequiredKey) {
         const err = makeException(
@@ -849,7 +924,7 @@ function createDictionaryConverter(name, ...dictionaries) {
         err.code = "ERR_INVALID_ARG_TYPE";
         throw err;
       }
-      const idlDict = { __proto__: null };
+      const idlDict: Record<PropertyKey, any> = { __proto__: null };
       // Fast path: copy primitive defaults via explicit loop (faster than
       // ObjectAssign over a __proto__: null source). For non-primitive
       // defaults the getter on `defaultValues` still needs to fire to
@@ -857,7 +932,7 @@ function createDictionaryConverter(name, ...dictionaries) {
       // when any are present.
       if (nonPrimitiveDefaults === null) {
         for (let i = 0; i < primitiveDefaultKeys.length; ++i) {
-          idlDict[primitiveDefaultKeys[i]] = primitiveDefaultValues[i];
+          idlDict[primitiveDefaultKeys[i]!] = primitiveDefaultValues[i];
         }
       } else {
         ObjectAssign(idlDict, defaultValues);
@@ -876,9 +951,9 @@ function createDictionaryConverter(name, ...dictionaries) {
       throw err;
     }
 
-    const idlDict = { __proto__: null };
+    const idlDict: Record<PropertyKey, any> = { __proto__: null };
     for (let i = 0; i < allMembers.length; ++i) {
-      const member = allMembers[i];
+      const member = allMembers[i]!;
       const key = member.key;
       const esMemberValue = V[key];
 
@@ -909,14 +984,14 @@ function createDictionaryConverter(name, ...dictionaries) {
 }
 
 // https://heycam.github.io/webidl/#es-enumeration
-function createEnumConverter(name, values) {
+function createEnumConverter(name: string, values: string[]) {
   const E = new SafeSet(values);
 
   return function (
-    V,
-    prefix = undefined,
-    _context = undefined,
-    _opts = EMPTY_OPTS,
+    V: any,
+    prefix: string | undefined = undefined,
+    _context: string | undefined = undefined,
+    _opts: any = EMPTY_OPTS,
   ) {
     const S = String(V);
 
@@ -935,12 +1010,12 @@ function createEnumConverter(name, values) {
   };
 }
 
-function createNullableConverter(converter) {
+function createNullableConverter(converter: Converter) {
   return (
-    V,
-    prefix = undefined,
-    context = undefined,
-    opts = EMPTY_OPTS,
+    V: any,
+    prefix: string | undefined = undefined,
+    context: string | undefined = undefined,
+    opts: any = EMPTY_OPTS,
   ) => {
     // FIXME: If Type(V) is not Object, and the conversion to an IDL value is
     // being performed due to V being assigned to an attribute whose type is a
@@ -954,12 +1029,12 @@ function createNullableConverter(converter) {
 }
 
 // https://heycam.github.io/webidl/#es-sequence
-function createSequenceConverter(converter) {
+function createSequenceConverter(converter: Converter) {
   return function (
-    V,
-    prefix = undefined,
-    context = undefined,
-    opts = EMPTY_OPTS,
+    V: any,
+    prefix: string | undefined = undefined,
+    context: string | undefined = undefined,
+    opts: any = EMPTY_OPTS,
   ) {
     if (type(V) !== "Object") {
       throw makeException(
@@ -978,7 +1053,7 @@ function createSequenceConverter(converter) {
         context,
       );
     }
-    const array = [];
+    const array: unknown[] = [];
     while (true) {
       const res = iter?.next?.();
       if (res === undefined) {
@@ -1003,7 +1078,7 @@ function createSequenceConverter(converter) {
 }
 
 // https://tc39.es/ecma262/#sec-getmethod
-function getMethod(V, P) {
+function getMethod(V: any, P: PropertyKey) {
   const func = V[P];
   if (func === undefined || func === null) {
     return undefined;
@@ -1019,7 +1094,7 @@ function getMethod(V, P) {
 // Whether V is convertible to an IDL async_sequence (has a usable
 // @@asyncIterator or @@iterator method). Uses GetMethod, so non-callable
 // methods throw TypeError (same as conversion / union matching).
-function isAsyncSequence(obj) {
+function isAsyncSequence(obj: unknown) {
   if (type(obj) !== "Object") {
     return false;
   }
@@ -1032,7 +1107,7 @@ function isAsyncSequence(obj) {
 // https://tc39.es/ecma262/#sec-createasyncfromsynciterator
 // Manual %AsyncFromSyncIteratorPrototype% so we never go through yield* /
 // user-visible @@iterator lookup (primordials-safe).
-function createAsyncFromSyncIterator(syncIterator) {
+function createAsyncFromSyncIterator(syncIterator: any) {
   // Capture [[NextMethod]] as in GetIteratorDirect / Iterator Record.
   const nextMethod = syncIterator.next;
   return {
@@ -1054,7 +1129,7 @@ function createAsyncFromSyncIterator(syncIterator) {
         value: await iterResult.value,
       };
     },
-    async return(reason) {
+    async return(reason: unknown) {
       const returnMethod = getMethod(syncIterator, "return");
       if (returnMethod === undefined) {
         return { done: true, value: undefined };
@@ -1081,12 +1156,12 @@ const AsyncSequence = Symbol("[[asyncSequence]]");
 
 // https://webidl.spec.whatwg.org/#js-async-iterable
 // https://webidl.spec.whatwg.org/#async-sequence-open
-function createAsyncSequenceConverter(converter) {
+function createAsyncSequenceConverter(converter: Converter) {
   return function (
-    V,
-    prefix = undefined,
-    context = undefined,
-    opts = EMPTY_OPTS,
+    V: any,
+    prefix: string | undefined = undefined,
+    context: string | undefined = undefined,
+    opts: any = EMPTY_OPTS,
   ) {
     // 1. If V is not an Object, then throw a TypeError.
     if (type(V) !== "Object") {
@@ -1172,7 +1247,7 @@ function createAsyncSequenceConverter(converter) {
             return { done: false, value: iterValue };
           },
           // https://webidl.spec.whatwg.org/#async-iterator-close
-          async return(reason) {
+          async return(reason: unknown) {
             const returnMethod = getMethod(asyncIterator, "return");
             if (returnMethod === undefined) {
               return undefined;
@@ -1206,8 +1281,16 @@ function createAsyncSequenceConverter(converter) {
   };
 }
 
-function createRecordConverter(keyConverter, valueConverter) {
-  return (V, prefix, context, opts) => {
+function createRecordConverter(
+  keyConverter: Converter,
+  valueConverter: Converter,
+) {
+  return (
+    V: any,
+    prefix: string | undefined,
+    context: string | undefined,
+    opts: any,
+  ) => {
     if (type(V) !== "Object") {
       throw makeException(
         TypeError,
@@ -1216,7 +1299,7 @@ function createRecordConverter(keyConverter, valueConverter) {
         context,
       );
     }
-    const result = { __proto__: null };
+    const result: Record<PropertyKey, any> = { __proto__: null };
     // Fast path for common case (not a Proxy)
     if (!core.isProxy(V)) {
       for (const key in V) {
@@ -1233,11 +1316,11 @@ function createRecordConverter(keyConverter, valueConverter) {
     // Slow path if Proxy (e.g: in WPT tests)
     const keys = ReflectOwnKeys(V);
     for (let i = 0; i < keys.length; ++i) {
-      const key = keys[i];
+      const key = keys[i]!;
       const desc = ObjectGetOwnPropertyDescriptor(V, key);
       if (desc !== undefined && desc.enumerable === true) {
         const typedKey = keyConverter(key, prefix, context, opts);
-        const value = V[key];
+        const value = (V as Record<PropertyKey, unknown>)[key];
         const typedValue = valueConverter(value, prefix, context, opts);
         result[typedKey] = typedValue;
       }
@@ -1246,8 +1329,13 @@ function createRecordConverter(keyConverter, valueConverter) {
   };
 }
 
-function createPromiseConverter(converter) {
-  return (V, prefix, context, opts) =>
+function createPromiseConverter(converter: Converter) {
+  return (
+    V: any,
+    prefix: string | undefined,
+    context: string | undefined,
+    opts: any,
+  ) =>
     // should be able to handle thenables
     // see: https://github.com/web-platform-tests/wpt/blob/a31d3ba53a79412793642366f3816c9a63f0cf57/streams/writable-streams/close.any.js#L207
     typeof V?.then === "function"
@@ -1257,12 +1345,12 @@ function createPromiseConverter(converter) {
 }
 
 function invokeCallbackFunction(
-  callable,
-  args,
-  thisArg,
-  returnValueConverter,
-  prefix,
-  returnsPromise?,
+  callable: (this: unknown, ...args: any[]) => unknown,
+  args: unknown[],
+  thisArg: unknown,
+  returnValueConverter: Converter,
+  prefix: string | undefined,
+  returnsPromise?: boolean,
 ) {
   try {
     const rv = ReflectApply(callable, thisArg, args);
@@ -1278,10 +1366,31 @@ function invokeCallbackFunction(
 // `Symbol` comes from primordials, so TypeScript does not make the result a
 // unique symbol by itself; the brand is used as a computed property key.
 declare const brandSymbol: unique symbol;
-const brand = Symbol("[[webidl.brand]]") as typeof brandSymbol;
+const brand: typeof brandSymbol = Symbol(
+  "[[webidl.brand]]",
+) as typeof brandSymbol;
 
-function createInterfaceConverter(name, prototype) {
-  return (V, prefix, context, _opts) => {
+type Converter = (
+  V: any,
+  prefix?: string,
+  context?: string,
+  opts?: any,
+) => any;
+
+interface DictionaryMember {
+  key: string;
+  converter: Converter;
+  required?: boolean;
+  defaultValue?: unknown;
+}
+
+function createInterfaceConverter(name: string, prototype: object) {
+  return (
+    V: any,
+    prefix: string | undefined,
+    context: string | undefined,
+    _opts: any,
+  ) => {
     if (!ObjectPrototypeIsPrototypeOf(prototype, V) || V[brand] !== brand) {
       throw makeException(
         TypeError,
@@ -1295,13 +1404,17 @@ function createInterfaceConverter(name, prototype) {
 }
 
 // TODO(lucacasonato): have the user pass in the prototype, and not the type.
-function createBranded(Type) {
+function createBranded(Type: { prototype: object }) {
   const t = ObjectCreate(Type.prototype);
   t[brand] = brand;
   return t;
 }
 
-function assertBranded(self, prototype, interfaceName?) {
+function assertBranded(
+  self: any,
+  prototype: object,
+  interfaceName?: string,
+) {
   if (
     !ObjectPrototypeIsPrototypeOf(prototype, self) || self[brand] !== brand
   ) {
@@ -1324,10 +1437,10 @@ function illegalConstructor() {
   throw err;
 }
 
-function define(target, source) {
+function define(target: object, source: object) {
   const keys = ReflectOwnKeys(source);
   for (let i = 0; i < keys.length; ++i) {
-    const key = keys[i];
+    const key = keys[i]!;
     const descriptor = ReflectGetOwnPropertyDescriptor(source, key);
     if (descriptor === undefined) {
       continue;
@@ -1344,7 +1457,13 @@ const _iteratorInternal = Symbol("iterator internal");
 
 const globalIteratorPrototype = ObjectGetPrototypeOf(ArrayIteratorPrototype);
 
-function mixinPairIterable(name, prototype, dataSymbol, keyKey, valueKey) {
+function mixinPairIterable(
+  name: string,
+  prototype: any,
+  dataSymbol: PropertyKey,
+  keyKey: PropertyKey,
+  valueKey: PropertyKey,
+) {
   const iteratorPrototype = ObjectCreate(globalIteratorPrototype, {
     [SymbolToStringTag]: {
       __proto__: null,
@@ -1353,7 +1472,7 @@ function mixinPairIterable(name, prototype, dataSymbol, keyKey, valueKey) {
     },
   });
   define(iteratorPrototype, {
-    next() {
+    next(this: any) {
       const internal = this == null ? undefined : this[_iteratorInternal];
       if (!internal) {
         const err: any = new TypeError(
@@ -1387,7 +1506,11 @@ function mixinPairIterable(name, prototype, dataSymbol, keyKey, valueKey) {
     // Node-compatible inspector output (e.g. `URLSearchParams Iterator { 'a',
     // 'b' }`). Picked up by Deno's `util.inspect` via the privateCustomInspect
     // path so `node:util.inspect` returns the same shape.
-    [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+    [SymbolFor("Deno.privateCustomInspect")](
+      this: any,
+      inspect: (value: unknown, options: unknown) => string,
+      inspectOptions: any,
+    ) {
       const internal = this == null ? undefined : this[_iteratorInternal];
       const label = `${name} Iterator`;
       if (!internal) return `${label} {}`;
@@ -1409,7 +1532,7 @@ function mixinPairIterable(name, prototype, dataSymbol, keyKey, valueKey) {
       return oneLine;
     },
   });
-  function createDefaultIterator(target, kind) {
+  function createDefaultIterator(target: unknown, kind: string) {
     const iterator = ObjectCreate(iteratorPrototype);
     ObjectDefineProperty(iterator, _iteratorInternal, {
       __proto__: null,
@@ -1437,7 +1560,7 @@ function mixinPairIterable(name, prototype, dataSymbol, keyKey, valueKey) {
       assertBranded(this, prototype.prototype, name);
       return createDefaultIterator(this, "value");
     },
-    forEach(idlCallback, thisArg = undefined) {
+    forEach(this: any, idlCallback: any, thisArg: unknown = undefined) {
       assertBranded(this, prototype.prototype, name);
       // Match Node: a missing/non-function callback throws
       // `TypeError [ERR_INVALID_ARG_TYPE]` rather than a generic
@@ -1508,7 +1631,7 @@ function mixinPairIterable(name, prototype, dataSymbol, keyKey, valueKey) {
   return ObjectDefineProperties(prototype.prototype, properties);
 }
 
-function configureInterface(interface_) {
+function configureInterface(interface_: any) {
   configureProperties(interface_);
   configureProperties(interface_.prototype);
   ObjectDefineProperty(interface_.prototype, SymbolToStringTag, {
@@ -1520,7 +1643,7 @@ function configureInterface(interface_) {
   });
 }
 
-function configureProperties(obj) {
+function configureProperties(obj: any) {
   const descriptors = ObjectGetOwnPropertyDescriptors(obj);
   for (const key in descriptors) {
     if (!ObjectHasOwn(descriptors, key)) {
@@ -1528,7 +1651,7 @@ function configureProperties(obj) {
     }
     if (key === "constructor") continue;
     if (key === "prototype") continue;
-    const descriptor = descriptors[key];
+    const descriptor = descriptors[key]!;
     if (
       ReflectHas(descriptor, "value") &&
       typeof descriptor.value === "function"
@@ -1552,13 +1675,13 @@ function configureProperties(obj) {
 const setlikeInner = SymbolFor("setlike_set");
 
 // Ref: https://webidl.spec.whatwg.org/#es-setlike
-function setlikeObjectWrap(objPrototype, readonly) {
+function setlikeObjectWrap(objPrototype: object, readonly: boolean) {
   ObjectDefineProperties(objPrototype, {
     size: {
       __proto__: null,
       configurable: true,
       enumerable: true,
-      get() {
+      get(this: any) {
         return this[setlikeInner]().size;
       },
     },
@@ -1567,7 +1690,7 @@ function setlikeObjectWrap(objPrototype, readonly) {
       configurable: true,
       enumerable: false,
       writable: true,
-      value() {
+      value(this: any) {
         return this[setlikeInner]()[SymbolIterator]();
       },
     },
@@ -1576,7 +1699,7 @@ function setlikeObjectWrap(objPrototype, readonly) {
       configurable: true,
       enumerable: true,
       writable: true,
-      value() {
+      value(this: any) {
         return SetPrototypeEntries(this[setlikeInner]());
       },
     },
@@ -1603,7 +1726,7 @@ function setlikeObjectWrap(objPrototype, readonly) {
       configurable: true,
       enumerable: true,
       writable: true,
-      value(callbackfn, thisArg) {
+      value(this: any, callbackfn: any, thisArg: unknown) {
         return SetPrototypeForEach(this[setlikeInner](), callbackfn, thisArg);
       },
     },
@@ -1612,7 +1735,7 @@ function setlikeObjectWrap(objPrototype, readonly) {
       configurable: true,
       enumerable: true,
       writable: true,
-      value(value) {
+      value(this: any, value: unknown) {
         return SetPrototypeHas(this[setlikeInner](), value);
       },
     },
@@ -1625,7 +1748,7 @@ function setlikeObjectWrap(objPrototype, readonly) {
         configurable: true,
         enumerable: true,
         writable: true,
-        value(value) {
+        value(this: any, value: unknown) {
           return SetPrototypeAdd(this[setlikeInner](), value);
         },
       },
@@ -1634,7 +1757,7 @@ function setlikeObjectWrap(objPrototype, readonly) {
         configurable: true,
         enumerable: true,
         writable: true,
-        value(value) {
+        value(this: any, value: unknown) {
           return SetPrototypeDelete(this[setlikeInner](), value);
         },
       },

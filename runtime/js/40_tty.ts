@@ -18,7 +18,7 @@ function consoleSize() {
 
 // Note: This function was soft-removed in Deno 2. Its types have been removed,
 // but its implementation has been kept to avoid breaking changes.
-function isatty(rid) {
+function isatty(rid: number) {
   return isTerminal(rid);
 }
 

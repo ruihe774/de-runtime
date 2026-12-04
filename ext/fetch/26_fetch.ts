@@ -11,6 +11,7 @@ import {
   op_wasm_streaming_set_url,
 } from "ext:core/ops";
 const {
+  ObjectCreate,
   ArrayPrototypePush,
   ArrayPrototypeSplice,
   ArrayPrototypeFilter,
@@ -89,7 +90,8 @@ const REDIRECT_SENSITIVE_HEADER_NAMES = [
 // the (leading-zero-free) port strings produced by `URL.prototype.port`, so a
 // lookup is a single `BAD_PORTS[url.port]` with no parsing. `__proto__: null`
 // keeps the lookup safe from prototype pollution.
-const BAD_PORTS = {
+// (`null` is the `__proto__` entry.)
+const BAD_PORTS: Record<string, boolean | null | undefined> = {
   __proto__: null,
   "0": true, // (port 0)
   "1": true, // tcpmux
@@ -178,12 +180,40 @@ const BAD_PORTS = {
 
 import { getInspectorNetwork } from "ext:deno_web/19_inspector_network.js";
 
+type InnerRequest = ReturnType<typeof toInnerRequest>;
+type InnerResponse = ReturnType<typeof networkError>;
+type HeaderList = [string, string][];
+type InspectorNetwork = NonNullable<ReturnType<typeof getInspectorNetwork>>;
+
+// The abort signal that cancels a fetch; its listeners are managed through the
+// `abortSignal.add` / `abortSignal.remove` symbols.
+interface Terminator {
+  readonly aborted: boolean;
+  readonly reason: any;
+  [abortSignal.add](algorithm: () => void): void;
+  [abortSignal.remove](algorithm: () => void): void;
+}
+
+// Redirect hops share this context, see `failFetchForInspector`.
+interface InspectorCtx {
+  requestId: string;
+  redirectResponse: object | null;
+  finished: boolean;
+}
+
+interface ByteStreamController {
+  close(): void;
+  readonly byobRequest: { respond(bytesWritten: number): void } | null;
+  enqueue(chunk: unknown): void;
+  error(error: unknown): void;
+}
+
 // Inspector emission is purely observational - if anything goes wrong
 // (inspector detached mid-flight, payload validation in
 // `op_inspector_emit_network_event`, etc.) we never want it to surface
 // as a fetch error to user code. Centralized so the call sites stay
 // straight-line.
-function safeEmit(fn, params) {
+function safeEmit(fn: (params: any) => void, params: unknown) {
   try {
     fn(params);
   } catch {
@@ -193,7 +223,12 @@ function safeEmit(fn, params) {
 
 // Redirect hops share this context so failures unwinding through earlier hops
 // cannot emit a second terminal event for the same logical request.
-function failFetchForInspector(ins, ctx, err, canceled = false) {
+function failFetchForInspector(
+  ins: InspectorNetwork | null,
+  ctx: InspectorCtx | null,
+  err: any,
+  canceled = false,
+) {
   if (ctx === null || ctx.finished) return;
   ctx.finished = true;
   let errorText = "Fetch failed";
@@ -202,7 +237,8 @@ function failFetchForInspector(ins, ctx, err, canceled = false) {
   } catch {
     // An arbitrary cancellation/abort reason may throw when stringified.
   }
-  safeEmit(ins.loadingFailed, {
+  // A non-null `ctx` implies an attached inspector (see `mainFetch`).
+  safeEmit(ins!.loadingFailed, {
     requestId: ctx.requestId,
     timestamp: DateNow() / 1000,
     type: "Fetch",
@@ -211,10 +247,14 @@ function failFetchForInspector(ins, ctx, err, canceled = false) {
   });
 }
 
-function finishFetchForInspector(ins, ctx, encodedDataLength) {
+function finishFetchForInspector(
+  ins: InspectorNetwork | null,
+  ctx: InspectorCtx | null,
+  encodedDataLength: number,
+) {
   if (ctx === null || ctx.finished) return;
   ctx.finished = true;
-  safeEmit(ins.loadingFinished, {
+  safeEmit(ins!.loadingFinished, {
     requestId: ctx.requestId,
     timestamp: DateNow() / 1000,
     encodedDataLength,
@@ -228,13 +268,17 @@ function finishFetchForInspector(ins, ctx, encodedDataLength) {
 // CDP / Node frontends conventionally key `Set-Cookie` with its canonical
 // case (the test suite asserts `headers['Set-Cookie']`). Apply a small
 // canonicalization for the names that conventionally carry case.
-function joinHeaderValuesForCdp(headerList, lowerCaseNames) {
-  const out = { __proto__: null };
+function joinHeaderValuesForCdp(
+  headerList: HeaderList,
+  lowerCaseNames: boolean,
+) {
+  const out: Record<string, string> = ObjectCreate(null);
   for (let i = 0; i < headerList.length; i++) {
-    const rawName = headerList[i][0];
-    const value = String(headerList[i][1]);
+    const header = headerList[i]!;
+    const rawName = header[0];
+    const value = String(header[1]);
     const lower = byteLowerCase(rawName);
-    let name;
+    let name: string;
     if (lowerCaseNames) {
       name = lower;
     } else if (lower === "set-cookie") {
@@ -242,7 +286,7 @@ function joinHeaderValuesForCdp(headerList, lowerCaseNames) {
     } else {
       name = rawName;
     }
-    let separator;
+    let separator: string;
     if (lower === "cookie") {
       separator = "; ";
     } else if (lower === "set-cookie") {
@@ -250,10 +294,11 @@ function joinHeaderValuesForCdp(headerList, lowerCaseNames) {
     } else {
       separator = ", ";
     }
-    if (out[name] === undefined) {
+    const existing = out[name];
+    if (existing === undefined) {
       out[name] = value;
     } else {
-      out[name] = out[name] + separator + value;
+      out[name] = existing + separator + value;
     }
   }
   return out;
@@ -262,11 +307,12 @@ function joinHeaderValuesForCdp(headerList, lowerCaseNames) {
 // Parse Content-Type into { mimeType, charset } for `response.mimeType` and
 // `response.charset` (and to decide whether `getResponseBody` returns the
 // body as a utf-8 string or base64).
-function parseContentTypeForCdp(headerList) {
-  let raw = null;
+function parseContentTypeForCdp(headerList: HeaderList) {
+  let raw: string | null = null;
   for (let i = 0; i < headerList.length; i++) {
-    if (byteLowerCase(headerList[i][0]) === "content-type") {
-      raw = String(headerList[i][1]);
+    const header = headerList[i]!;
+    if (byteLowerCase(header[0]) === "content-type") {
+      raw = String(header[1]);
       break;
     }
   }
@@ -280,7 +326,7 @@ function parseContentTypeForCdp(headerList) {
     const rest = StringPrototypeSlice(raw, semi + 1);
     const parts = StringPrototypeSplit(rest, ";");
     for (let i = 0; i < parts.length; i++) {
-      const p = StringPrototypeTrim(parts[i]);
+      const p = StringPrototypeTrim(parts[i]!);
       if (
         StringPrototypeStartsWith(StringPrototypeToLowerCase(p), "charset=")
       ) {
@@ -301,7 +347,12 @@ function parseContentTypeForCdp(headerList) {
 
 // Capture only what the caller pulls. An independently drained tee would
 // bypass backpressure and make cancellation wait for the inspector branch.
-function inspectResponseBody(stream, ctx, ins, terminator) {
+function inspectResponseBody(
+  stream: any,
+  ctx: InspectorCtx,
+  ins: InspectorNetwork,
+  terminator: Terminator,
+) {
   const { requestId } = ctx;
   const reader = acquireReadableStreamDefaultReader(stream);
   let totalLength = 0;
@@ -314,7 +365,7 @@ function inspectResponseBody(stream, ctx, ins, terminator) {
     readableStreamReaderGenericRelease(reader);
   }
 
-  function fail(err, canceled = false) {
+  function fail(err: unknown, canceled = false) {
     if (finished) return;
     finished = true;
     terminator[abortSignal.remove](onAbort);
@@ -323,13 +374,13 @@ function inspectResponseBody(stream, ctx, ins, terminator) {
 
   const readable = new ReadableStream({
     type: "bytes",
-    async pull(controller) {
+    async pull(controller: ByteStreamController) {
       try {
-        let value;
+        let value: Uint8Array | null;
         // Byte streams reject empty chunks on enqueue, so skip them and keep
         // reading until there is data or the stream ends.
         do {
-          value = await new Promise((resolve, reject) => {
+          value = await new Promise<Uint8Array | null>((resolve, reject) => {
             readableStreamDefaultReaderRead(reader, {
               chunkSteps: resolve,
               closeSteps: () => resolve(null),
@@ -366,7 +417,7 @@ function inspectResponseBody(stream, ctx, ins, terminator) {
         if (finished) releaseReader();
       }
     },
-    cancel(reason) {
+    cancel(reason: unknown) {
       fail("Response body canceled", true);
       return SafePromisePrototypeFinally(
         readableStreamReaderGenericCancel(reader, reason),
@@ -389,7 +440,7 @@ function inspectResponseBody(stream, ctx, ins, terminator) {
  * @param {number} rid
  * @returns {Promise<{ status: number, statusText: string, headers: [string, string][], url: string, responseRid: number, error: [string, string]? }>}
  */
-function opFetchSend(rid) {
+function opFetchSend(rid: number) {
   return op_fetch_send(rid);
 }
 
@@ -398,7 +449,10 @@ function opFetchSend(rid) {
  * @param {AbortSignal} [terminator]
  * @returns {ReadableStream<Uint8Array>}
  */
-function createResponseBodyStream(responseBodyRid, terminator) {
+function createResponseBodyStream(
+  responseBodyRid: number,
+  terminator: Terminator,
+) {
   const readable = readableStreamForRid(responseBodyRid);
 
   function onAbort() {
@@ -419,7 +473,12 @@ function createResponseBodyStream(responseBodyRid, terminator) {
  * @param {?{requestId: string, redirectResponse: object | null, finished: boolean}} inspectorCtx
  * @returns {Promise<InnerResponse>}
  */
-async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
+async function mainFetch(
+  req: InnerRequest,
+  recursive: boolean,
+  terminator: Terminator,
+  inspectorCtx: InspectorCtx | null = null,
+): Promise<InnerResponse> {
   // https://fetch.spec.whatwg.org/#main-fetch step 5: if the request should be
   // blocked due to a bad port, return a network error before any network I/O
   // occurs. This applies to every hop, including those reached via redirects.
@@ -433,7 +492,8 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
   const url = new URL(req.currentUrl());
   if (
     (url.protocol === "http:" || url.protocol === "https:") &&
-    url.port !== "" && BAD_PORTS[url.port] === true
+    url.port !== "" &&
+    BAD_PORTS[url.port] === true
   ) {
     return networkError(`Requests to port ${url.port} are blocked`);
   }
@@ -447,6 +507,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
     terminator[abortSignal.add](() => body.error(terminator.reason));
     processUrlList(req.urlList, req.urlListProcessed);
 
+    // Like a fresh inner response, minus the `aborted` flag (left unset).
     return {
       headerList: [
         ["content-length", String(req.blobUrlEntry.size)],
@@ -458,12 +519,12 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       type: "basic",
       url() {
         if (this.urlList.length == 0) return null;
-        return this.urlList[this.urlList.length - 1];
+        return this.urlList[this.urlList.length - 1]!;
       },
       urlList: recursive
         ? []
         : [...new SafeArrayIterator(req.urlListProcessed)],
-    };
+    } as InnerResponse;
   }
 
   /** @type {ReadableStream<Uint8Array> | Uint8Array | null} */
@@ -520,6 +581,8 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
   // If the inspector detached between the initial request and a redirect
   // hop, drop the context so we stop emitting half-events for it.
   if (inspectorNetwork === null) inspectorCtx = null;
+  // `inspectorRequestId !== null` implies `inspectorNetwork !== null`: the
+  // context is dropped above when the inspector is detached.
   const inspectorRequestId = inspectorCtx?.requestId ?? null;
   const inspectorRedirectResponse = inspectorCtx?.redirectResponse ?? null;
   if (inspectorRequestId !== null) {
@@ -573,12 +636,12 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
     if (inspectorRedirectResponse !== null) {
       requestWillBeSentParams.redirectResponse = inspectorRedirectResponse;
     }
-    safeEmit(inspectorNetwork.requestWillBeSent, requestWillBeSentParams);
+    safeEmit(inspectorNetwork!.requestWillBeSent, requestWillBeSentParams);
     // Static bodies are fully captured (or known to be binary). Mark them
     // finished so binary bodies reach getRequestPostData's binary error, not
     // its unfinished-upload error. Streamed upload capture is not implemented.
     if (reqBody !== null) {
-      safeEmit(inspectorNetwork.dataSent, {
+      safeEmit(inspectorNetwork!.dataSent, {
         requestId: inspectorRequestId,
         finished: true,
       });
@@ -625,7 +688,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
 
   processUrlList(req.urlList, req.urlListProcessed);
 
-  /** @type {InnerResponse} */
+  // `aborted` is deliberately left unset.
   const response = {
     headerList: resp.headers,
     status: resp.status,
@@ -635,10 +698,10 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
     type: "basic",
     url() {
       if (this.urlList.length == 0) return null;
-      return this.urlList[this.urlList.length - 1];
+      return this.urlList[this.urlList.length - 1]!;
     },
     urlList: req.urlListProcessed,
-  };
+  } as InnerResponse;
 
   // ---- Inspector: Network.responseReceived -------------------------------
   // Skip when we're about to follow a redirect: the 30x response becomes
@@ -666,7 +729,7 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       charset,
     };
     if (!willFollowRedirect) {
-      safeEmit(inspectorNetwork.responseReceived, {
+      safeEmit(inspectorNetwork!.responseReceived, {
         requestId: inspectorRequestId,
         timestamp: DateNow() / 1000,
         type: "Fetch",
@@ -725,11 +788,11 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
       finishFetchForInspector(inspectorNetwork, inspectorCtx, 0);
     } else {
       let bodyStream = createResponseBodyStream(resp.responseRid, terminator);
-      if (inspectorRequestId !== null && inspectorNetwork.isEnabled()) {
+      if (inspectorRequestId !== null && inspectorNetwork!.isEnabled()) {
         bodyStream = inspectResponseBody(
           bodyStream,
-          inspectorCtx,
-          inspectorNetwork,
+          inspectorCtx!,
+          inspectorNetwork!,
           terminator,
         );
       }
@@ -756,7 +819,12 @@ async function mainFetch(req, recursive, terminator, inspectorCtx = null) {
  *   event. Each hop carries its response to the next `requestWillBeSent`.
  * @returns {Promise<InnerResponse>}
  */
-function httpRedirectFetch(request, response, terminator, inspectorCtx = null) {
+function httpRedirectFetch(
+  request: InnerRequest,
+  response: InnerResponse,
+  terminator: Terminator,
+  inspectorCtx: InspectorCtx | null = null,
+): InnerResponse | Promise<InnerResponse> {
   const locationHeaders = ArrayPrototypeFilter(
     response.headerList,
     (entry) => byteLowerCase(entry[0]) === "location",
@@ -802,7 +870,7 @@ function httpRedirectFetch(request, response, terminator, inspectorCtx = null) {
       if (
         ArrayPrototypeIncludes(
           REQUEST_BODY_HEADER_NAMES,
-          byteLowerCase(request.headerList[i][0]),
+          byteLowerCase(request.headerList[i]![0]),
         )
       ) {
         ArrayPrototypeSplice(request.headerList, i, 1);
@@ -817,7 +885,7 @@ function httpRedirectFetch(request, response, terminator, inspectorCtx = null) {
       if (
         ArrayPrototypeIncludes(
           REDIRECT_SENSITIVE_HEADER_NAMES,
-          byteLowerCase(request.headerList[i][0]),
+          byteLowerCase(request.headerList[i]![0]),
         )
       ) {
         ArrayPrototypeSplice(request.headerList, i, 1);
@@ -838,12 +906,12 @@ function httpRedirectFetch(request, response, terminator, inspectorCtx = null) {
  * @param {RequestInfo} input
  * @param {RequestInit} init
  */
-function fetch(input, init = undefined) {
+function fetch(input: unknown, init: unknown = undefined) {
   // There is an async dispatch later that causes a stack trace disconnect.
   // We reconnect it by assigning the result of that dispatch to `opPromise`,
   // awaiting `opPromise` in an inner function also named `fetch()` and
   // returning the result from that.
-  let opPromise = undefined;
+  let opPromise: Promise<unknown> | undefined = undefined;
   // 1.
   const result = new Promise((resolve, reject) => {
     const prefix = "Failed to execute 'fetch'";
@@ -859,7 +927,7 @@ function fetch(input, init = undefined) {
       return;
     }
     // 7.
-    let responseObject = null;
+    let responseObject: any = null;
     // 9.
     let locallyAborted = false;
     // 10.
@@ -932,7 +1000,11 @@ function fetch(input, init = undefined) {
   return result;
 }
 
-function abortFetch(request, responseObject, error) {
+function abortFetch(
+  request: InnerRequest,
+  responseObject: Parameters<typeof toInnerResponse>[0] | null,
+  error: unknown,
+) {
   if (request.body !== null) {
     // Cancel the body if we haven't taken it as a resource yet
     if (!request.body.streamOrStatic.locked) {
@@ -940,7 +1012,8 @@ function abortFetch(request, responseObject, error) {
     }
   }
   if (responseObject !== null) {
-    const response = toInnerResponse(responseObject);
+    // `responseObject` was created by `fromInnerResponse`, so it has an inner response.
+    const response = toInnerResponse(responseObject)!;
     if (response.body !== null) response.body.error(error);
   }
   return error;
@@ -956,7 +1029,7 @@ function abortFetch(request, responseObject, error) {
  * value of that promise.
  * @param {number} rid An rid that represents the wasm streaming resource.
  */
-function handleWasmStreaming(source, rid) {
+function handleWasmStreaming(source: any, rid: number) {
   // This implements part of
   // https://webassembly.github.io/spec/web-api/#compile-a-potential-webassembly-response
   try {

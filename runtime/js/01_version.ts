@@ -12,9 +12,9 @@ const version = {
 };
 
 function setVersions(
-  denoVersion,
-  v8Version,
-  tsVersion,
+  denoVersion: string,
+  v8Version: string,
+  tsVersion: string,
 ) {
   version.deno = denoVersion;
   version.v8 = v8Version;

@@ -29,7 +29,7 @@ import {
  * @param {string} platform
  * @returns {string}
  */
-function getNavigatorPlatform(arch, platform) {
+function getNavigatorPlatform(arch: string, platform: string): string {
   switch (platform) {
     case "darwin":
       // On macOS, modern browsers return 'MacIntel' even if running on Apple Silicon.
@@ -62,13 +62,13 @@ function getNavigatorPlatform(arch, platform) {
   }
 }
 
-function memoizeLazy(f) {
-  let v_ = null;
+function memoizeLazy<T>(f: () => T): () => T {
+  let v_: T | null = null;
   return () => {
     if (v_ === null) {
       v_ = f();
     }
-    return v_;
+    return v_ as T;
   };
 }
 
@@ -84,7 +84,10 @@ class WorkerNavigator {
     webidl.illegalConstructor();
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: (value: unknown, options?: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,

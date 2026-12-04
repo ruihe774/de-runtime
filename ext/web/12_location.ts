@@ -16,7 +16,9 @@ const {
 import { URL } from "ext:deno_web/00_url.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
-const locationConstructorKey = Symbol("locationConstructorKey");
+type Inspect = (value: unknown, options?: unknown) => string;
+
+const locationConstructorKey: symbol = Symbol("locationConstructorKey");
 
 // The differences between the definitions of `Location` and `WorkerLocation`
 // are because of the `LegacyUnforgeable` attribute only specified upon
@@ -24,11 +26,13 @@ const locationConstructorKey = Symbol("locationConstructorKey");
 // - https://html.spec.whatwg.org/multipage/history.html#the-location-interface
 // - https://heycam.github.io/webidl/#LegacyUnforgeable
 class Location {
-  constructor(href = null, key = null) {
+  declare readonly href: string;
+
+  constructor(href: string | null = null, key: symbol | null = null) {
     if (key != locationConstructorKey) {
       throw new TypeError("Illegal constructor");
     }
-    const url = new URL(href);
+    const url = new URL(href as string);
     url.username = "";
     url.password = "";
     ObjectDefineProperties(this, {
@@ -194,7 +198,7 @@ class Location {
       },
       [SymbolFor("Deno.privateCustomInspect")]: {
         __proto__: null,
-        value: function (inspect, inspectOptions) {
+        value: function (inspect: Inspect, inspectOptions: unknown) {
           return `${this.constructor.name} ${
             inspect({
               hash: this.hash,
@@ -225,11 +229,11 @@ ObjectDefineProperties(Location.prototype, {
 const workerLocationUrls = new SafeWeakMap();
 
 class WorkerLocation {
-  constructor(href = null, key = null) {
+  constructor(href: string | null = null, key: symbol | null = null) {
     if (key != locationConstructorKey) {
       throw new TypeError("Illegal constructor");
     }
-    const url = new URL(href);
+    const url = new URL(href as string);
     url.username = "";
     url.password = "";
     WeakMapPrototypeSet(workerLocationUrls, this, url);
@@ -365,7 +369,7 @@ ObjectDefineProperties(WorkerLocation.prototype, {
   },
   [SymbolFor("Deno.privateCustomInspect")]: {
     __proto__: null,
-    value: function (inspect, inspectOptions) {
+    value: function (inspect: Inspect, inspectOptions: unknown) {
       return `${this.constructor.name} ${
         inspect({
           hash: this.hash,
@@ -383,10 +387,10 @@ ObjectDefineProperties(WorkerLocation.prototype, {
   },
 });
 
-let location = undefined;
-let workerLocation = undefined;
+let location: Location | undefined = undefined;
+let workerLocation: WorkerLocation | undefined = undefined;
 
-function setLocationHref(href) {
+function setLocationHref(href: string) {
   location = new Location(href, locationConstructorKey);
   workerLocation = new WorkerLocation(href, locationConstructorKey);
 }

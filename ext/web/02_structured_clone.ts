@@ -1,5 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 // @ts-check
 
 import { core, primordials } from "ext:core/mod.js";
@@ -41,10 +43,10 @@ import { DOMException } from "ext:deno_web/01_dom_exception.js";
 const objectCloneMemo = new SafeWeakMap();
 
 function cloneArrayBuffer(
-  srcBuffer,
-  srcByteOffset,
-  srcLength,
-  _cloneConstructor,
+  srcBuffer: ArrayBuffer,
+  srcByteOffset: number,
+  srcLength: number,
+  _cloneConstructor: unknown,
 ) {
   // this function fudges the return type but SharedArrayBuffer is disabled for a while anyway
   return ArrayBufferPrototypeSlice(
@@ -57,7 +59,7 @@ function cloneArrayBuffer(
 // TODO(petamoriken): add Resizable ArrayBuffer support
 /** Clone a value in a similar way to structured cloning. It is similar to a
  * StructureDeserialize(StructuredSerialize(...)). */
-function structuredClone(value) {
+function structuredClone(value: unknown): any {
   // Performance optimization for buffers, otherwise
   // `serialize/deserialize` will allocate new buffer.
   if (isArrayBuffer(value)) {
@@ -82,7 +84,11 @@ function structuredClone(value) {
       );
     }
     // TypedArray
-    let Constructor;
+    let Constructor!: new (
+      buffer: any,
+      byteOffset: number,
+      length: number,
+    ) => unknown;
     switch (tag) {
       case "Int8Array":
         Constructor = Int8Array;
@@ -132,7 +138,7 @@ function structuredClone(value) {
   try {
     return core.structuredClone(value);
   } catch (e) {
-    if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e)) {
+    if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e as Error)) {
       throw new DOMException((e as Error).message, "DataCloneError");
     }
     throw e;

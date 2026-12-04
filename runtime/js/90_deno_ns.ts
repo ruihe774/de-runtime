@@ -13,11 +13,11 @@ import * as httpClient from "ext:deno_fetch/22_http_client.js";
 import * as console from "ext:deno_web/01_console.js";
 import * as net from "ext:deno_net/01_net.js";
 import * as tls from "ext:deno_net/02_tls.js";
-import * as serveMod from "ext:deno_http/00_serve.ts";
+import * as serveMod from "ext:deno_http/00_serve.js";
 import * as httpMod from "ext:deno_http/01_http.js";
-import * as websocketMod from "ext:deno_http/02_websocket.ts";
+import * as websocketMod from "ext:deno_http/02_websocket.js";
 import * as errors from "ext:runtime/01_errors.js";
-import * as version from "ext:runtime/01_version.ts";
+import * as version from "ext:runtime/01_version.js";
 import * as permissions from "ext:runtime/10_permissions.js";
 import * as io from "ext:deno_io/12_io.js";
 import * as fs from "ext:deno_fs/30_fs.js";
@@ -28,7 +28,7 @@ import * as signals from "ext:deno_os/40_signals.js";
 import * as tty from "ext:runtime/40_tty.js";
 import { unstableIds } from "ext:deno_features/flags.js";
 
-const { ObjectFreeze, Float64Array } = primordials;
+const { ObjectCreate, ObjectFreeze, Float64Array } = primordials;
 
 import * as quicMod from "ext:deno_net/03_quic.js";
 import * as webTransportMod from "ext:deno_web/webtransport.js";
@@ -176,16 +176,17 @@ core.defineGlobalProperties(denoNs, {
   spawnAndWaitSync: core.propWritable(processMod.spawnAndWaitSync),
 });
 
-const denoNsUnstableById = { __proto__: null };
+const denoNsUnstableById: Record<number, object> = ObjectCreate(null);
 
-denoNsUnstableById[unstableIds.net] = {
+const netUnstable = {
   listenDatagram: net.createListenDatagram(
     op_net_listen_udp,
     op_net_listen_unixpacket,
   ),
 };
+denoNsUnstableById[unstableIds.net] = netUnstable;
 
-core.defineGlobalProperties(denoNsUnstableById[unstableIds.net], {
+core.defineGlobalProperties(netUnstable, {
   connectQuic: core.propWritable(quicMod.connectQuic),
   QuicEndpoint: core.propWritable(quicMod.QuicEndpoint),
   QuicBidirectionalStream: core.propWritable(quicMod.QuicBidirectionalStream),

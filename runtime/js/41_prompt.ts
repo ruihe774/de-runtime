@@ -32,7 +32,7 @@ function confirm(message = "Confirm") {
   return answer === "Y" || answer === "y";
 }
 
-function prompt(message = "Prompt", defaultValue) {
+function prompt(message = "Prompt", defaultValue?: unknown) {
   defaultValue ??= "";
 
   if (!stdin.isTerminal()) {
@@ -45,7 +45,7 @@ function prompt(message = "Prompt", defaultValue) {
 
 function readLineFromStdinSync() {
   const c = new Uint8Array(1);
-  const buf = [];
+  const buf: number[] = [];
 
   while (true) {
     const n = stdin.readSync(c);

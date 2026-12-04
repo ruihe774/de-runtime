@@ -106,6 +106,15 @@ import { hasTlsKeyPairOptions, listenTls } from "ext:deno_net/02_tls.js";
 type Request = any;
 type Response = any;
 type AbortSignal = any;
+type HeaderList = [string, string][];
+type Listener = any;
+type ServeError = (error: unknown) => Response | Promise<Response>;
+type ServeHandler = (...args: any[]) => any;
+type Completed = {
+  promise: Promise<void>;
+  resolve: (value?: undefined) => void;
+  reject: (reason: unknown) => void;
+};
 
 const _upgraded = Symbol("_upgraded");
 
@@ -141,24 +150,24 @@ function internalServerError() {
   );
 }
 
-function addTrailers(resp, headerList) {
-  const inner = toInnerResponse(resp);
+function addTrailers(resp: Response, headerList: HeaderList): void {
+  const inner = toInnerResponse(resp)!;
   op_http_set_response_trailers(inner.external, headerList);
 }
 
 class InnerRequest {
-  #external;
-  #context;
-  #methodValue;
-  #streamRid;
-  #body;
-  #upgraded;
-  #urlValue;
-  #completed;
-  #signalAccessed;
-  request;
+  #external: unknown;
+  #context: CallbackContext;
+  #methodValue: string | undefined;
+  #streamRid: number | undefined;
+  #body: InnerBody | null | undefined;
+  #upgraded: boolean;
+  #urlValue: string | undefined;
+  #completed: Completed | undefined;
+  #signalAccessed: boolean;
+  request: Request;
 
-  constructor(external, context) {
+  constructor(external: unknown, context: CallbackContext) {
     this.#external = external;
     this.#context = context;
     this.#upgraded = false;
@@ -220,7 +229,7 @@ class InnerRequest {
     }
   }
 
-  _wantsUpgrade(upgradeType) {
+  _wantsUpgrade(upgradeType: string) {
     if (this.#upgraded) {
       throw new Deno.errors.Http("Already upgraded");
     }
@@ -261,8 +270,8 @@ class InnerRequest {
   get completed() {
     if (!this.#completed) {
       // NOTE: this is faster than Promise.withResolvers()
-      let resolve, reject;
-      const promise = new Promise((r1, r2) => {
+      let resolve!: Completed["resolve"], reject!: Completed["reject"];
+      const promise = new Promise<void>((r1, r2) => {
         resolve = r1;
         reject = r2;
       });
@@ -280,7 +289,7 @@ class InnerRequest {
     if (remoteAddr[0] === "unix") {
       return {
         transport,
-        path: this.#context.listener.addr.path,
+        path: this.#context.listener!.addr.path,
       };
     }
     if (StringPrototypeStartsWith(remoteAddr[0], "vsock:")) {
@@ -337,17 +346,18 @@ class InnerRequest {
       }
       return this.#body;
     }
-    this.#streamRid = op_http_read_request_body(this.#external);
+    const streamRid: number = op_http_read_request_body(this.#external);
+    this.#streamRid = streamRid;
     this.#body = new InnerBody(
       // `autoClose: true` so the stream closes its own resource when it reaches
       // end-of-stream, is cancelled, or errors -- this keeps a background reader
       // that outlives the response working, since `InnerRequest.close()` no
       // longer force-closes a body that is still being read.
       readableStreamForRid(
-        this.#streamRid,
+        streamRid,
         true,
         undefined,
-        (controller, error) => {
+        (controller: any, error: any) => {
           if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error)) {
             // TODO(kt3k): We would like to pass `error` as `cause` when BadResource supports it.
             controller.error(
@@ -368,7 +378,7 @@ class InnerRequest {
     if (this.#external === null) {
       throw new TypeError("Request closed");
     }
-    const headers = [];
+    const headers: HeaderList = [];
     const reqHeaders = op_http_get_request_headers(this.#external);
     for (let i = 0; i < reqHeaders.length; i += 2) {
       ArrayPrototypePush(headers, [reqHeaders[i], reqHeaders[i + 1]]);
@@ -376,7 +386,7 @@ class InnerRequest {
     return headers;
   }
 
-  header(name) {
+  header(name: string) {
     if (this.#external === null) {
       throw new TypeError("Request closed");
     }
@@ -402,7 +412,7 @@ class InnerRequest {
     return text;
   }
 
-  onCancel(callback) {
+  onCancel(callback: () => unknown) {
     this.#signalAccessed = true;
     if (this.#external === null) {
       if (this.#context.legacyAbort) callback();
@@ -411,7 +421,7 @@ class InnerRequest {
 
     PromisePrototypeThen(
       op_http_request_on_cancel(this.#external),
-      (r) => {
+      (r: unknown) => {
         return !this.#context.legacyAbort ? r && callback() : callback();
       },
     );
@@ -419,17 +429,20 @@ class InnerRequest {
 }
 
 class CallbackContext {
-  abortController;
-  scheme;
-  fallbackHost;
-  serverRid;
-  closed;
-  /** @type {Promise<void> | undefined} */
-  closing;
-  listener;
-  legacyAbort;
+  abortController: AbortController;
+  scheme: string;
+  fallbackHost: string;
+  serverRid: number;
+  closed: boolean;
+  closing: Promise<void> | undefined;
+  listener: Listener | null;
+  legacyAbort: boolean;
 
-  constructor(signal, args, listener) {
+  constructor(
+    signal: AbortSignal | undefined,
+    args: [number, string, string, boolean],
+    listener: Listener | null,
+  ) {
     // The abort signal triggers a non-graceful shutdown
     signal?.addEventListener(
       "abort",
@@ -470,30 +483,32 @@ class ServeHandlerInfo {
   }
 }
 
-function setResponseHeaders(req, headers) {
+function setResponseHeaders(req: unknown, headers: HeaderList | undefined) {
   if (headers && headers.length > 0) {
     if (headers.length == 1) {
-      op_http_set_response_header(req, headers[0][0], headers[0][1]);
+      op_http_set_response_header(req, headers[0]![0], headers[0]![1]);
     } else {
       op_http_set_response_headers(req, headers);
     }
   }
 }
 
-function closeInnerRequestImmediately(innerRequest) {
+function closeInnerRequestImmediately(innerRequest: InnerRequest | undefined) {
   innerRequest?.close();
 }
 
-function closeInnerRequestForNative(innerRequest) {
+function closeInnerRequestForNative(innerRequest: InnerRequest | undefined) {
   innerRequest?.close();
 }
 
 function trySetServeFastStaticResponse(
-  req,
-  response,
-  innerRequest,
-  closeInnerRequest = closeInnerRequestImmediately,
-) {
+  req: unknown,
+  response: Response,
+  innerRequest: InnerRequest | undefined,
+  closeInnerRequest: (
+    innerRequest: InnerRequest | undefined,
+  ) => void = closeInnerRequestImmediately,
+): boolean {
   const status = response[serveFastStatusKey];
   if (status === 0) {
     return false;
@@ -535,7 +550,7 @@ function trySetServeFastStaticResponse(
 // so the value returned from `onError` can no longer be used; we route the
 // error through the handler purely so it is observed (the default handler logs
 // a stack trace) instead of being silently swallowed.
-function reportResponseStreamError(onError, error) {
+function reportResponseStreamError(onError: ServeError, error: unknown) {
   let result;
   try {
     result = onError(error);
@@ -544,7 +559,7 @@ function reportResponseStreamError(onError, error) {
     return;
   }
   if (ObjectPrototypeIsPrototypeOf(PromisePrototype, result)) {
-    PromisePrototypeThen(result, undefined, (e) => {
+    PromisePrototypeThen(result, undefined, (e: unknown) => {
       internals.log(
         "error",
         "Exception in onError while handling exception",
@@ -555,12 +570,12 @@ function reportResponseStreamError(onError, error) {
 }
 
 function fastSyncResponseOrStream(
-  req,
-  respBody,
-  status,
-  innerRequest: InnerRequest,
-  headers,
-  onError,
+  req: unknown,
+  respBody: InnerBody | null | undefined,
+  status: number,
+  innerRequest: InnerRequest | undefined,
+  headers: HeaderList | undefined,
+  onError: (error: unknown) => void,
 ) {
   if (respBody === null || respBody === undefined) {
     // Don't set the body
@@ -572,7 +587,7 @@ function fastSyncResponseOrStream(
 
   const stream = respBody.streamOrStatic;
   const body = stream.body;
-  const singleHeader = headers?.length === 1 ? headers[0] : null;
+  const singleHeader = headers?.length === 1 ? headers[0]! : null;
   if (body !== undefined) {
     // We ensure the response has not been consumed yet in the caller of this
     // function.
@@ -614,7 +629,7 @@ function fastSyncResponseOrStream(
 
   if (TypedArrayPrototypeGetSymbolToStringTag(body) === "Uint8Array") {
     innerRequest?.close();
-    if (headers?.length > 0) {
+    if (headers !== undefined && headers.length > 0) {
       op_http_set_response_body_bytes_with_headers(
         req,
         body,
@@ -629,7 +644,7 @@ function fastSyncResponseOrStream(
 
   if (typeof body === "string") {
     innerRequest?.close();
-    if (headers?.length > 0) {
+    if (headers !== undefined && headers.length > 0) {
       op_http_set_response_body_text_with_headers(
         req,
         body,
@@ -649,7 +664,7 @@ function fastSyncResponseOrStream(
   }
   setResponseHeaders(req, headers);
   const resourceBacking = getReadableStreamResourceBacking(stream);
-  let rid, autoClose;
+  let rid: number, autoClose: boolean;
   if (resourceBacking) {
     rid = resourceBacking.rid;
     autoClose = resourceBacking.autoClose;
@@ -665,7 +680,7 @@ function fastSyncResponseOrStream(
   }
   PromisePrototypeThen(
     op_http_set_response_body_resource(req, rid, autoClose, status),
-    (success) => {
+    (success: boolean) => {
       releaseReadableStreamResourceBacking(stream, resourceBacking);
       innerRequest?.close(success);
       op_http_close_after_finish(req);
@@ -691,20 +706,24 @@ function fastSyncResponseOrStream(
  *
  * This function returns a promise that will only reject in the case of abnormal exit.
  */
-function mapToCallback(context, callback, onError) {
+function mapToCallback(
+  context: CallbackContext,
+  callback: ServeHandler,
+  onError: ServeError,
+) {
   const zeroArgCallback = callback.length === 0;
-  const mapped = async function (req) {
+  const mapped = async function (req: unknown) {
     // Get the response from the user-provided callback. If that fails, use onError. If that fails, return a fallback
     // 500 error.
-    let innerRequest;
-    let response;
-    let inner;
+    let innerRequest: InnerRequest | undefined;
+    let response: Response;
+    let inner: ReturnType<typeof toInnerResponse>;
     try {
       if (zeroArgCallback && op_http_is_raw_request(req)) {
         response = await callback();
       } else {
         innerRequest = new InnerRequest(req, context);
-        const request = fromInnerRequest(innerRequest, "immutable");
+        const request = fromInnerRequest(innerRequest as any, "immutable");
         innerRequest.request = request;
 
         response = await callback(
@@ -800,7 +819,7 @@ function mapToCallback(context, callback, onError) {
       return;
     }
 
-    inner = toInnerResponse(response);
+    inner = toInnerResponse(response)!;
     const status = inner.status;
     const headers = wireHeaderList(inner);
     const respBody = inner.body;
@@ -810,22 +829,26 @@ function mapToCallback(context, callback, onError) {
       status,
       innerRequest,
       headers,
-      (error) => reportResponseStreamError(onError, error),
+      (error: unknown) => reportResponseStreamError(onError, error),
     );
   };
 
   return mapped;
 }
 
-function mapToNativeResponseCallback(context, callback, onError) {
+function mapToNativeResponseCallback(
+  context: CallbackContext,
+  callback: ServeHandler,
+  onError: ServeError,
+) {
   const zeroArgCallback = callback.length === 0;
 
   function finishOrReturnNative(
-    req,
-    innerRequest,
-    response,
+    req: unknown,
+    innerRequest: InnerRequest | undefined,
+    response: Response,
     fromPromise = false,
-  ) {
+  ): undefined {
     if (!ObjectPrototypeIsPrototypeOf(ResponsePrototype, response)) {
       throw new TypeError(
         "Return value from serve handler must be a response or a promise resolving to a response",
@@ -898,19 +921,23 @@ function mapToNativeResponseCallback(context, callback, onError) {
       return undefined;
     }
 
-    inner = toInnerResponse(response);
+    inner = toInnerResponse(response)!;
     fastSyncResponseOrStream(
       req,
       inner.body,
       inner.status,
       innerRequest,
       wireHeaderList(inner),
-      (error) => reportResponseStreamError(onError, error),
+      (error: unknown) => reportResponseStreamError(onError, error),
     );
     return undefined;
   }
 
-  function handleOnErrorError(req, innerRequest, error) {
+  function handleOnErrorError(
+    req: unknown,
+    innerRequest: InnerRequest | undefined,
+    error: unknown,
+  ): undefined {
     internals.log(
       "error",
       "Exception in onError while handling exception",
@@ -923,7 +950,11 @@ function mapToNativeResponseCallback(context, callback, onError) {
     );
   }
 
-  function handleError(req, innerRequest, error) {
+  function handleError(
+    req: unknown,
+    innerRequest: InnerRequest | undefined,
+    error: unknown,
+  ): Promise<unknown> | undefined {
     let response;
     try {
       response = onError(error);
@@ -943,11 +974,11 @@ function mapToNativeResponseCallback(context, callback, onError) {
   }
 
   function finishOrReturnMaybePromise(
-    req,
-    innerRequest,
-    response,
+    req: unknown,
+    innerRequest: InnerRequest | undefined,
+    response: any,
     isOnErrorResponse = false,
-  ) {
+  ): Promise<unknown> | undefined {
     if (
       (
         response !== null &&
@@ -961,12 +992,13 @@ function mapToNativeResponseCallback(context, callback, onError) {
     ) {
       const finished = PromisePrototypeThen(
         PromiseResolve(response),
-        (response) => finishOrReturnNative(req, innerRequest, response, true),
+        (response: Response) =>
+          finishOrReturnNative(req, innerRequest, response, true),
       );
       return PromisePrototypeThen(
         finished,
         undefined,
-        (error) =>
+        (error: unknown) =>
           isOnErrorResponse
             ? handleOnErrorError(req, innerRequest, error)
             : handleError(req, innerRequest, error),
@@ -975,15 +1007,15 @@ function mapToNativeResponseCallback(context, callback, onError) {
     return finishOrReturnNative(req, innerRequest, response);
   }
 
-  return function nativeMapped(req) {
-    let innerRequest;
+  return function nativeMapped(req: unknown) {
+    let innerRequest: InnerRequest | undefined;
     let response;
     try {
       if (zeroArgCallback && op_http_is_raw_request(req)) {
         response = callback();
       } else {
         innerRequest = new InnerRequest(req, context);
-        const request = fromInnerRequest(innerRequest, "immutable");
+        const request = fromInnerRequest(innerRequest as any, "immutable");
         innerRequest.request = request;
         response = callback(request, new ServeHandlerInfo(innerRequest));
       }
@@ -1036,7 +1068,7 @@ function formatHostName(hostname: string): string {
 // Flag to track if DENO_SERVE_ADDRESS override has been consumed
 let serveAddressOverrideConsumed = false;
 
-function serve(arg1, arg2) {
+function serve(arg1?: any, arg2?: any) {
   let options: RawServeOptions | undefined;
   let handler: RawHandler | undefined;
 
@@ -1062,7 +1094,7 @@ function serve(arg1, arg2) {
     );
   }
   if (options === undefined) {
-    options = { __proto__: null } as any;
+    options = { __proto__: null } as RawServeOptions;
   }
 
   if (serveAddressOverrideConsumed) {
@@ -1159,7 +1191,7 @@ function serve(arg1, arg2) {
   return serveInner(options, handler);
 }
 
-function serveInner(options, handler) {
+function serveInner(options: any, handler: ServeHandler) {
   const wantsHttps = hasTlsKeyPairOptions(options);
   const wantsUnix = ObjectHasOwn(options, "path");
   const wantsVsock = ObjectHasOwn(options, "cid");
@@ -1167,13 +1199,13 @@ function serveInner(options, handler) {
     op_http_serve_default_compression();
   const signal = options.signal;
   const onError = options.onError ??
-    function (error) {
+    function (error: unknown) {
       internals.log("error", error);
       return internalServerError();
     };
 
   if (wantsUnix) {
-    const listener = listen({
+    const listener: Listener = listen({
       transport: "unix",
       path: options.path,
       [listenOptionApiName]: "Deno.serve",
@@ -1196,7 +1228,7 @@ function serveInner(options, handler) {
   }
 
   if (wantsVsock) {
-    const listener = listen({
+    const listener: Listener = listen({
       transport: "vsock",
       cid: options.cid,
       port: options.port,
@@ -1238,7 +1270,7 @@ function serveInner(options, handler) {
     );
   }
 
-  let listener;
+  let listener: Listener;
   if (wantsHttps) {
     if (!options.cert || !options.key) {
       throw new TypeError(
@@ -1257,7 +1289,7 @@ function serveInner(options, handler) {
 
   const addr = listener.addr;
 
-  const onListen = (scheme) => {
+  const onListen = (scheme: string) => {
     if (options.onListen) {
       options.onListen(addr);
     } else {
@@ -1287,17 +1319,19 @@ function serveInner(options, handler) {
  * Serve HTTP/1.1 and/or HTTP/2 on an arbitrary listener.
  */
 function serveHttpOnListener(
-  listener,
-  signal,
-  handler,
-  onError,
-  onListen,
-  automaticCompression = op_http_serve_default_compression(),
+  listener: Listener,
+  signal: AbortSignal | undefined,
+  handler: ServeHandler,
+  onError: ServeError,
+  onListen: (scheme: string) => void,
+  automaticCompression: boolean = op_http_serve_default_compression(),
 ) {
-  let serverContext = undefined;
-  let callback = undefined;
-  let nativeCallback = undefined;
-  const promiseErrorHandler = (error) => {
+  let serverContext: CallbackContext | undefined = undefined;
+  let callback: ReturnType<typeof mapToCallback> | undefined = undefined;
+  let nativeCallback:
+    | ReturnType<typeof mapToNativeResponseCallback>
+    | undefined = undefined;
+  const promiseErrorHandler = (error: unknown) => {
     internals.log(
       "error",
       "Terminating Deno.serve loop due to unexpected error",
@@ -1305,10 +1339,10 @@ function serveHttpOnListener(
     );
     serverContext?.close();
   };
-  const dispatch = (req) => {
-    PromisePrototypeCatch(callback(req), promiseErrorHandler);
+  const dispatch = (req: unknown) => {
+    PromisePrototypeCatch(callback!(req), promiseErrorHandler);
   };
-  const nativeDispatch = (req) => nativeCallback(req);
+  const nativeDispatch = (req: unknown) => nativeCallback!(req);
   const rawNoRequest = handler.length === 0;
   serverContext = new CallbackContext(
     signal,
@@ -1338,11 +1372,19 @@ function serveHttpOnListener(
 /**
  * Serve HTTP/1.1 and/or HTTP/2 on an arbitrary connection.
  */
-function serveHttpOnConnection(connection, signal, handler, onError, onListen) {
-  let serverContext = undefined;
-  let callback = undefined;
-  let nativeCallback = undefined;
-  const promiseErrorHandler = (error) => {
+function serveHttpOnConnection(
+  connection: any,
+  signal: AbortSignal | undefined,
+  handler: ServeHandler,
+  onError: ServeError,
+  onListen: (scheme: string) => void,
+) {
+  let serverContext: CallbackContext | undefined = undefined;
+  let callback: ReturnType<typeof mapToCallback> | undefined = undefined;
+  let nativeCallback:
+    | ReturnType<typeof mapToNativeResponseCallback>
+    | undefined = undefined;
+  const promiseErrorHandler = (error: unknown) => {
     internals.log(
       "error",
       "Terminating Deno.serve loop due to unexpected error",
@@ -1350,10 +1392,10 @@ function serveHttpOnConnection(connection, signal, handler, onError, onListen) {
     );
     serverContext?.close();
   };
-  const dispatch = (req) => {
-    PromisePrototypeCatch(callback(req), promiseErrorHandler);
+  const dispatch = (req: unknown) => {
+    PromisePrototypeCatch(callback!(req), promiseErrorHandler);
   };
-  const nativeDispatch = (req) => nativeCallback(req);
+  const nativeDispatch = (req: unknown) => nativeCallback!(req);
   const rawNoRequest = handler.length === 0;
   const automaticCompression = op_http_serve_default_compression();
   serverContext = new CallbackContext(
@@ -1381,21 +1423,22 @@ function serveHttpOnConnection(connection, signal, handler, onError, onListen) {
   return serveHttpOn(serverContext, connection.localAddr);
 }
 
-function serveHttpOn(context, addr) {
+function serveHttpOn(context: CallbackContext, addr: unknown) {
   let ref = true;
-  let currentPromise = null;
+  let currentPromise: Promise<unknown> | null = null;
 
   // Run the server
   const finished = (async () => {
     const rid = context.serverRid;
     try {
-      currentPromise = op_http_wait(rid);
+      const waitPromise: Promise<unknown> = op_http_wait(rid);
+      currentPromise = waitPromise;
       if (!ref) {
-        core.unrefOpPromise(currentPromise);
+        core.unrefOpPromise(waitPromise);
       }
-      await currentPromise;
+      await waitPromise;
       currentPromise = null;
-    } catch (error) {
+    } catch (error: any) {
       if (
         !ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
         !ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error)
@@ -1411,7 +1454,7 @@ function serveHttpOn(context, addr) {
       }
 
       await context.closing;
-    } catch (error) {
+    } catch (error: any) {
       if (ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error)) {
         return;
       }
@@ -1440,7 +1483,7 @@ function serveHttpOn(context, addr) {
         }
 
         await context.closing;
-      } catch (error) {
+      } catch (error: any) {
         // The server was interrupted
         if (ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error)) {
           return;
@@ -1479,7 +1522,7 @@ internals.resetLegacyAbortWarning = () => {
   legacyAbortWarned = false;
 };
 
-function registerDeclarativeServer(exports) {
+function registerDeclarativeServer(exports: any) {
   if (!ObjectHasOwn(exports, "fetch")) return;
 
   if (typeof exports.fetch !== "function") {
@@ -1496,6 +1539,10 @@ function registerDeclarativeServer(exports) {
     servePort,
     serveHost,
     workerCountWhenMain,
+  }: {
+    servePort: number;
+    serveHost: string;
+    workerCountWhenMain: number | null | undefined;
   }) => {
     const server = Deno.serve({
       port: servePort,
@@ -1503,7 +1550,7 @@ function registerDeclarativeServer(exports) {
       [kLoadBalanced]: workerCountWhenMain == null
         ? true
         : workerCountWhenMain > 0,
-      onListen: (localAddr) => {
+      onListen: (localAddr: any) => {
         if (workerCountWhenMain != null) {
           if (exports.onListen) {
             exports.onListen(localAddr);
@@ -1539,7 +1586,7 @@ function registerDeclarativeServer(exports) {
           );
         }
       },
-      handler: (req, connInfo) => {
+      handler: (req: Request, connInfo: ServeHandlerInfo) => {
         return exports.fetch(req, connInfo);
       },
     });

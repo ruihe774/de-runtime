@@ -43,31 +43,44 @@ const {
 
 const entryList: unique symbol = Symbol("entry list") as any;
 
+type FormDataEntryValue = string | File;
+
+interface FormDataEntry {
+  name: string;
+  value: FormDataEntryValue;
+}
+
+type Inspect = (value: unknown, options?: unknown) => string;
+
 /**
  * @param {string} name
  * @param {string | Blob} value
  * @param {string | undefined} filename
  * @returns {FormDataEntry}
  */
-function createEntry(name, value, filename) {
+function createEntry(
+  name: string,
+  value: string | Blob,
+  filename: string | undefined,
+): FormDataEntry {
   if (
     ObjectPrototypeIsPrototypeOf(BlobPrototype, value) &&
     !ObjectPrototypeIsPrototypeOf(FilePrototype, value)
   ) {
-    value = new File([value], "blob", { type: value.type });
+    value = new File([value], "blob", { type: (value as Blob).type });
   }
   if (
     ObjectPrototypeIsPrototypeOf(FilePrototype, value) &&
     filename !== undefined
   ) {
-    value = new File([value], filename, {
-      type: value.type,
-      lastModified: value.lastModified,
+    value = new File([value as File], filename, {
+      type: (value as File).type,
+      lastModified: (value as File).lastModified,
     });
   }
   return {
     name,
-    value,
+    value: value as FormDataEntryValue,
   };
 }
 
@@ -79,14 +92,14 @@ function createEntry(name, value, filename) {
 
 class FormData {
   /** @type {FormDataEntry[]} */
-  [entryList] = [];
+  [entryList]: FormDataEntry[] = [];
 
   /** @param {void} form */
-  constructor(form?) {
+  constructor(form?: void) {
     if (form !== undefined) {
       webidl.illegalConstructor();
     }
-    this[webidl.brand] = webidl.brand;
+    (this as any)[webidl.brand] = webidl.brand;
   }
 
   /**
@@ -95,7 +108,11 @@ class FormData {
    * @param {string} [filename]
    * @returns {void}
    */
-  append(name, valueOrBlobValue, filename?) {
+  append(
+    name: string,
+    valueOrBlobValue: string | Blob,
+    filename?: string,
+  ): void {
     webidl.assertBranded(this, FormDataPrototype);
     const prefix = "Failed to execute 'append' on 'FormData'";
     webidl.requiredArguments(arguments.length, 2, prefix);
@@ -131,7 +148,7 @@ class FormData {
    * @param {string} name
    * @returns {void}
    */
-  delete(name) {
+  delete(name: string): void {
     webidl.assertBranded(this, FormDataPrototype);
     const prefix = "Failed to execute 'name' on 'FormData'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -141,8 +158,8 @@ class FormData {
     const list = this[entryList];
     let writeIdx = 0;
     for (let i = 0; i < list.length; i++) {
-      if (list[i].name !== name) {
-        list[writeIdx++] = list[i];
+      if (list[i]!.name !== name) {
+        list[writeIdx++] = list[i]!;
       }
     }
     if (writeIdx !== list.length) {
@@ -154,7 +171,7 @@ class FormData {
    * @param {string} name
    * @returns {FormDataEntryValue | null}
    */
-  get(name) {
+  get(name: string): FormDataEntryValue | null {
     webidl.assertBranded(this, FormDataPrototype);
     const prefix = "Failed to execute 'get' on 'FormData'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -163,7 +180,7 @@ class FormData {
 
     const entries = this[entryList];
     for (let i = 0; i < entries.length; ++i) {
-      const entry = entries[i];
+      const entry = entries[i]!;
       if (entry.name === name) return entry.value;
     }
     return null;
@@ -173,17 +190,17 @@ class FormData {
    * @param {string} name
    * @returns {FormDataEntryValue[]}
    */
-  getAll(name) {
+  getAll(name: string): FormDataEntryValue[] {
     webidl.assertBranded(this, FormDataPrototype);
     const prefix = "Failed to execute 'getAll' on 'FormData'";
     webidl.requiredArguments(arguments.length, 1, prefix);
 
     name = webidl.converters["USVString"](name, prefix, "Argument 1");
 
-    const returnList = [];
+    const returnList: FormDataEntryValue[] = [];
     const entries = this[entryList];
     for (let i = 0; i < entries.length; ++i) {
-      const entry = entries[i];
+      const entry = entries[i]!;
       if (entry.name === name) ArrayPrototypePush(returnList, entry.value);
     }
     return returnList;
@@ -193,7 +210,7 @@ class FormData {
    * @param {string} name
    * @returns {boolean}
    */
-  has(name) {
+  has(name: string): boolean {
     webidl.assertBranded(this, FormDataPrototype);
     const prefix = "Failed to execute 'has' on 'FormData'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -202,7 +219,7 @@ class FormData {
 
     const entries = this[entryList];
     for (let i = 0; i < entries.length; ++i) {
-      const entry = entries[i];
+      const entry = entries[i]!;
       if (entry.name === name) return true;
     }
     return false;
@@ -214,7 +231,11 @@ class FormData {
    * @param {string} [filename]
    * @returns {void}
    */
-  set(name, valueOrBlobValue, filename) {
+  set(
+    name: string,
+    valueOrBlobValue: string | Blob,
+    filename?: string,
+  ): void {
     webidl.assertBranded(this, FormDataPrototype);
     const prefix = "Failed to execute 'set' on 'FormData'";
     webidl.requiredArguments(arguments.length, 2, prefix);
@@ -247,13 +268,13 @@ class FormData {
     let writeIdx = 0;
     let added = false;
     for (let i = 0; i < list.length; i++) {
-      if (list[i].name === name) {
+      if (list[i]!.name === name) {
         if (!added) {
           list[writeIdx++] = entry;
           added = true;
         }
       } else {
-        list[writeIdx++] = list[i];
+        list[writeIdx++] = list[i]!;
       }
     }
     if (!added) {
@@ -263,7 +284,10 @@ class FormData {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     if (ObjectPrototypeIsPrototypeOf(FormDataPrototype, this)) {
       return `${this.constructor.name} ${
         inspect(ObjectFromEntries(this as any), inspectOptions)
@@ -287,13 +311,13 @@ const ESCAPE_MAP = ObjectFreeze({
   '"': "%22",
 });
 
-function escape(str, isFilename?) {
+function escape(str: string, isFilename?: boolean): string {
   return StringPrototypeReplace(
     isFilename
       ? str
       : StringPrototypeReplace(str, ESCAPE_FILENAME_PATTERN, "\r\n"),
     ESCAPE_PATTERN,
-    (c) => ESCAPE_MAP[c],
+    (c: string) => ESCAPE_MAP[c as keyof typeof ESCAPE_MAP],
   );
 }
 
@@ -303,7 +327,9 @@ const FORM_DETA_SERIALIZE_PATTERN = new SafeRegExp(/\r(?!\n)|(?<!\r)\n/g);
  * convert FormData to a Blob synchronous without reading all of the files
  * @param {globalThis.FormData} formData
  */
-function formDataToBlob(formData) {
+function formDataToBlob(
+  formData: Iterable<[string, FormDataEntryValue]>,
+) {
   const boundary = StringPrototypePadStart(
     StringPrototypeSlice(
       StringPrototypeReplaceAll(`${MathRandom()}${MathRandom()}`, ".", ""),
@@ -312,7 +338,7 @@ function formDataToBlob(formData) {
     32,
     "-",
   );
-  const chunks = [];
+  const chunks: (string | Blob)[] = [];
   const prefix = `--${boundary}\r\nContent-Disposition: form-data; name="`;
 
   // deno-lint-ignore deno-internal/prefer-primordials
@@ -352,18 +378,18 @@ const QUOTE_CONTENT_PATTERN = new SafeRegExp(/^"([^"]*)"$/);
  * @param {string} value
  * @returns {Map<string, string>}
  */
-function parseContentDisposition(value) {
+function parseContentDisposition(value: string): Map<string, string> {
   /** @type {Map<string, string>} */
   const params = new SafeMap();
   // Forced to do so for some Map constructor param mismatch
   const values = ArrayPrototypeSlice(StringPrototypeSplit(value, ";"), 1);
   for (let i = 0; i < values.length; i++) {
-    const entries = StringPrototypeSplit(StringPrototypeTrim(values[i]), "=");
+    const entries = StringPrototypeSplit(StringPrototypeTrim(values[i]!), "=");
     if (entries.length > 1) {
       MapPrototypeSet(
         params,
-        entries[0],
-        StringPrototypeReplace(entries[1], QUOTE_CONTENT_PATTERN, "$1"),
+        entries[0]!,
+        StringPrototypeReplace(entries[1]!, QUOTE_CONTENT_PATTERN, "$1"),
       );
     }
   }
@@ -376,7 +402,7 @@ function parseContentDisposition(value) {
  * @param {string} latin1String
  * @returns {string}
  */
-function decodeLatin1StringAsUtf8(latin1String) {
+function decodeLatin1StringAsUtf8(latin1String: string): string {
   const buffer = new Uint8Array(latin1String.length);
   for (let i = 0; i < latin1String.length; i++) {
     buffer[i] = StringPrototypeCharCodeAt(latin1String, i);
@@ -397,7 +423,7 @@ const MAX_MULTIPART_PART_HEADER_COUNT = 128;
  * @param {Uint8Array} bytes
  * @returns {string}
  */
-function decodeLatin1Bytes(bytes) {
+function decodeLatin1Bytes(bytes: Uint8Array): string {
   return ReflectApply(StringFromCharCode, null, bytes);
 }
 
@@ -409,7 +435,7 @@ class MultipartParser {
    * @param {Uint8Array} body
    * @param {string | undefined} boundary
    */
-  constructor(body, boundary) {
+  constructor(body: Uint8Array, boundary: string | undefined) {
     if (!boundary) {
       throw new TypeError(
         "Cannot construct MultipartParser: multipart/form-data must provide a boundary",
@@ -424,12 +450,12 @@ class MultipartParser {
    * @param {string} headersText
    * @returns {{ headers: Headers, disposition: Map<string, string> }}
    */
-  #parseHeaders(headersText) {
+  #parseHeaders(headersText: string) {
     const headers = new Headers();
     const rawHeaders = StringPrototypeSplit(headersText, "\r\n");
     let headerCount = 0;
     for (let i = 0; i < rawHeaders.length; ++i) {
-      const rawHeader = rawHeaders[i];
+      const rawHeader = rawHeaders[i]!;
       const sepIndex = StringPrototypeIndexOf(rawHeader, ":");
       if (sepIndex < 0) {
         continue; // Skip this header
@@ -454,7 +480,7 @@ class MultipartParser {
    * @param {number} index
    * @returns {boolean}
    */
-  #matchesBoundary(index) {
+  #matchesBoundary(index: number): boolean {
     for (let i = 0; i < this.boundaryChars.length; i++) {
       if (this.body[index + i] !== this.boundaryChars[i]) {
         return false;
@@ -468,14 +494,14 @@ class MultipartParser {
    * @param {number} index
    * @returns {{ type: 1 | 2, nextIndex: number } | null}
    */
-  #matchDelimiter(index) {
+  #matchDelimiter(index: number): { type: 1 | 2; nextIndex: number } | null {
     if (!this.#matchesBoundary(index)) {
       return null;
     }
 
     let suffixIndex = index + this.boundaryChars.length;
     /** @type {1 | 2} */
-    let type = 1;
+    let type: 1 | 2 = 1;
     if (
       this.body[suffixIndex] === DASH &&
       this.body[suffixIndex + 1] === DASH
@@ -627,7 +653,10 @@ class MultipartParser {
  * @param {string | undefined} boundary
  * @returns {FormData}
  */
-function parseFormData(body, boundary) {
+function parseFormData(
+  body: Uint8Array,
+  boundary: string | undefined,
+): FormData {
   const parser = new MultipartParser(body, boundary);
   return parser.parse();
 }
@@ -636,7 +665,7 @@ function parseFormData(body, boundary) {
  * @param {FormDataEntry[]} entries
  * @returns {FormData}
  */
-function formDataFromEntries(entries) {
+function formDataFromEntries(entries: FormDataEntry[]): FormData {
   const fd = new FormData();
   fd[entryList] = entries;
   return fd;

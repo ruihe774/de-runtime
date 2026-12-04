@@ -87,10 +87,10 @@ const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 // ---------------------------------------------------------------------------
 // no-color hooks (installed by the runtime bootstrap)
 
-let noColorStdout = () => false;
-let noColorStderr = () => false;
+let noColorStdout: () => boolean = () => false;
+let noColorStderr: () => boolean = () => false;
 
-function setNoColorFns(stdoutFn, stderrFn) {
+function setNoColorFns(stdoutFn: () => boolean, stderrFn: () => boolean) {
   noColorStdout = stdoutFn;
   noColorStderr = stderrFn;
 }
@@ -177,13 +177,13 @@ const colors = {
   bgWhiteBright: [107, defaultBG],
 };
 
-function defineColorAlias(target, alias) {
+function defineColorAlias(target: string, alias: string) {
   ObjectDefineProperty(colors, alias, {
     __proto__: null,
     get() {
       return this[target];
     },
-    set(value) {
+    set(value: unknown) {
       this[target] = value;
     },
     configurable: true,
@@ -210,7 +210,7 @@ defineColorAlias("doubleunderline", "doubleUnderline");
 // Marker recognized by the Rust engine so the table lookup runs natively.
 const stylizeMarker = SymbolFor("Deno.privateConsoleStylize");
 
-function stylizeNoColor(str) {
+function stylizeNoColor(str: string) {
   return str;
 }
 ObjectDefineProperty(stylizeNoColor, stylizeMarker, {
@@ -219,8 +219,11 @@ ObjectDefineProperty(stylizeNoColor, stylizeMarker, {
   enumerable: false,
 });
 
-function createStylizeWithColor(styles, colors) {
-  function stylizeWithColor(str, styleType) {
+function createStylizeWithColor(
+  styles: Record<string, string>,
+  colors: Record<string, number[]>,
+) {
+  function stylizeWithColor(str: string, styleType: string) {
     const style = styles[styleType];
     if (style !== undefined) {
       const color = colors[style];
@@ -250,8 +253,10 @@ function getCwd() {
   }
 }
 
-function makeCrossContextStylize(stylize) {
-  return ObjectSetPrototypeOf((value, flavour) => {
+function makeCrossContextStylize(
+  stylize: (value: unknown, flavour: unknown) => unknown,
+) {
+  return ObjectSetPrototypeOf((value: unknown, flavour: unknown) => {
     let stylized;
     try {
       stylized = `${stylize(value, flavour)}`;
@@ -416,32 +421,41 @@ class CSI {
   static kClearScreenDown = "\x1b[0J";
 }
 
-function quoteString(string, ctx) {
+function quoteString(string: string, ctx: unknown) {
   return op_console_quote_string(string, ctx);
 }
 
-function getStringWidth(str, removeControlChars = true) {
+function getStringWidth(str: string, removeControlChars = true) {
   return op_console_get_string_width(str, removeControlChars);
 }
 
-function stripVTControlCharacters(str) {
+function stripVTControlCharacters(str: string) {
   return op_console_strip_vt(str);
 }
 
-function formatNumber(fn, value) {
+function formatNumber(
+  fn: (str: string, type: string) => string,
+  value: unknown,
+) {
   // Format -0 as '-0'. Checking `value === -0` won't distinguish 0 from -0.
   return fn(ObjectIs(value, -0) ? "-0" : `${value}`, "number");
 }
 
-function formatBigInt(fn, value) {
+function formatBigInt(
+  fn: (str: string, type: string) => string,
+  value: unknown,
+) {
   return fn(`${value}n`, "bigint");
 }
 
-function formatValue(ctx, value, recurseTimes) {
+function formatValue(ctx: unknown, value: unknown, recurseTimes?: number) {
   return op_console_format_value(intrinsics, ctx, value, recurseTimes ?? 0);
 }
 
-function inspectArgs(args, inspectOptions = EMPTY_OPTIONS) {
+function inspectArgs(
+  args: unknown[],
+  inspectOptions: Record<string, unknown> = EMPTY_OPTIONS,
+) {
   const colors = inspectOptions.colors ?? !noColorStdout();
   return op_console_inspect_args(intrinsics, args, {
     __proto__: null,
@@ -451,26 +465,25 @@ function inspectArgs(args, inspectOptions = EMPTY_OPTIONS) {
 }
 
 function inspect(
-  value,
-  inspectOptions = EMPTY_OPTIONS,
+  value: unknown,
+  inspectOptions: Record<string, unknown> = EMPTY_OPTIONS,
 ) {
   return op_console_inspect(intrinsics, value, inspectOptions);
 }
 
-function cssToAnsi(css, prevCss = null) {
+function cssToAnsi(css: string, prevCss: unknown = null) {
   return op_console_css_to_ansi(css, prevCss);
 }
 
-function parseCss(cssString) {
+function parseCss(cssString: string) {
   return op_console_parse_css(cssString);
 }
 
-function parseCssColor(colorString) {
+function parseCssColor(colorString: string) {
   return op_console_parse_css_color(colorString);
 }
 
-/** @param noColor {boolean} */
-function getConsoleInspectOptions(noColor) {
+function getConsoleInspectOptions(noColor: boolean) {
   return {
     ...getDefaultInspectOptions(),
     colors: !noColor,
@@ -483,13 +496,34 @@ function getConsoleInspectOptions(noColor) {
 
 const isConsoleInstance = Symbol("isConsoleInstance");
 
+type PrintFunc = (message: string, level: number) => void;
+
+// The cppgc-backed `Console` wrap from `ext:core/ops`.
+interface ConsoleWrapInstance {
+  indentLevel: number;
+  log(...args: unknown[]): unknown;
+  debug(...args: unknown[]): unknown;
+  info(...args: unknown[]): unknown;
+  dir(obj: unknown, options: unknown): unknown;
+  warn(...args: unknown[]): unknown;
+  error(...args: unknown[]): unknown;
+  assert(condition: boolean, ...args: unknown[]): unknown;
+  count(label: string): unknown;
+  countReset(label: string): unknown;
+  table(data: unknown, properties: unknown): unknown;
+  time(label: string): unknown;
+  timeLog(label: string, ...args: unknown[]): unknown;
+  timeEnd(label: string): unknown;
+  clear(): unknown;
+}
+
 class Console {
-  #wrap = null;
-  #printFunc = null;
+  #wrap: ConsoleWrapInstance | null = null;
+  #printFunc: PrintFunc;
   // Reference to the namespace object returned from the constructor; `group`
   // routes its label through the namespace's (possibly inspector-wrapped)
   // `log` so DevTools renders the label inside the group container.
-  #consoleRef = null;
+  #consoleRef: { log(...args: unknown[]): void };
   [isConsoleInstance] = false;
 
   #indentLevel = 0;
@@ -498,25 +532,26 @@ class Console {
   // (no cppgc heap exists yet), so it is created lazily on first use.
   #getWrap() {
     if (this.#wrap === null) {
-      this.#wrap = new ConsoleWrap(
+      const wrap: ConsoleWrapInstance = new ConsoleWrap(
         this.#printFunc,
         intrinsics,
         getStdoutNoColor,
         getStderrNoColor,
       );
-      this.#wrap.indentLevel = this.#indentLevel;
+      wrap.indentLevel = this.#indentLevel;
+      this.#wrap = wrap;
     }
     return this.#wrap;
   }
 
-  constructor(printFunc) {
+  constructor(printFunc: PrintFunc) {
     this.#printFunc = printFunc;
     ObjectDefineProperty(this, "indentLevel", {
       __proto__: null,
       get: () => {
         return this.#wrap === null ? this.#indentLevel : this.#wrap.indentLevel;
       },
-      set: (value) => {
+      set: (value: number) => {
         if (this.#wrap === null) {
           this.#indentLevel = value;
         } else {
@@ -550,68 +585,68 @@ class Console {
   // maps to JS `null`. Console methods must return `undefined` per the spec
   // (e.g. the REPL prints the eval result of `console.log(1)` as `undefined`),
   // so these wrappers discard the wrap's return value.
-  log = (...args) => {
+  log = (...args: unknown[]) => {
     this.#getWrap().log(...new SafeArrayIterator(args));
   };
 
-  debug = (...args) => {
+  debug = (...args: unknown[]) => {
     this.#getWrap().debug(...new SafeArrayIterator(args));
   };
 
-  info = (...args) => {
+  info = (...args: unknown[]) => {
     this.#getWrap().info(...new SafeArrayIterator(args));
   };
 
-  dir = (obj = undefined, options = EMPTY_OPTIONS) => {
+  dir = (obj: unknown = undefined, options = EMPTY_OPTIONS) => {
     this.#getWrap().dir(obj, options);
   };
 
   // Per https://console.spec.whatwg.org/#dirxml, dirxml uses the log
   // printer (not dir). Use a fresh arrow so the method's .name is "dirxml".
-  dirxml = (...args) => {
+  dirxml = (...args: unknown[]) => {
     this.log(...new SafeArrayIterator(args));
   };
 
-  warn = (...args) => {
+  warn = (...args: unknown[]) => {
     this.#getWrap().warn(...new SafeArrayIterator(args));
   };
 
-  error = (...args) => {
+  error = (...args: unknown[]) => {
     this.#getWrap().error(...new SafeArrayIterator(args));
   };
 
-  assert = (condition = false, ...args) => {
+  assert = (condition: unknown = false, ...args: unknown[]) => {
     // `#[op2]` converts the `bool` arg with strict identity (=== true), not
     // ToBoolean, so coerce here to match the WHATWG console spec (truthy
     // condition passes).
     this.#getWrap().assert(!!condition, ...new SafeArrayIterator(args));
   };
 
-  count = (label = "default") => {
+  count = (label: unknown = "default") => {
     this.#getWrap().count(String(label));
   };
 
-  countReset = (label = "default") => {
+  countReset = (label: unknown = "default") => {
     this.#getWrap().countReset(String(label));
   };
 
-  table = (data = undefined, properties = undefined) => {
+  table = (data: unknown = undefined, properties: unknown = undefined) => {
     this.#getWrap().table(data, properties);
   };
 
-  time = (label = "default") => {
+  time = (label: unknown = "default") => {
     this.#getWrap().time(String(label));
   };
 
-  timeLog = (label = "default", ...args) => {
+  timeLog = (label: unknown = "default", ...args: unknown[]) => {
     this.#getWrap().timeLog(String(label), ...new SafeArrayIterator(args));
   };
 
-  timeEnd = (label = "default") => {
+  timeEnd = (label: unknown = "default") => {
     this.#getWrap().timeEnd(String(label));
   };
 
-  group = (...label) => {
+  group = (...label: unknown[]) => {
     if (label.length > 0) {
       // Route through the namespace object's `log` so that, when the
       // inspector wraps console methods, both the V8 console binding (for
@@ -634,7 +669,7 @@ class Console {
     this.#getWrap().clear();
   };
 
-  trace = (...args) => {
+  trace = (...args: unknown[]) => {
     const message = inspectArgs(
       args,
       {
@@ -653,11 +688,12 @@ class Console {
 
   // These methods are noops, but when the inspector is connected, they
   // call into V8.
-  profile = (_label) => {};
-  profileEnd = (_label) => {};
-  timeStamp = (_label) => {};
+  profile = (_label?: unknown) => {};
+  profileEnd = (_label?: unknown) => {};
+  timeStamp = (_label?: unknown) => {};
 
-  static [SymbolHasInstance](instance) {
+  // deno-lint-ignore no-explicit-any
+  static [SymbolHasInstance](instance: any) {
     return instance[isConsoleInstance];
   }
 }

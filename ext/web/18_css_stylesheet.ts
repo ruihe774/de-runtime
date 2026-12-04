@@ -19,13 +19,17 @@ import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 const CSSRulePrototype = CSSRule.prototype;
 const CSSStyleSheetPrototype = CSSStyleSheet.prototype;
 
-function defineCustomInspect(prototype, keys) {
+function defineCustomInspect(prototype: object, keys: string[]) {
   ObjectDefineProperty(
     prototype,
     SymbolFor("Deno.privateCustomInspect"),
     {
       __proto__: null,
-      value: function customInspect(inspect, inspectOptions) {
+      value: function customInspect(
+        this: object,
+        inspect: (value: unknown, options: unknown) => unknown,
+        inspectOptions: unknown,
+      ) {
         return inspect(
           createFilteredInspectProxy({
             object: this,

@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 // This module is intentionally thin: every WebCrypto algorithm body
 // (`SubtleCrypto.{digest,encrypt,decrypt,sign,verify,deriveBits,deriveKey,
 // importKey,exportKey,wrapKey,unwrapKey,generateKey,supports}`,
@@ -39,6 +37,8 @@ import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 // Brands WebCrypto CryptoKeys; handed to Rust by `Crypto.registerSymbols`.
 const kKeyObject = Symbol("kKeyObject");
 
+type Inspect = (value: unknown, options?: unknown) => string;
+
 // op2-generated interface constructors expose the macro's internal
 // new-target signal (`_: bool`) as a formal parameter, giving the
 // constructor's `.length` a value of 1. Per Web IDL, the interface
@@ -50,7 +50,7 @@ const kKeyObject = Symbol("kKeyObject");
 // `{ writable: false, enumerable: false, configurable: false }`. The
 // `configurable: false` slot is already set, and ECMAScript permits
 // downgrading `writable: true -> false` on a non-configurable property.
-function applyWebIdlInterfaceShape(interface_) {
+function applyWebIdlInterfaceShape(interface_: object) {
   ObjectDefineProperty(interface_, "length", {
     __proto__: null,
     value: 0,
@@ -74,7 +74,7 @@ ObjectDefineProperty(
   SymbolFor("Deno.privateCustomInspect"),
   {
     __proto__: null,
-    value: function (inspect, inspectOptions) {
+    value: function (this: object, inspect: Inspect, inspectOptions: unknown) {
       return inspect(
         createFilteredInspectProxy({
           object: this,
@@ -105,7 +105,7 @@ applyWebIdlInterfaceShape(CryptoKey);
 // into a freshly-minted cppgc instance.
 core.registerCloneableResource(
   "CryptoKey",
-  (data) => CryptoKey.fromCloneData(data),
+  (data: unknown) => CryptoKey.fromCloneData(data),
 );
 
 // `SubtleCrypto.prototype.deriveBits` is a cppgc method declared with three
@@ -123,7 +123,12 @@ core.registerCloneableResource(
 const SubtleCryptoPrototype = SubtleCrypto.prototype;
 const cppgcDeriveBits = SubtleCryptoPrototype.deriveBits;
 const deriveBitsForwarder = {
-  async deriveBits(algorithm, baseKey, length = undefined) {
+  async deriveBits(
+    this: unknown,
+    algorithm: unknown,
+    baseKey: unknown,
+    length: unknown = undefined,
+  ) {
     return await FunctionPrototypeCall(
       cppgcDeriveBits,
       this,
@@ -150,13 +155,16 @@ ObjectDefineProperty(SubtleCryptoPrototype, "deriveBits", {
 // `.catch()`-only consumer. The async wrappers below coerce both the
 // success and error paths through a Promise, matching the legacy JS
 // async-fn shape.
-function makeAsyncForwarder(name, methodName, arity) {
-  const cppgc = SubtleCryptoPrototype[methodName];
+function makeAsyncForwarder(name: string, methodName: string, arity: number) {
+  const cppgc = (SubtleCryptoPrototype as unknown as Record<
+    string,
+    (...args: unknown[]) => unknown
+  >)[methodName]!;
   // The `name` parameter is captured in the wrapper's `Function.name`
   // slot via a property assignment because async-arrow `function.name`
   // would otherwise be `"makeAsyncForwarder"` from the surrounding fn.
   const wrapper = {
-    async [methodName](...args) {
+    async [methodName](this: unknown, ...args: unknown[]) {
       // `await` keeps `dlint require-await` happy and is a no-op when the
       // underlying cppgc method returns a non-thenable (the WebCrypto
       // surface guarantees a CryptoKey/array/dict, not a Promise).
@@ -210,7 +218,11 @@ makeAsyncForwarder("unwrapKey", "unwrapKey", 7);
 // `Deno.inspect(crypto.subtle)` prints `SubtleCrypto {}` rather than the
 // internal cppgc shape.
 ObjectAssign(SubtleCryptoPrototype, {
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    this: object,
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     return `${this.constructor.name} ${inspect({}, inspectOptions)}`;
   },
 });
@@ -227,12 +239,13 @@ applyWebIdlInterfaceShape(SubtleCrypto);
 // `assertBranded` checks at the top of every method body pass. The same
 // call hands `webidl.brand` and `kKeyObject` to Rust so freshly-minted
 // `CryptoKey`s carry both brands.
-let subtleSingleton;
+let subtleSingleton: object | undefined;
 function getSubtleSingleton() {
   if (subtleSingleton === undefined) {
     Crypto.registerSymbols(webidl.brand, kKeyObject);
-    subtleSingleton = SubtleCrypto.create();
-    subtleSingleton[webidl.brand] = webidl.brand;
+    const subtle = SubtleCrypto.create();
+    subtleSingleton = subtle;
+    subtle[webidl.brand] = webidl.brand;
   }
   return subtleSingleton;
 }
@@ -246,10 +259,10 @@ const cppgcRandomUUID = CryptoPrototype.randomUUID;
 
 const UUID_STRING_BYTES = 36;
 const UUID_BATCH_SIZE = 128;
-let uuidBatchData;
+let uuidBatchData: string;
 let uuidBatch = UUID_BATCH_SIZE;
 
-function randomUUID(this: any) {
+function randomUUID(this: unknown) {
   if (this !== cryptoSingleton || usesSeededRng) {
     return FunctionPrototypeCall(cppgcRandomUUID, this);
   }
@@ -274,7 +287,7 @@ ObjectDefineProperty(CryptoPrototype, "randomUUID", {
 });
 ObjectDefineProperty(CryptoPrototype, SymbolFor("Deno.privateCustomInspect"), {
   __proto__: null,
-  value: function (inspect, inspectOptions) {
+  value: function (this: object, inspect: Inspect, inspectOptions: unknown) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -291,16 +304,17 @@ ObjectDefineProperty(CryptoPrototype, SymbolFor("Deno.privateCustomInspect"), {
 webidl.configureInterface(Crypto);
 applyWebIdlInterfaceShape(Crypto);
 
-let cryptoSingleton;
+let cryptoSingleton: object | undefined;
 let usesSeededRng = false;
 function getCryptoSingleton() {
   if (cryptoSingleton === undefined) {
-    cryptoSingleton = Crypto.create(getSubtleSingleton());
+    const crypto = Crypto.create(getSubtleSingleton());
+    cryptoSingleton = crypto;
     usesSeededRng = op_crypto_is_seeded();
     // Stamp the WebIDL brand so `Reflect.getPrototypeOf(crypto)` and
     // the IDL `Crypto interface: operation randomUUID()` invariants
     // resolve through the same brand-check path as `SubtleCrypto`.
-    cryptoSingleton[webidl.brand] = webidl.brand;
+    crypto[webidl.brand] = webidl.brand;
   }
   return cryptoSingleton;
 }
@@ -308,11 +322,17 @@ function getCryptoSingleton() {
 // Bridge functions for Node.js KeyObject interop -- thin trampolines onto
 // the cppgc static methods declared on the `CryptoKey` class in
 // `ext/crypto/crypto_key.rs` (which delegate to `node_interop.rs`).
-function cryptoKeyExportNodeKeyMaterial(cryptoKey) {
+function cryptoKeyExportNodeKeyMaterial(cryptoKey: unknown) {
   return CryptoKey.exportNodeMaterial(cryptoKey);
 }
 
-function importCryptoKeySync(format, keyData, algorithm, extractable, usages) {
+function importCryptoKeySync(
+  format: unknown,
+  keyData: unknown,
+  algorithm: unknown,
+  extractable: unknown,
+  usages: unknown,
+) {
   return CryptoKey.importSync(format, keyData, algorithm, extractable, usages);
 }
 

@@ -69,7 +69,7 @@ webidl.converters.WebSocketCloseInfo = webidl.createDictionaryConverter(
   [
     {
       key: "closeCode",
-      converter: (V, prefix, context, opts) =>
+      converter: (V: any, prefix?: string, context?: string, opts?: any) =>
         webidl.converters["unsigned short"](V, prefix, context, {
           ...opts,
           enforceRange: true,
@@ -85,22 +85,42 @@ webidl.converters.WebSocketCloseInfo = webidl.createDictionaryConverter(
 
 const CLOSE_RESPONSE_TIMEOUT = 5000;
 
-const _rid = Symbol("[[rid]]");
-const _url = Symbol("[[url]]");
-const _opened = Symbol("[[opened]]");
-const _closed = Symbol("[[closed]]");
-const _earlyClose = Symbol("[[earlyClose]]");
-const _closeSent = Symbol("[[closeSent]]");
-class WebSocketStream {
-  [_rid];
+declare const customInspectSym: unique symbol;
+const customInspect: typeof customInspectSym = SymbolFor(
+  "Deno.privateCustomInspect",
+) as unknown as typeof customInspectSym;
 
-  [_url];
+declare const _ridSym: unique symbol;
+const _rid: typeof _ridSym = Symbol("[[rid]]") as unknown as typeof _ridSym;
+declare const _urlSym: unique symbol;
+const _url: typeof _urlSym = Symbol("[[url]]") as unknown as typeof _urlSym;
+declare const _openedSym: unique symbol;
+const _opened: typeof _openedSym = Symbol(
+  "[[opened]]",
+) as unknown as typeof _openedSym;
+declare const _closedSym: unique symbol;
+const _closed: typeof _closedSym = Symbol(
+  "[[closed]]",
+) as unknown as typeof _closedSym;
+declare const _earlyCloseSym: unique symbol;
+const _earlyClose: typeof _earlyCloseSym = Symbol(
+  "[[earlyClose]]",
+) as unknown as typeof _earlyCloseSym;
+declare const _closeSentSym: unique symbol;
+const _closeSent: typeof _closeSentSym = Symbol(
+  "[[closeSent]]",
+) as unknown as typeof _closeSentSym;
+class WebSocketStream {
+  [_rid]!: number;
+
+  [_url]!: string;
+  declare [webidl.brand]: typeof webidl.brand;
   get url() {
     webidl.assertBranded(this, WebSocketStreamPrototype);
     return this[_url];
   }
 
-  constructor(url, options) {
+  constructor(url: string, options?: any) {
     this[webidl.brand] = webidl.brand;
     const prefix = "Failed to construct 'WebSocketStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -209,7 +229,7 @@ class WebSocketStream {
             this[_rid] = create.rid;
 
             const writable = new WritableStream({
-              write: async (chunk) => {
+              write: async (chunk: any) => {
                 if (typeof chunk === "string") {
                   await op_ws_send_text_async(this[_rid], chunk);
                 } else if (
@@ -227,8 +247,8 @@ class WebSocketStream {
                 (this as any).close();
                 await this.closed;
               },
-              abort: async (reason) => {
-                let closeCode = null;
+              abort: async (reason: any) => {
+                let closeCode: number | null = null;
                 let reasonString = "";
 
                 if (
@@ -249,7 +269,7 @@ class WebSocketStream {
                 await this.closed;
               },
             });
-            const pull = async (controller) => {
+            const pull = async (controller: any): Promise<void> => {
               // Remember that this pull method may be re-entered before it has completed
               const kind = await op_ws_next_event(this[_rid]);
               switch (kind) {
@@ -309,7 +329,7 @@ class WebSocketStream {
               }
             };
             const readable = new ReadableStream({
-              start: (controller) => {
+              start: (controller: any) => {
                 PromisePrototypeThen(this.closed, () => {
                   try {
                     controller.close();
@@ -332,11 +352,12 @@ class WebSocketStream {
                   if (this[_closed].state === "pending") {
                     return pull(controller);
                   }
+                  return undefined;
                 });
               },
               pull,
-              cancel: async (reason) => {
-                let closeCode = null;
+              cancel: async (reason: any) => {
+                let closeCode: number | null = null;
                 let reasonString = "";
                 if (
                   ObjectPrototypeIsPrototypeOf(WebSocketErrorPrototype, reason)
@@ -365,7 +386,7 @@ class WebSocketStream {
             });
           }
         },
-        (err) => {
+        (err: any) => {
           if (ObjectPrototypeIsPrototypeOf(core.InterruptedPrototype, err)) {
             // The signal was aborted.
             err = options.signal.reason;
@@ -394,7 +415,7 @@ class WebSocketStream {
     return this[_closed].promise;
   }
 
-  close(closeInfo) {
+  close(closeInfo?: any) {
     webidl.assertBranded(this, WebSocketStreamPrototype);
     closeInfo = webidl.converters.WebSocketCloseInfo(
       closeInfo,
@@ -418,7 +439,7 @@ class WebSocketStream {
             this[_closeSent].resolve(DateNow());
           }, 0);
         },
-        (err) => {
+        (err: any) => {
           this[_rid] && core.tryClose(this[_rid]);
           err = new WebSocketError(err.message);
           this[_closed].reject(err);
@@ -427,7 +448,10 @@ class WebSocketStream {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [customInspect](
+    inspect: (value: unknown, options: unknown) => unknown,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -444,7 +468,7 @@ class WebSocketStream {
 }
 const WebSocketStreamPrototype = WebSocketStream.prototype;
 
-function validateCloseCodeAndReason(closeInfo) {
+function validateCloseCodeAndReason(closeInfo: any) {
   if (!closeInfo.closeCode) {
     closeInfo.closeCode = null;
   }
@@ -476,7 +500,7 @@ class WebSocketError extends DOMException {
   #closeCode;
   #reason;
 
-  constructor(message = "", init = undefined) {
+  constructor(message = "", init: any = undefined) {
     super(message, "WebSocketError");
     this[webidl.brand] = webidl.brand;
 
@@ -506,7 +530,10 @@ class WebSocketError extends DOMException {
     return this.#reason;
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [customInspect](
+    inspect: (value: unknown, options: unknown) => unknown,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,

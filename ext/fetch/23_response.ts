@@ -87,6 +87,32 @@ const webidlConvertersAny = webidl.converters["any"];
 const webidlConvertersByteString = webidl.converters["ByteString"];
 const webidlConvertersHeadersInit = webidl.converters["HeadersInit"];
 
+type HeaderList = [string, string][];
+
+interface InnerResponse {
+  type: "basic" | "cors" | "default" | "error" | "opaque" | "opaqueredirect";
+  url(): string | null;
+  urlList: string[];
+  status: number;
+  statusMessage: string;
+  headerList: HeaderList;
+  body: any;
+  aborted: boolean;
+  bodyDecoded?: boolean | undefined;
+  error?: string;
+  external?: unknown;
+}
+
+interface ResponseInitInternal {
+  status: number;
+  statusText: string;
+  headers: any;
+}
+
+type BodyWithType = { body: any; contentType: string | null } | null;
+
+type Inspect = (value: unknown, options?: unknown) => string;
+
 /**
  * @typedef InnerResponse
  * @property {"basic" | "cors" | "default" | "error" | "opaque" | "opaqueredirect"} type
@@ -107,7 +133,7 @@ const webidlConvertersHeadersInit = webidl.converters["HeadersInit"];
  * @param {number} status
  * @returns {boolean}
  */
-function nullBodyStatus(status) {
+function nullBodyStatus(status: number): boolean {
   return status === 101 || status === 204 || status === 205 || status === 304;
 }
 
@@ -115,7 +141,7 @@ function nullBodyStatus(status) {
  * @param {number} status
  * @returns {boolean}
  */
-function redirectStatus(status) {
+function redirectStatus(status: number): boolean {
   return status === 301 || status === 302 || status === 303 ||
     status === 307 || status === 308;
 }
@@ -125,14 +151,14 @@ function redirectStatus(status) {
  * @param {InnerResponse} response
  * @returns {InnerResponse}
  */
-function cloneInnerResponse(response) {
+function cloneInnerResponse(response: InnerResponse): InnerResponse {
   const urlList = [...new SafeArrayIterator(response.urlList)];
-  const headerList = ArrayPrototypeMap(
+  const headerList: HeaderList = ArrayPrototypeMap(
     response.headerList,
-    (x) => [x[0], x[1]],
-  );
+    (x: [string, string]): [string, string] => [x[0], x[1]],
+  ) as HeaderList;
 
-  let body = null;
+  let body: any = null;
   if (response.body !== null) {
     body = response.body.clone();
   }
@@ -148,7 +174,7 @@ function cloneInnerResponse(response) {
     bodyDecoded: response.bodyDecoded,
     url() {
       if (this.urlList.length == 0) return null;
-      return this.urlList[this.urlList.length - 1];
+      return this.urlList[this.urlList.length - 1]!;
     },
   };
 }
@@ -156,7 +182,10 @@ function cloneInnerResponse(response) {
 /**
  * @returns {InnerResponse}
  */
-function newInnerResponse(status = 200, statusMessage = "") {
+function newInnerResponse(
+  status = 200,
+  statusMessage = "",
+): InnerResponse {
   return {
     type: "default",
     body: null,
@@ -168,7 +197,7 @@ function newInnerResponse(status = 200, statusMessage = "") {
     bodyDecoded: false,
     url() {
       if (this.urlList.length == 0) return null;
-      return this.urlList[this.urlList.length - 1];
+      return this.urlList[this.urlList.length - 1]!;
     },
   };
 }
@@ -177,7 +206,7 @@ function newInnerResponse(status = 200, statusMessage = "") {
  * @param {Response} response
  * @returns {HeaderList}
  */
-function responseHeaderList(response) {
+function responseHeaderList(response: Response): HeaderList {
   materializeLazyStaticBody(response);
   const lazyStaticContentType = response[_lazyStaticContentType];
   if (lazyStaticContentType !== null) {
@@ -201,11 +230,11 @@ function responseHeaderList(response) {
  * @param {InnerResponse} inner
  * @returns {[string, string][]}
  */
-function wireHeaderList(inner) {
+function wireHeaderList(inner: InnerResponse): HeaderList {
   if (!inner.bodyDecoded) {
     return inner.headerList;
   }
-  return ArrayPrototypeFilter(inner.headerList, (header) => {
+  return ArrayPrototypeFilter(inner.headerList, (header: [string, string]) => {
     const name = byteLowerCase(header[0]);
     return name !== "content-encoding" && name !== "content-length" &&
       name !== "transfer-encoding";
@@ -216,7 +245,9 @@ function wireHeaderList(inner) {
  * @param {Response} response
  * @returns {"immutable" | "request" | "request-no-cors" | "response" | "none"}
  */
-function responseHeaderGuard(response) {
+function responseHeaderGuard(
+  response: Response,
+): "immutable" | "request" | "request-no-cors" | "response" | "none" {
   const headers = response[_headers];
   return headers === null ? response[_headersGuard] : guardFromHeaders(headers);
 }
@@ -225,7 +256,7 @@ function responseHeaderGuard(response) {
  * @param {Response} response
  * @returns {Headers}
  */
-function responseHeaders(response) {
+function responseHeaders(response: Response): InstanceType<typeof Headers> {
   dropServeNativeResponse(response);
   dropServeFastStatic(response);
   let headers = response[_headers];
@@ -239,7 +270,11 @@ function responseHeaders(response) {
   return headers;
 }
 
-function initializeResponseBase(response, inner, guard) {
+function initializeResponseBase(
+  response: Response,
+  inner: InnerResponse,
+  guard: string,
+): void {
   response[_response] = inner;
   response[_headers] = null;
   response[_headersGuard] = guard;
@@ -253,21 +288,27 @@ function initializeResponseBase(response, inner, guard) {
   response[_lazyStaticContentType] = null;
 }
 
-function setServeFastStatic(response, status, body, headerKind, contentType) {
+function setServeFastStatic(
+  response: Response,
+  status: number,
+  body: string | Uint8Array,
+  headerKind: number,
+  contentType: string | null,
+): void {
   response[_serveFastStatus] = status;
   response[_serveFastBody] = body;
   response[_serveFastHeaderKind] = headerKind;
   response[_serveFastContentType] = contentType;
 }
 
-function dropServeFastStatic(response) {
+function dropServeFastStatic(response: Response): void {
   response[_serveFastStatus] = 0;
   response[_serveFastBody] = null;
   response[_serveFastHeaderKind] = SERVE_FAST_HEADER_NONE;
   response[_serveFastContentType] = null;
 }
 
-function dropServeNativeResponse(response) {
+function dropServeNativeResponse(response: Response): void {
   const native = response[_serveNativeResponse];
   if (native === null || native === undefined) return;
   response[_serveNativeResponse] = null;
@@ -275,19 +316,27 @@ function dropServeNativeResponse(response) {
   opHttpDropResponseNative(native);
 }
 
-function setServeNativeResponse(response, native) {
+function setServeNativeResponse(response: Response, native: unknown): void {
   dropServeNativeResponse(response);
   if (native === null || native === undefined) return;
   response[_serveNativeResponse] = native;
   nativeResponseRegistry.register(response, native, response);
 }
 
-function setServeNativeFromHeaders(response, status, body, headers) {
+function setServeNativeFromHeaders(
+  response: Response,
+  status: number,
+  body: string | Uint8Array,
+  headers: HeaderList,
+): void {
   const native = opHttpNewResponseNativeHeaders(body, status, headers);
   setServeNativeResponse(response, native);
 }
 
-function maybeSetServeFastStaticFromInner(response, body) {
+function maybeSetServeFastStaticFromInner(
+  response: Response,
+  body: string | Uint8Array,
+): boolean {
   if (response[_response].status !== 200) return false;
 
   const headers = responseHeaderList(response);
@@ -303,9 +352,9 @@ function maybeSetServeFastStaticFromInner(response, body) {
   }
 
   if (
-    headers.length === 1 && byteLowerCase(headers[0][0]) === "content-type"
+    headers.length === 1 && byteLowerCase(headers[0]![0]) === "content-type"
   ) {
-    const contentType = headers[0][1];
+    const contentType = headers[0]![1];
     setServeFastStatic(
       response,
       200,
@@ -321,7 +370,7 @@ function maybeSetServeFastStaticFromInner(response, body) {
   return false;
 }
 
-function maybeSetServeNativeFromInner(response) {
+function maybeSetServeNativeFromInner(response: Response): void {
   if (response[_response].status === 0) return;
   if (response[_response].body === null) {
     return;
@@ -345,7 +394,7 @@ function maybeSetServeNativeFromInner(response) {
   );
 }
 
-function materializeLazyStaticBody(response) {
+function materializeLazyStaticBody(response: Response): void {
   const lazyStaticBody = response[_lazyStaticBody];
   if (lazyStaticBody === null || lazyStaticBody === undefined) return;
 
@@ -363,7 +412,7 @@ function materializeLazyStaticBody(response) {
   response[_lazyStaticContentType] = null;
 }
 
-function markMaterializedBodyConsumed(response) {
+function markMaterializedBodyConsumed(response: Response): void {
   const body = response[_response].body;
   const streamOrStatic = body?.streamOrStatic;
   if (streamOrStatic?.consumed === false) {
@@ -371,7 +420,7 @@ function markMaterializedBodyConsumed(response) {
   }
 }
 
-function tryGetSingleContentTypeHeader(object) {
+function tryGetSingleContentTypeHeader(object: any): string | null {
   if (
     typeof object !== "object" || object === null ||
     object[SymbolIterator] !== undefined || core.isProxy(object)
@@ -379,8 +428,8 @@ function tryGetSingleContentTypeHeader(object) {
     return null;
   }
 
-  let contentType = undefined;
-  let headerName = undefined;
+  let contentType: string | undefined = undefined;
+  let headerName: string | undefined = undefined;
   for (const key in object) {
     if (!ObjectHasOwn(object, key)) {
       continue;
@@ -413,7 +462,10 @@ function tryGetSingleContentTypeHeader(object) {
   return contentType;
 }
 
-function tryFillSingleContentTypeHeader(list, object) {
+function tryFillSingleContentTypeHeader(
+  list: HeaderList,
+  object: any,
+): boolean {
   const contentType = tryGetSingleContentTypeHeader(object);
   if (contentType === null) {
     return false;
@@ -424,7 +476,11 @@ function tryFillSingleContentTypeHeader(list, object) {
   return true;
 }
 
-function tryInitializeStaticResponseFast(response, init, bodyWithType) {
+function tryInitializeStaticResponseFast(
+  response: Response,
+  init: ResponseInitInternal,
+  bodyWithType: BodyWithType,
+): boolean {
   if (
     bodyWithType === null || init.status !== 200 || init.statusText !== ""
   ) {
@@ -440,7 +496,7 @@ function tryInitializeStaticResponseFast(response, init, bodyWithType) {
     return false;
   }
 
-  let serveContentType = contentType;
+  let serveContentType: string | null = contentType;
   if (init.headers !== undefined) {
     serveContentType = tryGetSingleContentTypeHeader(init.headers);
     if (serveContentType === null) {
@@ -478,17 +534,17 @@ function tryInitializeStaticResponseFast(response, init, bodyWithType) {
  * @param {string} error
  * @returns {InnerResponse}
  */
-function networkError(error) {
+function networkError(error: string): InnerResponse {
   const resp = newInnerResponse(0);
   resp.type = "error";
-  (resp as any).error = error;
+  resp.error = error;
   return resp;
 }
 
 /**
  * @returns {InnerResponse}
  */
-function abortedNetworkError() {
+function abortedNetworkError(): InnerResponse {
   const resp = networkError("aborted");
   resp.aborted = true;
   return resp;
@@ -501,12 +557,12 @@ function abortedNetworkError() {
  * @param {{ body: fetchBody.InnerBody, contentType: string | null } | null} bodyWithType
  */
 function initializeAResponse(
-  response,
-  init,
-  bodyWithType,
-  prefix,
-  context,
-) {
+  response: Response,
+  init: ResponseInitInternal,
+  bodyWithType: BodyWithType,
+  prefix: string,
+  context: string,
+): void {
   // 1.
   if ((init.status < 200 || init.status > 599) && init.status != 101) {
     throw new RangeError(
@@ -562,7 +618,7 @@ function initializeAResponse(
       const list = responseHeaderList(response);
       let hasContentType = false;
       for (let i = 0; i < list.length; i++) {
-        if (byteLowerCase(list[i][0]) === "content-type") {
+        if (byteLowerCase(list[i]![0]) === "content-type") {
           hasContentType = true;
           break;
         }
@@ -579,7 +635,10 @@ function initializeAResponse(
  * @param {Response} response
  * @param {{ body: fetchBody.InnerBody, contentType: string | null } | null} bodyWithType
  */
-function initializeAResponseDefault(response, bodyWithType) {
+function initializeAResponseDefault(
+  response: Response,
+  bodyWithType: BodyWithType,
+): void {
   if (bodyWithType === null) {
     maybeSetServeNativeFromInner(response);
     return;
@@ -630,6 +689,8 @@ function initializeAResponseDefault(response, bodyWithType) {
 }
 
 class Response {
+  [key: symbol]: any;
+
   get [_mimeType]() {
     const values = getDecodeSplitHeader(
       responseHeaderList(this),
@@ -663,7 +724,7 @@ class Response {
    * @param {number} status
    * @returns {Response}
    */
-  static redirect(url, status = 302) {
+  static redirect(url: string, status: number = 302): Response {
     const prefix = "Failed to execute 'Response.redirect'";
     url = webidlConvertersUSVString(url, prefix, "Argument 1");
     status = webidlConvertersUnsignedShort(status, prefix, "Argument 2");
@@ -687,7 +748,7 @@ class Response {
    * @param {ResponseInit} init
    * @returns {Response}
    */
-  static json(data = undefined, init = undefined) {
+  static json(data: unknown = undefined, init: any = undefined): Response {
     const prefix = "Failed to execute 'Response.json'";
     data = webidlConvertersAny(data);
     const defaultInit = init === undefined || init === null;
@@ -723,7 +784,7 @@ class Response {
    * @param {BodyInit | null} body
    * @param {ResponseInit} init
    */
-  constructor(body = null, init = undefined) {
+  constructor(body: any = null, init: any = undefined) {
     if (body === _brand) {
       this[_brand] = _brand;
       return;
@@ -739,7 +800,7 @@ class Response {
     this[_brand] = _brand;
     initializeResponseBase(this, newInnerResponse(), "response");
 
-    let bodyWithType = null;
+    let bodyWithType: BodyWithType = null;
     if (body !== null) {
       if (defaultInit && typeof body === "string") {
         this[_lazyStaticBody] = body;
@@ -840,7 +901,10 @@ class Response {
     return second;
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -893,11 +957,11 @@ const webidlConvertersResponseInit = webidl.converters["ResponseInit"] = webidl
   );
 const webidlConvertersResponseInitFast = webidl
   .converters["ResponseInit_fast"] = function (
-    init,
-    prefix,
-    context,
-    opts?,
-  ) {
+    init: any,
+    prefix: string,
+    context: string,
+    opts?: unknown,
+  ): ResponseInitInternal {
     if (init === undefined || init === null) {
       return { status: 200, statusText: "", headers: undefined };
     }
@@ -913,14 +977,19 @@ const webidlConvertersResponseInitFast = webidl
       return { status, statusText, headers: init.headers };
     }
     // Slow default path
-    return webidlConvertersResponseInit(init, prefix, context, opts);
+    return webidlConvertersResponseInit(
+      init,
+      prefix,
+      context,
+      opts,
+    ) as ResponseInitInternal;
   };
 
 /**
  * @param {Response} response
  * @returns {InnerResponse | undefined}
  */
-function toInnerResponse(response) {
+function toInnerResponse(response: Response): InnerResponse | undefined {
   const inner = response[_response];
   if (inner === undefined) {
     return undefined;
@@ -933,7 +1002,7 @@ function toInnerResponse(response) {
  * @param {Response} response
  * @returns {InnerResponse | undefined}
  */
-function getInnerResponse(response) {
+function getInnerResponse(response: Response): InnerResponse | undefined {
   return response[_response];
 }
 
@@ -941,7 +1010,7 @@ function getInnerResponse(response) {
  * @param {Response} response
  * @returns {InnerResponse}
  */
-function toInnerResponseForDenoServe(response) {
+function toInnerResponseForDenoServe(response: Response): InnerResponse {
   webidl.assertBranded(response, ResponsePrototype);
   responseHeaderList(response);
   return response[_response];
@@ -951,7 +1020,7 @@ function toInnerResponseForDenoServe(response) {
  * @param {Response} response
  * @returns {boolean}
  */
-function responseIsError(response) {
+function responseIsError(response: Response): boolean {
   webidl.assertBranded(response, ResponsePrototype);
   return response[_response].type === "error";
 }
@@ -960,7 +1029,7 @@ function responseIsError(response) {
  * @param {Response} response
  * @returns {boolean}
  */
-function responseBodyUsed(response) {
+function responseBodyUsed(response: Response): boolean {
   if (response[_serveFastConsumed]) return true;
   if (
     response[_lazyStaticBody] !== null &&
@@ -986,7 +1055,7 @@ function responseBodyUsed(response) {
  * @param {"request" | "immutable" | "request-no-cors" | "response" | "none"} guard
  * @returns {Response}
  */
-function fromInnerResponse(inner, guard) {
+function fromInnerResponse(inner: InnerResponse, guard: string): Response {
   const response = new Response(_brand);
   initializeResponseBase(response, inner, guard);
   return response;

@@ -51,6 +51,7 @@ const {
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { brand } from "ext:deno_webidl/00_webidl.js";
 import { ReadableStream } from "ext:deno_web/06_streams.js";
 import { TextDecoderStream } from "ext:deno_web/08_text_encoding.js";
 import { URL } from "ext:deno_web/00_url.js";
@@ -65,7 +66,7 @@ const isWindows = false;
  * @param {number} position
  * @returns {{result: string, position: number}}
  */
-function collectCodepointsNotCRLF(input, position) {
+function collectCodepointsNotCRLF(input: string, position: number) {
   // See https://w3c.github.io/FileAPI/#convert-line-endings-to-native and
   // https://infra.spec.whatwg.org/#collect-a-sequence-of-code-points
   const start = position;
@@ -81,7 +82,7 @@ function collectCodepointsNotCRLF(input, position) {
  * @param {string} s
  * @returns {string}
  */
-function convertLineEndingsToNative(s) {
+function convertLineEndingsToNative(s: string) {
   const nativeLineEnding = isWindows ? "\r\n" : "\n";
 
   let { result, position } = collectCodepointsNotCRLF(s, 0);
@@ -112,26 +113,44 @@ function convertLineEndingsToNative(s) {
 }
 
 /** @param {(BlobReference | Blob)[]} parts */
-async function* toIterator(parts) {
+async function* toIterator(parts: BlobPartRef[]) {
   for (let i = 0; i < parts.length; ++i) {
     // deno-lint-ignore deno-internal/prefer-primordials
-    yield* parts[i].stream();
+    yield* parts[i]!.stream() as AsyncIterable<Uint8Array>;
   }
 }
 
 /** @typedef {BufferSource | Blob | string} BlobPart */
+type BlobPart = ArrayBuffer | ArrayBufferView | Blob | string;
+
+interface ByteStreamController {
+  close(): void;
+  enqueue(chunk: Uint8Array): void;
+  byobRequest: { respond(bytesWritten: number): void } | null;
+}
+interface CloneData {
+  parts: { uuid: string; size: number }[];
+  mimeType: string;
+  size: number;
+  name: string;
+  lastModified: number;
+}
+
+type BlobPartRef = BlobReference | Blob;
 
 /**
  * @param {BlobPart[]} parts
  * @param {string} endings
  * @returns {{ parts: (BlobReference|Blob)[], size: number }}
  */
-function processBlobParts(parts, endings) {
-  /** @type {(BlobReference|Blob)[]} */
-  const processedParts = [];
+function processBlobParts(
+  parts: BlobPart[],
+  endings: string,
+): { parts: BlobPartRef[]; size: number } {
+  const processedParts: BlobPartRef[] = [];
   let size = 0;
   for (let i = 0; i < parts.length; ++i) {
-    const element = parts[i];
+    const element = parts[i]!;
     if (isArrayBuffer(element)) {
       const chunk = new Uint8Array(ArrayBufferPrototypeSlice(element, 0));
       ArrayPrototypePush(processedParts, BlobReference.fromUint8Array(chunk));
@@ -157,8 +176,8 @@ function processBlobParts(parts, endings) {
       );
       ArrayPrototypePush(processedParts, BlobReference.fromUint8Array(chunk));
     } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, element)) {
-      ArrayPrototypePush(processedParts, element);
-      size += element.size;
+      ArrayPrototypePush(processedParts, element as Blob);
+      size += (element as Blob).size;
     } else if (typeof element === "string") {
       const chunk = core.encode(
         endings == "native" ? convertLineEndingsToNative(element) : element,
@@ -178,7 +197,7 @@ const NORMALIZE_PATTERN = new SafeRegExp(/^[\x20-\x7E]*$/);
  * @param {string} str
  * @returns {string}
  */
-function normalizeType(str) {
+function normalizeType(str: string) {
   let normalizedType = str;
   if (!RegExpPrototypeTest(NORMALIZE_PATTERN, str)) {
     normalizedType = "";
@@ -192,30 +211,42 @@ function normalizeType(str) {
  * @param {string[]} bag
  * @returns {string[]}
  */
-function getParts(blob, bag = []) {
+function getParts(blob: Blob, bag: string[] = []): string[] {
   const parts = blob[_parts];
   for (let i = 0; i < parts.length; ++i) {
-    const part = parts[i];
+    const part = parts[i]!;
     if (ObjectPrototypeIsPrototypeOf(BlobPrototype, part)) {
-      getParts(part, bag);
+      getParts(part as Blob, bag);
     } else {
-      ArrayPrototypePush(bag, part._id);
+      ArrayPrototypePush(bag, (part as BlobReference)._id);
     }
   }
   return bag;
 }
 
-const _type = Symbol("Type");
-const _size = Symbol("Size");
-const _parts = Symbol("Parts");
-const _fileBacked = Symbol("FileBacked");
+declare const customInspectSym: unique symbol;
+const customInspect: typeof customInspectSym = SymbolFor(
+  "Deno.privateCustomInspect",
+) as unknown as typeof customInspectSym;
+
+declare const _typeSym: unique symbol;
+const _type: typeof _typeSym = Symbol("Type") as unknown as typeof _typeSym;
+declare const _sizeSym: unique symbol;
+const _size: typeof _sizeSym = Symbol("Size") as unknown as typeof _sizeSym;
+declare const _partsSym: unique symbol;
+const _parts: typeof _partsSym = Symbol("Parts") as unknown as typeof _partsSym;
+declare const _fileBackedSym: unique symbol;
+const _fileBacked: typeof _fileBackedSym = Symbol(
+  "FileBacked",
+) as unknown as typeof _fileBackedSym;
 
 /** @param {(BlobReference | Blob)[]} parts */
-function hasFileBackedPart(parts) {
+function hasFileBackedPart(parts: BlobPartRef[]) {
   for (let i = 0; i < parts.length; ++i) {
-    const part = parts[i];
+    const part = parts[i]!;
     if (
-      ObjectPrototypeIsPrototypeOf(BlobPrototype, part) && part[_fileBacked]
+      ObjectPrototypeIsPrototypeOf(BlobPrototype, part) &&
+      (part as Blob)[_fileBacked]
     ) {
       return true;
     }
@@ -226,36 +257,42 @@ function hasFileBackedPart(parts) {
 class Blob {
   [_type] = "";
   [_size] = 0;
-  [_parts];
+  [_parts]!: BlobPartRef[];
   [_fileBacked] = false;
+  declare [brand]: typeof brand;
 
   /**
    * @param {BlobPart[]} blobParts
    * @param {BlobPropertyBag} options
    */
-  constructor(blobParts = [], options = undefined) {
+  constructor(
+    blobParts: BlobPart[] = [],
+    options: { type?: string; endings?: string } | undefined = undefined,
+  ) {
     const prefix = "Failed to construct 'Blob'";
     blobParts = webidl.converters["sequence<BlobPart>"](
       blobParts,
       prefix,
       "Argument 1",
     );
-    options = webidl.converters["BlobPropertyBag"](
+    const opts: { type: string; endings: string } = webidl.converters[
+      "BlobPropertyBag"
+    ](
       options,
       prefix,
       "Argument 2",
     );
 
-    this[webidl.brand] = webidl.brand;
+    this[brand] = brand;
 
     const { parts, size } = processBlobParts(
       blobParts,
-      options.endings,
+      opts.endings,
     );
 
     this[_parts] = parts;
     this[_size] = size;
-    this[_type] = normalizeType(options.type);
+    this[_type] = normalizeType(opts.type);
     this[_fileBacked] = hasFileBackedPart(parts);
   }
 
@@ -277,7 +314,11 @@ class Blob {
    * @param {string} [contentType]
    * @returns {Blob}
    */
-  slice(start = undefined, end = undefined, contentType = undefined) {
+  slice(
+    start: number | undefined = undefined,
+    end: number | undefined = undefined,
+    contentType: string | undefined = undefined,
+  ): Blob {
     webidl.assertBranded(this, BlobPrototype);
     const prefix = "Failed to execute 'slice' on 'Blob'";
     if (start !== undefined) {
@@ -324,12 +365,12 @@ class Blob {
     }
 
     const span = MathMax(relativeEnd - relativeStart, 0);
-    const blobParts = [];
+    const blobParts: BlobPartRef[] = [];
     let added = 0;
 
     const parts = this[_parts];
     for (let i = 0; i < parts.length; ++i) {
-      const part = parts[i];
+      const part = parts[i]!;
       // don't add the overflow to new blobParts
       if (added >= span) {
         // Could maybe be possible to remove variable `added`
@@ -379,7 +420,7 @@ class Blob {
     const stream = new ReadableStream({
       type: "bytes",
       /** @param {ReadableByteStreamController} controller */
-      async pull(controller) {
+      async pull(controller: ByteStreamController) {
         while (true) {
           const { value, done } = await AsyncGeneratorPrototypeNext(
             partIterator,
@@ -410,7 +451,7 @@ class Blob {
    * @param {number} size
    * @returns {Promise<Uint8Array>}
    */
-  async #u8Array(size) {
+  async #u8Array(size: number) {
     const bytes = new Uint8Array(size);
     const partIterator = toIterator(this[_parts]);
     let offset = 0;
@@ -454,12 +495,15 @@ class Blob {
     return await this.#u8Array(this.size);
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [customInspect](
+    inspect: (value: unknown, options?: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(BlobPrototype, this) &&
-          this[webidl.brand] === webidl.brand,
+          this[brand] === brand,
         keys: [
           "size",
           "type",
@@ -477,7 +521,13 @@ webidl.converters["Blob"] = webidl.createInterfaceConverter(
   "Blob",
   Blob.prototype,
 );
-webidl.converters["BlobPart"] = (V, prefix, context, opts) => {
+webidl.converters["BlobPart"] = (
+  // deno-lint-ignore no-explicit-any
+  V: any,
+  prefix: string,
+  context: string,
+  opts: unknown,
+) => {
   // Union for ((ArrayBuffer or ArrayBufferView) or Blob or USVString)
   if (typeof V == "object") {
     if (ObjectPrototypeIsPrototypeOf(BlobPrototype, V)) {
@@ -519,21 +569,29 @@ webidl.converters["BlobPropertyBag"] = webidl.createDictionaryConverter(
   blobPropertyBagDictionary,
 );
 
-const _Name = Symbol("[[Name]]");
-const _LastModified = Symbol("[[LastModified]]");
+declare const _NameSym: unique symbol;
+const _Name: typeof _NameSym = Symbol("[[Name]]") as unknown as typeof _NameSym;
+declare const _LastModifiedSym: unique symbol;
+const _LastModified: typeof _LastModifiedSym = Symbol(
+  "[[LastModified]]",
+) as unknown as typeof _LastModifiedSym;
 
 class File extends Blob {
   /** @type {string} */
-  [_Name];
+  [_Name]!: string;
   /** @type {number} */
-  [_LastModified];
+  [_LastModified]!: number;
 
   /**
    * @param {BlobPart[]} fileBits
    * @param {string} fileName
    * @param {FilePropertyBag} options
    */
-  constructor(fileBits, fileName, options = undefined) {
+  constructor(
+    fileBits: BlobPart[],
+    fileName: string,
+    options: { type?: string; lastModified?: number } | undefined = undefined,
+  ) {
     const prefix = "Failed to construct 'File'";
     webidl.requiredArguments(arguments.length, 2, prefix);
 
@@ -543,22 +601,24 @@ class File extends Blob {
       "Argument 1",
     );
     fileName = webidl.converters["USVString"](fileName, prefix, "Argument 2");
-    options = webidl.converters["FilePropertyBag"](
+    const opts: { type: string; lastModified?: number } = webidl.converters[
+      "FilePropertyBag"
+    ](
       options,
       prefix,
       "Argument 3",
     );
 
-    super(fileBits, options);
+    super(fileBits, opts);
 
     /** @type {string} */
     this[_Name] = fileName;
-    if (options.lastModified === undefined) {
+    if (opts.lastModified === undefined) {
       /** @type {number} */
       this[_LastModified] = DatePrototypeGetTime(new Date());
     } else {
       /** @type {number} */
-      this[_LastModified] = options.lastModified;
+      this[_LastModified] = opts.lastModified;
     }
   }
 
@@ -574,12 +634,15 @@ class File extends Blob {
     return this[_LastModified];
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  override [customInspect](
+    inspect: (value: unknown, options?: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
         evaluate: ObjectPrototypeIsPrototypeOf(FilePrototype, this) &&
-          this[webidl.brand] === webidl.brand,
+          this[brand] === brand,
         keys: [
           "name",
           "size",
@@ -607,7 +670,7 @@ webidl.converters["FilePropertyBag"] = webidl.createDictionaryConverter(
 
 // A finalization registry to deallocate a blob part when its JS reference is
 // garbage collected.
-const registry = new SafeFinalizationRegistry((uuid) => {
+const registry = new SafeFinalizationRegistry((uuid: string) => {
   op_blob_remove_part(uuid);
 });
 
@@ -625,7 +688,7 @@ class BlobReference {
    * @param {string} id
    * @param {number} size
    */
-  constructor(id, size) {
+  constructor(id: string, size: number) {
     this._id = id;
     this.size = size;
     registry.register(this, id);
@@ -637,7 +700,7 @@ class BlobReference {
    * @param {Uint8Array} data
    * @returns {BlobReference}
    */
-  static fromUint8Array(data) {
+  static fromUint8Array(data: Uint8Array) {
     const id = op_blob_create_part(data);
     return new BlobReference(id, TypedArrayPrototypeGetByteLength(data));
   }
@@ -651,7 +714,7 @@ class BlobReference {
    * @param {number} end
    * @returns {BlobReference}
    */
-  slice(start, end) {
+  slice(start: number, end: number) {
     const size = end - start;
     const id = op_blob_slice_part(this._id, {
       start,
@@ -684,14 +747,14 @@ class BlobReference {
  * @param {BlobReference[]} bag
  * @returns {BlobReference[]}
  */
-function getPartRefs(blob, bag = []) {
+function getPartRefs(blob: Blob, bag: BlobReference[] = []): BlobReference[] {
   const parts = blob[_parts];
   for (let i = 0; i < parts.length; ++i) {
-    const part = parts[i];
+    const part = parts[i]!;
     if (ObjectPrototypeIsPrototypeOf(BlobPrototype, part)) {
-      getPartRefs(part, bag);
+      getPartRefs(part as Blob, bag);
     } else {
-      ArrayPrototypePush(bag, part);
+      ArrayPrototypePush(bag, part as BlobReference);
     }
   }
   return bag;
@@ -702,14 +765,14 @@ function getPartRefs(blob, bag = []) {
  * @param {Blob} blob
  * @returns {{ uuid: string, size: number }[]}
  */
-function cloneBlobParts(blob) {
+function cloneBlobParts(blob: Blob) {
   if (blob[_fileBacked]) {
     throw new TypeError("Invalid state: File-backed Blobs are not cloneable");
   }
   const refs = getPartRefs(blob);
-  const cloned = [];
+  const cloned: { uuid: string; size: number }[] = [];
   for (let i = 0; i < refs.length; ++i) {
-    ArrayPrototypePush(cloned, op_blob_clone_part(refs[i]._id));
+    ArrayPrototypePush(cloned, op_blob_clone_part(refs[i]!._id));
   }
   return cloned;
 }
@@ -729,10 +792,10 @@ ObjectDefineProperty(Blob.prototype, core.hostObjectBrand, {
   writable: false,
 });
 
-core.registerCloneableResource("Blob", (data) => {
-  const parts = [];
+core.registerCloneableResource("Blob", (data: CloneData) => {
+  const parts: BlobReference[] = [];
   for (let i = 0; i < data.parts.length; ++i) {
-    const { uuid, size } = data.parts[i];
+    const { uuid, size } = data.parts[i]!;
     ArrayPrototypePush(parts, new BlobReference(uuid, size));
   }
   const blob = new Blob();
@@ -748,7 +811,7 @@ core.registerCloneableResource("Blob", (data) => {
  * @param {Blob} blob
  * @returns {Blob}
  */
-function markFileBackedBlob(blob) {
+function markFileBackedBlob(blob: Blob) {
   webidl.assertBranded(blob, BlobPrototype);
   blob[_fileBacked] = true;
   return blob;
@@ -771,10 +834,10 @@ ObjectDefineProperty(File.prototype, core.hostObjectBrand, {
   writable: false,
 });
 
-core.registerCloneableResource("File", (data) => {
-  const parts = [];
+core.registerCloneableResource("File", (data: CloneData) => {
+  const parts: BlobReference[] = [];
   for (let i = 0; i < data.parts.length; ++i) {
-    const { uuid, size } = data.parts[i];
+    const { uuid, size } = data.parts[i]!;
     ArrayPrototypePush(parts, new BlobReference(uuid, size));
   }
   const file = new File([], data.name, {
@@ -800,18 +863,17 @@ core.registerCloneableResource("File", (data) => {
  * @param {string} url
  * @returns {Blob | null}
  */
-function blobFromObjectUrl(url) {
+function blobFromObjectUrl(url: string) {
   const blobData = op_blob_from_object_url(url);
   if (blobData === null) {
     return null;
   }
 
-  /** @type {BlobReference[]} */
-  const parts = [];
+  const parts: BlobReference[] = [];
   let totalSize = 0;
 
   for (let i = 0; i < blobData.parts.length; ++i) {
-    const { uuid, size } = blobData.parts[i];
+    const { uuid, size } = blobData.parts[i]!;
     ArrayPrototypePush(parts, new BlobReference(uuid, size));
     totalSize += size;
   }
@@ -827,7 +889,7 @@ function blobFromObjectUrl(url) {
  * @param {Blob} blob
  * @returns {string}
  */
-function createObjectURL(blob) {
+function createObjectURL(blob: Blob) {
   const prefix = "Failed to execute 'createObjectURL' on 'URL'";
   webidl.requiredArguments(arguments.length, 1, prefix);
   if (!isBlob(blob)) {
@@ -848,7 +910,7 @@ function createObjectURL(blob) {
  * @param {string} url
  * @returns {void}
  */
-function revokeObjectURL(url) {
+function revokeObjectURL(url: string) {
   const prefix = "Failed to execute 'revokeObjectURL' on 'URL'";
   if (arguments.length < 1) {
     const err: TypeError & { code?: string } = new TypeError(
@@ -865,8 +927,8 @@ function revokeObjectURL(url) {
 (URL as unknown as Record<string, unknown>).createObjectURL = createObjectURL;
 (URL as unknown as Record<string, unknown>).revokeObjectURL = revokeObjectURL;
 
-function isBlob(obj) {
-  return ObjectPrototypeIsPrototypeOf(BlobPrototype, obj);
+function isBlob(obj: unknown) {
+  return ObjectPrototypeIsPrototypeOf(BlobPrototype, obj as object);
 }
 
 export {

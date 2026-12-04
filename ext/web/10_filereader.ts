@@ -39,24 +39,32 @@ const error = Symbol("[[error]]");
 const aborted = Symbol("[[aborted]]");
 const handlerSymbol = Symbol("eventHandlers");
 
+interface BlobLike {
+  readonly type: string;
+  stream(): { getReader(): unknown };
+}
+
+interface ReadType {
+  kind: "ArrayBuffer" | "Text" | "DataUrl" | "BinaryString";
+  encoding?: string | undefined;
+}
+
+interface WrappedHandler {
+  (this: unknown, ...args: unknown[]): unknown;
+  handler: unknown;
+}
+
 class FileReader extends EventTarget {
   declare static EMPTY: number;
   declare static LOADING: number;
   declare static DONE: number;
-  /** @type {"empty" | "loading" | "done"} */
-  [state] = "empty";
-  /** @type {null | string | ArrayBuffer} */
-  [result] = null;
-  /** @type {null | DOMException} */
-  [error] = null;
-  /** @type {null | {aborted: boolean}} */
-  [aborted] = null;
+  [state]: "empty" | "loading" | "done" = "empty";
+  [result]: null | string | ArrayBuffer = null;
+  [error]: unknown = null;
+  [aborted]: null | { aborted: boolean } = null;
+  declare [handlerSymbol]: Map<string, WrappedHandler> | undefined;
 
-  /**
-   * @param {Blob} blob
-   * @param {{kind: "ArrayBuffer" | "Text" | "DataUrl" | "BinaryString", encoding?: string}} readtype
-   */
-  #readOperation(blob, readtype) {
+  #readOperation(blob: BlobLike, readtype: ReadType) {
     // 1. If fr's state is "loading", throw an InvalidStateError DOMException.
     if (this[state] === "loading") {
       throw new DOMException(
@@ -81,11 +89,12 @@ class FileReader extends EventTarget {
     const stream /*: ReadableStream<ArrayBufferView>*/ = blob.stream();
 
     // 6. Let reader be the result of getting a reader from stream.
-    const reader = stream.getReader();
+    const reader = stream.getReader() as {
+      read(): Promise<{ done: boolean; value?: Uint8Array }>;
+    };
 
     // 7. Let bytes be an empty byte sequence.
-    /** @type {Uint8Array[]} */
-    const chunks = [];
+    const chunks: Uint8Array[] = [];
 
     // 8. Let chunkPromise be the result of reading a chunk from stream with reader.
     let chunkPromise = reader.read();
@@ -133,7 +142,8 @@ class FileReader extends EventTarget {
             {
               const size = ArrayPrototypeReduce(
                 chunks,
-                (p: number, i) => p + TypedArrayPrototypeGetByteLength(i),
+                (p: unknown, i: Uint8Array) =>
+                  (p as number) + TypedArrayPrototypeGetByteLength(i),
                 0,
               ) as number;
               const ev = new ProgressEvent("progress", {
@@ -155,13 +165,14 @@ class FileReader extends EventTarget {
               // 2. Let result be the result of package data given bytes, type, blob's type, and encodingName.
               const size = ArrayPrototypeReduce(
                 chunks,
-                (p: number, i) => p + TypedArrayPrototypeGetByteLength(i),
+                (p: unknown, i: Uint8Array) =>
+                  (p as number) + TypedArrayPrototypeGetByteLength(i),
                 0,
               ) as number;
               const bytes = new Uint8Array(size);
               let offs = 0;
               for (let i = 0; i < chunks.length; ++i) {
-                const chunk = chunks[i];
+                const chunk = chunks[i]!;
                 TypedArrayPrototypeSet(bytes, chunk, offs);
                 offs += TypedArrayPrototypeGetByteLength(chunk);
               }
@@ -273,7 +284,7 @@ class FileReader extends EventTarget {
     })();
   }
 
-  #getEventHandlerFor(name) {
+  #getEventHandlerFor(name: string) {
     webidl.assertBranded(this, FileReaderPrototype);
 
     const maybeMap = this[handlerSymbol];
@@ -282,7 +293,7 @@ class FileReader extends EventTarget {
     return MapPrototypeGet(maybeMap, name)?.handler ?? null;
   }
 
-  #setEventHandlerFor(name, value) {
+  #setEventHandlerFor(name: string, value: unknown) {
     webidl.assertBranded(this, FileReaderPrototype);
 
     if (!this[handlerSymbol]) {
@@ -348,8 +359,9 @@ class FileReader extends EventTarget {
     }
     // If there are any tasks from the context object on the file reading task source in an affiliated task queue, then remove those tasks from that task queue.
     // Terminate the algorithm for the read method being processed.
-    if (this[aborted] !== null) {
-      this[aborted].aborted = true;
+    const abortedState = this[aborted] as { aborted: boolean } | null;
+    if (abortedState !== null) {
+      abortedState.aborted = true;
     }
 
     // Fire a progress event called abort at the context object.
@@ -363,16 +375,14 @@ class FileReader extends EventTarget {
     }
   }
 
-  /** @param {Blob} blob */
-  readAsArrayBuffer(blob) {
+  readAsArrayBuffer(blob: BlobLike) {
     webidl.assertBranded(this, FileReaderPrototype);
     const prefix = "Failed to execute 'readAsArrayBuffer' on 'FileReader'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     this.#readOperation(blob, { kind: "ArrayBuffer" });
   }
 
-  /** @param {Blob} blob */
-  readAsBinaryString(blob) {
+  readAsBinaryString(blob: BlobLike) {
     webidl.assertBranded(this, FileReaderPrototype);
     const prefix = "Failed to execute 'readAsBinaryString' on 'FileReader'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -380,8 +390,7 @@ class FileReader extends EventTarget {
     this.#readOperation(blob, { kind: "BinaryString" });
   }
 
-  /** @param {Blob} blob */
-  readAsDataURL(blob) {
+  readAsDataURL(blob: BlobLike) {
     webidl.assertBranded(this, FileReaderPrototype);
     const prefix = "Failed to execute 'readAsDataURL' on 'FileReader'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -389,11 +398,7 @@ class FileReader extends EventTarget {
     this.#readOperation(blob, { kind: "DataUrl" });
   }
 
-  /**
-   * @param {Blob} blob
-   * @param {string} [encoding]
-   */
-  readAsText(blob, encoding = undefined) {
+  readAsText(blob: BlobLike, encoding: string | undefined = undefined) {
     webidl.assertBranded(this, FileReaderPrototype);
     const prefix = "Failed to execute 'readAsText' on 'FileReader'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -407,46 +412,49 @@ class FileReader extends EventTarget {
   get onerror() {
     return this.#getEventHandlerFor("error");
   }
-  set onerror(value) {
+  set onerror(value: unknown) {
     this.#setEventHandlerFor("error", value);
   }
 
   get onloadstart() {
     return this.#getEventHandlerFor("loadstart");
   }
-  set onloadstart(value) {
+  set onloadstart(value: unknown) {
     this.#setEventHandlerFor("loadstart", value);
   }
 
   get onload() {
     return this.#getEventHandlerFor("load");
   }
-  set onload(value) {
+  set onload(value: unknown) {
     this.#setEventHandlerFor("load", value);
   }
 
   get onloadend() {
     return this.#getEventHandlerFor("loadend");
   }
-  set onloadend(value) {
+  set onloadend(value: unknown) {
     this.#setEventHandlerFor("loadend", value);
   }
 
   get onprogress() {
     return this.#getEventHandlerFor("progress");
   }
-  set onprogress(value) {
+  set onprogress(value: unknown) {
     this.#setEventHandlerFor("progress", value);
   }
 
   get onabort() {
     return this.#getEventHandlerFor("abort");
   }
-  set onabort(value) {
+  set onabort(value: unknown) {
     this.#setEventHandlerFor("abort", value);
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: (value: unknown, options?: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -508,8 +516,8 @@ ObjectDefineProperty(FileReader.prototype, "DONE", {
   value: 2,
 });
 
-function makeWrappedHandler(handler) {
-  function wrappedHandler(this: unknown, ...args) {
+function makeWrappedHandler(handler: unknown): WrappedHandler {
+  function wrappedHandler(this: unknown, ...args: unknown[]) {
     if (typeof wrappedHandler.handler !== "function") {
       return;
     }
@@ -520,7 +528,7 @@ function makeWrappedHandler(handler) {
     );
   }
   wrappedHandler.handler = handler;
-  return wrappedHandler;
+  return wrappedHandler as WrappedHandler;
 }
 
 export { FileReader };

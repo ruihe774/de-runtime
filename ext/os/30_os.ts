@@ -69,12 +69,12 @@ function uid() {
 
 // This is an internal only method used by the test harness to override the
 // behavior of exit when the exit sanitizer is enabled.
-let exitHandler = null;
-function setExitHandler(fn) {
+let exitHandler: ((code: number) => void) | null = null;
+function setExitHandler(fn: ((code: number) => void) | null) {
   exitHandler = fn;
 }
 
-function exit(code) {
+function exit(code?: number) {
   // Set exit code first so unload event listeners can override it.
   if (typeof code === "number") {
     op_set_exit_code(code);
@@ -83,14 +83,18 @@ function exit(code) {
   }
 
   // Dispatches `unload` only when it's not dispatched yet.
-  if (!globalThis[SymbolFor("Deno.isUnloadDispatched")]) {
+  if (
+    !(globalThis as unknown as Record<symbol, unknown>)[
+      SymbolFor("Deno.isUnloadDispatched")
+    ]
+  ) {
     // Invokes the `unload` hooks before exiting
     // ref: https://github.com/denoland/deno/issues/3603
     windowDispatchEvent(new Event("unload"));
   }
 
   if (exitHandler) {
-    exitHandler(code);
+    exitHandler(code as number);
     return;
   }
 
@@ -102,7 +106,7 @@ function getExitCode() {
   return op_get_exit_code();
 }
 
-function setExitCode(value) {
+function setExitCode(value: unknown) {
   if (typeof value !== "number") {
     throw new TypeError(
       `Exit code must be a number, got: ${value} (${typeof value})`,
@@ -116,15 +120,15 @@ function setExitCode(value) {
   op_set_exit_code(value);
 }
 
-function setEnv(key, value) {
+function setEnv(key: string, value: string) {
   op_set_env(key, value);
 }
 
-function getEnv(key) {
+function getEnv(key: string) {
   return op_get_env(key) ?? undefined;
 }
 
-function deleteEnv(key) {
+function deleteEnv(key: string) {
   op_delete_env(key);
 }
 
@@ -134,7 +138,7 @@ const env = {
     return op_env();
   },
   set: setEnv,
-  has(key) {
+  has(key: string) {
     return getEnv(key) !== undefined;
   },
   delete: deleteEnv,

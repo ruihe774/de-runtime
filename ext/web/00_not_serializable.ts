@@ -17,7 +17,7 @@ const { ObjectDefineProperty, Symbol } = primordials;
 // instance.
 const kNotSerializable = Symbol("[[NotSerializable]]");
 
-function markNotSerializable(target) {
+function markNotSerializable(target: object): void {
   ObjectDefineProperty(target, kNotSerializable, {
     __proto__: null,
     value: true,

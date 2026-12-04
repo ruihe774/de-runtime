@@ -14,15 +14,15 @@ const LogLevel = {
 
 const logSource = "JS";
 
-let logLevel_ = null;
-function logLevel() {
+let logLevel_: number | null = null;
+function logLevel(): number {
   if (logLevel_ === null) {
     logLevel_ = op_bootstrap_log_level() || 3;
   }
-  return logLevel_;
+  return logLevel_ as number;
 }
 
-function log(...args) {
+function log(...args: unknown[]) {
   if (logLevel() >= LogLevel.Debug) {
     // if we destructure `console` off `globalThis` too early, we don't bind to
     // the right console, therefore we don't log anything out.

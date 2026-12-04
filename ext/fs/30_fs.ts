@@ -128,26 +128,70 @@ const xSymbols = ObjectFreeze({
   chownSync: chownSyncSymbol,
 });
 
-function chmodSync(path, mode) {
+type PathLike = Parameters<typeof pathFromURL>[0];
+type Time = number | Date;
+
+interface MakeTempOptions {
+  dir?: string;
+  prefix?: string;
+  suffix?: string;
+}
+
+interface MkdirOptions {
+  recursive?: boolean;
+  mode?: number | undefined;
+}
+
+interface RemoveOptions {
+  recursive?: boolean;
+}
+
+interface SymlinkOptions {
+  type?: string;
+}
+
+interface OpenOptions {
+  read?: boolean;
+  write?: boolean;
+  append?: boolean;
+  truncate?: boolean;
+  create?: boolean;
+  createNew?: boolean;
+  mode?: number | undefined;
+}
+
+interface ReadFileOptions {
+  signal?: any;
+}
+
+interface WriteFileOptions {
+  append?: boolean;
+  create?: boolean;
+  createNew?: boolean;
+  mode?: number | undefined;
+  signal?: any;
+}
+
+function chmodSync(path: PathLike, mode: number) {
   op_fs_chmod_sync(pathFromURL(path), mode);
 }
 
-async function chmod(path, mode) {
+async function chmod(path: PathLike, mode: number) {
   await op_fs_chmod_async(pathFromURL(path), mode);
 }
 
 function chownSync(
-  path,
-  uid,
-  gid,
+  path: PathLike,
+  uid: number | null,
+  gid: number | null,
 ) {
   op_fs_chown_sync(pathFromURL(path), uid, gid);
 }
 
 async function chown(
-  path,
-  uid,
-  gid,
+  path: PathLike,
+  uid: number | null,
+  gid: number | null,
 ) {
   await op_fs_chown_async(
     pathFromURL(path),
@@ -157,8 +201,8 @@ async function chown(
 }
 
 function copyFileSync(
-  fromPath,
-  toPath,
+  fromPath: PathLike,
+  toPath: PathLike,
 ) {
   op_fs_copy_file_sync(
     pathFromURL(fromPath),
@@ -167,8 +211,8 @@ function copyFileSync(
 }
 
 async function copyFile(
-  fromPath,
-  toPath,
+  fromPath: PathLike,
+  toPath: PathLike,
 ) {
   await op_fs_copy_file_async(
     pathFromURL(fromPath),
@@ -180,11 +224,11 @@ function cwd() {
   return op_fs_cwd();
 }
 
-function chdir(directory) {
+function chdir(directory: PathLike) {
   op_fs_chdir(pathFromURL(directory));
 }
 
-function makeTempDirSync(options = EMPTY_OPTIONS) {
+function makeTempDirSync(options: MakeTempOptions = EMPTY_OPTIONS) {
   return op_fs_make_temp_dir_sync(
     options.dir,
     options.prefix,
@@ -192,7 +236,7 @@ function makeTempDirSync(options = EMPTY_OPTIONS) {
   );
 }
 
-function makeTempDir(options = EMPTY_OPTIONS) {
+function makeTempDir(options: MakeTempOptions = EMPTY_OPTIONS) {
   return op_fs_make_temp_dir_async(
     options.dir,
     options.prefix,
@@ -200,7 +244,7 @@ function makeTempDir(options = EMPTY_OPTIONS) {
   );
 }
 
-function makeTempFileSync(options = EMPTY_OPTIONS) {
+function makeTempFileSync(options: MakeTempOptions = EMPTY_OPTIONS) {
   return op_fs_make_temp_file_sync(
     options.dir,
     options.prefix,
@@ -208,7 +252,7 @@ function makeTempFileSync(options = EMPTY_OPTIONS) {
   );
 }
 
-function makeTempFile(options = EMPTY_OPTIONS) {
+function makeTempFile(options: MakeTempOptions = EMPTY_OPTIONS) {
   return op_fs_make_temp_file_async(
     options.dir,
     options.prefix,
@@ -216,7 +260,7 @@ function makeTempFile(options = EMPTY_OPTIONS) {
   );
 }
 
-function mkdirSync(path, options) {
+function mkdirSync(path: PathLike, options?: MkdirOptions) {
   op_fs_mkdir_sync(
     pathFromURL(path),
     options?.recursive ?? false,
@@ -224,7 +268,7 @@ function mkdirSync(path, options) {
   );
 }
 
-async function mkdir(path, options) {
+async function mkdir(path: PathLike, options?: MkdirOptions) {
   await op_fs_mkdir_async(
     pathFromURL(path),
     options?.recursive ?? false,
@@ -232,26 +276,27 @@ async function mkdir(path, options) {
   );
 }
 
-function readDirSync(path) {
+function readDirSync(path: PathLike) {
   return op_fs_read_dir_sync(pathFromURL(path))[
     SymbolIterator
   ]();
 }
 
-function readDir(path) {
+function readDir(path: PathLike) {
   const pathString = pathFromURL(path);
   return {
     [SymbolAsyncIterator]() {
-      let rid;
-      let ridPromise;
+      let rid: number | undefined;
+      let ridPromise: Promise<number> | undefined;
       let finished = false;
       let pending = false;
       async function getRid() {
         if (ridPromise === undefined) {
-          ridPromise = op_fs_read_dir_async(pathString);
+          ridPromise = op_fs_read_dir_async(pathString) as Promise<number>;
         }
-        rid = await ridPromise;
-        return rid;
+        const resolved = await ridPromise;
+        rid = resolved;
+        return resolved;
       }
       return {
         async next() {
@@ -269,13 +314,11 @@ function readDir(path) {
           }
           pending = true;
           try {
-            if (rid === undefined) {
-              await getRid();
-            }
-            const value = await op_fs_read_dir_async_next(rid);
+            const currentRid = rid ?? await getRid();
+            const value = await op_fs_read_dir_async_next(currentRid);
             if (value === null) {
               finished = true;
-              core.close(rid);
+              core.close(currentRid);
               return { value: undefined, done: true };
             }
             return { value, done: false };
@@ -283,16 +326,13 @@ function readDir(path) {
             pending = false;
           }
         },
-        async return(value) {
+        async return(value?: unknown) {
           if (finished) {
             return { value, done: true };
           }
           finished = true;
           if (ridPromise !== undefined) {
-            if (rid === undefined) {
-              await getRid();
-            }
-            core.close(rid);
+            core.close(rid ?? await getRid());
           }
           return { value, done: true };
         },
@@ -304,25 +344,25 @@ function readDir(path) {
   };
 }
 
-function readLinkSync(path) {
+function readLinkSync(path: PathLike) {
   return op_fs_read_link_sync(pathFromURL(path));
 }
 
-function readLink(path) {
+function readLink(path: PathLike) {
   return op_fs_read_link_async(pathFromURL(path));
 }
 
-function realPathSync(path) {
+function realPathSync(path: PathLike) {
   return op_fs_realpath_sync(pathFromURL(path));
 }
 
-function realPath(path) {
+function realPath(path: PathLike) {
   return op_fs_realpath_async(pathFromURL(path));
 }
 
 function removeSync(
-  path,
-  options = EMPTY_OPTIONS,
+  path: PathLike,
+  options: RemoveOptions = EMPTY_OPTIONS,
 ) {
   op_fs_remove_sync(
     pathFromURL(path),
@@ -331,8 +371,8 @@ function removeSync(
 }
 
 async function remove(
-  path,
-  options = EMPTY_OPTIONS,
+  path: PathLike,
+  options: RemoveOptions = EMPTY_OPTIONS,
 ) {
   await op_fs_remove_async(
     pathFromURL(path),
@@ -340,14 +380,14 @@ async function remove(
   );
 }
 
-function renameSync(oldpath, newpath) {
+function renameSync(oldpath: PathLike, newpath: PathLike) {
   op_fs_rename_sync(
     pathFromURL(oldpath),
     pathFromURL(newpath),
   );
 }
 
-async function rename(oldpath, newpath) {
+async function rename(oldpath: PathLike, newpath: PathLike) {
   await op_fs_rename_async(
     pathFromURL(oldpath),
     pathFromURL(newpath),
@@ -382,7 +422,7 @@ async function rename(oldpath, newpath) {
 //    1/0 | extra padding | high u32 | low u32
 //    if value[0] == 1, u64 else null
 //
-function createByteStruct(types) {
+function createByteStruct(types: Record<string, string>) {
   // types can be "date", "bool" or "u64".
   let offset = 0;
   let str =
@@ -392,7 +432,7 @@ function createByteStruct(types) {
     " return {";
   const typeEntries = ObjectEntries(types);
   for (let i = 0; i < typeEntries.length; ++i) {
-    let { 0: name, 1: type } = typeEntries[i];
+    let { 0: name, 1: type } = typeEntries[i]!;
 
     const optionalLoose = StringPrototypeStartsWith(type, "?");
     const optionalStrict = StringPrototypeStartsWith(type, "!");
@@ -460,7 +500,7 @@ const { 0: statStruct, 1: statBuf } = createByteStruct({
   isSocket: "?bool",
 });
 
-function parseFileInfo(response) {
+function parseFileInfo(response: any) {
   const unix = core.build.os === "darwin" ||
     core.build.os === "linux" ||
     core.build.os === "android" ||
@@ -493,54 +533,54 @@ function parseFileInfo(response) {
   };
 }
 
-async function lstat(path) {
+async function lstat(path: PathLike) {
   const res = await op_fs_lstat_async(pathFromURL(path));
   return parseFileInfo(res);
 }
 
-function lstatSync(path) {
+function lstatSync(path: PathLike) {
   op_fs_lstat_sync(pathFromURL(path), statBuf);
   return (statStruct as any)(statBuf);
 }
 
-async function stat(path) {
+async function stat(path: PathLike) {
   const res = await op_fs_stat_async(pathFromURL(path));
   return parseFileInfo(res);
 }
 
-function statSync(path) {
+function statSync(path: PathLike) {
   op_fs_stat_sync(pathFromURL(path), statBuf);
   return (statStruct as any)(statBuf);
 }
 
-function coerceLen(len) {
+function coerceLen(len?: number | null) {
   if (len == null || len < 0) {
     return 0;
   }
   return len;
 }
 
-function truncateSync(path, len) {
+function truncateSync(path: string, len?: number | null) {
   op_fs_truncate_sync(path, coerceLen(len));
 }
 
-async function truncate(path, len) {
+async function truncate(path: string, len?: number | null) {
   await op_fs_truncate_async(path, coerceLen(len));
 }
 
-function umask(mask) {
+function umask(mask?: number) {
   return op_fs_umask(mask);
 }
 
-function linkSync(oldpath, newpath) {
+function linkSync(oldpath: string, newpath: string) {
   op_fs_link_sync(oldpath, newpath);
 }
 
-async function link(oldpath, newpath) {
+async function link(oldpath: string, newpath: string) {
   await op_fs_link_async(oldpath, newpath);
 }
 
-function toUnixTimeFromEpoch(value) {
+function toUnixTimeFromEpoch(value: Time): [number, number] {
   // Use floor (not trunc) when splitting into seconds + nanoseconds so the
   // nanosecond remainder is always non-negative, even for timestamps before
   // the Unix epoch. The op receives nanoseconds as a u32, so a negative
@@ -566,9 +606,9 @@ function toUnixTimeFromEpoch(value) {
 }
 
 function utimeSync(
-  path,
-  atime,
-  mtime,
+  path: PathLike,
+  atime: Time,
+  mtime: Time,
 ) {
   const { 0: atimeSec, 1: atimeNsec } = toUnixTimeFromEpoch(atime);
   const { 0: mtimeSec, 1: mtimeNsec } = toUnixTimeFromEpoch(mtime);
@@ -582,9 +622,9 @@ function utimeSync(
 }
 
 async function utime(
-  path,
-  atime,
-  mtime,
+  path: PathLike,
+  atime: Time,
+  mtime: Time,
 ) {
   const { 0: atimeSec, 1: atimeNsec } = toUnixTimeFromEpoch(atime);
   const { 0: mtimeSec, 1: mtimeNsec } = toUnixTimeFromEpoch(mtime);
@@ -598,9 +638,9 @@ async function utime(
 }
 
 function symlinkSync(
-  oldpath,
-  newpath,
-  options,
+  oldpath: PathLike,
+  newpath: PathLike,
+  options?: SymlinkOptions,
 ) {
   op_fs_symlink_sync(
     pathFromURL(oldpath),
@@ -610,9 +650,9 @@ function symlinkSync(
 }
 
 async function symlink(
-  oldpath,
-  newpath,
-  options,
+  oldpath: PathLike,
+  newpath: PathLike,
+  options?: SymlinkOptions,
 ) {
   await op_fs_symlink_async(
     pathFromURL(oldpath),
@@ -622,8 +662,8 @@ async function symlink(
 }
 
 function openSync(
-  path,
-  options,
+  path: PathLike,
+  options?: OpenOptions,
 ) {
   if (options) checkOpenOptions(options);
   const rid = op_fs_open_sync(
@@ -635,8 +675,8 @@ function openSync(
 }
 
 async function open(
-  path,
-  options,
+  path: PathLike,
+  options?: OpenOptions,
 ) {
   if (options) checkOpenOptions(options);
   const rid = await op_fs_open_async(
@@ -647,7 +687,7 @@ async function open(
   return new FsFile(rid, fsFileConstructorKey);
 }
 
-function createSync(path) {
+function createSync(path: PathLike) {
   return openSync(path, {
     read: true,
     write: true,
@@ -656,7 +696,7 @@ function createSync(path) {
   });
 }
 
-function create(path) {
+function create(path: PathLike) {
   return open(path, {
     read: true,
     write: true,
@@ -668,10 +708,10 @@ function create(path) {
 class FsFile {
   #rid = 0;
 
-  #readable;
-  #writable;
+  #readable: streams.ReadableStream<Uint8Array> | undefined;
+  #writable: streams.WritableStream | undefined;
 
-  constructor(rid, symbol) {
+  constructor(rid: number, symbol: unknown) {
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
       enumerable: false,
@@ -685,35 +725,35 @@ class FsFile {
     }
   }
 
-  write(p) {
+  write(p: Uint8Array) {
     return write(this.#rid, p);
   }
 
-  writeSync(p) {
+  writeSync(p: Uint8Array) {
     return writeSync(this.#rid, p);
   }
 
-  truncate(len) {
+  truncate(len?: number | null) {
     return op_fs_file_truncate_async(this.#rid, coerceLen(len));
   }
 
-  truncateSync(len) {
+  truncateSync(len?: number | null) {
     return op_fs_ftruncate_sync(this.#rid, coerceLen(len));
   }
 
-  read(p) {
+  read(p: Uint8Array) {
     return read(this.#rid, p);
   }
 
-  readSync(p) {
+  readSync(p: Uint8Array) {
     return readSync(this.#rid, p);
   }
 
-  seek(offset, whence) {
+  seek(offset: number | bigint, whence: number) {
     return op_fs_seek_async(this.#rid, offset, whence);
   }
 
-  seekSync(offset, whence) {
+  seekSync(offset: number | bigint, whence: number) {
     return op_fs_seek_sync(this.#rid, offset, whence);
   }
 
@@ -765,7 +805,7 @@ class FsFile {
     op_fs_file_sync_sync(this.#rid);
   }
 
-  async utime(atime, mtime) {
+  async utime(atime: Time, mtime: Time) {
     const { 0: atimeSec, 1: atimeNsec } = toUnixTimeFromEpoch(atime);
     const { 0: mtimeSec, 1: mtimeNsec } = toUnixTimeFromEpoch(mtime);
     await op_fs_futime_async(
@@ -777,7 +817,7 @@ class FsFile {
     );
   }
 
-  utimeSync(atime, mtime) {
+  utimeSync(atime: Time, mtime: Time) {
     const { 0: atimeSec, 1: atimeNsec } = toUnixTimeFromEpoch(atime);
     const { 0: mtimeSec, 1: mtimeNsec } = toUnixTimeFromEpoch(mtime);
     op_fs_futime_sync(this.#rid, atimeSec, atimeNsec, mtimeSec, mtimeNsec);
@@ -787,24 +827,24 @@ class FsFile {
     return core.isTerminal(this.#rid);
   }
 
-  setRaw(mode, options = EMPTY_OPTIONS) {
+  setRaw(mode: boolean, options: { cbreak?: boolean } = EMPTY_OPTIONS) {
     const cbreak = !!(options.cbreak ?? false);
     op_set_raw(this.#rid, mode, cbreak);
   }
 
-  lockSync(exclusive = false) {
+  lockSync(exclusive: boolean = false) {
     op_fs_flock_sync(this.#rid, exclusive);
   }
 
-  async lock(exclusive = false) {
+  async lock(exclusive: boolean = false) {
     await op_fs_flock_async(this.#rid, exclusive);
   }
 
-  tryLockSync(exclusive = false) {
+  tryLockSync(exclusive: boolean = false) {
     return op_fs_flock_try_sync(this.#rid, exclusive);
   }
 
-  async tryLock(exclusive = false) {
+  async tryLock(exclusive: boolean = false) {
     return await op_fs_flock_try_async(this.#rid, exclusive);
   }
 
@@ -816,19 +856,19 @@ class FsFile {
     await op_fs_funlock_async(this.#rid);
   }
 
-  [chmodSyncSymbol](mode) {
+  [chmodSyncSymbol](mode: number) {
     op_fs_fchmod_sync(this.#rid, mode);
   }
 
-  async [chmodSymbol](mode) {
+  async [chmodSymbol](mode: number) {
     await op_fs_fchmod_async(this.#rid, mode);
   }
 
-  [chownSyncSymbol](uid, gid) {
+  [chownSyncSymbol](uid: number | null, gid: number | null) {
     op_fs_fchown_sync(this.#rid, uid, gid);
   }
 
-  async [chownSymbol](uid, gid) {
+  async [chownSymbol](uid: number | null, gid: number | null) {
     await op_fs_fchown_async(this.#rid, uid, gid);
   }
 
@@ -837,11 +877,11 @@ class FsFile {
   }
 }
 
-function checkOpenOptions(options) {
+function checkOpenOptions(options: OpenOptions) {
   if (
     ArrayPrototypeFilter(
       ObjectValues(options),
-      (val) => val === true,
+      (val: unknown) => val === true,
     ).length === 0
   ) {
     throw new Error(
@@ -866,17 +906,18 @@ function checkOpenOptions(options) {
   }
 }
 
-function readFileSync(path) {
+function readFileSync(path: PathLike) {
   return op_fs_read_file_sync(pathFromURL(path));
 }
 
-async function readFile(path, options) {
-  let cancelRid;
-  let abortHandler;
+async function readFile(path: PathLike, options?: ReadFileOptions) {
+  let cancelRid: number | undefined;
+  let abortHandler: (() => void) | undefined;
   if (options?.signal) {
     options.signal.throwIfAborted();
-    cancelRid = createCancelHandle();
-    abortHandler = () => core.tryClose(cancelRid);
+    const handle = createCancelHandle();
+    cancelRid = handle;
+    abortHandler = () => core.tryClose(handle);
     options.signal[abortSignal.add](abortHandler);
   }
 
@@ -896,17 +937,18 @@ async function readFile(path, options) {
   }
 }
 
-function readTextFileSync(path) {
+function readTextFileSync(path: PathLike) {
   return op_fs_read_file_text_sync(pathFromURL(path));
 }
 
-async function readTextFile(path, options) {
-  let cancelRid;
-  let abortHandler;
+async function readTextFile(path: PathLike, options?: ReadFileOptions) {
+  let cancelRid: number | undefined;
+  let abortHandler: (() => void) | undefined;
   if (options?.signal) {
     options.signal.throwIfAborted();
-    cancelRid = createCancelHandle();
-    abortHandler = () => core.tryClose(cancelRid);
+    const handle = createCancelHandle();
+    cancelRid = handle;
+    abortHandler = () => core.tryClose(handle);
     options.signal[abortSignal.add](abortHandler);
   }
 
@@ -927,9 +969,9 @@ async function readTextFile(path, options) {
 }
 
 function writeFileSync(
-  path,
-  data,
-  options = EMPTY_OPTIONS,
+  path: PathLike,
+  data: Uint8Array,
+  options: WriteFileOptions = EMPTY_OPTIONS,
 ) {
   options.signal?.throwIfAborted();
   op_fs_write_file_sync(
@@ -943,16 +985,17 @@ function writeFileSync(
 }
 
 async function writeFile(
-  path,
-  data,
-  options = EMPTY_OPTIONS,
+  path: PathLike,
+  data: Uint8Array | streams.ReadableStream<Uint8Array>,
+  options: WriteFileOptions = EMPTY_OPTIONS,
 ) {
-  let cancelRid;
-  let abortHandler;
+  let cancelRid: number | undefined;
+  let abortHandler: (() => void) | undefined;
   if (options.signal) {
     options.signal.throwIfAborted();
-    cancelRid = createCancelHandle();
-    abortHandler = () => core.tryClose(cancelRid);
+    const handle = createCancelHandle();
+    cancelRid = handle;
+    abortHandler = () => core.tryClose(handle);
     options.signal[abortSignal.add](abortHandler);
   }
   try {
@@ -967,7 +1010,7 @@ async function writeFile(
         truncate: !(options.append ?? false),
         write: true,
       });
-      await data.pipeTo(file.writable, {
+      await (data as streams.ReadableStream<Uint8Array>).pipeTo(file.writable, {
         signal: options.signal,
       });
     } else {
@@ -992,25 +1035,27 @@ async function writeFile(
 }
 
 function writeTextFileSync(
-  path,
-  data,
-  options = undefined,
+  path: PathLike,
+  data: string,
+  options: WriteFileOptions | undefined = undefined,
 ) {
   const encoder = new TextEncoder();
   return writeFileSync(path, encoder.encode(data), options);
 }
 
 function writeTextFile(
-  path,
-  data,
-  options = undefined,
+  path: PathLike,
+  data: string | streams.ReadableStream<string>,
+  options: WriteFileOptions | undefined = undefined,
 ) {
   if (
     ObjectPrototypeIsPrototypeOf(streams.ReadableStreamPrototype, data)
   ) {
     return writeFile(
       path,
-      data.pipeThrough(new TextEncoderStream()),
+      (data as streams.ReadableStream<string>).pipeThrough(
+        new TextEncoderStream(),
+      ),
       options,
     );
   } else {

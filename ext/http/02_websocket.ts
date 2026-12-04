@@ -34,8 +34,20 @@ const _ws = Symbol("[[associated_ws]]");
 const websocketCvf = buildCaseInsensitiveCommaValueFinder("websocket");
 const upgradeCvf = buildCaseInsensitiveCommaValueFinder("upgrade");
 
-function upgradeWebSocket(request, options = EMPTY_OPTIONS) {
-  const inner = toInnerRequest(request);
+interface UpgradeWebSocketOptions {
+  protocol?: string;
+  idleTimeout?: number;
+}
+
+function upgradeWebSocket(
+  request: Parameters<typeof toInnerRequest>[0],
+  options: UpgradeWebSocketOptions = EMPTY_OPTIONS,
+) {
+  // The server (00_serve.ts) installs these on the inner request it creates.
+  const inner = toInnerRequest(request) as ReturnType<typeof toInnerRequest> & {
+    _wantsUpgrade?: (upgradeType: string) => Promise<number>;
+    _throwIfUpgraded(): void;
+  };
   if (inner._wantsUpgrade) {
     inner._throwIfUpgraded();
   }
@@ -155,24 +167,22 @@ const commaCharCode = StringPrototypeCharCodeAt(",", 0);
  * This is done because it doesn't require any allocations.
  * @param checkText {string} - The text to find. (ex. "websocket")
  */
-function buildCaseInsensitiveCommaValueFinder(checkText) {
+function buildCaseInsensitiveCommaValueFinder(checkText: string) {
   const charCodes = ArrayPrototypeMap(
     (StringPrototypeSplit as any)(
       StringPrototypeToLowerCase(checkText),
       "",
     ),
-    (c) => [
+    (c: string) => [
       StringPrototypeCharCodeAt(c, 0),
       StringPrototypeCharCodeAt(StringPrototypeToUpperCase(c), 0),
     ],
   );
-  /** @type {number} */
-  let i;
-  /** @type {number} */
-  let char;
+  let i: number;
+  let char: number;
 
   /** @param {string} value */
-  return function (value) {
+  return function (value: string) {
     for (i = 0; i < value.length; i++) {
       char = StringPrototypeCharCodeAt(value, i);
       skipWhitespace(value);
@@ -191,7 +201,7 @@ function buildCaseInsensitiveCommaValueFinder(checkText) {
   };
 
   /** @param value {string} */
-  function hasWord(value) {
+  function hasWord(value: string) {
     for (let j = 0; j < charCodes.length; ++j) {
       const { 0: cLower, 1: cUpper } = charCodes[j] as any;
       if (cLower === char || cUpper === char) {
@@ -204,14 +214,14 @@ function buildCaseInsensitiveCommaValueFinder(checkText) {
   }
 
   /** @param value {string} */
-  function skipWhitespace(value) {
+  function skipWhitespace(value: string) {
     while (char === spaceCharCode || char === tabCharCode) {
       char = StringPrototypeCharCodeAt(value, ++i);
     }
   }
 
   /** @param value {string} */
-  function skipUntilComma(value) {
+  function skipUntilComma(value: string) {
     while (char !== commaCharCode && i < value.length) {
       char = StringPrototypeCharCodeAt(value, ++i);
     }

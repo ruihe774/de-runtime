@@ -31,18 +31,17 @@ import {
   HTTP_WHITESPACE_SUFFIX_RE,
 } from "ext:deno_web/00_infra.js";
 
-/**
- * @typedef MimeType
- * @property {string} type
- * @property {string} subtype
- * @property {Map<string,string>} parameters
- */
+interface MimeType {
+  type: string;
+  subtype: string;
+  parameters: Map<string, string>;
+}
 
 /**
  * @param {string} input
  * @returns {MimeType | null}
  */
-function parseMimeType(input) {
+function parseMimeType(input: string): MimeType | null {
   // 1.
   input = StringPrototypeReplaceAll(input, HTTP_WHITESPACE_PREFIX_RE, "");
   input = StringPrototypeReplaceAll(input, HTTP_WHITESPACE_SUFFIX_RE, "");
@@ -187,7 +186,7 @@ function parseMimeType(input) {
  * @param {MimeType} mimeType
  * @returns {string}
  */
-function essence(mimeType) {
+function essence(mimeType: MimeType) {
   return `${mimeType.type}/${mimeType.subtype}`;
 }
 
@@ -195,7 +194,7 @@ function essence(mimeType) {
  * @param {MimeType} mimeType
  * @returns {string}
  */
-function serializeMimeType(mimeType) {
+function serializeMimeType(mimeType: MimeType) {
   let serialization = essence(mimeType);
   for (const param of new SafeMapIterator(mimeType.parameters)) {
     serialization += `;${param[0]}=`;
@@ -217,14 +216,14 @@ function serializeMimeType(mimeType) {
  * splitting the "Content-Type" header.
  * @returns {MimeType | null}
  */
-function extractMimeType(headerValues) {
+function extractMimeType(headerValues: string[] | null) {
   if (headerValues === null) return null;
 
   let charset = null;
   let essence_ = null;
   let mimeType = null;
   for (let i = 0; i < headerValues.length; ++i) {
-    const value = headerValues[i];
+    const value = headerValues[i]!;
     const temporaryMimeType = parseMimeType(value);
     if (
       temporaryMimeType === null ||
@@ -257,7 +256,7 @@ function extractMimeType(headerValues) {
  * @param {MimeType} mimeType
  * @returns {boolean}
  */
-function isXML(mimeType) {
+function isXML(mimeType: MimeType) {
   return StringPrototypeEndsWith(mimeType.subtype, "+xml") ||
     essence(mimeType) === "text/xml" || essence(mimeType) === "application/xml";
 }
@@ -270,7 +269,12 @@ function isXML(mimeType) {
  * @param {Uint8Array} ignored
  * @returns {boolean}
  */
-function patternMatchingAlgorithm(input, pattern, mask, ignored) {
+function patternMatchingAlgorithm(
+  input: Uint8Array,
+  pattern: Uint8Array,
+  mask: Uint8Array,
+  ignored: Uint8Array,
+) {
   assert(
     TypedArrayPrototypeGetLength(pattern) ===
       TypedArrayPrototypeGetLength(mask),
@@ -284,14 +288,14 @@ function patternMatchingAlgorithm(input, pattern, mask, ignored) {
 
   let s = 0;
   for (; s < TypedArrayPrototypeGetLength(input); s++) {
-    if (!TypedArrayPrototypeIncludes(ignored, input[s])) {
+    if (!TypedArrayPrototypeIncludes(ignored, input[s]!)) {
       break;
     }
   }
 
   let p = 0;
   for (; p < TypedArrayPrototypeGetLength(pattern); p++, s++) {
-    const maskedData = input[s] & mask[p];
+    const maskedData = (input[s] ?? 0) & (mask[p] ?? 0);
     if (maskedData !== pattern[p]) {
       return false;
     }
@@ -300,7 +304,7 @@ function patternMatchingAlgorithm(input, pattern, mask, ignored) {
   return true;
 }
 
-const ImageTypePatternTable = [
+const ImageTypePatternTable: [Uint8Array, Uint8Array, Uint8Array, string][] = [
   // A Windows Icon signature.
   [
     new Uint8Array([0x00, 0x00, 0x01, 0x00]),
@@ -398,9 +402,9 @@ const ImageTypePatternTable = [
  * @param {Uint8Array} input
  * @returns {string | undefined}
  */
-function imageTypePatternMatchingAlgorithm(input) {
+function imageTypePatternMatchingAlgorithm(input: Uint8Array) {
   for (let i = 0; i < ImageTypePatternTable.length; i++) {
-    const row = ImageTypePatternTable[i];
+    const row = ImageTypePatternTable[i]!;
     const patternMatched = patternMatchingAlgorithm(
       input,
       row[0],
@@ -421,7 +425,10 @@ function imageTypePatternMatchingAlgorithm(input) {
  * @param {Uint8Array} byteSequence
  * @returns {string | null}
  */
-function sniffImage(mimeTypeString, byteSequence) {
+function sniffImage(
+  mimeTypeString: MimeType | null,
+  byteSequence: Uint8Array,
+) {
   // NOTE: Do we need to implement the "supplied MIME type" detection exactly?
   // https://mimesniff.spec.whatwg.org/#supplied-mime-type-detection-algorithm
 

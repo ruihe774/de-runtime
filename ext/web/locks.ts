@@ -35,7 +35,7 @@ const {
 const LOCK_NAME_ESCAPE = 0xE000;
 const LOCK_NAME_ESCAPE_CHAR = StringFromCharCode(LOCK_NAME_ESCAPE);
 
-function encodeLockName(name) {
+function encodeLockName(name: string): string {
   let result = null;
   for (let i = 0; i < name.length; i++) {
     const c = StringPrototypeCharCodeAt(name, i);
@@ -67,7 +67,7 @@ function encodeLockName(name) {
   return result === null ? name : result;
 }
 
-function decodeLockName(name) {
+function decodeLockName(name: string): string {
   if (StringPrototypeIndexOf(name, LOCK_NAME_ESCAPE_CHAR) === -1) return name;
   let result = "";
   for (let i = 0; i < name.length; i++) {
@@ -88,6 +88,25 @@ function decodeLockName(name) {
 const _name = Symbol("[[name]]");
 const _mode = Symbol("[[mode]]");
 
+type LockMode = "shared" | "exclusive";
+interface LockOptions {
+  mode?: LockMode;
+  ifAvailable?: boolean;
+  steal?: boolean;
+  signal?: {
+    aborted: boolean;
+    reason?: unknown;
+    throwIfAborted(): void;
+    addEventListener(
+      type: "abort",
+      listener: () => void,
+      options?: { once?: boolean },
+    ): void;
+    removeEventListener(type: "abort", listener: () => void): void;
+  };
+}
+type LockGrantedCallback = (lock: Lock | null) => unknown;
+
 class LockManager {
   [webidl.brand] = webidl.brand;
 
@@ -95,18 +114,22 @@ class LockManager {
     webidl.illegalConstructor();
   }
 
-  async request(name, optionsOrCallback, callback = undefined) {
+  async request(
+    name: string,
+    optionsOrCallback: LockOptions | LockGrantedCallback,
+    callback?: LockGrantedCallback,
+  ) {
     webidl.assertBranded(this, LockManagerPrototype);
 
     const prefix = "Failed to execute 'request'";
     webidl.requiredArguments(arguments.length, 2, prefix);
 
-    let options;
+    let options: LockOptions;
     if (arguments.length === 2) {
       options = {};
-      callback = optionsOrCallback;
+      callback = optionsOrCallback as LockGrantedCallback;
     } else {
-      options = optionsOrCallback;
+      options = optionsOrCallback as LockOptions;
     }
 
     if (typeof callback !== "function") {
@@ -255,8 +278,8 @@ webidl.configureInterface(LockManager);
 const LockManagerPrototype = LockManager.prototype;
 
 class Lock {
-  [_name];
-  [_mode];
+  [_name]: string | undefined;
+  [_mode]: LockMode | undefined;
   [webidl.brand] = webidl.brand;
 
   constructor() {

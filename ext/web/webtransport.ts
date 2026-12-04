@@ -1,5 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 import { core, internals, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
@@ -67,7 +69,7 @@ const UNI_WEBTRANSPORT = 0x54n;
 const UNI_QPACK_ENCODER = 0x02n;
 const UNI_QPACK_DECODER = 0x03n;
 
-function encodeVarint(x) {
+function encodeVarint(x: number | bigint): Uint8Array {
   x = BigInt(x);
   if (x < 2n ** 6n) {
     return new Uint8Array([Number(x)]);
@@ -96,16 +98,16 @@ function encodeVarint(x) {
   throw new RangeError("invalid varint");
 }
 
-function decodeVarint(data) {
+function decodeVarint(data: Uint8Array): bigint {
   const view = new DataView(
     TypedArrayPrototypeGetBuffer(data),
     TypedArrayPrototypeGetByteOffset(data),
     TypedArrayPrototypeGetByteLength(data),
   );
-  const tag = data[0] >> 6;
+  const tag = data[0]! >> 6;
   switch (tag) {
     case 0b00:
-      return BigInt(data[0]);
+      return BigInt(data[0]!);
     case 0b01: {
       const v = DataViewPrototypeGetUint16(view, 0, false);
       return BigInt(v) & ((2n ** 14n) - 1n);
@@ -123,7 +125,7 @@ function decodeVarint(data) {
   }
 }
 
-async function readVarint(reader) {
+async function readVarint(reader: any): Promise<bigint> {
   const buf = new ArrayBuffer(8);
   const { value: b1 } = await reader.read(new Uint8Array(buf, 0, 1));
   const size = 1 << (b1[0] >> 6);
@@ -138,7 +140,7 @@ async function readVarint(reader) {
   );
 }
 
-function equal(a, b) {
+function equal(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
     if (a[i] !== b[i]) return false;
@@ -146,7 +148,7 @@ function equal(a, b) {
   return true;
 }
 
-function concat(a, b) {
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   const c = new Uint8Array(a.length + b.length);
   c.set(a, 0);
   c.set(b, a.length);
@@ -157,33 +159,27 @@ const illegalConstructorKey = Symbol("illegalConstructorKey");
 
 class WebTransport {
   [webidl.brand] = webidl.brand;
-  #conn;
-  #promise;
-  #ready;
-  // deno-lint-ignore deno-internal/prefer-primordials no-explicit-any
+  #conn: any;
+  #promise: Promise<any>;
+  #ready: Promise<undefined>;
+  // deno-lint-ignore deno-internal/prefer-primordials
   #closed = Promise.withResolvers<any>();
-  #settingsTx;
-  #settingsRx;
-  #connect;
-  #headerUni;
-  #headerBi;
+  // Resources that must stay reachable for the lifetime of the session
+  // (the settings streams, the CONNECT stream and, if the endpoint opens them,
+  // the qpack streams), so they are not closed, even though we never use them.
+  #retained: unknown[] = [];
+  #headerUni: Uint8Array | undefined;
+  #headerBi: Uint8Array | undefined;
   #reliability = "pending";
   #congestionControl = "default";
-  #anticipatedConcurrentIncomingBidirectionalStreams = null;
-  #anticipatedConcurrentIncomingUnidirectionalStreams = null;
-  #incomingBidirectionalStreams;
-  #incomingUnidirectionalStreams;
-  #datagrams;
+  #anticipatedConcurrentIncomingBidirectionalStreams: number | null = null;
+  #anticipatedConcurrentIncomingUnidirectionalStreams: number | null = null;
+  #incomingBidirectionalStreams: ReadableStream | undefined;
+  #incomingUnidirectionalStreams: ReadableStream | undefined;
+  #datagrams: WebTransportDatagramDuplexStream;
 
-  // endpoint may incorrectly open qpack streams.
-  // if so, we need to hold on to them so they
-  // aren't closed, even though we will never do
-  // anything with them :(
-  #qpackEncoder;
-  #qpackDecoder;
-
-  constructor(url, options) {
-    let promise;
+  constructor(url: any, options?: any) {
+    let promise: Promise<any>;
 
     if (url === illegalConstructorKey) {
       promise = PromiseResolve(options);
@@ -200,7 +196,6 @@ class WebTransport {
       let parsedURL;
       try {
         parsedURL = new URL(url, getLocationHref());
-        // deno-lint-ignore no-explicit-any
       } catch (e: any) {
         throw new DOMException(e.message, "SyntaxError");
       }
@@ -230,11 +225,12 @@ class WebTransport {
           alpnProtocols: ["h3"],
           serverCertificateHashes: options.serverCertificateHashes,
         }),
-        async (conn) => {
-          const { connect, settingsTx, settingsRx } = await webtransportConnect(
-            conn,
-            FunctionPrototypeCall(URLPrototypeToString, parsedURL),
-          );
+        async (conn: any) => {
+          const { connect, settingsTx, settingsRx } =
+            (await webtransportConnect(
+              conn,
+              FunctionPrototypeCall(URLPrototypeToString, parsedURL),
+            )) as any;
 
           return {
             conn,
@@ -250,7 +246,7 @@ class WebTransport {
 
     promise = PromisePrototypeThen(
       promise,
-      ({ conn, connect, settingsTx, settingsRx }) => {
+      ({ conn, connect, settingsTx, settingsRx }: any) => {
         this.#conn = conn;
         this.#closed.resolve(conn.closed);
 
@@ -259,9 +255,7 @@ class WebTransport {
         this.#headerBi = concat(encodeVarint(BI_WEBTRANSPORT), sessionIdBuf);
         this.#headerUni = concat(encodeVarint(UNI_WEBTRANSPORT), sessionIdBuf);
 
-        this.#settingsTx = settingsTx;
-        this.#settingsRx = settingsRx;
-        this.#connect = connect;
+        ArrayPrototypePush(this.#retained, settingsTx, settingsRx, connect);
 
         this.#reliability = "supports-unreliable";
 
@@ -274,9 +268,9 @@ class WebTransport {
       illegalConstructorKey,
       promise,
     );
-    this.#ready = PromisePrototypeThen(promise, () => undefined, (e) => {
+    this.#ready = PromisePrototypeThen(promise, () => undefined, (e: any) => {
       throw new WebTransportError(e.message);
-    });
+    }) as Promise<undefined>;
   }
 
   getStats() {
@@ -326,7 +320,7 @@ class WebTransport {
     return this.#closed.promise;
   }
 
-  close(closeInfo) {
+  close(closeInfo?: any) {
     webidl.assertBranded(this, WebTransportPrototype);
     closeInfo = webidl.converters.WebTransportCloseInfo(
       closeInfo,
@@ -349,7 +343,7 @@ class WebTransport {
     return this.#datagrams;
   }
 
-  async createBidirectionalStream(options) {
+  async createBidirectionalStream(options?: any) {
     webidl.assertBranded(this, WebTransportPrototype);
     options = webidl.converters.WebTransportSendStreamOptions(
       options,
@@ -382,16 +376,15 @@ class WebTransport {
   get incomingBidirectionalStreams() {
     webidl.assertBranded(this, WebTransportPrototype);
     if (!this.#incomingBidirectionalStreams) {
-      // deno-lint-ignore no-explicit-any
       const readerPromise: Promise<any> = PromisePrototypeThen(
         this.#promise,
-        ({ conn, sessionId }) => ({
+        ({ conn, sessionId }: any) => ({
           sessionId,
           reader: conn.incomingBidirectionalStreams.getReader(),
         }),
       );
       this.#incomingBidirectionalStreams = new ReadableStream({
-        pull: async (controller) => {
+        pull: async (controller: any) => {
           const { sessionId, reader } = await readerPromise;
           const { value: bidi, done } = await reader.read();
           if (done) {
@@ -419,7 +412,7 @@ class WebTransport {
     return this.#incomingBidirectionalStreams;
   }
 
-  async createUnidirectionalStream(options) {
+  async createUnidirectionalStream(options?: any) {
     webidl.assertBranded(this, WebTransportPrototype);
     options = webidl.converters.WebTransportSendStreamOptions(
       options,
@@ -450,16 +443,15 @@ class WebTransport {
     webidl.assertBranded(this, WebTransportPrototype);
 
     if (!this.#incomingUnidirectionalStreams) {
-      // deno-lint-ignore no-explicit-any
       const readerPromise: Promise<any> = PromisePrototypeThen(
         this.#promise,
-        ({ conn, sessionId }) => ({
+        ({ conn, sessionId }: any) => ({
           sessionId,
           reader: conn.incomingUnidirectionalStreams.getReader(),
         }),
       );
       this.#incomingUnidirectionalStreams = new ReadableStream({
-        pull: async (controller) => {
+        pull: async (controller: any) => {
           const { reader, sessionId } = await readerPromise;
           const { value: stream, done } = await reader.read();
           if (done) {
@@ -470,10 +462,10 @@ class WebTransport {
               const type = await readVarint(reader);
               switch (type) {
                 case UNI_QPACK_ENCODER:
-                  this.#qpackEncoder = stream;
+                  ArrayPrototypePush(this.#retained, stream);
                   return;
                 case UNI_QPACK_DECODER:
-                  this.#qpackDecoder = stream;
+                  ArrayPrototypePush(this.#retained, stream);
                   return;
                 case UNI_WEBTRANSPORT: {
                   const sid = await readVarint(reader);
@@ -511,29 +503,28 @@ class WebTransport {
 webidl.configureInterface(WebTransport);
 const WebTransportPrototype = WebTransport.prototype;
 
-async function upgradeWebTransport(conn) {
-  const { url, connect, settingsTx, settingsRx } = await webtransportAccept(
+async function upgradeWebTransport(conn: any) {
+  const { url, connect, settingsTx, settingsRx } = (await webtransportAccept(
     conn,
-  );
+  )) as any;
   const wt = new WebTransport(illegalConstructorKey, {
     conn,
     connect,
     settingsTx,
     settingsRx,
   });
-  // deno-lint-ignore no-explicit-any
   (wt as any).url = url;
   return wt;
 }
 
-function readableStream(stream) {
-  const backing = getReadableStreamResourceBacking(stream);
+function readableStream(stream: any): any {
+  const backing = getReadableStreamResourceBacking(stream)!;
   const onClose = transferResourceStreamOwnership(stream);
   try {
     return readableStreamForRid(
       backing.rid,
       true,
-      (...args) =>
+      (...args: unknown[]) =>
         ReflectConstruct(
           WebTransportReceiveStream,
           ArrayPrototypeConcat(args, [illegalConstructorKey, stream]),
@@ -548,45 +539,46 @@ function readableStream(stream) {
   }
 }
 
-function writableStream(stream) {
-  const backing = getWritableStreamResourceBacking(stream);
+function writableStream(stream: any): any {
+  const backing = getWritableStreamResourceBacking(stream)!;
   const onClose = transferResourceStreamOwnership(stream);
+  const options = {
+    __proto__: null,
+    onShutdown: async () => {
+      const writer = stream.getWriter();
+      try {
+        await writer.close();
+      } finally {
+        writer.releaseLock();
+      }
+    },
+    onAbort: async (reason: any) => {
+      let code: number | bigint = 0n;
+      try {
+        code = getWebTransportErrorCode(reason) ?? 0n;
+      } catch {
+        // Non-WebTransportError reasons map to zero.
+      }
+
+      const writer = stream.getWriter();
+      try {
+        return await writer.abort(webtransportResetReason(BigInt(code)));
+      } finally {
+        writer.releaseLock();
+      }
+    },
+    onClose,
+  };
   try {
     return writableStreamForRid(
       backing.rid,
       true,
-      (...args) =>
+      (...args: unknown[]) =>
         ReflectConstruct(
           WebTransportSendStream,
           ArrayPrototypeConcat(args, [illegalConstructorKey, stream]),
         ),
-      {
-        __proto__: null,
-        onShutdown: async () => {
-          const writer = stream.getWriter();
-          try {
-            await writer.close();
-          } finally {
-            writer.releaseLock();
-          }
-        },
-        onAbort: async (reason) => {
-          let code = 0n;
-          try {
-            code = getWebTransportErrorCode(reason) ?? 0n;
-          } catch {
-            // Non-WebTransportError reasons map to zero.
-          }
-
-          const writer = stream.getWriter();
-          try {
-            return await writer.abort(webtransportResetReason(BigInt(code)));
-          } finally {
-            writer.releaseLock();
-          }
-        },
-        onClose,
-      },
+      options,
     );
   } catch (error) {
     core.tryClose(backing.rid);
@@ -597,11 +589,11 @@ function writableStream(stream) {
 
 class WebTransportBidirectionalStream {
   [webidl.brand] = webidl.brand;
-  #inner;
-  #readable;
-  #writable;
+  #inner: any;
+  #readable: any;
+  #writable: any;
 
-  constructor(key, inner) {
+  constructor(key: unknown, inner: any) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -629,11 +621,11 @@ const WebTransportBidirectionalStreamPrototype =
   WebTransportBidirectionalStream.prototype;
 
 class WebTransportSendStream extends WritableStream {
-  [webidl.brand] = webidl.brand;
-  #inner;
-  #sendGroup = null;
+  override [webidl.brand]: typeof webidl.brand = webidl.brand;
+  #inner: any;
+  #sendGroup: WebTransportSendGroup | null = null;
 
-  constructor(brand, key, inner) {
+  constructor(brand: any, key: unknown, inner: any) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -646,7 +638,7 @@ class WebTransportSendStream extends WritableStream {
     return this.#sendGroup;
   }
 
-  set sendGroup(value) {
+  set sendGroup(value: any) {
     webidl.assertBranded(this, WebTransportSendStreamPrototype);
     value = webidl.converters.WebTransportSendGroup(
       value,
@@ -660,7 +652,7 @@ class WebTransportSendStream extends WritableStream {
     return this.#inner.sendOrder;
   }
 
-  set sendOrder(sendOrder) {
+  set sendOrder(sendOrder: number) {
     webidl.assertBranded(this, WebTransportSendStreamPrototype);
     sendOrder = webidl.converters["long long"](
       sendOrder,
@@ -678,7 +670,7 @@ class WebTransportSendStream extends WritableStream {
     });
   }
 
-  getWriter() {
+  override getWriter() {
     webidl.assertBranded(this, WebTransportSendStreamPrototype);
     return new WebTransportWriter(this);
   }
@@ -687,15 +679,17 @@ webidl.configureInterface(WebTransportSendStream);
 const WebTransportSendStreamPrototype = WebTransportSendStream.prototype;
 
 class WebTransportReceiveStream extends ReadableStream {
-  [webidl.brand] = webidl.brand;
-  #inner;
+  override [webidl.brand]: typeof webidl.brand = webidl.brand;
+  #inner: any;
 
-  constructor(brand, key, inner) {
+  constructor(brand: any, key: unknown, inner: any) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
     super(brand);
+    // Keeps the original stream reachable (its resource is owned by this one).
     this.#inner = inner;
+    void this.#inner;
   }
 
   getStats() {
@@ -710,28 +704,35 @@ webidl.configureInterface(WebTransportReceiveStream);
 const WebTransportReceiveStreamPrototype = WebTransportReceiveStream.prototype;
 
 class WebTransportWriter extends WritableStreamDefaultWriter {
-  [webidl.brand] = webidl.brand;
+  override [webidl.brand]: typeof webidl.brand = webidl.brand;
 }
 webidl.configureInterface(WebTransportWriter);
 
 class WebTransportDatagramDuplexStream {
   [webidl.brand] = webidl.brand;
-  #promise;
-  #conn;
-  #sessionIdBuf;
-  #readable;
-  #readableController;
-  #writable;
-  #incomingMaxAge = Infinity;
-  #outgoingMaxAge = Infinity;
+  #promise: Promise<any>;
+  #conn: any;
+  #sessionIdBuf: Uint8Array | undefined;
+  #readable: ReadableStream | undefined;
+  #readableController: any;
+  #writable: WritableStream | undefined;
+  #incomingMaxAge: number | null = Infinity;
+  #outgoingMaxAge: number | null = Infinity;
   #incomingHighWaterMark = 1;
   #outgoingHighWaterMark = 5;
-  #incomingDatagramsPullPromise = null;
-  #incomingDatagramsQueue = [];
-  #outgoingDatagramsQueue = [];
+  #incomingDatagramsPullPromise: PromiseWithResolvers<undefined> | null = null;
+  #incomingDatagramsQueue: { datagram: Uint8Array; timestamp: number }[] = [];
+  #outgoingDatagramsQueue: {
+    bytes: Uint8Array;
+    timestamp: number;
+    promise: {
+      resolve: (value: undefined) => void;
+      reject: (e: unknown) => void;
+    };
+  }[] = [];
   #sending = false;
 
-  constructor(key, promise) {
+  constructor(key: unknown, promise: Promise<any>) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -739,7 +740,7 @@ class WebTransportDatagramDuplexStream {
     this.#promise = promise;
     PromisePrototypeThen(
       promise,
-      ({ conn, sessionIdBuf }) => {
+      ({ conn, sessionIdBuf }: any) => {
         this.#conn = conn;
         this.#sessionIdBuf = sessionIdBuf;
       },
@@ -781,7 +782,7 @@ class WebTransportDatagramDuplexStream {
       }
 
       while (queue.length > 0) {
-        const { timestamp } = queue[0];
+        const { timestamp } = queue[0]!;
         if (DateNow() - timestamp > duration) {
           ArrayPrototypeShift(queue);
         } else {
@@ -846,7 +847,7 @@ class WebTransportDatagramDuplexStream {
     return this.#incomingMaxAge;
   }
 
-  set incomingMaxAge(value) {
+  set incomingMaxAge(value: any) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     value = webidl.converters["unrestricted double?"](
       value,
@@ -864,7 +865,7 @@ class WebTransportDatagramDuplexStream {
     return this.#outgoingMaxAge;
   }
 
-  set outgoingMaxAge(value) {
+  set outgoingMaxAge(value: any) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     value = webidl.converters["unrestricted double?"](
       value,
@@ -882,7 +883,7 @@ class WebTransportDatagramDuplexStream {
     return this.#incomingHighWaterMark;
   }
 
-  set incomingHighWaterMark(value) {
+  set incomingHighWaterMark(value: any) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     value = webidl.converters["unrestricted double"](
       value,
@@ -900,7 +901,7 @@ class WebTransportDatagramDuplexStream {
     return this.#outgoingHighWaterMark;
   }
 
-  set outgoingHighWaterMark(value) {
+  set outgoingHighWaterMark(value: any) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     value = webidl.converters["unrestricted double"](
       value,
@@ -916,7 +917,7 @@ class WebTransportDatagramDuplexStream {
   get maxDatagramSize() {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     if (this.#conn) {
-      return this.#conn.maxDatagramSize - this.#sessionIdBuf.length;
+      return this.#conn.maxDatagramSize - this.#sessionIdBuf!.length;
     }
     return 1024;
   }
@@ -926,7 +927,7 @@ class WebTransportDatagramDuplexStream {
     if (!this.#readable) {
       this.#readable = new ReadableStream({
         type: "bytes",
-        start: (controller) => {
+        start: (controller: any) => {
           PromisePrototypeThen(
             PromisePrototypeThen(this.#promise, ({ conn }) => conn.closed),
             () => {
@@ -946,7 +947,7 @@ class WebTransportDatagramDuplexStream {
           );
           this.#readableController = controller;
         },
-        pull: (controller) => {
+        pull: (controller: any) => {
           assert(this.#incomingDatagramsPullPromise === null);
           const queue = this.#incomingDatagramsQueue;
           if (queue.length === 0) {
@@ -986,7 +987,7 @@ class WebTransportDatagramDuplexStream {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     if (!this.#writable) {
       this.#writable = new WritableStream({
-        write: (data) => {
+        write: (data: any) => {
           if (
             !(ObjectPrototypeIsPrototypeOf(ArrayBufferPrototype, data) ||
               ArrayBufferIsView(data))
@@ -1023,7 +1024,7 @@ const WebTransportDatagramDuplexStreamPrototype =
   WebTransportDatagramDuplexStream.prototype;
 
 class WebTransportSendGroup {
-  constructor(key) {
+  constructor(key: unknown) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -1041,13 +1042,15 @@ class WebTransportSendGroup {
 webidl.configureInterface(WebTransportSendGroup);
 const WebTransportSendGroupPrototype = WebTransportSendGroup.prototype;
 
-let getWebTransportErrorCode;
+let getWebTransportErrorCode: (
+  error: WebTransportError,
+) => number | bigint | null | undefined;
 
 class WebTransportError extends DOMException {
-  #source;
-  #streamErrorCode;
+  #source: string;
+  #streamErrorCode: number | null;
 
-  constructor(message = "", init = undefined) {
+  constructor(message = "", init: any = undefined) {
     super(message, "WebTransportError");
     this[webidl.brand] = webidl.brand;
 
@@ -1072,7 +1075,8 @@ class WebTransportError extends DOMException {
   }
 
   static {
-    getWebTransportErrorCode = (error) => error.#streamErrorCode;
+    getWebTransportErrorCode = (error: WebTransportError) =>
+      error.#streamErrorCode;
   }
 }
 webidl.configureInterface(WebTransportError);

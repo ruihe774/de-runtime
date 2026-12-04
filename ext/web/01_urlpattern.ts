@@ -25,10 +25,19 @@ const {
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
+import { brand } from "ext:deno_webidl/00_webidl.js";
 
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
-const _components = Symbol("components");
+declare const customInspectSym: unique symbol;
+const customInspect: typeof customInspectSym = SymbolFor(
+  "Deno.privateCustomInspect",
+) as unknown as typeof customInspectSym;
+
+declare const componentsSym: unique symbol;
+const _components: typeof componentsSym = Symbol(
+  "components",
+) as unknown as typeof componentsSym;
 const urlPatternSettings = { groupStringFallback: false };
 
 /**
@@ -82,19 +91,45 @@ const COMPONENTS_KEYS = [
  * @template K
  * @template V
  */
-class SampledLRUCache {
-  /** @type {SafeMap<K, V>} */
-  #map = new SafeMap();
+type URLPatternInput = string | Record<string, string | undefined>;
+
+interface Component {
+  patternString: string;
+  regexpString: string;
+  regexp: RegExp;
+  groupNameList: string[];
+}
+
+interface MatchComponent {
+  input: string | undefined;
+  groups: Record<string, string | undefined>;
+}
+
+interface MatchResult {
+  inputs: (URLPatternInput | undefined)[];
+}
+
+type Components = [
+  Component,
+  Component,
+  Component,
+  Component,
+  Component,
+  Component,
+  Component,
+  Component,
+];
+
+class SampledLRUCache<K, V> {
+  #map: Map<K, V> = new SafeMap();
   #capacity = 0;
   #sampleRate = 0.1;
 
-  /** @type {K} */
-  #lastUsedKey = undefined;
-  /** @type {V} */
-  #lastUsedValue = undefined;
+  #lastUsedKey: K | undefined = undefined;
+  #lastUsedValue: V | undefined = undefined;
 
   /** @param {number} capacity */
-  constructor(capacity) {
+  constructor(capacity: number) {
     this.#capacity = capacity;
   }
 
@@ -103,8 +138,8 @@ class SampledLRUCache {
    * @param {(key: K) => V} factory
    * @return {V}
    */
-  getOrInsert(key, factory) {
-    if (this.#lastUsedKey === key) return this.#lastUsedValue;
+  getOrInsert(key: K, factory: (key: K) => V): V {
+    if (this.#lastUsedKey === key) return this.#lastUsedValue as V;
     const value = this.#map.get(key);
     if (value !== undefined) {
       if (MathRandom() < this.#sampleRate) {
@@ -122,7 +157,7 @@ class SampledLRUCache {
         // if the map is at capacity, delete the oldest (first) element
         if (this.#map.size > this.#capacity) {
           // deno-lint-ignore deno-internal/prefer-primordials
-          this.#map.delete(this.#map.keys().next().value);
+          this.#map.delete(this.#map.keys().next().value as K);
         }
         // insert the new value
         this.#map.set(key, value);
@@ -134,7 +169,9 @@ class SampledLRUCache {
   }
 }
 
-const matchInputCache = new SampledLRUCache(4096);
+const matchInputCache = new SampledLRUCache<URLPatternInput, string[] | null>(
+  4096,
+);
 
 /**
  * Shared buffer for receiving URL component offsets from the
@@ -152,7 +189,10 @@ const matchBuf = new Uint32Array(9);
  * @param {string | undefined} baseURL
  * @returns {string[] | null}
  */
-function processMatchInput(input, baseURL) {
+function processMatchInput(
+  input: URLPatternInput,
+  baseURL: string | undefined,
+): string[] | null {
   const concat = op_urlpattern_process_match_input(
     input,
     baseURL ?? null,
@@ -176,18 +216,22 @@ function processMatchInput(input, baseURL) {
  * @param {string | object} input
  * @returns {string[] | null}
  */
-function processMatchInputCached(input) {
+function processMatchInputCached(input: URLPatternInput) {
   return processMatchInput(input, undefined);
 }
 
-const _hasRegExpGroups = Symbol("[[hasRegExpGroups]]");
+declare const hasRegExpGroupsSym: unique symbol;
+const _hasRegExpGroups: typeof hasRegExpGroupsSym = Symbol(
+  "[[hasRegExpGroups]]",
+) as unknown as typeof hasRegExpGroupsSym;
 
 class URLPattern {
-  /** @type {Component[]} */
-  [_components];
-  [_hasRegExpGroups];
+  [_components]!: Components;
+  [_hasRegExpGroups]!: boolean;
 
-  #reusedResult;
+  declare [brand]: typeof brand;
+
+  #reusedResult: MatchResult | undefined;
 
   /**
    * @param {URLPatternInput} input
@@ -195,15 +239,15 @@ class URLPattern {
    * @param {string} [maybeOptions]
    */
   constructor(
-    input,
-    baseURLOrOptions = undefined,
-    maybeOptions = undefined,
+    input: URLPatternInput | undefined,
+    baseURLOrOptions: string | Record<string, unknown> | undefined = undefined,
+    maybeOptions: Record<string, unknown> | undefined = undefined,
   ) {
-    this[webidl.brand] = webidl.brand;
+    this[brand] = brand;
     const prefix = "Failed to construct 'URLPattern'";
 
-    let baseURL;
-    let options;
+    let baseURL: string | undefined;
+    let options: { ignoreCase?: boolean };
     if (webidl.type(baseURLOrOptions) === "String") {
       webidl.requiredArguments(arguments.length, 1, prefix);
       input = webidl.converters.URLPatternInput(input, prefix, "Argument 1");
@@ -221,7 +265,7 @@ class URLPattern {
       if (input !== undefined) {
         input = webidl.converters.URLPatternInput(input, prefix, "Argument 1");
       } else {
-        input = { __proto__: null };
+        input = ObjectCreate(null);
       }
       options = webidl.converters.URLPatternOptions(
         baseURLOrOptions,
@@ -234,18 +278,9 @@ class URLPattern {
     this[_hasRegExpGroups] = parsed.hasRegexpGroups;
 
     const flags = options.ignoreCase ? "ui" : "u";
-    const components = [
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ];
+    const components: Component[] = [];
     for (let i = 0; i < 8; ++i) {
-      const key = COMPONENTS_KEYS[i];
+      const key = COMPONENTS_KEYS[i]!;
       const c = parsed[key];
       try {
         c.regexp = new SafeRegExp(c.regexpString, flags);
@@ -255,7 +290,7 @@ class URLPattern {
       }
       components[i] = c;
     }
-    this[_components] = components;
+    this[_components] = components as Components;
   }
 
   get protocol() {
@@ -308,7 +343,7 @@ class URLPattern {
    * @param {string} [baseURL]
    * @returns {boolean}
    */
-  test(input, baseURL = undefined) {
+  test(input: URLPatternInput, baseURL: string | undefined = undefined) {
     webidl.assertBranded(this, URLPatternPrototype);
     const prefix = "Failed to execute 'test' on 'URLPattern'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -324,7 +359,7 @@ class URLPattern {
 
     const components = this[_components];
     for (let i = 0; i < 8; ++i) {
-      const component = components[i];
+      const component = components[i]!;
       switch (component.regexpString) {
         case "^$":
           if (values[i] !== "") return false;
@@ -332,7 +367,7 @@ class URLPattern {
         case "^(.*)$":
           break;
         default: {
-          if (!RegExpPrototypeTest(component.regexp, values[i])) return false;
+          if (!RegExpPrototypeTest(component.regexp, values[i]!)) return false;
         }
       }
     }
@@ -345,7 +380,10 @@ class URLPattern {
    * @param {string} [baseURL]
    * @returns {URLPatternResult | null}
    */
-  exec(input, baseURL = undefined) {
+  exec(
+    input: URLPatternInput,
+    baseURL: string | undefined = undefined,
+  ) {
     webidl.assertBranded(this, URLPatternPrototype);
     const prefix = "Failed to execute 'exec' on 'URLPattern'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -364,6 +402,7 @@ class URLPattern {
     // globalThis.allocAttempt++;
     this.#reusedResult ??= { inputs: [undefined] };
     const result = this.#reusedResult;
+    const resultByKey = result as unknown as Record<string, MatchComponent>;
     // We don't construct the `inputs` until after the matching is done under
     // the assumption that most patterns do not match.
 
@@ -371,10 +410,9 @@ class URLPattern {
 
     for (let i = 0; i < 8; ++i) {
       const key = COMPONENTS_KEYS[i];
-      /** @type {Component} */
-      const component = components[i];
+      const component = components[i]!;
 
-      const res = result[key] ??= {
+      const res = resultByKey[key!] ??= {
         input: values[i],
         groups: component.regexpString === "^(.*)$" ? { "0": values[i] } : {},
       };
@@ -387,16 +425,16 @@ class URLPattern {
           res.groups["0"] = values[i];
           break;
         default: {
-          const match = RegExpPrototypeExec(component.regexp, values[i]);
+          const match = RegExpPrototypeExec(component.regexp, values[i]!);
           if (match === null) return null;
           const groupList = component.groupNameList;
           const groups = res.groups;
           for (let j = 0; j < groupList.length; ++j) {
             // TODO(lucacasonato): this is vulnerable to override mistake
             if (urlPatternSettings.groupStringFallback) {
-              groups[groupList[j]] = match[j + 1] ?? "";
+              groups[groupList[j]!] = match[j + 1] ?? "";
             } else {
-              groups[groupList[j]] = match[j + 1];
+              groups[groupList[j]!] = match[j + 1];
             }
           }
           break;
@@ -416,7 +454,10 @@ class URLPattern {
     return result;
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [customInspect](
+    inspect: (value: unknown, options?: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -454,7 +495,13 @@ webidl.converters.URLPatternInit = webidl
     { key: "baseURL", converter: webidl.converters.USVString },
   ]);
 
-webidl.converters["URLPatternInput"] = (V, prefix, context, opts) => {
+webidl.converters["URLPatternInput"] = (
+  // deno-lint-ignore no-explicit-any
+  V: any,
+  prefix: string,
+  context: string,
+  opts: unknown,
+) => {
   // Union for (URLPatternInit or USVString)
   if (typeof V == "object") {
     return webidl.converters.URLPatternInit(V, prefix, context, opts);

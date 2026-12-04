@@ -1,6 +1,8 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-import { core } from "ext:core/mod.js";
+import { core, primordials } from "ext:core/mod.js";
+
+const { ObjectCreate } = primordials;
 
 import * as event from "ext:deno_web/02_event.js";
 import * as base64Mod from "ext:deno_web/05_base64.js";
@@ -142,7 +144,9 @@ const windowOrWorkerGlobalScope = {
   clearInterval: core.propWritable(timers.clearInterval),
   clearTimeout: core.propWritable(timers.clearTimeout),
   console: core.propNonEnumerable(
-    new console.Console((msg, level) => core.print(msg, level > 1)),
+    new console.Console((msg: string, level: number) =>
+      core.print(msg, level > 1)
+    ),
   ),
   crypto: core.propGetterOnly(() => crypto.getCryptoSingleton()),
   Crypto: core.propNonEnumerable(crypto.Crypto),
@@ -161,7 +165,8 @@ const windowOrWorkerGlobalScope = {
   LockManager: core.propNonEnumerable(locksMod.LockManager),
 };
 
-const unstableForWindowOrWorkerGlobalScope = { __proto__: null };
+const unstableForWindowOrWorkerGlobalScope: Record<string, object> =
+  ObjectCreate(null);
 unstableForWindowOrWorkerGlobalScope[unstableIds.net] = {
   WebSocketStream: core.propNonEnumerable(webSocketStreamMod.WebSocketStream),
   WebSocketError: core.propNonEnumerable(webSocketStreamMod.WebSocketError),

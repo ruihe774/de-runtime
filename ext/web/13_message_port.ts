@@ -79,11 +79,12 @@ import {
 // explicit calls to ref/unref (in the case of node message ports)
 let refedMessagePortsCount = 0;
 
+type Inspect = (value: unknown, options?: unknown) => string;
+
 class MessageChannel {
-  /** @type {MessagePort} */
-  #port1;
-  /** @type {MessagePort} */
-  #port2;
+  declare [webidl.brand]: typeof webidl.brand;
+  #port1: MessagePort;
+  #port2: MessagePort;
 
   constructor() {
     this[webidl.brand] = webidl.brand;
@@ -104,7 +105,10 @@ class MessageChannel {
     return this.#port2;
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -135,14 +139,13 @@ const refMessagePort = Symbol("refMessagePort");
  * unref/ref on the global message event handler count. */
 const unrefParentPort = Symbol("unrefParentPort");
 
-/** @type {WeakMap<MessagePort, number | null>} */
-const messagePortIds = new SafeWeakMap();
+const messagePortIds: WeakMap<MessagePort, number | null> = new SafeWeakMap();
 
 /**
  * @param {MessagePort} port
  * @returns {number | null}
  */
-function getMessagePortId(port) {
+function getMessagePortId(port: MessagePort): number | null {
   const id = WeakMapPrototypeGet(messagePortIds, port);
   if (id === undefined) {
     throw new TypeError("Illegal invocation");
@@ -154,7 +157,7 @@ function getMessagePortId(port) {
  * @param {MessagePort} port
  * @param {number | null} id
  */
-function setMessagePortId(port, id) {
+function setMessagePortId(port: MessagePort, id: number | null) {
   WeakMapPrototypeSet(messagePortIds, port, id);
 }
 
@@ -162,7 +165,7 @@ function setMessagePortId(port, id) {
  * @param {MessagePort} port
  * @returns {number | null}
  */
-function takeMessagePortId(port) {
+function takeMessagePortId(port: MessagePort): number | null {
   const id = getMessagePortId(port);
   setMessagePortId(port, null);
   return id;
@@ -172,7 +175,7 @@ function takeMessagePortId(port) {
  * @param {number} id
  * @returns {MessagePort}
  */
-function createMessagePort(id) {
+function createMessagePort(id: number): MessagePort {
   const port = webidl.createBranded(MessagePort);
   port[core.hostObjectBrand] = "MessagePort";
   setEventTargetData(port);
@@ -183,7 +186,7 @@ function createMessagePort(id) {
   return port;
 }
 
-function nodeWorkerThreadMaybeInvokeCloseCb(port) {
+function nodeWorkerThreadMaybeInvokeCloseCb(port: MessagePort) {
   if (
     typeof port[nodeWorkerThreadCloseCb] == "function" &&
     !port[nodeWorkerThreadCloseCbInvoked]
@@ -193,14 +196,16 @@ function nodeWorkerThreadMaybeInvokeCloseCb(port) {
   }
 }
 
-const _isRefed = Symbol("isRefed");
 const _dataPromise = Symbol("dataPromise");
 
 /**
  * Deserialize and dispatch a message on a target EventTarget.
  * @returns {boolean} false if dispatch failed with messageerror
  */
-function dispatchPortMessageData(target, data) {
+function dispatchPortMessageData(
+  target: { dispatchEvent(event: unknown): unknown },
+  data: unknown,
+): boolean {
   let message, transferables;
   try {
     const v = deserializeJsMessageData(data);
@@ -234,7 +239,9 @@ function dispatchPortMessageData(target, data) {
 // Node's reduced surface (no add/removeEventListener as own props), while
 // the listener-count bookkeeping still happens for any port instance.
 class _MessagePortBase extends EventTarget {
-  removeEventListener(...args) {
+  [key: symbol]: any;
+
+  override removeEventListener(...args: any[]) {
     if (args[0] === "message") {
       if (--this[_messageEventListenerCount] === 0 && this[_refed]) {
         // Use refMessagePort so the underlying recv op promise is also
@@ -248,7 +255,7 @@ class _MessagePortBase extends EventTarget {
     super.removeEventListener(...new SafeArrayIterator(args));
   }
 
-  addEventListener(...args) {
+  override addEventListener(...args: any[]) {
     if (args[0] === "message") {
       if (++this[_messageEventListenerCount] === 1 && !this[_refed]) {
         this[refMessagePort](true);
@@ -260,6 +267,8 @@ class _MessagePortBase extends EventTarget {
 }
 
 class MessagePort extends _MessagePortBase {
+  [key: symbol]: any;
+
   /** @type {boolean} */
   [_enabled] = false;
   [_refed] = false;
@@ -287,11 +296,7 @@ class MessagePort extends _MessagePortBase {
     webidl.illegalConstructor();
   }
 
-  /**
-   * @param {any} message
-   * @param {object[] | StructuredSerializeOptions} transferOrOptions
-   */
-  postMessage(message, transferOrOptions = undefined) {
+  postMessage(message: any, transferOrOptions: any = undefined) {
     webidl.assertBranded(this, MessagePortPrototype);
     const prefix = "Failed to execute 'postMessage' on 'MessagePort'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -410,7 +415,7 @@ class MessagePort extends _MessagePortBase {
           }
           data = await this[_dataPromise];
           this[_dataPromise] = undefined;
-        } catch (err) {
+        } catch (err: any) {
           if (ObjectPrototypeIsPrototypeOf(InterruptedPrototype, err)) {
             break;
           }
@@ -437,7 +442,7 @@ class MessagePort extends _MessagePortBase {
     })();
   }
 
-  [refMessagePort](ref) {
+  [refMessagePort](ref: boolean) {
     if (ref) {
       if (!this[_refed]) {
         refedMessagePortsCount++;
@@ -479,7 +484,7 @@ class MessagePort extends _MessagePortBase {
     return this[_refed];
   }
 
-  close(cb) {
+  close(cb?: () => void) {
     webidl.assertBranded(this, MessagePortPrototype);
     // Node's MessagePort.close accepts an optional callback that's added
     // as a one-shot 'close' listener before the underlying handle is torn
@@ -518,7 +523,10 @@ class MessagePort extends _MessagePortBase {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ) {
     // Surface `active`/`refed` so Node tests that grep the inspect output
     // for those substrings (e.g. test-worker-message-port-transfer-self)
     // see the matching state. Falls back to the filtered inspect proxy
@@ -564,7 +572,7 @@ webidl.configureInterface(MessagePort);
 const MessagePortPrototype = MessagePort.prototype;
 setMessagePortPrototype(MessagePortPrototype);
 
-core.registerTransferableResource("MessagePort", (port) => {
+core.registerTransferableResource("MessagePort", (port: MessagePort) => {
   const id = takeMessagePortId(port);
   if (id === null) {
     throw new DOMException(
@@ -573,7 +581,7 @@ core.registerTransferableResource("MessagePort", (port) => {
     );
   }
   return id;
-}, (id) => createMessagePort(id));
+}, (id: number) => createMessagePort(id));
 
 /**
  * @returns {[number, number]}
@@ -588,7 +596,9 @@ function opCreateEntangledMessagePort() {
  */
 const emptyTransferables = ObjectFreeze([]);
 
-function deserializeJsMessageData(messageData) {
+function deserializeJsMessageData(
+  messageData: any,
+): [any, readonly object[]] {
   // Raw fast path: the receive op handed us the serialized buffer directly
   // (a typed array) instead of a `{ data, transferables }` object, because the
   // message carried no transferables. This is the hot path and avoids a
@@ -601,14 +611,13 @@ function deserializeJsMessageData(messageData) {
     return [deserializeMessageData(messageData.data), emptyTransferables];
   }
 
-  /** @type {object[]} */
-  const transferables = [];
-  const arrayBufferIdsInTransferables = [];
-  const transferredArrayBuffers = [];
-  let options;
+  const transferables: any[] = [];
+  const arrayBufferIdsInTransferables: number[] = [];
+  const transferredArrayBuffers: unknown[] = [];
+  let options: Record<string, unknown> | undefined;
 
   if (messageData.transferables.length > 0) {
-    const hostObjects = [];
+    const hostObjects: unknown[] = [];
     for (let i = 0; i < messageData.transferables.length; ++i) {
       const transferable = messageData.transferables[i];
       switch (transferable.kind) {
@@ -652,7 +661,7 @@ function deserializeJsMessageData(messageData) {
   const data = core.deserialize(messageData.data, options);
 
   for (let i = 0; i < arrayBufferIdsInTransferables.length; ++i) {
-    const id = arrayBufferIdsInTransferables[i];
+    const id = arrayBufferIdsInTransferables[i]!;
     transferables[id] = transferredArrayBuffers[i];
   }
 
@@ -665,7 +674,7 @@ function deserializeJsMessageData(messageData) {
  * @returns {messagePort.MessageData}
  */
 const emptySerializedTransferables = ObjectFreeze([]);
-const serializeErrorCb = (err) => {
+const serializeErrorCb = (err: string) => {
   // V8's ValueSerializer reports "Unsupported object type" when the host
   // delegate refuses to serialize an object -- for the workerData case
   // that's specifically a transferable (e.g. MessagePort) that wasn't
@@ -726,7 +735,7 @@ const fastF64Bytes = new Uint8Array(
   TypedArrayPrototypeGetBuffer(fastF64 as any),
 );
 
-function fastTag(tag) {
+function fastTag(tag: number) {
   const b = new Uint8Array(2);
   b[0] = FAST_MARKER;
   b[1] = tag;
@@ -735,7 +744,7 @@ function fastTag(tag) {
 
 // Returns a `Uint8Array` encoding `value`, or `undefined` if `value` is not a
 // fast-path primitive (and so must go through V8's ValueSerializer).
-function fastSerialize(value) {
+function fastSerialize(value: unknown) {
   if (value === null) return fastTag(FAST_NULL);
   switch (typeof value) {
     case "undefined":
@@ -809,7 +818,7 @@ function fastSerialize(value) {
 
 // Decodes a buffer previously produced by `fastSerialize`. Only call this when
 // `buffer[0] === FAST_MARKER`.
-function fastDeserialize(buffer) {
+function fastDeserialize(buffer: any) {
   switch (buffer[1]) {
     case FAST_UNDEFINED:
       return undefined;
@@ -862,7 +871,7 @@ function fastDeserialize(buffer) {
 // Serialize a message payload (no transferables) to a buffer, taking the
 // primitive fast path when possible. `errorCallback` is forwarded to
 // `core.serialize` for the slow path (primitives never error).
-function serializeMessageData(value, errorCallback) {
+function serializeMessageData(value: unknown, errorCallback: any) {
   const fast = fastSerialize(value);
   if (fast !== undefined) return fast;
   return core.serialize(value, undefined, errorCallback);
@@ -875,7 +884,7 @@ function serializeMessageData(value, errorCallback) {
 // want host objects in the stream to throw (Node cross-thread messaging) pass
 // `false`. Primitives carry no host objects, so the flag is irrelevant to the
 // fast path.
-function deserializeMessageData(buffer, useDeserializers = true) {
+function deserializeMessageData(buffer: any, useDeserializers = true) {
   if (buffer[0] === FAST_MARKER) return fastDeserialize(buffer);
   if (!useDeserializers) return core.deserialize(buffer);
   const deserializers = core.getCloneableDeserializers();
@@ -884,7 +893,7 @@ function deserializeMessageData(buffer, useDeserializers = true) {
     : core.deserialize(buffer);
 }
 
-function serializeJsMessageData(data, transferables) {
+function serializeJsMessageData(data: unknown, transferables: any[]) {
   // Honor markAsUncloneable at the top level. V8's ValueSerializer
   // can't see the JS-only symbol, so check here before invoking it.
   if (isUncloneable(data) && !ArrayPrototypeIncludes(transferables, data)) {
@@ -902,8 +911,8 @@ function serializeJsMessageData(data, transferables) {
     };
   }
 
-  const hostObjects = [];
-  const transferredArrayBuffers = [];
+  const hostObjects: unknown[] = [];
+  const transferredArrayBuffers: unknown[] = [];
   for (let i = 0, j = 0; i < transferables.length; i++) {
     const t = transferables[i];
     if (isArrayBuffer(t)) {
@@ -930,8 +939,7 @@ function serializeJsMessageData(data, transferables) {
 
   const serializedData = core.serialize(data, options, serializeErrorCb);
 
-  /** @type {messagePort.Transferable[]} */
-  const serializedTransferables = [];
+  const serializedTransferables: { kind: string; data: unknown }[] = [];
 
   let arrayBufferI = 0;
   for (let i = 0; i < transferables.length; ++i) {
@@ -988,7 +996,7 @@ webidl.converters.StructuredSerializeOptions = webidl
 // DataCloneError without invoking V8's serializer.
 const kUncloneable = Symbol("[[Uncloneable]]");
 
-function markAsUncloneable(target) {
+function markAsUncloneable(target: unknown) {
   // Per Node spec: silently no-ops on ArrayBuffer (use markAsUntransferable
   // for those) and on non-object/non-function values.
   if (
@@ -1014,7 +1022,7 @@ function markAsUncloneable(target) {
 // per-instance by `worker_threads.markAsUncloneable`. Both must be rejected
 // before V8's ValueSerializer runs, since it can't see these JS-only symbols
 // and would otherwise silently round-trip them as `{}`.
-function isUncloneable(value) {
+function isUncloneable(value: any) {
   if (value === null) return false;
   const t = typeof value;
   if (t !== "object" && t !== "function") return false;
@@ -1041,7 +1049,7 @@ function isUncloneable(value) {
   return ObjectHasOwn(value, kUncloneable) === true;
 }
 
-function isOwnPrototypeObject(value, sym) {
+function isOwnPrototypeObject(value: any, sym: symbol) {
   if (ObjectHasOwn(value, sym)) return false; // marker set on value itself
   try {
     return value.constructor?.prototype === value;
@@ -1058,7 +1066,7 @@ markNotSerializable(ReadableStream.prototype);
 markNotSerializable(WritableStream.prototype);
 markNotSerializable(TransformStream.prototype);
 
-function structuredClone(value, options) {
+function structuredClone(value: unknown, options?: any) {
   // Fast path for primitives that StructuredSerialize returns by reference:
   // null, undefined, boolean, number, string, bigint. These don't need the
   // StructuredSerializeOptions dictionary conversion, the not-serializable

@@ -1,5 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+// deno-lint-ignore-file no-explicit-any
+
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_create_worker,
@@ -72,13 +74,13 @@ import {
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 function createWorker(
-  specifier,
-  hasSourceCode,
-  sourceCode,
-  permissions,
-  name,
-  workerType,
-  closeOnIdle,
+  specifier: string,
+  hasSourceCode: boolean,
+  sourceCode: string,
+  permissions: unknown,
+  name: string | undefined,
+  workerType: string,
+  closeOnIdle: boolean,
 ) {
   return op_create_worker({
     hasSourceCode,
@@ -91,20 +93,27 @@ function createWorker(
   });
 }
 
-function hostTerminateWorker(id) {
+function hostTerminateWorker(id: number) {
   op_host_terminate_worker(id);
 }
 
-function hostPostMessage(id, data) {
+function hostPostMessage(id: number, data: unknown) {
   op_host_post_message(id, data);
 }
 
-function hostRecvCtrl(id) {
+function hostRecvCtrl(id: number) {
   return op_host_recv_ctrl(id);
 }
 
-function hostRecvMessage(id) {
+function hostRecvMessage(id: number) {
   return op_host_recv_message(id);
+}
+
+interface WorkerError {
+  message: string;
+  lineNumber?: number;
+  columnNumber?: number;
+  fileName?: string;
 }
 
 declare const privateWorkerRefSym: unique symbol;
@@ -115,8 +124,8 @@ class Worker extends EventTarget {
   #id = 0;
   #name = "";
   #refCount = 1;
-  #messagePromise = undefined;
-  #controlPromise = undefined;
+  #messagePromise: Promise<unknown> | undefined = undefined;
+  #controlPromise: Promise<unknown> | undefined = undefined;
 
   // "RUNNING" | "CLOSED" | "TERMINATED"
   // "TERMINATED" means that any controls or messages received will be
@@ -125,9 +134,9 @@ class Worker extends EventTarget {
   // still be messages left to receive.
   #status: string = "RUNNING";
 
-  constructor(specifier, options = EMPTY_OPTIONS) {
+  constructor(rawSpecifier: unknown, options: any = EMPTY_OPTIONS) {
     super();
-    specifier = String(specifier);
+    let specifier = String(rawSpecifier);
     const {
       deno,
       name,
@@ -184,7 +193,7 @@ class Worker extends EventTarget {
     this.#pollMessages();
   }
 
-  [privateWorkerRef](ref) {
+  [privateWorkerRef](ref: boolean) {
     if (ref) {
       this.#refCount++;
     } else {
@@ -208,7 +217,7 @@ class Worker extends EventTarget {
     }
   }
 
-  #handleError(e) {
+  #handleError(e: WorkerError) {
     const event = new ErrorEvent("error", {
       cancelable: true,
       message: e.message,
@@ -223,7 +232,7 @@ class Worker extends EventTarget {
     // TODO(nayeemrmn): It's not correct to use `e.fileName` to detect user
     // errors. It won't be there for non-awaited async ops for example.
     if (e.fileName && !event.defaultPrevented) {
-      globalThis.dispatchEvent(event);
+      (globalThis as any).dispatchEvent(event);
     }
 
     return event.defaultPrevented;
@@ -231,11 +240,15 @@ class Worker extends EventTarget {
 
   #pollControl = async () => {
     while (this.#status === "RUNNING") {
-      this.#controlPromise = hostRecvCtrl(this.#id);
+      const controlPromise = hostRecvCtrl(this.#id);
+      this.#controlPromise = controlPromise;
       if (this.#refCount < 1) {
-        core.unrefOpPromise(this.#controlPromise);
+        core.unrefOpPromise(controlPromise);
       }
-      const { 0: type, 1: data } = await this.#controlPromise;
+      const { 0: type, 1: data } = (await controlPromise) as [
+        number,
+        WorkerError,
+      ];
 
       // If terminate was called then we ignore all messages
       if ((this.#status as string) === "TERMINATED") {
@@ -245,7 +258,11 @@ class Worker extends EventTarget {
       switch (type) {
         case 1: { // TerminalError
           this.#status = "CLOSED";
-        } /* falls through */
+          if (!this.#handleError(data)) {
+            throw new Error("Unhandled error in child worker.");
+          }
+          break;
+        }
         case 2: { // Error
           if (!this.#handleError(data)) {
             throw new Error("Unhandled error in child worker.");
@@ -264,8 +281,8 @@ class Worker extends EventTarget {
     }
   };
 
-  #dispatchWorkerMessage(data) {
-    let message, transferables;
+  #dispatchWorkerMessage(data: unknown): boolean {
+    let message: unknown, transferables: readonly unknown[];
     try {
       const v = deserializeJsMessageData(data);
       message = v[0];
@@ -298,11 +315,12 @@ class Worker extends EventTarget {
 
   #pollMessages = async () => {
     while (this.#status !== "TERMINATED") {
-      this.#messagePromise = hostRecvMessage(this.#id);
+      const messagePromise = hostRecvMessage(this.#id);
+      this.#messagePromise = messagePromise;
       if (this.#refCount < 1) {
-        core.unrefOpPromise(this.#messagePromise);
+        core.unrefOpPromise(messagePromise);
       }
-      const data = await this.#messagePromise;
+      const data = await messagePromise;
       if (this.#status === "TERMINATED" || data === null) {
         return;
       }
@@ -330,7 +348,7 @@ class Worker extends EventTarget {
     }
   };
 
-  postMessage(message, transferOrOptions = undefined) {
+  postMessage(message: unknown, transferOrOptions: any = undefined) {
     const prefix = "Failed to execute 'postMessage' on 'MessagePort'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     if (this.#status !== "RUNNING") return;
@@ -342,14 +360,14 @@ class Worker extends EventTarget {
     ) {
       op_host_post_message_raw(
         this.#id,
-        serializeMessageData(message, (err) => {
+        serializeMessageData(message, (err: string) => {
           throw new DOMException(err, "DataCloneError");
         }),
       );
       return;
     }
     message = webidl.converters.any(message);
-    let options;
+    let options: { transfer: any };
     if (
       webidl.type(transferOrOptions) === "Object" &&
       transferOrOptions !== undefined &&
@@ -380,7 +398,10 @@ class Worker extends EventTarget {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: (value: unknown, options?: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,

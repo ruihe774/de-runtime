@@ -62,22 +62,23 @@ const {
 import * as streams from "ext:deno_web/06_streams.js";
 import * as abortSignal from "ext:deno_web/03_abort_signal.js";
 
-async function write(rid, data) {
+async function write(rid: number, data: Uint8Array) {
   return await core.write(rid, data);
 }
 
-async function resolveDns(query, recordType, options) {
+async function resolveDns(query: string, recordType: string, options?: any) {
   const signal = options?.signal;
   if (signal) {
     signal.throwIfAborted();
   }
-  let cancelRid;
-  let abortHandler;
+  let cancelRid: number | undefined;
+  let abortHandler: (() => void) | undefined;
 
   try {
     if (signal) {
-      cancelRid = createCancelHandle();
-      abortHandler = () => core.tryClose(cancelRid);
+      const rid = createCancelHandle();
+      cancelRid = rid;
+      abortHandler = () => core.tryClose(rid);
       signal[abortSignal.add](abortHandler);
     }
 
@@ -107,14 +108,14 @@ async function resolveDns(query, recordType, options) {
 
 class Conn {
   #rid = 0;
-  #remoteAddr = null;
-  #localAddr = null;
+  #remoteAddr: any = null;
+  #localAddr: any = null;
   #unref = false;
   #pendingReadPromises = new SafeSet();
 
-  #readable;
-  #writable;
-  constructor(rid, remoteAddr, localAddr, fd?) {
+  #readable: any;
+  #writable: any;
+  constructor(rid: number, remoteAddr: any, localAddr: any, fd?: number) {
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
       enumerable: false,
@@ -138,18 +139,18 @@ class Conn {
     return this.#localAddr;
   }
 
-  write(p) {
+  write(p: Uint8Array) {
     return write(this.#rid, p);
   }
 
-  async read(buffer) {
+  async read(buffer: Uint8Array) {
     if (buffer.length === 0) {
       return 0;
     }
     const promise = core.read(this.#rid, buffer);
     if (this.#unref) core.unrefOpPromise(promise);
     SetPrototypeAdd(this.#pendingReadPromises, promise);
-    let nread;
+    let nread: number;
     try {
       nread = await promise;
     } catch (e) {
@@ -216,7 +217,7 @@ class Conn {
 class TcpConn extends Conn {
   #rid = 0;
 
-  constructor(rid, remoteAddr, localAddr, fd?) {
+  constructor(rid: number, remoteAddr: any, localAddr: any, fd?: number) {
     super(rid, remoteAddr, localAddr, fd);
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
@@ -236,7 +237,7 @@ class TcpConn extends Conn {
 }
 
 class UnixConn extends Conn {
-  constructor(rid, remoteAddr, localAddr) {
+  constructor(rid: number, remoteAddr: any, localAddr: any) {
     super(rid, remoteAddr, localAddr);
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
@@ -247,7 +248,7 @@ class UnixConn extends Conn {
 }
 
 class VsockConn extends Conn {
-  constructor(rid, remoteAddr, localAddr) {
+  constructor(rid: number, remoteAddr: any, localAddr: any) {
     super(rid, remoteAddr, localAddr);
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
@@ -259,12 +260,12 @@ class VsockConn extends Conn {
 
 class Listener {
   #rid = 0;
-  #addr = null;
+  #addr: any = null;
   #unref = false;
-  #promise = null;
-  #type = null;
+  #promise: Promise<unknown> | null = null;
+  #type: string | null | undefined = null;
 
-  constructor(rid, addr, type?) {
+  constructor(rid: number, addr: any, type?: string) {
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
       enumerable: false,
@@ -280,7 +281,7 @@ class Listener {
   }
 
   async accept() {
-    let promise;
+    let promise: Promise<any>;
     switch (this.#type) {
       case "tcp":
         promise = op_net_accept_tcp(this.#rid);
@@ -324,7 +325,7 @@ class Listener {
     let conn;
     try {
       conn = await this.accept();
-    } catch (error) {
+    } catch (error: any) {
       if (
         ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) ||
         ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error)
@@ -336,7 +337,7 @@ class Listener {
     return { value: conn, done: false };
   }
 
-  return(value) {
+  return(value: unknown) {
     this.close();
     return PromiseResolve({ value, done: true });
   }
@@ -368,35 +369,56 @@ class Listener {
   }
 }
 
-const _dropMembership = Symbol("dropMembership");
-const _setBroadcast = Symbol("setBroadcast");
-const _setMultiLoopback = Symbol("setMultiLoopback");
-const _setMulticastTTL = Symbol("setMulticastTTL");
+declare const _dropMembershipSym: unique symbol;
+const _dropMembership: typeof _dropMembershipSym = Symbol(
+  "dropMembership",
+) as unknown as typeof _dropMembershipSym;
+declare const _setBroadcastSym: unique symbol;
+const _setBroadcast: typeof _setBroadcastSym = Symbol(
+  "setBroadcast",
+) as unknown as typeof _setBroadcastSym;
+declare const _setMultiLoopbackSym: unique symbol;
+const _setMultiLoopback: typeof _setMultiLoopbackSym = Symbol(
+  "setMultiLoopback",
+) as unknown as typeof _setMultiLoopbackSym;
+declare const _setMulticastTTLSym: unique symbol;
+const _setMulticastTTL: typeof _setMulticastTTLSym = Symbol(
+  "setMulticastTTL",
+) as unknown as typeof _setMulticastTTLSym;
 
-function setDatagramBroadcast(conn, broadcast) {
+function setDatagramBroadcast(conn: DatagramConn, broadcast: boolean) {
   return conn[_setBroadcast](broadcast);
 }
 
-function setMulticastLoopback(conn, v6, loopback) {
+function setMulticastLoopback(
+  conn: DatagramConn,
+  v6: boolean,
+  loopback: boolean,
+) {
   return conn[_setMultiLoopback](v6, loopback);
 }
 
-function dropMembership(conn, v6, addr, multiInterface) {
+function dropMembership(
+  conn: DatagramConn,
+  v6: boolean,
+  addr: string,
+  multiInterface: string,
+) {
   return conn[_dropMembership](v6, addr, multiInterface);
 }
 
-function setMulticastTTL(conn, ttl) {
+function setMulticastTTL(conn: DatagramConn, ttl: number) {
   return conn[_setMulticastTTL](ttl);
 }
 
 class DatagramConn {
   declare bufSize: number;
   #rid = 0;
-  #addr = null;
+  #addr: any = null;
   #unref = false;
-  #promise = null;
+  #promise: Promise<unknown> | null = null;
 
-  constructor(rid, addr, bufSize = UDP_DGRAM_MAXSIZE) {
+  constructor(rid: number, addr: any, bufSize = UDP_DGRAM_MAXSIZE) {
     this.#rid = rid;
     this.#addr = addr;
     this.bufSize = bufSize;
@@ -406,11 +428,11 @@ class DatagramConn {
     return this.#addr;
   }
 
-  [_setBroadcast](broadcast) {
+  [_setBroadcast](broadcast: boolean) {
     op_net_set_broadcast_udp(this.#rid, broadcast);
   }
 
-  [_dropMembership](v6, addr, multiInterface) {
+  [_dropMembership](v6: boolean, addr: string, multiInterface: string) {
     if (v6) {
       return op_net_leave_multi_v6_udp(this.#rid, addr, multiInterface);
     }
@@ -418,15 +440,15 @@ class DatagramConn {
     return op_net_leave_multi_v4_udp(this.#rid, addr, multiInterface);
   }
 
-  [_setMulticastTTL](ttl) {
+  [_setMulticastTTL](ttl: number) {
     return op_net_set_multi_ttl_udp(this.#rid, ttl);
   }
 
-  [_setMultiLoopback](v6, loopback) {
+  [_setMultiLoopback](v6: boolean, loopback: boolean) {
     return op_net_set_multi_loopback_udp(this.#rid, !v6, loopback);
   }
 
-  async joinMulticastV4(addr, multiInterface) {
+  async joinMulticastV4(addr: string, multiInterface: string) {
     await op_net_join_multi_v4_udp(
       this.#rid,
       addr,
@@ -440,13 +462,13 @@ class DatagramConn {
           addr,
           multiInterface,
         ),
-      setLoopback: (loopback) =>
+      setLoopback: (loopback: boolean) =>
         op_net_set_multi_loopback_udp(
           this.#rid,
           true,
           loopback,
         ),
-      setTTL: (ttl) =>
+      setTTL: (ttl: number) =>
         op_net_set_multi_ttl_udp(
           this.#rid,
           ttl,
@@ -454,7 +476,7 @@ class DatagramConn {
     };
   }
 
-  async joinMulticastV6(addr, multiInterface) {
+  async joinMulticastV6(addr: string, multiInterface: string) {
     await op_net_join_multi_v6_udp(
       this.#rid,
       addr,
@@ -468,7 +490,7 @@ class DatagramConn {
           addr,
           multiInterface,
         ),
-      setLoopback: (loopback) =>
+      setLoopback: (loopback: boolean) =>
         op_net_set_multi_loopback_udp(
           this.#rid,
           false,
@@ -477,23 +499,24 @@ class DatagramConn {
     };
   }
 
-  async receive(p?) {
+  async receive(p?: Uint8Array) {
     const buf = p || new Uint8Array(this.bufSize);
-    let nread;
-    let remoteAddr;
+    let nread: number;
+    let remoteAddr: any;
     switch (this.addr.transport) {
       case "udp": {
-        this.#promise = op_net_recv_udp(
+        const promise = op_net_recv_udp(
           this.#rid,
           buf,
         );
-        if (this.#unref) core.unrefOpPromise(this.#promise);
-        ({ 0: nread, 1: remoteAddr } = await this.#promise);
+        this.#promise = promise;
+        if (this.#unref) core.unrefOpPromise(promise);
+        ({ 0: nread, 1: remoteAddr } = await promise);
         remoteAddr.transport = "udp";
         break;
       }
       case "unixpacket": {
-        let path;
+        let path: string;
         ({ 0: nread, 1: path } = await op_net_recv_unixpacket(
           this.#rid,
           buf,
@@ -508,7 +531,7 @@ class DatagramConn {
     return [sub, remoteAddr];
   }
 
-  async send(p, opts) {
+  async send(p: Uint8Array, opts: any) {
     switch (this.addr.transport) {
       case "udp":
         return await op_net_send_udp(
@@ -549,7 +572,7 @@ class DatagramConn {
     while (true) {
       try {
         yield await this.receive();
-      } catch (err) {
+      } catch (err: any) {
         if (
           ObjectPrototypeIsPrototypeOf(BadResourcePrototype, err) ||
           ObjectPrototypeIsPrototypeOf(InterruptedPrototype, err)
@@ -564,7 +587,7 @@ class DatagramConn {
 
 const listenOptionApiName = Symbol("listenOptionApiName");
 
-function listen(args) {
+function listen(args: any) {
   switch (args.transport ?? "tcp") {
     case "tcp": {
       const port = validatePort(args.port, true);
@@ -608,7 +631,7 @@ function listen(args) {
   }
 }
 
-function validatePort(maybePort, isServer = false) {
+function validatePort(maybePort: unknown, isServer = false) {
   // A missing port means "any available port" (port 0) for servers. Clients
   // must always specify a port to connect to, so a missing port is left as-is
   // and rejected below.
@@ -633,8 +656,11 @@ function validatePort(maybePort, isServer = false) {
   return port;
 }
 
-function createListenDatagram(udpOpFn, unixOpFn) {
-  return function listenDatagram(args) {
+function createListenDatagram(
+  udpOpFn: (...args: any[]) => any,
+  unixOpFn: (...args: any[]) => any,
+) {
+  return function listenDatagram(args: any) {
     switch (args.transport) {
       case "udp": {
         const port = validatePort(args.port, true);
@@ -663,7 +689,7 @@ function createListenDatagram(udpOpFn, unixOpFn) {
   };
 }
 
-async function connect(args) {
+async function connect(args: any) {
   switch (args.transport ?? "tcp") {
     case "tcp": {
       const signal = args?.signal;
@@ -671,13 +697,14 @@ async function connect(args) {
         signal.throwIfAborted();
       }
       const port = validatePort(args.port);
-      let cancelRid;
-      let abortHandler;
+      let cancelRid: number | undefined;
+      let abortHandler: (() => void) | undefined;
 
       try {
         if (signal) {
-          cancelRid = createCancelHandle();
-          abortHandler = () => core.tryClose(cancelRid);
+          const rid = createCancelHandle();
+          cancelRid = rid;
+          abortHandler = () => core.tryClose(rid);
           signal[abortSignal.add](abortHandler);
         }
 

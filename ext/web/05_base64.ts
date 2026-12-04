@@ -16,14 +16,14 @@ import { DOMException } from "ext:deno_web/01_dom_exception.js";
  * @param {string} data
  * @returns {string}
  */
-function atob(data) {
+function atob(data: string) {
   const prefix = "Failed to execute 'atob'";
   webidl.requiredArguments(arguments.length, 1, prefix);
   data = webidl.converters.DOMString(data, prefix, "Argument 1");
   try {
     return op_base64_atob(data);
   } catch (e) {
-    if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e)) {
+    if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e as object)) {
       throw new DOMException(
         "Failed to decode base64: invalid character",
         "InvalidCharacterError",
@@ -37,14 +37,14 @@ function atob(data) {
  * @param {string} data
  * @returns {string}
  */
-function btoa(data) {
+function btoa(data: string) {
   const prefix = "Failed to execute 'btoa'";
   webidl.requiredArguments(arguments.length, 1, prefix);
   data = webidl.converters.DOMString(data, prefix, "Argument 1");
   try {
     return op_base64_btoa(data);
   } catch (e) {
-    if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e)) {
+    if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e as object)) {
       throw new DOMException(
         "Cannot encode string: string contains characters outside of the Latin1 range",
         "InvalidCharacterError",

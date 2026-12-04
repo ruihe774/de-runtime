@@ -28,7 +28,10 @@ ObjectDefineProperty(
   SymbolFor("Deno.privateCustomInspect"),
   {
     __proto__: null,
-    value: function customInspect(inspect, inspectOptions) {
+    value: function customInspect(
+      inspect: (value: unknown, options: unknown) => string,
+      inspectOptions: unknown,
+    ) {
       return inspect(
         createFilteredInspectProxy({
           object: this,
@@ -56,7 +59,10 @@ ObjectDefineProperty(
   SymbolFor("Deno.privateCustomInspect"),
   {
     __proto__: null,
-    value: function customInspect(inspect, inspectOptions) {
+    value: function customInspect(
+      inspect: (value: unknown, options: unknown) => string,
+      inspectOptions: unknown,
+    ) {
       return inspect(
         createFilteredInspectProxy({
           object: this,
@@ -80,7 +86,10 @@ webidl.configureInterface(DOMRectReadOnly);
 const DOMQuadPrototype = DOMQuad.prototype;
 ObjectDefineProperty(DOMQuadPrototype, SymbolFor("Deno.privateCustomInspect"), {
   __proto__: null,
-  value: function customInspect(inspect, inspectOptions) {
+  value: function customInspect(
+    inspect: (value: unknown, options: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -103,7 +112,10 @@ ObjectDefineProperty(
   SymbolFor("Deno.privateCustomInspect"),
   {
     __proto__: null,
-    value: function customInspect(inspect, inspectOptions) {
+    value: function customInspect(
+      inspect: (value: unknown, options: unknown) => string,
+      inspectOptions: unknown,
+    ) {
       return inspect(
         createFilteredInspectProxy({
           object: this,
@@ -163,7 +175,7 @@ function installCssParserFeatures() {
   // https://drafts.csswg.org/geometry/#dom-dommatrix-setmatrixvalue
   ObjectDefineProperty(DOMMatrixPrototype, "setMatrixValue", {
     __proto__: null,
-    value: function setMatrixValue(transformList) {
+    value: function setMatrixValue(transformList: string) {
       const prefix = "Failed to execute 'setMatrixValue' on 'DOMMatrix'";
       webidl.requiredArguments(arguments.length, 1, prefix);
       op_geometry_matrix_set_matrix_value(this, transformList);

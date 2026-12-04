@@ -12,6 +12,7 @@ import {
   op_url_stringify_search_params,
 } from "ext:core/ops";
 const {
+  ObjectCreate,
   ArrayFrom,
   ArrayPrototypeJoin,
   ArrayPrototypeMap,
@@ -38,10 +39,8 @@ import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 
-declare const _listSym: unique symbol;
-const _list = Symbol("list") as typeof _listSym;
-declare const _urlObjectSym: unique symbol;
-const _urlObject = Symbol("url object") as typeof _urlObjectSym;
+const _list: unique symbol = Symbol("list") as never;
+const _urlObject: unique symbol = Symbol("url object") as never;
 
 // Pre-frozen argument-name arrays used to produce Node-compatible
 // `ERR_MISSING_ARGS` messages from `webidl.requiredArguments`.
@@ -66,7 +65,7 @@ const SET_USERNAME = 8;
  * @param {string} value
  * @returns {string}
  */
-function opUrlReparse(href, setter, value) {
+function opUrlReparse(href: string, setter: number, value: string) {
   const status = op_url_reparse(
     href,
     setter,
@@ -81,7 +80,7 @@ function opUrlReparse(href, setter, value) {
  * @param {string} [maybeBase]
  * @returns {number}
  */
-function opUrlParse(href, maybeBase?) {
+function opUrlParse(href: string, maybeBase?: string) {
   if (maybeBase === undefined) {
     return op_url_parse(href, componentsBuf);
   }
@@ -98,7 +97,7 @@ function opUrlParse(href, maybeBase?) {
  * @param {string} [maybeBase]
  * @returns {string}
  */
-function getSerialization(status, href, maybeBase?) {
+function getSerialization(status: number, href: string, maybeBase?: string) {
   if (status === 0) {
     return href;
   } else if (status === 1) {
@@ -111,15 +110,24 @@ function getSerialization(status, href, maybeBase?) {
   }
 }
 
+// deno-lint-ignore no-explicit-any
+type InspectOptions = { depth?: unknown; [key: string]: any };
+type InspectMethod = (
+  inspect: InspectFunction,
+  inspectOptions?: InspectOptions,
+) => string;
+type InspectFunction = (value: unknown, options?: InspectOptions) => string;
+
 class URLSearchParams {
-  [_list];
-  [_urlObject] = null;
+  [_list]: [string, string][];
+  [_urlObject]: URL | null = null;
 
   /**
    * @param {string | [string][] | Record<string, string>} init
    */
-  constructor(init = undefined) {
-    this[webidl.brand] = webidl.brand;
+  // deno-lint-ignore no-explicit-any
+  constructor(init: any = undefined) {
+    (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
     // `undefined` is the default value of an optional argument, so it means
     // "not passed". `null` is a value, and per WebIDL union resolution it
     // reaches the USVString overload as "null".
@@ -141,7 +149,7 @@ class URLSearchParams {
           throw err;
         }
         // Sequence<sequence<USVString>>
-        const pairs = [];
+        const pairs: [string, string][] = [];
         // deno-lint-ignore deno-internal/prefer-primordials
         const iter = method.call(init);
         if (iter == null || typeof iter.next !== "function") {
@@ -177,7 +185,7 @@ class URLSearchParams {
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
-          const entry = [];
+          const entry: string[] = [];
           for (const v of new SafeArrayIterator(ArrayFrom(pair))) {
             ArrayPrototypePush(
               entry,
@@ -192,7 +200,7 @@ class URLSearchParams {
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
-          ArrayPrototypePush(pairs, entry);
+          ArrayPrototypePush(pairs, entry as [string, string]);
         }
         this[_list] = pairs;
         return;
@@ -202,10 +210,10 @@ class URLSearchParams {
       // Node does) and dedupe by the USVString-coerced name so that two keys
       // collapsing to U+FFFD overwrite each other instead of appearing twice
       // in the iterator output.
-      const result = { __proto__: null };
+      const result: Record<string, string> = ObjectCreate(null);
       const allKeys = ReflectOwnKeys(init);
       for (let i = 0; i < allKeys.length; i++) {
-        const key = allKeys[i];
+        const key = allKeys[i]!;
         const desc = ObjectGetOwnPropertyDescriptor(init, key);
         if (desc !== undefined && desc.enumerable === true) {
           const name = webidl.converters.USVString(key, undefined, undefined);
@@ -217,10 +225,11 @@ class URLSearchParams {
           result[name] = value;
         }
       }
-      const list = [];
+      const list: [string, string][] = [];
       const resultKeys = ObjectKeys(result);
       for (let i = 0; i < resultKeys.length; i++) {
-        ArrayPrototypePush(list, [resultKeys[i], result[resultKeys[i]]]);
+        const resultKey = resultKeys[i]!;
+        ArrayPrototypePush(list, [resultKey, result[resultKey]!]);
       }
       this[_list] = list;
       return;
@@ -251,7 +260,7 @@ class URLSearchParams {
    * @param {string} name
    * @param {string} value
    */
-  append(name, value) {
+  append(name: string, value: string) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
     const prefix = "Failed to execute 'append' on 'URLSearchParams'";
     webidl.requiredArguments(arguments.length, 2, prefix, APPEND_ARG_NAMES);
@@ -265,7 +274,7 @@ class URLSearchParams {
    * @param {string} name
    * @param {string} [value]
    */
-  delete(name, value = undefined) {
+  delete(name: string, value: string | undefined = undefined) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
     const prefix = "Failed to execute 'append' on 'URLSearchParams'";
     webidl.requiredArguments(arguments.length, 1, prefix, NAME_ARG_NAMES);
@@ -274,14 +283,14 @@ class URLSearchParams {
     let writeIdx = 0;
     if (value === undefined) {
       for (let i = 0; i < list.length; i++) {
-        if (list[i][0] !== name) {
-          list[writeIdx++] = list[i];
+        if (list[i]![0] !== name) {
+          list[writeIdx++] = list[i]!;
         }
       }
     } else {
       value = webidl.converters.USVString(value, prefix, "Argument 2");
       for (let i = 0; i < list.length; i++) {
-        const entry = list[i];
+        const entry = list[i]!;
         if (entry[0] !== name || entry[1] !== value) {
           list[writeIdx++] = entry;
         }
@@ -297,15 +306,15 @@ class URLSearchParams {
    * @param {string} name
    * @returns {string[]}
    */
-  getAll(name) {
+  getAll(name: string) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
     const prefix = "Failed to execute 'getAll' on 'URLSearchParams'";
     webidl.requiredArguments(arguments.length, 1, prefix, NAME_ARG_NAMES);
     name = webidl.converters.USVString(name, prefix, "Argument 1");
-    const values = [];
+    const values: string[] = [];
     const entries = this[_list];
     for (let i = 0; i < entries.length; ++i) {
-      const entry = entries[i];
+      const entry = entries[i]!;
       if (entry[0] === name) {
         ArrayPrototypePush(values, entry[1]);
       }
@@ -317,14 +326,14 @@ class URLSearchParams {
    * @param {string} name
    * @return {string | null}
    */
-  get(name) {
+  get(name: string) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
     const prefix = "Failed to execute 'get' on 'URLSearchParams'";
     webidl.requiredArguments(arguments.length, 1, prefix, NAME_ARG_NAMES);
     name = webidl.converters.USVString(name, prefix, "Argument 1");
     const entries = this[_list];
     for (let i = 0; i < entries.length; ++i) {
-      const entry = entries[i];
+      const entry = entries[i]!;
       if (entry[0] === name) {
         return entry[1];
       }
@@ -337,7 +346,7 @@ class URLSearchParams {
    * @param {string} [value]
    * @return {boolean}
    */
-  has(name, value = undefined) {
+  has(name: string, value: string | undefined = undefined) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
     const prefix = "Failed to execute 'has' on 'URLSearchParams'";
     webidl.requiredArguments(arguments.length, 1, prefix, NAME_ARG_NAMES);
@@ -356,7 +365,7 @@ class URLSearchParams {
    * @param {string} name
    * @param {string} value
    */
-  set(name, value) {
+  set(name: string, value: string) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
     const prefix = "Failed to execute 'set' on 'URLSearchParams'";
     webidl.requiredArguments(arguments.length, 2, prefix, APPEND_ARG_NAMES);
@@ -371,7 +380,7 @@ class URLSearchParams {
     let writeIdx = 0;
     let found = false;
     for (let i = 0; i < list.length; i++) {
-      const entry = list[i];
+      const entry = list[i]!;
       if (entry[0] === name) {
         if (!found) {
           entry[1] = value;
@@ -421,15 +430,24 @@ class URLSearchParams {
   // Symbol.for("nodejs.util.inspect.custom"))` is not undefined. We delegate
   // to Deno's `privateCustomInspect` to preserve the Map-like formatting
   // (`URLSearchParams { 'a' => 'b' }`) that node compat tests expect.
-  [SymbolFor("nodejs.util.inspect.custom")](_depth, inspectOptions, inspect) {
+  [SymbolFor("nodejs.util.inspect.custom")](
+    _depth: unknown,
+    inspectOptions: InspectOptions | undefined,
+    inspect: InspectFunction,
+  ) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
-    return this[SymbolFor("Deno.privateCustomInspect")](
+    return (this as unknown as { [key: symbol]: InspectMethod })[
+      SymbolFor("Deno.privateCustomInspect")
+    ]!(
       inspect,
       inspectOptions,
     );
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: InspectFunction,
+    inspectOptions?: InspectOptions,
+  ) {
     webidl.assertBranded(this, URLSearchParamsPrototype, "URLSearchParams");
     if (
       typeof inspectOptions?.depth === "number" && inspectOptions.depth < 0
@@ -467,7 +485,7 @@ webidl.converters["URLSearchParams"] = webidl.createInterfaceConverter(
 // deno-lint-ignore no-explicit-any
 const _updateUrlSearch: unique symbol = Symbol("updateUrlSearch") as any;
 
-function trim(s) {
+function trim(s: string) {
   if (s.length === 1) return "";
   return s;
 }
@@ -475,22 +493,26 @@ function trim(s) {
 // Represents a "no port" value. A port in URL cannot be greater than 2^16 - 1
 const NO_PORT = 65536;
 
-const skipInit = Symbol();
+const skipInit: unique symbol = Symbol() as never;
 const componentsBuf = new Uint32Array(8);
 
-function isAsciiLowerAlpha(code) {
+function isAsciiLowerAlpha(code: number) {
   return code >= 0x61 && code <= 0x7a;
 }
 
-function isAsciiUpperAlpha(code) {
+function isAsciiUpperAlpha(code: number) {
   return code >= 0x41 && code <= 0x5a;
 }
 
-function isAsciiDigit(code) {
+function isAsciiDigit(code: number) {
   return code >= 0x30 && code <= 0x39;
 }
 
-function isSimpleSpecialHostCanonical(host, start, end) {
+function isSimpleSpecialHostCanonical(
+  host: string,
+  start: number,
+  end: number,
+) {
   if (start === end) return false;
   if (
     StringPrototypeCharCodeAt(host, start) === 0x2e ||
@@ -577,7 +599,7 @@ function isSimpleSpecialHostCanonical(host, start, end) {
       StringPrototypeCharCodeAt(host, labelStart + 1) === 0x78);
 }
 
-function isSimpleSpecialPathCode(code) {
+function isSimpleSpecialPathCode(code: number) {
   return isAsciiLowerAlpha(code) ||
     isAsciiUpperAlpha(code) ||
     isAsciiDigit(code) ||
@@ -602,7 +624,7 @@ function isSimpleSpecialPathCode(code) {
 }
 
 // Keep in sync with parse_simple_special_url() in ext/web/url.rs.
-function parseSimpleSpecialUrl(href) {
+function parseSimpleSpecialUrl(href: string) {
   let schemeEnd;
   let defaultPort;
   if (StringPrototypeStartsWith(href, "http://")) {
@@ -692,27 +714,27 @@ function parseSimpleSpecialUrl(href) {
 
 class URL {
   /** @type {URLSearchParams|null} */
-  #queryObject = null;
+  #queryObject: URLSearchParams | null = null;
   /** @type {string} */
-  #serialization;
+  #serialization!: string;
   /** @type {number} */
-  #schemeEnd;
+  #schemeEnd!: number;
   /** @type {number} */
-  #usernameEnd;
+  #usernameEnd!: number;
   /** @type {number} */
-  #hostStart;
+  #hostStart!: number;
   /** @type {number} */
-  #hostEnd;
+  #hostEnd!: number;
   /** @type {number} */
-  #port;
+  #port!: number;
   /** @type {number} */
-  #pathStart;
+  #pathStart!: number;
   /** @type {number} */
-  #queryStart;
+  #queryStart!: number;
   /** @type {number} */
-  #fragmentStart;
+  #fragmentStart!: number;
 
-  [_updateUrlSearch](value) {
+  [_updateUrlSearch](value: string) {
     this.#serialization = opUrlReparse(
       this.#serialization,
       SET_SEARCH,
@@ -725,18 +747,21 @@ class URL {
    * @param {string} url
    * @param {string} [base]
    */
-  constructor(url, base = undefined) {
+  constructor(
+    url: string | typeof skipInit,
+    base: string | undefined = undefined,
+  ) {
     // skip initialization for URL.parse
     if (url === skipInit) {
       return;
     }
     const prefix = "Failed to construct 'URL'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    url = webidl.converters.DOMString(url, prefix, "Argument 1");
+    url = webidl.converters.DOMString(url, prefix, "Argument 1") as string;
     if (base !== undefined) {
       base = webidl.converters.DOMString(base, prefix, "Argument 2");
     }
-    this[webidl.brand] = webidl.brand;
+    (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
     if (base === undefined && parseSimpleSpecialUrl(url)) {
       this.#serialization = url;
     } else {
@@ -750,7 +775,7 @@ class URL {
    * @param {string} url
    * @param {string} [base]
    */
-  static parse(url, base = undefined) {
+  static parse(url: string, base: string | undefined = undefined) {
     const prefix = "Failed to execute 'URL.parse'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     url = webidl.converters.DOMString(url, prefix, "Argument 1");
@@ -764,7 +789,7 @@ class URL {
     // If initialized with webidl.createBranded, private properties are not be accessible,
     // so it is passed through the constructor
     const self = new this(skipInit);
-    self[webidl.brand] = webidl.brand;
+    (self as unknown as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
     self.#serialization = getSerialization(status, url, base);
     self.#updateComponents();
     return self;
@@ -774,7 +799,7 @@ class URL {
    * @param {string} url
    * @param {string} [base]
    */
-  static canParse(url, base = undefined) {
+  static canParse(url: string, base: string | undefined = undefined) {
     const prefix = "Failed to execute 'URL.canParse'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     url = webidl.converters.DOMString(url, prefix, "Argument 1");
@@ -795,10 +820,22 @@ class URL {
       5: this.#pathStart,
       6: this.#queryStart,
       7: this.#fragmentStart,
-    } = componentsBuf);
+    } = componentsBuf as unknown as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ]);
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: InspectFunction,
+    inspectOptions?: InspectOptions,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,
@@ -824,8 +861,14 @@ class URL {
   // See URLSearchParams: Node exposes this as a method so that the descriptor
   // lookup is not undefined. Deno's own inspector still prefers
   // Deno.privateCustomInspect, so this is effectively the same code path.
-  [SymbolFor("nodejs.util.inspect.custom")](_depth, inspectOptions, inspect) {
-    return this[SymbolFor("Deno.privateCustomInspect")](
+  [SymbolFor("nodejs.util.inspect.custom")](
+    _depth: unknown,
+    inspectOptions: InspectOptions | undefined,
+    inspect: InspectFunction,
+  ) {
+    return (this as unknown as { [key: symbol]: InspectMethod })[
+      SymbolFor("Deno.privateCustomInspect")
+    ]!(
       inspect,
       inspectOptions,
     );
@@ -958,7 +1001,7 @@ class URL {
   }
 
   /** @return {string} */
-  get origin() {
+  get origin(): string {
     webidl.assertBranded(this, URLPrototype);
     // https://github.com/servo/rust-url/blob/1d307ae51a28fecc630ecec03380788bfb03a643/url/src/origin.rs#L14
     const scheme = StringPrototypeSlice(
@@ -1221,14 +1264,19 @@ markNotSerializable(URLPrototype);
  * @param {Uint8Array} bytes
  * @returns {[string, string][]}
  */
-function parseUrlEncoded(bytes) {
+function parseUrlEncoded(bytes: Uint8Array): [string, string][] {
   return op_url_parse_search_params(null, bytes);
 }
 
 webidl
   .converters[
     "sequence<sequence<USVString>> or record<USVString, USVString> or USVString"
-  ] = (V, prefix, context, opts) => {
+  ] = (
+    V: Record<symbol, unknown> | null,
+    prefix?: string,
+    context?: string,
+    opts?: unknown,
+  ) => {
     // Union for (sequence<sequence<USVString>> or record<USVString, USVString> or USVString)
     if (webidl.type(V) === "Object" && V !== null) {
       if (V[SymbolIterator] !== undefined) {

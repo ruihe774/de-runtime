@@ -94,9 +94,10 @@ const nameToCodeMapping = ObjectCreate(null, {
 // Defined in WebIDL 4.3.
 // https://webidl.spec.whatwg.org/#idl-DOMException
 class DOMException {
-  [_message];
-  [_name];
-  [_code];
+  [key: symbol]: unknown;
+  [_message]!: string;
+  [_name]!: string;
+  [_code]!: number;
   declare stack: string | undefined;
 
   // https://webidl.spec.whatwg.org/#dom-domexception-domexception
@@ -140,10 +141,11 @@ class DOMException {
     }
     const code = nameToCodeMapping[name] ?? 0;
 
-    error[_message] = message;
-    error[_name] = name;
-    error[_code] = code;
-    error[webidl.brand] = webidl.brand;
+    const brandedError = error as unknown as Record<symbol, unknown>;
+    brandedError[_message] = message;
+    brandedError[_name] = name;
+    brandedError[_code] = code;
+    brandedError[webidl.brand] = webidl.brand;
     ObjectDefineProperty(error, core.hostObjectBrand, {
       __proto__: null,
       value: () => ({
@@ -175,7 +177,10 @@ class DOMException {
     return this[_code];
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: (value: unknown, options?: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     if (ObjectHasOwn(this, "stack")) {
       const stack = this.stack;
       if (typeof stack === "string") {
@@ -230,13 +235,15 @@ const entries = ObjectEntries({
   DATA_CLONE_ERR,
 });
 for (let i = 0; i < entries.length; ++i) {
-  const { 0: key, 1: value } = entries[i];
+  const { 0: key, 1: value } = entries[i]!;
   const desc = { __proto__: null, value, enumerable: true };
   ObjectDefineProperty(DOMException, key, desc);
   ObjectDefineProperty(DOMException.prototype, key, desc);
 }
 
-core.registerCloneableResource("DOMException", (data) => {
+core.registerCloneableResource("DOMException", (
+  data: { message: string; name: string; stack?: string | undefined },
+) => {
   const ex = new DOMException(data.message, data.name);
   if (data.stack !== undefined) {
     ObjectDefineProperty(ex, "stack", {
@@ -256,10 +263,14 @@ const _requested = Symbol("requested");
 // Defined in WebIDL 4.3.1.
 // https://webidl.spec.whatwg.org/#quotaexceedederror
 class QuotaExceededError extends DOMException {
-  [_quota];
-  [_requested];
+  [_quota]: number | null;
+  [_requested]: number | null;
 
-  constructor(message = "", options = undefined) {
+  constructor(
+    message = "",
+    options: { quota?: number; requested?: number } | null | undefined =
+      undefined,
+  ) {
     super(message, "QuotaExceededError");
 
     if (options !== null && typeof options === "object") {
@@ -301,12 +312,12 @@ class QuotaExceededError extends DOMException {
 
   get quota() {
     webidl.assertBranded(this, QuotaExceededErrorPrototype);
-    return this[_quota];
+    return (this as QuotaExceededError)[_quota];
   }
 
   get requested() {
     webidl.assertBranded(this, QuotaExceededErrorPrototype);
-    return this[_requested];
+    return (this as QuotaExceededError)[_requested];
   }
 }
 

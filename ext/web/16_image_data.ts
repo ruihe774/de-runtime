@@ -18,7 +18,10 @@ ObjectDefineProperty(
   SymbolFor("Deno.privateCustomInspect"),
   {
     __proto__: null,
-    value: function customInspect(inspect, inspectOptions) {
+    value: function customInspect(
+      inspect: (value: unknown, options?: unknown) => string,
+      inspectOptions: unknown,
+    ) {
       return inspect(
         createFilteredInspectProxy({
           object: this,

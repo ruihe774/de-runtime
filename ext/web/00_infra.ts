@@ -104,8 +104,8 @@ const HTTP_WHITESPACE_SUFFIX_RE = new SafeRegExp(
  * @param {string[]} chars
  * @returns {string}
  */
-function regexMatcher(chars) {
-  const matchers = ArrayPrototypeMap(chars, (char) => {
+function regexMatcher(chars: string[]): string {
+  const matchers = ArrayPrototypeMap(chars, (char: string) => {
     if (char.length === 1) {
       const a = StringPrototypePadStart(
         NumberPrototypeToString(StringPrototypeCharCodeAt(char, 0), 16),
@@ -139,7 +139,11 @@ function regexMatcher(chars) {
  * @param {(char: string) => boolean} condition
  * @returns {{result: string, position: number}}
  */
-function collectSequenceOfCodepoints(input, position, condition) {
+function collectSequenceOfCodepoints(
+  input: string,
+  position: number,
+  condition: (char: string) => boolean,
+): { result: string; position: number } {
   const start = position;
   for (
     let c = StringPrototypeCharAt(input, position);
@@ -149,17 +153,23 @@ function collectSequenceOfCodepoints(input, position, condition) {
   return { result: StringPrototypeSlice(input, start, position), position };
 }
 
+interface FileURL {
+  pathname: string;
+  hostname: string;
+  protocol: string;
+}
+
 const LOWERCASE_PATTERN = new SafeRegExp(/[a-z]/g);
 
 /**
  * @param {string} s
  * @returns {string}
  */
-function byteUpperCase(s) {
+function byteUpperCase(s: string): string {
   return StringPrototypeReplace(
     String(s),
     LOWERCASE_PATTERN,
-    function byteUpperCaseReplace(c) {
+    function byteUpperCaseReplace(c: string) {
       return StringPrototypeToUpperCase(c);
     },
   );
@@ -169,7 +179,7 @@ function byteUpperCase(s) {
  * @param {string} s
  * @returns {string}
  */
-function byteLowerCase(s) {
+function byteLowerCase(s: string): string {
   // NOTE: correct since all callers convert to ByteString first
   // TODO(@AaronO): maybe prefer a ByteString_Lower webidl converter
   return StringPrototypeToLowerCase(s);
@@ -182,7 +192,11 @@ function byteLowerCase(s) {
  * @param {boolean} extractValue
  * @returns {{result: string, position: number}}
  */
-function collectHttpQuotedString(input, position, extractValue) {
+function collectHttpQuotedString(
+  input: string,
+  position: number,
+  extractValue: boolean,
+): { result: string; position: number } {
   // 1.
   const positionStart = position;
   // 2.
@@ -239,7 +253,7 @@ function collectHttpQuotedString(input, position, extractValue) {
  * @param {Uint8Array} data
  * @returns {string}
  */
-function forgivingBase64Encode(data) {
+function forgivingBase64Encode(data: Uint8Array): string {
   return op_base64_encode_from_buffer(
     data,
     0,
@@ -253,7 +267,11 @@ function forgivingBase64Encode(data) {
  * @param {number} length
  * @returns {string}
  */
-function forgivingBase64EncodeFromBuffer(data, offset, length) {
+function forgivingBase64EncodeFromBuffer(
+  data: Uint8Array,
+  offset: number,
+  length: number,
+): string {
   return op_base64_encode_from_buffer(data, offset, length);
 }
 
@@ -261,7 +279,7 @@ function forgivingBase64EncodeFromBuffer(data, offset, length) {
  * @param {string} data
  * @returns {Uint8Array}
  */
-function forgivingBase64Decode(data) {
+function forgivingBase64Decode(data: string): Uint8Array {
   return op_base64_decode(data);
 }
 
@@ -269,7 +287,7 @@ function forgivingBase64Decode(data) {
  * @param {string} char
  * @returns {boolean}
  */
-function isHttpWhitespace(char) {
+function isHttpWhitespace(char: string | undefined): boolean {
   switch (char) {
     case "\u0009":
     case "\u000A":
@@ -285,7 +303,7 @@ function isHttpWhitespace(char) {
  * @param {string} s
  * @returns {string}
  */
-function httpTrim(s) {
+function httpTrim(s: string): string {
   if (!isHttpWhitespace(s[0]) && !isHttpWhitespace(s[s.length - 1])) {
     return s;
   }
@@ -293,7 +311,7 @@ function httpTrim(s) {
 }
 
 class AssertionError extends Error {
-  constructor(msg) {
+  constructor(msg?: string) {
     super(msg);
     this.name = "AssertionError";
   }
@@ -304,7 +322,10 @@ class AssertionError extends Error {
  * @param {string=} msg
  * @returns {asserts cond}
  */
-function assert(cond, msg = "Assertion failed.") {
+function assert(
+  cond: unknown,
+  msg: string = "Assertion failed.",
+): asserts cond {
   if (!cond) {
     throw new AssertionError(msg);
   }
@@ -314,7 +335,7 @@ function assert(cond, msg = "Assertion failed.") {
  * @param {unknown} value
  * @returns {string}
  */
-function serializeJSValueToJSONString(value) {
+function serializeJSValueToJSONString(value: unknown): string {
   const result = JSONStringify(value);
   if (result === undefined) {
     throw new TypeError("Value is not JSON serializable");
@@ -331,7 +352,7 @@ const PERCENT_RE = new SafeRegExp(/%(?![0-9A-Fa-f]{2})/g);
  * @param {URL} url
  * @returns {string}
  */
-function pathFromURLWin32(url) {
+function pathFromURLWin32(url: FileURL): string {
   let p = StringPrototypeReplace(url.pathname, PATHNAME_WIN_RE, "$1/");
   p = StringPrototypeReplace(p, SLASH_WIN_RE, "\\");
   p = StringPrototypeReplace(p, PERCENT_RE, "%25");
@@ -350,7 +371,7 @@ function pathFromURLWin32(url) {
  * @param {URL} url
  * @returns {string}
  */
-function pathFromURLPosix(url) {
+function pathFromURLPosix(url: FileURL): string {
   if (url.hostname !== "") {
     throw new TypeError("Host must be empty");
   }
@@ -360,8 +381,9 @@ function pathFromURLPosix(url) {
   );
 }
 
-function pathFromURL(pathOrUrl) {
+function pathFromURL(pathOrUrl: string | FileURL): string {
   if (ObjectPrototypeIsPrototypeOf(URLPrototype, pathOrUrl)) {
+    pathOrUrl = pathOrUrl as FileURL;
     if (pathOrUrl.protocol != "file:") {
       throw new TypeError("Must be a file URL");
     }
@@ -370,7 +392,7 @@ function pathFromURL(pathOrUrl) {
       ? pathFromURLWin32(pathOrUrl)
       : pathFromURLPosix(pathOrUrl);
   }
-  return pathOrUrl;
+  return pathOrUrl as string;
 }
 
 // NOTE(bartlomieju): this is exposed on `internals` so we can test

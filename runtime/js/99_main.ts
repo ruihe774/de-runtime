@@ -59,12 +59,12 @@ const {
   TypeError,
 } = primordials;
 
-function getSafeOwnPropertyDescriptors(object) {
+function getSafeOwnPropertyDescriptors(object: object) {
   const descriptors: any = ObjectGetOwnPropertyDescriptors(object);
   const safeDescriptors: any = { __proto__: null };
   const keys = ReflectOwnKeys(descriptors);
   for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
+    const key = keys[i]!;
     safeDescriptors[key] = { __proto__: null, ...descriptors[key] };
   }
   return safeDescriptors;
@@ -75,7 +75,7 @@ const {
 } = core;
 import * as event from "ext:deno_web/02_event.js";
 import * as location from "ext:deno_web/12_location.js";
-import * as version from "ext:runtime/01_version.ts";
+import * as version from "ext:runtime/01_version.js";
 import * as os from "ext:deno_os/30_os.js";
 import {
   getConsoleInspectOptions,
@@ -146,7 +146,11 @@ const LOG_LEVELS = {
   trace: 5,
 };
 
-op_get_ext_import_meta_proto().log = function internalLog(levelStr, ...args) {
+op_get_ext_import_meta_proto().log = function internalLog(
+  this: { url: string },
+  levelStr: keyof typeof LOG_LEVELS,
+  ...args: unknown[]
+) {
   const level = LOG_LEVELS[levelStr];
   const message = inspectArgs(
     args,
@@ -157,7 +161,10 @@ op_get_ext_import_meta_proto().log = function internalLog(levelStr, ...args) {
 
 // Equivalent of import.meta.log for use in lazy-loaded (IIFE) scripts that
 // lack access to import.meta.
-internals.log = function internalLog(levelStr, ...args) {
+internals.log = function internalLog(
+  levelStr: keyof typeof LOG_LEVELS,
+  ...args: unknown[]
+) {
   const level = LOG_LEVELS[levelStr];
   const message = inspectArgs(
     args,
@@ -167,7 +174,17 @@ internals.log = function internalLog(levelStr, ...args) {
 };
 
 let windowIsClosing = false;
-let globalThis_;
+// `globalThis` as seen by the bootstrap code: the web globals the runtime
+// installs on it are not part of the type-checked `lib`.
+interface BootstrapGlobal {
+  dispatchEvent(event: unknown): boolean;
+  bootstrap?: unknown;
+  pollForMessages?: unknown;
+  hasMessageEventListener?: unknown;
+  [key: symbol]: unknown;
+}
+const globalScope = globalThis as unknown as BootstrapGlobal;
+let globalThis_: BootstrapGlobal;
 
 function windowClose() {
   if (!windowIsClosing) {
@@ -198,7 +215,7 @@ function workerClose() {
   op_worker_close();
 }
 
-function postMessage(message, transferOrOptions = undefined) {
+function postMessage(message: unknown, transferOrOptions: any = undefined) {
   const prefix =
     "Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope'";
   webidl.requiredArguments(arguments.length, 1, prefix);
@@ -209,7 +226,7 @@ function postMessage(message, transferOrOptions = undefined) {
     (arguments.length <= 1)
   ) {
     op_worker_post_message_raw(
-      messagePort.serializeMessageData(message, (err) => {
+      messagePort.serializeMessageData(message, (err: string) => {
         throw new DOMException(err, "DataCloneError");
       }),
     );
@@ -241,19 +258,19 @@ function postMessage(message, transferOrOptions = undefined) {
 }
 
 let isClosing = false;
-let globalDispatchEvent;
-let closeOnIdle;
+let globalDispatchEvent!: (event: unknown) => boolean;
+let closeOnIdle: boolean | undefined;
 
 function hasMessageEventListener() {
   // the function name is kind of a misnomer, but we want to behave
   // as if we have message event listeners if a node message port is explicitly
   // refed (and the inverse as well)
   return (event.listenerCount(globalThis, "message") > 0 &&
-    !globalThis[messagePort.unrefParentPort]) ||
+    !globalScope[messagePort.unrefParentPort]) ||
     messagePort.getRefedMessagePortsCount() > 0;
 }
 
-function dispatchWorkerMessage(data) {
+function dispatchWorkerMessage(data: unknown) {
   let message, transferables;
   try {
     const v = messagePort.deserializeJsMessageData(data);
@@ -306,7 +323,7 @@ function dispatchWorkerMessage(data) {
 async function pollForMessages() {
   if (!globalDispatchEvent) {
     globalDispatchEvent = FunctionPrototypeBind(
-      globalThis.dispatchEvent,
+      globalScope.dispatchEvent,
       globalThis,
     );
   }
@@ -346,7 +363,7 @@ async function pollForMessages() {
 
 let loadedMainWorkerScript = false;
 
-function importScripts(...urls) {
+function importScripts(...urls: string[]) {
   if (op_worker_get_type() !== "classic") {
     throw new TypeError("Cannot import scripts in a module worker");
   }
@@ -389,7 +406,7 @@ setNoColorFns(
   () => op_bootstrap_stderr_no_color(),
 );
 
-function formatException(error) {
+function formatException(error: any) {
   if (
     isNativeError(error) ||
     ObjectPrototypeIsPrototypeOf(ErrorPrototype, error)
@@ -430,82 +447,82 @@ core.registerErrorClass("NetworkUnreachable", errors.NetworkUnreachable);
 core.registerErrorClass("NotADirectory", errors.NotADirectory);
 core.registerErrorBuilder(
   "DOMExceptionOperationError",
-  function DOMExceptionOperationError(msg) {
+  function DOMExceptionOperationError(msg: string) {
     return new DOMException(msg, "OperationError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionQuotaExceededError",
-  function DOMExceptionQuotaExceededError(msg) {
+  function DOMExceptionQuotaExceededError(msg: string) {
     return new QuotaExceededError(msg);
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionNotSupportedError",
-  function DOMExceptionNotSupportedError(msg) {
+  function DOMExceptionNotSupportedError(msg: string) {
     return new DOMException(msg, "NotSupportedError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionNetworkError",
-  function DOMExceptionNetworkError(msg) {
+  function DOMExceptionNetworkError(msg: string) {
     return new DOMException(msg, "NetworkError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionAbortError",
-  function DOMExceptionAbortError(msg) {
+  function DOMExceptionAbortError(msg: string) {
     return new DOMException(msg, "AbortError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionInvalidCharacterError",
-  function DOMExceptionInvalidCharacterError(msg) {
+  function DOMExceptionInvalidCharacterError(msg: string) {
     return new DOMException(msg, "InvalidCharacterError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionDataError",
-  function DOMExceptionDataError(msg) {
+  function DOMExceptionDataError(msg: string) {
     return new DOMException(msg, "DataError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionInvalidStateError",
-  function DOMExceptionInvalidStateError(msg) {
+  function DOMExceptionInvalidStateError(msg: string) {
     return new DOMException(msg, "InvalidStateError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionSyntaxError",
-  function DOMExceptionSyntaxError(msg) {
+  function DOMExceptionSyntaxError(msg: string) {
     return new DOMException(msg, "SyntaxError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionIndexSizeError",
-  function DOMExceptionIndexSizeError(msg) {
+  function DOMExceptionIndexSizeError(msg: string) {
     return new DOMException(msg, "IndexSizeError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionTypeMismatchError",
-  function DOMExceptionTypeMismatchError(msg) {
+  function DOMExceptionTypeMismatchError(msg: string) {
     return new DOMException(msg, "TypeMismatchError");
   },
 );
 core.registerErrorBuilder(
   "DOMExceptionInvalidAccessError",
-  function DOMExceptionInvalidAccessError(msg) {
+  function DOMExceptionInvalidAccessError(msg: string) {
     return new DOMException(msg, "InvalidAccessError");
   },
 );
 
 function runtimeStart(
-  denoVersion,
-  v8Version,
-  tsVersion,
-  target,
+  denoVersion: string,
+  v8Version: string,
+  tsVersion: string,
+  target: string,
 ) {
   core.setWasmStreamingCallback(fetchMod.handleWasmStreaming);
   core.setReportExceptionCallback(event.reportException);
@@ -523,7 +540,10 @@ core.setHandledPromiseRejectionHandler(processRejectionHandled);
 
 // Notification that the core received an unhandled promise rejection that is about to
 // terminate the runtime. If we can handle it, attempt to do so.
-function processUnhandledPromiseRejection(promise, reason) {
+function processUnhandledPromiseRejection(
+  promise: Promise<unknown>,
+  reason: unknown,
+) {
   const rejectionEvent = new event.PromiseRejectionEvent(
     "unhandledrejection",
     {
@@ -545,7 +565,7 @@ function processUnhandledPromiseRejection(promise, reason) {
   return false;
 }
 
-function processRejectionHandled(promise, reason) {
+function processRejectionHandled(promise: Promise<unknown>, reason: unknown) {
   const rejectionHandledEvent = new event.PromiseRejectionEvent(
     "rejectionhandled",
     { promise, reason },
@@ -575,7 +595,9 @@ core.defineGlobalProperties(globalThis, windowOrWorkerGlobalScope);
 
 // Set up global properties shared by main and worker runtime that are exposed
 // by unstable features if those are enabled.
-function exposeUnstableFeaturesForWindowOrWorkerGlobalScope(unstableFeatures) {
+function exposeUnstableFeaturesForWindowOrWorkerGlobalScope(
+  unstableFeatures: number[],
+) {
   const featureIds = ArrayPrototypeMap(
     ObjectKeys(
       unstableForWindowOrWorkerGlobalScope,
@@ -605,7 +627,7 @@ const NOT_IMPORTED_OPS = [
 function removeImportedOps() {
   const allOpNames = ObjectKeys(ops);
   for (let i = 0; i < allOpNames.length; i++) {
-    const opName = allOpNames[i];
+    const opName = allOpNames[i]!;
     if (!ArrayPrototypeIncludes(NOT_IMPORTED_OPS, opName)) {
       delete ops[opName];
     }
@@ -735,7 +757,7 @@ function disableProtoAccessor() {
   });
 }
 
-function bootstrapMainRuntime(runtimeOptions, warmup = false) {
+function bootstrapMainRuntime(runtimeOptions: any, warmup = false) {
   if (!warmup) {
     if (hasBootstrapped) {
       throw new Error("Worker runtime already bootstrapped");
@@ -753,14 +775,14 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
     removeImportedOps();
 
     performance.setTimeOrigin();
-    globalThis_ = globalThis;
+    globalThis_ = globalScope;
 
     // `DOMMatrix` CSS <transform-list> parsing is exposed on Window only.
     geometry.installCssParserFeatures();
 
     // Remove bootstrapping data from the global scope.
     delete (globalThis as any).__bootstrap;
-    delete globalThis.bootstrap;
+    delete globalScope.bootstrap;
     hasBootstrapped = true;
 
     // If the `--location` flag isn't set, make `globalThis.location` `undefined` and
@@ -830,9 +852,9 @@ function bootstrapMainRuntime(runtimeOptions, warmup = false) {
 }
 
 function bootstrapWorkerRuntime(
-  runtimeOptions,
-  name,
-  internalName,
+  runtimeOptions: any,
+  name: string | undefined,
+  internalName: string | undefined,
   warmup = false,
 ) {
   if (!warmup) {
@@ -855,11 +877,11 @@ function bootstrapWorkerRuntime(
     removeImportedOps();
 
     performance.setTimeOrigin();
-    globalThis_ = globalThis;
+    globalThis_ = globalScope;
 
     // Remove bootstrapping data from the global scope.
     delete (globalThis as any).__bootstrap;
-    delete globalThis.bootstrap;
+    delete globalScope.bootstrap;
     hasBootstrapped = true;
 
     ObjectDefineProperties(globalThis, workerRuntimeGlobalProperties);
@@ -886,7 +908,7 @@ function bootstrapWorkerRuntime(
 
     // `Deno.exit()` closes the worker using the internal worker close
     // operation. Setting an exit code using an op in worker context is a no-op.
-    os.setExitHandler((_exitCode) => {
+    os.setExitHandler((_exitCode: number) => {
       workerClose();
     });
 
@@ -900,8 +922,8 @@ function bootstrapWorkerRuntime(
 
     location.setLocationHref(location_);
 
-    globalThis.pollForMessages = pollForMessages;
-    globalThis.hasMessageEventListener = hasMessageEventListener;
+    globalScope.pollForMessages = pollForMessages;
+    globalScope.hasMessageEventListener = hasMessageEventListener;
 
     for (let i = 0; i <= unstableFeatures.length; i++) {
       const id = unstableFeatures[i];
@@ -930,7 +952,7 @@ function bootstrapWorkerRuntime(
   }
 }
 
-globalThis.bootstrap = {
+globalScope.bootstrap = {
   mainRuntime: bootstrapMainRuntime,
   workerRuntime: bootstrapWorkerRuntime,
   dispatchLoadEvent,

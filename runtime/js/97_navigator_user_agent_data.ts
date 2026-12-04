@@ -32,7 +32,7 @@ import * as webidl from "ext:deno_webidl/00_webidl.js";
  * @param {string} os
  * @returns {string}
  */
-function getPlatform(os) {
+function getPlatform(os: string) {
   switch (os) {
     case "darwin":
       return "macOS";
@@ -64,7 +64,7 @@ function getPlatform(os) {
  * @param {string} arch
  * @returns {string}
  */
-function getArchitecture(arch) {
+function getArchitecture(arch: string) {
   switch (arch) {
     case "x86_64":
       return "x86";
@@ -77,10 +77,10 @@ function getArchitecture(arch) {
 
 // `op_bootstrap_user_agent()` returns a string of the form `Deno/<version>`.
 // Derive the version once, lazily.
-let fullVersion_ = null;
-function fullVersion() {
+let fullVersion_: string | null = null;
+function fullVersion(): string {
   if (fullVersion_ === null) {
-    const ua = op_bootstrap_user_agent();
+    const ua: string = op_bootstrap_user_agent();
     fullVersion_ = StringPrototypeStartsWith(ua, "Deno/")
       ? StringPrototypeSlice(ua, "Deno/".length)
       : ua;
@@ -141,7 +141,7 @@ class NavigatorUAData {
     return getPlatform(core.build.os);
   }
 
-  getHighEntropyValues(hints) {
+  getHighEntropyValues(hints: unknown) {
     // This operation returns a promise, so per WebIDL any error raised while
     // validating/converting arguments must be turned into a rejected promise
     // rather than thrown synchronously.
@@ -185,7 +185,10 @@ class NavigatorUAData {
     };
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: (v: unknown, o: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,

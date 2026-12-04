@@ -32,7 +32,7 @@ import { Conn, Listener, validatePort } from "ext:deno_net/01_net.js";
 class TlsConn extends Conn {
   #rid = 0;
 
-  constructor(rid, remoteAddr, localAddr) {
+  constructor(rid: number, remoteAddr: any, localAddr: any) {
     super(rid, remoteAddr, localAddr);
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
@@ -59,7 +59,7 @@ async function connectTls({
   unsafelyDisableHostnameVerification = false,
   autoSelectFamily = true,
   autoSelectFamilyAttemptDelay = 250,
-}) {
+}: any) {
   if (transport !== "tcp") {
     throw new TypeError(`Unsupported transport: '${transport}'`);
   }
@@ -86,7 +86,7 @@ async function connectTls({
 class TlsListener extends Listener {
   #rid = 0;
 
-  constructor(rid, addr) {
+  constructor(rid: number, addr: any) {
     super(rid, addr);
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
@@ -96,7 +96,7 @@ class TlsListener extends Listener {
     this.#rid = rid;
   }
 
-  async accept() {
+  override async accept() {
     const { 0: rid, 1: localAddr, 2: remoteAddr } = await op_net_accept_tls(
       this.#rid,
     );
@@ -110,7 +110,7 @@ class TlsListener extends Listener {
  * Returns true if this object has the shape of one of the certified key material
  * interfaces.
  */
-function hasTlsKeyPairOptions(options) {
+function hasTlsKeyPairOptions(options: any) {
   // TODO(mmastrac): remove this temporary symbol when the API lands
   if (options[resolverSymbol] !== undefined) {
     return true;
@@ -122,7 +122,7 @@ function hasTlsKeyPairOptions(options) {
  * Loads a TLS keypair from one of the various options. If no key material is provided,
  * returns a special Null keypair.
  */
-function loadTlsKeyPair(api, {
+function loadTlsKeyPair(api: string, {
   keyFormat,
   cert,
   key,
@@ -187,13 +187,13 @@ function listenTls({
 
 // deno-lint-ignore require-await
 async function startTls(
-  conn,
+  conn: any,
   {
     hostname = "127.0.0.1",
     caCerts = [],
     alpnProtocols = undefined,
     unsafelyDisableHostnameVerification = false,
-  } = EMPTY_OPTIONS,
+  }: any = EMPTY_OPTIONS,
 ) {
   return startTlsInternal(conn, {
     hostname,
@@ -204,7 +204,7 @@ async function startTls(
 }
 
 function startTlsInternal(
-  conn,
+  conn: any,
   {
     hostname = "127.0.0.1",
     caCerts = [],
@@ -228,7 +228,7 @@ function startTlsInternal(
 const resolverSymbol = SymbolFor("unstableSniResolver");
 const serverNameSymbol = SymbolFor("unstableServerName");
 
-function createTlsKeyResolver(callback) {
+function createTlsKeyResolver(callback: (sni: string) => any) {
   const { 0: resolver, 1: lookup } = op_tls_cert_resolver_create();
   (async () => {
     while (true) {

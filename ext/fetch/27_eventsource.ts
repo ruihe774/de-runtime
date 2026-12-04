@@ -48,14 +48,19 @@ import {
 // buffered in an array and joined only when a line terminator arrives, and
 // complete lines are extracted by index scanning instead of re-slicing, so
 // a line spanning many fragments costs O(length) rather than O(length^2).
-class TextLineStream extends TransformStream {
-  #allowCR;
-  #frags = [];
+interface LineController {
+  enqueue(chunk: string): void;
+}
 
-  constructor(options) {
+class TextLineStream extends TransformStream {
+  #allowCR: boolean;
+  #frags: string[] = [];
+
+  constructor(options?: { allowCR?: boolean }) {
     super({
-      transform: (chunk, controller) => this.#handle(chunk, controller),
-      flush: (controller) => {
+      transform: (chunk: string, controller: LineController) =>
+        this.#handle(chunk, controller),
+      flush: (controller: LineController) => {
         if (this.#frags.length > 0) {
           const buf = ArrayPrototypeJoin(this.#frags, "");
           if (this.#allowCR && StringPrototypeEndsWith(buf, "\r")) {
@@ -69,7 +74,10 @@ class TextLineStream extends TransformStream {
     this.#allowCR = options?.allowCR ?? false;
   }
 
-  #handle(chunk, controller) {
+  #handle(
+    chunk: string,
+    controller: LineController,
+  ) {
     if (chunk.length === 0) {
       return;
     }
@@ -138,6 +146,12 @@ class TextLineStream extends TransformStream {
   }
 }
 
+// A destructured primordial is a plain `symbol`; this key is a unique symbol.
+declare const customInspectSym: unique symbol;
+const customInspect: typeof customInspectSym = SymbolFor(
+  "Deno.privateCustomInspect",
+) as unknown as typeof customInspectSym;
+
 const CONNECTING = 0;
 const OPEN = 1;
 const CLOSED = 2;
@@ -146,8 +160,7 @@ class EventSource extends EventTarget {
   /** @type {AbortController} */
   #abortController = new AbortController();
 
-  /** @type {number | undefined} */
-  #reconnectionTimerId;
+  #reconnectionTimerId: number | undefined;
 
   /** @type {number} */
   #reconnectionTime = 5000;
@@ -189,9 +202,11 @@ class EventSource extends EventTarget {
     return this.#withCredentials;
   }
 
-  #headers;
+  #headers: [string, string][] | Record<string, string> | undefined;
 
-  constructor(url, eventSourceInitDict = undefined) {
+  override [webidl.brand]!: typeof webidl.brand;
+
+  constructor(url: string, eventSourceInitDict: any = undefined) {
     super();
     this[webidl.brand] = webidl.brand;
     const prefix = "Failed to construct 'EventSource'";
@@ -393,7 +408,10 @@ class EventSource extends EventTarget {
     }
   }
 
-  [SymbolFor("Deno.privateCustomInspect")](inspect, inspectOptions) {
+  [customInspect](
+    inspect: (value: unknown, options: unknown) => string,
+    inspectOptions: unknown,
+  ) {
     return inspect(
       createFilteredInspectProxy({
         object: this,

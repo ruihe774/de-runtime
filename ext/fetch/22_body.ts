@@ -76,7 +76,7 @@ const staticBodySource = new SafeWeakMap();
  * @param {Uint8Array | string} chunk
  * @returns {Uint8Array}
  */
-function chunkToU8(chunk) {
+function chunkToU8(chunk: Uint8Array | string): Uint8Array {
   return typeof chunk === "string" ? core.encode(chunk) : chunk;
 }
 
@@ -84,7 +84,7 @@ function chunkToU8(chunk) {
  * @param {Uint8Array | string} chunk
  * @returns {string}
  */
-function chunkToString(chunk) {
+function chunkToString(chunk: Uint8Array | string): string {
   return typeof chunk === "string" ? chunk : core.decode(chunk);
 }
 
@@ -96,7 +96,7 @@ class InnerBody {
   /**
    * @param {ReadableStream<Uint8Array> | { body: Uint8Array | string, consumed: boolean }} stream
    */
-  constructor(stream) {
+  constructor(stream?: any) {
     /** @type {ReadableStream<Uint8Array> | { body: Uint8Array | string, consumed: boolean }} */
     this.streamOrStatic = stream ??
       { body: new Uint8Array(), consumed: false };
@@ -135,7 +135,7 @@ class InnerBody {
         // pull machinery (see `createReadableStream`).
         const stream = createReadableStream(
           noop,
-          (controller) => {
+          (controller: any) => {
             controller.enqueue(chunkToU8(body));
             controller.close();
           },
@@ -199,7 +199,7 @@ class InnerBody {
       readableStreamThrowIfErrored(this.stream);
       return PromisePrototypeCatch(
         readableStreamCollectIntoUint8Array(this.stream),
-        (e) => {
+        (e: any) => {
           if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, e)) {
             // TODO(kt3k): We probably like to pass e as `cause` if BadResource supports it.
             throw new e.constructor(
@@ -215,7 +215,7 @@ class InnerBody {
     }
   }
 
-  cancel(error) {
+  cancel(error?: unknown) {
     if (
       ObjectPrototypeIsPrototypeOf(
         ReadableStreamPrototype,
@@ -228,7 +228,7 @@ class InnerBody {
     }
   }
 
-  error(error) {
+  error(error?: unknown) {
     if (
       ObjectPrototypeIsPrototypeOf(
         ReadableStreamPrototype,
@@ -295,8 +295,15 @@ class InnerBody {
  * @param {symbol} mimeTypeSymbol
  * @returns {void}
  */
-function mixinBody(prototype, bodySymbol, mimeTypeSymbol) {
-  async function consumeBody(object, type) {
+function mixinBody(
+  prototype: any,
+  bodySymbol: symbol,
+  mimeTypeSymbol: symbol,
+) {
+  async function consumeBody(
+    object: any,
+    type: "ArrayBuffer" | "Blob" | "FormData" | "JSON" | "text" | "bytes",
+  ) {
     webidl.assertBranded(object, prototype);
 
     const body = object[bodySymbol] !== null
@@ -316,7 +323,7 @@ function mixinBody(prototype, bodySymbol, mimeTypeSymbol) {
       /**
        * @returns {ReadableStream<Uint8Array> | null}
        */
-      get() {
+      get(this: any): any {
         webidl.assertBranded(this, prototype);
         if (this[bodySymbol] === null) {
           return null;
@@ -332,7 +339,7 @@ function mixinBody(prototype, bodySymbol, mimeTypeSymbol) {
       /**
        * @returns {boolean}
        */
-      get() {
+      get(this: any): boolean {
         webidl.assertBranded(this, prototype);
         try {
           if (this[bodySymbol] !== null) {
@@ -410,7 +417,7 @@ function mixinBody(prototype, bodySymbol, mimeTypeSymbol) {
     textStream: {
       __proto__: null,
       /** @returns {ReadableStream<string>} */
-      value: function textStream() {
+      value: function textStream(this: any): any {
         webidl.assertBranded(this, prototype);
         const inner = this[bodySymbol];
         if (inner !== null && inner.unusable()) {
@@ -439,7 +446,11 @@ function mixinBody(prototype, bodySymbol, mimeTypeSymbol) {
  * @param {"ArrayBuffer" | "Blob" | "FormData" | "JSON" | "text" | "bytes"} type
  * @param {MimeType | null} [mimeType]
  */
-function packageData(bytes, type, mimeType) {
+function packageData(
+  bytes: Uint8Array | string,
+  type: "ArrayBuffer" | "Blob" | "FormData" | "JSON" | "text" | "bytes",
+  mimeType?: any,
+) {
   switch (type) {
     case "ArrayBuffer":
       return TypedArrayPrototypeGetBuffer(chunkToU8(bytes));
@@ -466,8 +477,8 @@ function packageData(bytes, type, mimeType) {
           return formDataFromEntries(
             ArrayPrototypeMap(
               entries,
-              (x) => ({ name: x[0], value: x[1] }),
-            ),
+              (x: any) => ({ name: x[0], value: x[1] }),
+            ) as { name: string; value: string }[],
           );
         }
         throw new TypeError("Body can not be decoded as form data");
@@ -485,7 +496,7 @@ function packageData(bytes, type, mimeType) {
  * @param {BodyInit} object
  * @returns {{body: InnerBody, contentType: string | null}}
  */
-function extractBody(object) {
+function extractBody(object: any) {
   /** @type {ReadableStream<Uint8Array> | { body: Uint8Array | string, consumed: boolean }} */
   let stream;
   let source = null;
@@ -583,7 +594,7 @@ function extractBody(object) {
       const iter = object.open();
       stream = new ReadableStream({
         type: "bytes",
-        async pull(controller) {
+        async pull(controller: any) {
           // deno-lint-ignore deno-internal/prefer-primordials
           const res = await iter.next();
           if (res.done) {
@@ -592,7 +603,7 @@ function extractBody(object) {
             controller.enqueue(res.value);
           }
         },
-        async cancel(reason) {
+        async cancel(reason: unknown) {
           if (iter.return !== undefined) {
             // deno-lint-ignore deno-internal/prefer-primordials
             await iter.return(reason);
@@ -622,7 +633,12 @@ function extractBody(object) {
 webidl.converters["async_sequence<Uint8Array>"] = webidl
   .createAsyncSequenceConverter(webidl.converters.Uint8Array);
 
-webidl.converters["BodyInit_DOMString"] = (V, prefix, context, opts) => {
+webidl.converters["BodyInit_DOMString"] = (
+  V: any,
+  prefix: any,
+  context: any,
+  opts: any,
+) => {
   // Fast path: a plain string is by far the most common shape for Response
   // body and `fetch(url, { body: "..." })`. Skip the union-of-types prototype
   // chain checks and the trailing DOMString conversion (which itself just
