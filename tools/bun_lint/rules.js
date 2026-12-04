@@ -130,7 +130,6 @@ export function describeRules(options) {
  */
 export const ALLOWED_FILE_WIDE_ANY = [
   "ext/web/06_streams.ts",
-  "ext/web/webtransport.ts",
   "ext/webidl/00_webidl.ts",
 ];
 

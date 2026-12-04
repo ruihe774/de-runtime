@@ -70,19 +70,37 @@ interface RegisteredConverters {
   "WebSocketInit or sequence<DOMString> or DOMString": UntypedConverter;
   WebSocketSend: UntypedConverter;
   WebSocketStreamOptions: UntypedConverter;
-  WebTransportCloseInfo: UntypedConverter;
-  WebTransportCongestionControl: UntypedConverter;
-  WebTransportErrorOptions: UntypedConverter;
-  WebTransportErrorSource: UntypedConverter;
-  WebTransportHash: UntypedConverter;
-  WebTransportOptions: UntypedConverter;
-  WebTransportSendGroup: UntypedConverter;
-  WebTransportSendStreamOptions: UntypedConverter;
+  WebTransportCloseInfo: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportCloseInfo
+  >;
+  WebTransportCongestionControl: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportCongestionControl
+  >;
+  WebTransportErrorOptions: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportErrorOptions
+  >;
+  WebTransportErrorSource: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportErrorOptions["source"]
+  >;
+  WebTransportHash: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportHash
+  >;
+  WebTransportOptions: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportOptions
+  >;
+  WebTransportSendGroup: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportSendGroup
+  >;
+  WebTransportSendStreamOptions: import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportSendStreamOptions
+  >;
   WorkerType: UntypedConverter;
   WritableStream: UntypedConverter;
   "async_sequence<Uint8Array>": UntypedConverter;
   "async_sequence<any>": UntypedConverter;
   "sequence<AbortSignal>": UntypedConverter;
   "sequence<BlobPart>": UntypedConverter;
-  "sequence<WebTransportHash>": UntypedConverter;
+  "sequence<WebTransportHash>": import("ext:deno_webidl/00_webidl.js").Converter<
+    import("ext:deno_web/webtransport.js").WebTransportHash[]
+  >;
 }

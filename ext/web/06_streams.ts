@@ -1541,7 +1541,9 @@ function getReadableStreamResourceBacking(stream: ReadableStream) {
   return stream[_resourceBacking];
 }
 
-function transferResourceStreamOwnership(stream: ReadableStream) {
+function transferResourceStreamOwnership(
+  stream: ReadableStream | WritableStream,
+) {
   const backing = stream[_resourceBacking];
   const owner = backing?.owner;
   if (backing == null || owner == null || !owner.active) {

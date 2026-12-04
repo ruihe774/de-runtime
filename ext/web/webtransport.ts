@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- ported from untyped JS: WebIDL-converted values and internal slots are still untyped */
-
 import { core, internals, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
@@ -10,6 +8,13 @@ import {
   webtransportConnect,
   webtransportResetReason,
 } from "ext:deno_net/03_quic.js";
+import type {
+  QuicBidirectionalStream,
+  QuicConn,
+  QuicReceiveStream,
+  QuicSendStream,
+  QuicWebTransportSession,
+} from "ext:deno_net/03_quic.js";
 import { assert } from "ext:deno_web/00_infra.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 import { URLPrototype } from "ext:deno_web/00_url.js";
@@ -17,6 +22,10 @@ import {
   getReadableStreamResourceBacking,
   getWritableStreamResourceBacking,
   ReadableStream,
+  type ReadableStreamBYOBReader,
+  type ReadableStreamDefaultReader,
+  type ReadableByteStreamController,
+  type ReadableStreamDefaultController,
   readableStreamForRid,
   transferResourceStreamOwnership,
   WritableStream,
@@ -63,6 +72,51 @@ const {
   Uint8Array,
 } = primordials;
 const URLPrototypeToString = URLPrototype.toString;
+
+type WebTransportCongestionControl = "default" | "throughput" | "low-latency";
+
+interface WebTransportHash {
+  algorithm: string;
+  value: ArrayBuffer | ArrayBufferView;
+}
+
+interface WebTransportOptions {
+  allowPooling: boolean;
+  requireUnreliable: boolean;
+  serverCertificateHashes?: WebTransportHash[];
+  congestionControl: WebTransportCongestionControl;
+  anticipatedConcurrentIncomingUnidirectionalStreams: number | null;
+  anticipatedConcurrentIncomingBidirectionalStreams: number | null;
+  protocols: string[];
+}
+
+interface WebTransportCloseInfo {
+  closeCode: number;
+  reason: string;
+}
+
+interface WebTransportSendStreamOptions {
+  sendGroup?: WebTransportSendGroup | undefined;
+  sendOrder: number;
+  waitUntilAvailable: boolean;
+}
+
+interface WebTransportErrorOptions {
+  source: "stream" | "session";
+  streamErrorCode: number | null;
+}
+
+// A connection whose HTTP/3 handshake has finished.
+interface WebTransportConnected extends QuicWebTransportSession {
+  conn: QuicConn;
+}
+
+// An established session.
+interface WebTransportSession {
+  conn: QuicConn;
+  sessionId: number | bigint;
+  sessionIdBuf: Uint8Array;
+}
 
 const MAX_PRIORITY = 2_147_483_647;
 const BI_WEBTRANSPORT = 0x41n;
@@ -126,10 +180,11 @@ function decodeVarint(data: Uint8Array): bigint {
   }
 }
 
-async function readVarint(reader: any): Promise<bigint> {
+async function readVarint(reader: ReadableStreamBYOBReader): Promise<bigint> {
   const buf = new ArrayBuffer(8);
-  const { value: b1 } = await reader.read(new Uint8Array(buf, 0, 1));
-  const size = 1 << (b1[0] >> 6);
+  const { value } = await reader.read(new Uint8Array(buf, 0, 1));
+  const b1 = value as Uint8Array;
+  const size = 1 << (b1[0]! >> 6);
   if (size === 1) {
     return decodeVarint(b1);
   }
@@ -137,7 +192,7 @@ async function readVarint(reader: any): Promise<bigint> {
     new Uint8Array(TypedArrayPrototypeGetBuffer(b1), 1, size - 1),
   );
   return decodeVarint(
-    new Uint8Array(TypedArrayPrototypeGetBuffer(bn), 0, size),
+    new Uint8Array(TypedArrayPrototypeGetBuffer(bn as Uint8Array), 0, size),
   );
 }
 
@@ -160,10 +215,10 @@ const illegalConstructorKey = Symbol("illegalConstructorKey");
 
 class WebTransport {
   [webidl.brand] = webidl.brand;
-  #conn: any;
-  #promise: Promise<any>;
+  #conn: QuicConn | undefined;
+  #promise: Promise<WebTransportSession>;
   #ready: Promise<undefined>;
-  #closed = PromiseWithResolvers<any>();
+  #closed = PromiseWithResolvers<unknown>();
   // Resources that must stay reachable for the lifetime of the session
   // (the settings streams, the CONNECT stream and, if the endpoint opens them,
   // the qpack streams), so they are not closed, even though we never use them.
@@ -174,30 +229,29 @@ class WebTransport {
   #congestionControl = "default";
   #anticipatedConcurrentIncomingBidirectionalStreams: number | null = null;
   #anticipatedConcurrentIncomingUnidirectionalStreams: number | null = null;
-  #incomingBidirectionalStreams: ReadableStream | undefined;
-  #incomingUnidirectionalStreams: ReadableStream | undefined;
+  #incomingBidirectionalStreams:
+    ReadableStream<WebTransportBidirectionalStream> | undefined;
+  #incomingUnidirectionalStreams:
+    ReadableStream<WebTransportReceiveStream> | undefined;
   #datagrams: WebTransportDatagramDuplexStream;
 
-  constructor(url: any, options?: any) {
-    let promise: Promise<any>;
+  constructor(url: unknown, rawOptions?: unknown) {
+    let connected: Promise<WebTransportConnected>;
 
     if (url === illegalConstructorKey) {
-      promise = PromiseResolve(options);
+      connected = PromiseResolve(rawOptions as WebTransportConnected);
     } else {
       const prefix = "Failed to construct 'WebTransport'";
       webidl.requiredArguments(arguments.length, 1, prefix);
-      url = webidl.converters.USVString(url, prefix, "Argument 1");
-      options = webidl.converters.WebTransportOptions(
-        options,
-        prefix,
-        "Argument 2",
-      );
+      const urlString = webidl.converters.USVString(url, prefix, "Argument 1");
+      const options: WebTransportOptions =
+        webidl.converters.WebTransportOptions(rawOptions, prefix, "Argument 2");
 
       let parsedURL;
       try {
-        parsedURL = new URL(url, getLocationHref());
-      } catch (e: any) {
-        throw new DOMException(e.message, "SyntaxError");
+        parsedURL = new URL(urlString, getLocationHref());
+      } catch (e) {
+        throw new DOMException((e as Error).message, "SyntaxError");
       }
 
       switch (options.congestionControl) {
@@ -215,7 +269,7 @@ class WebTransport {
       this.#anticipatedConcurrentIncomingUnidirectionalStreams =
         options.anticipatedConcurrentIncomingUnidirectionalStreams;
 
-      promise = PromisePrototypeThen(
+      connected = PromisePrototypeThen(
         connectQuic({
           hostname: parsedURL.hostname,
           port: Number(parsedURL.port) || 443,
@@ -224,13 +278,12 @@ class WebTransport {
           congestionControl: options.congestionControl,
           alpnProtocols: ["h3"],
           serverCertificateHashes: options.serverCertificateHashes,
-        }),
-        async (conn: any) => {
-          const { connect, settingsTx, settingsRx } =
-            (await webtransportConnect(
-              conn,
-              FunctionPrototypeCall(URLPrototypeToString, parsedURL),
-            )) as any;
+        }) as Promise<QuicConn>,
+        async (conn: QuicConn) => {
+          const { connect, settingsTx, settingsRx } = await webtransportConnect(
+            conn,
+            FunctionPrototypeCall(URLPrototypeToString, parsedURL),
+          );
 
           return {
             conn,
@@ -239,14 +292,14 @@ class WebTransport {
             settingsRx,
           };
         },
-      );
+      ) as Promise<WebTransportConnected>;
     }
 
-    PromisePrototypeCatch(promise, () => this.#closed.resolve(undefined));
+    PromisePrototypeCatch(connected, () => this.#closed.resolve(undefined));
 
-    promise = PromisePrototypeThen(
-      promise,
-      ({ conn, connect, settingsTx, settingsRx }: any) => {
+    const promise: Promise<WebTransportSession> = PromisePrototypeThen(
+      connected,
+      ({ conn, connect, settingsTx, settingsRx }: WebTransportConnected) => {
         this.#conn = conn;
         this.#closed.resolve(conn.closed);
 
@@ -261,7 +314,7 @@ class WebTransport {
 
         return { conn, sessionId, sessionIdBuf };
       },
-    );
+    ) as Promise<WebTransportSession>;
 
     this.#promise = promise;
     this.#datagrams = new WebTransportDatagramDuplexStream(
@@ -271,8 +324,8 @@ class WebTransport {
     this.#ready = PromisePrototypeThen(
       promise,
       () => undefined,
-      (e: any) => {
-        throw new WebTransportError(e.message);
+      (e: unknown) => {
+        throw new WebTransportError((e as Error).message);
       },
     ) as Promise<undefined>;
   }
@@ -324,13 +377,14 @@ class WebTransport {
     return this.#closed.promise;
   }
 
-  close(closeInfo?: any) {
+  close(rawCloseInfo?: unknown) {
     webidl.assertBranded(this, WebTransportPrototype);
-    closeInfo = webidl.converters.WebTransportCloseInfo(
-      closeInfo,
-      "Failed to execute 'close' on 'WebTransport'",
-      "Argument 1",
-    );
+    const closeInfo: WebTransportCloseInfo =
+      webidl.converters.WebTransportCloseInfo(
+        rawCloseInfo,
+        "Failed to execute 'close' on 'WebTransport'",
+        "Argument 1",
+      );
     if (!this.#conn) {
       throw new WebTransportError("WebTransport is not connected", {
         source: "session",
@@ -347,13 +401,14 @@ class WebTransport {
     return this.#datagrams;
   }
 
-  async createBidirectionalStream(options?: any) {
+  async createBidirectionalStream(rawOptions?: unknown) {
     webidl.assertBranded(this, WebTransportPrototype);
-    options = webidl.converters.WebTransportSendStreamOptions(
-      options,
-      "Failed to execute 'createBidirectionalStream' on 'WebTransport'",
-      "Argument 1",
-    );
+    const options: WebTransportSendStreamOptions =
+      webidl.converters.WebTransportSendStreamOptions(
+        rawOptions,
+        "Failed to execute 'createBidirectionalStream' on 'WebTransport'",
+        "Argument 1",
+      );
 
     const { conn } = await this.#promise;
     const bidi = await conn.createBidirectionalStream({
@@ -380,21 +435,28 @@ class WebTransport {
   get incomingBidirectionalStreams() {
     webidl.assertBranded(this, WebTransportPrototype);
     if (!this.#incomingBidirectionalStreams) {
-      const readerPromise: Promise<any> = PromisePrototypeThen(
+      const readerPromise = PromisePrototypeThen(
         this.#promise,
-        ({ conn, sessionId }: any) => ({
+        ({ conn, sessionId }: WebTransportSession) => ({
           sessionId,
           reader: conn.incomingBidirectionalStreams.getReader(),
         }),
-      );
+      ) as Promise<{
+        sessionId: number | bigint;
+        reader: ReadableStreamDefaultReader<QuicBidirectionalStream>;
+      }>;
       this.#incomingBidirectionalStreams = new ReadableStream({
-        pull: async (controller: any) => {
+        pull: async (
+          controller: ReadableStreamDefaultController<WebTransportBidirectionalStream>,
+        ) => {
           const { sessionId, reader } = await readerPromise;
           const { value: bidi, done } = await reader.read();
           if (done) {
             controller.close();
           } else {
-            const reader = bidi.readable.getReader({ mode: "byob" });
+            const reader = bidi.readable.getReader({
+              mode: "byob",
+            }) as ReadableStreamBYOBReader;
             try {
               const type = await readVarint(reader);
               if (type !== BI_WEBTRANSPORT) return;
@@ -416,13 +478,14 @@ class WebTransport {
     return this.#incomingBidirectionalStreams;
   }
 
-  async createUnidirectionalStream(options?: any) {
+  async createUnidirectionalStream(rawOptions?: unknown) {
     webidl.assertBranded(this, WebTransportPrototype);
-    options = webidl.converters.WebTransportSendStreamOptions(
-      options,
-      "Failed to execute 'createUnidirectionalStream' on 'WebTransport'",
-      "Argument 1",
-    );
+    const options: WebTransportSendStreamOptions =
+      webidl.converters.WebTransportSendStreamOptions(
+        rawOptions,
+        "Failed to execute 'createUnidirectionalStream' on 'WebTransport'",
+        "Argument 1",
+      );
 
     const { conn } = await this.#promise;
     const stream = await conn.createUnidirectionalStream({
@@ -447,21 +510,28 @@ class WebTransport {
     webidl.assertBranded(this, WebTransportPrototype);
 
     if (!this.#incomingUnidirectionalStreams) {
-      const readerPromise: Promise<any> = PromisePrototypeThen(
+      const readerPromise = PromisePrototypeThen(
         this.#promise,
-        ({ conn, sessionId }: any) => ({
+        ({ conn, sessionId }: WebTransportSession) => ({
           sessionId,
           reader: conn.incomingUnidirectionalStreams.getReader(),
         }),
-      );
+      ) as Promise<{
+        sessionId: number | bigint;
+        reader: ReadableStreamDefaultReader<QuicReceiveStream>;
+      }>;
       this.#incomingUnidirectionalStreams = new ReadableStream({
-        pull: async (controller: any) => {
+        pull: async (
+          controller: ReadableStreamDefaultController<WebTransportReceiveStream>,
+        ) => {
           const { reader, sessionId } = await readerPromise;
           const { value: stream, done } = await reader.read();
           if (done) {
             controller.close();
           } else {
-            const reader = stream.getReader({ mode: "byob" });
+            const reader = stream.getReader({
+              mode: "byob",
+            }) as ReadableStreamBYOBReader;
             try {
               const type = await readVarint(reader);
               switch (type) {
@@ -505,21 +575,20 @@ class WebTransport {
 webidl.configureInterface(WebTransport);
 const WebTransportPrototype = WebTransport.prototype;
 
-async function upgradeWebTransport(conn: any) {
-  const { url, connect, settingsTx, settingsRx } = (await webtransportAccept(
-    conn,
-  )) as any;
+async function upgradeWebTransport(conn: QuicConn) {
+  const { url, connect, settingsTx, settingsRx } =
+    await webtransportAccept(conn);
   const wt = new WebTransport(illegalConstructorKey, {
     conn,
     connect,
     settingsTx,
     settingsRx,
   });
-  (wt as any).url = url;
+  (wt as WebTransport & { url: string }).url = url;
   return wt;
 }
 
-function readableStream(stream: any): any {
+function readableStream(stream: QuicReceiveStream): WebTransportReceiveStream {
   const backing = getReadableStreamResourceBacking(stream)!;
   const onClose = transferResourceStreamOwnership(stream);
   try {
@@ -533,7 +602,7 @@ function readableStream(stream: any): any {
         ),
       undefined,
       onClose,
-    );
+    ) as WebTransportReceiveStream;
   } catch (error) {
     core.tryClose(backing.rid);
     onClose?.();
@@ -541,7 +610,7 @@ function readableStream(stream: any): any {
   }
 }
 
-function writableStream(stream: any): any {
+function writableStream(stream: QuicSendStream): WebTransportSendStream {
   const backing = getWritableStreamResourceBacking(stream)!;
   const onClose = transferResourceStreamOwnership(stream);
   const options = {
@@ -554,10 +623,10 @@ function writableStream(stream: any): any {
         writer.releaseLock();
       }
     },
-    onAbort: async (reason: any) => {
+    onAbort: async (reason: unknown) => {
       let code: number | bigint = 0n;
       try {
-        code = getWebTransportErrorCode(reason) ?? 0n;
+        code = getWebTransportErrorCode(reason as WebTransportError) ?? 0n;
       } catch {
         // Non-WebTransportError reasons map to zero.
       }
@@ -581,7 +650,7 @@ function writableStream(stream: any): any {
           ArrayPrototypeConcat(args, [illegalConstructorKey, stream]),
         ),
       options,
-    );
+    ) as WebTransportSendStream;
   } catch (error) {
     core.tryClose(backing.rid);
     onClose?.();
@@ -591,11 +660,11 @@ function writableStream(stream: any): any {
 
 class WebTransportBidirectionalStream {
   [webidl.brand] = webidl.brand;
-  #inner: any;
-  #readable: any;
-  #writable: any;
+  #inner: QuicBidirectionalStream;
+  #readable: WebTransportReceiveStream | undefined;
+  #writable: WebTransportSendStream | undefined;
 
-  constructor(key: unknown, inner: any) {
+  constructor(key: unknown, inner: QuicBidirectionalStream) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -624,10 +693,14 @@ const WebTransportBidirectionalStreamPrototype =
 
 class WebTransportSendStream extends WritableStream {
   override [webidl.brand]: typeof webidl.brand = webidl.brand;
-  #inner: any;
+  #inner: QuicSendStream;
   #sendGroup: WebTransportSendGroup | null = null;
 
-  constructor(brand: any, key: unknown, inner: any) {
+  constructor(
+    brand: ConstructorParameters<typeof WritableStream>[0],
+    key: unknown,
+    inner: QuicSendStream,
+  ) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -640,13 +713,12 @@ class WebTransportSendStream extends WritableStream {
     return this.#sendGroup;
   }
 
-  set sendGroup(value: any) {
+  set sendGroup(value: unknown) {
     webidl.assertBranded(this, WebTransportSendStreamPrototype);
-    value = webidl.converters.WebTransportSendGroup(
+    this.#sendGroup = webidl.converters.WebTransportSendGroup(
       value,
       "Failed to execute 'sendGroup' on 'WebTransportSendStream'",
     );
-    this.#sendGroup = value;
   }
 
   get sendOrder() {
@@ -682,9 +754,13 @@ const WebTransportSendStreamPrototype = WebTransportSendStream.prototype;
 
 class WebTransportReceiveStream extends ReadableStream {
   override [webidl.brand]: typeof webidl.brand = webidl.brand;
-  #inner: any;
+  #inner: QuicReceiveStream;
 
-  constructor(brand: any, key: unknown, inner: any) {
+  constructor(
+    brand: ConstructorParameters<typeof ReadableStream>[0],
+    key: unknown,
+    inner: QuicReceiveStream,
+  ) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -712,11 +788,11 @@ webidl.configureInterface(WebTransportWriter);
 
 class WebTransportDatagramDuplexStream {
   [webidl.brand] = webidl.brand;
-  #promise: Promise<any>;
-  #conn: any;
+  #promise: Promise<WebTransportSession>;
+  #conn: QuicConn | undefined;
   #sessionIdBuf: Uint8Array | undefined;
-  #readable: ReadableStream | undefined;
-  #readableController: any;
+  #readable: ReadableStream<Uint8Array> | undefined;
+  #readableController: ReadableByteStreamController | undefined;
   #writable: WritableStream | undefined;
   #incomingMaxAge: number | null = Infinity;
   #outgoingMaxAge: number | null = Infinity;
@@ -734,7 +810,7 @@ class WebTransportDatagramDuplexStream {
   }[] = [];
   #sending = false;
 
-  constructor(key: unknown, promise: Promise<any>) {
+  constructor(key: unknown, promise: Promise<WebTransportSession>) {
     if (key !== illegalConstructorKey) {
       webidl.illegalConstructor();
     }
@@ -742,7 +818,7 @@ class WebTransportDatagramDuplexStream {
     this.#promise = promise;
     PromisePrototypeThen(
       promise,
-      ({ conn, sessionIdBuf }: any) => {
+      ({ conn, sessionIdBuf }: WebTransportSession) => {
         this.#conn = conn;
         this.#sessionIdBuf = sessionIdBuf;
       },
@@ -753,8 +829,8 @@ class WebTransportDatagramDuplexStream {
   }
 
   async #receiveDatagrams() {
-    let conn;
-    let sessionIdBuf;
+    let conn: QuicConn;
+    let sessionIdBuf: Uint8Array;
     try {
       ({ conn, sessionIdBuf } = await this.#promise);
     } catch {
@@ -764,7 +840,7 @@ class WebTransportDatagramDuplexStream {
       const queue = this.#incomingDatagramsQueue;
       const duration = this.#incomingMaxAge ?? Infinity;
 
-      let datagram;
+      let datagram: Uint8Array;
       try {
         datagram = await conn.readDatagram();
       } catch {
@@ -796,7 +872,7 @@ class WebTransportDatagramDuplexStream {
         const { datagram } = ArrayPrototypeShift(queue);
         const promise = this.#incomingDatagramsPullPromise;
         this.#incomingDatagramsPullPromise = null;
-        this.#readableController.enqueue(datagram);
+        this.#readableController!.enqueue(datagram);
         promise.resolve(undefined);
       }
     }
@@ -807,8 +883,8 @@ class WebTransportDatagramDuplexStream {
     this.#sending = true;
 
     const queue = this.#outgoingDatagramsQueue;
-    let conn;
-    let sessionIdBuf;
+    let conn: QuicConn;
+    let sessionIdBuf: Uint8Array;
     try {
       ({ conn, sessionIdBuf } = await this.#promise);
     } catch (error) {
@@ -849,13 +925,13 @@ class WebTransportDatagramDuplexStream {
     return this.#incomingMaxAge;
   }
 
-  set incomingMaxAge(value: any) {
+  set incomingMaxAge(rawValue: unknown) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
-    value = webidl.converters["unrestricted double?"](
-      value,
+    let value = webidl.converters["unrestricted double?"](
+      rawValue,
       "Failed to execute 'incomingMaxAge' on 'WebTransportDatagramDuplexStream'",
     );
-    if (value < 0 || NumberIsNaN(value)) {
+    if (value !== null && (value < 0 || NumberIsNaN(value))) {
       throw new RangeError("incomingMaxAge cannot be negative");
     }
     if (value === 0) value = null;
@@ -867,13 +943,13 @@ class WebTransportDatagramDuplexStream {
     return this.#outgoingMaxAge;
   }
 
-  set outgoingMaxAge(value: any) {
+  set outgoingMaxAge(rawValue: unknown) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
-    value = webidl.converters["unrestricted double?"](
-      value,
+    let value = webidl.converters["unrestricted double?"](
+      rawValue,
       "Failed to execute 'outgoingMaxAge' on 'WebTransportDatagramDuplexStream'",
     );
-    if (value < 0 || NumberIsNaN(value)) {
+    if (value !== null && (value < 0 || NumberIsNaN(value))) {
       throw new RangeError("outgoingMaxAge cannot be negative");
     }
     if (value === 0) value = null;
@@ -885,10 +961,10 @@ class WebTransportDatagramDuplexStream {
     return this.#incomingHighWaterMark;
   }
 
-  set incomingHighWaterMark(value: any) {
+  set incomingHighWaterMark(rawValue: unknown) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
-    value = webidl.converters["unrestricted double"](
-      value,
+    let value = webidl.converters["unrestricted double"](
+      rawValue,
       "Failed to execute 'incomingHighWaterMark' on 'WebTransportDatagramDuplexStream'",
     );
     if (value < 0 || NumberIsNaN(value)) {
@@ -903,10 +979,10 @@ class WebTransportDatagramDuplexStream {
     return this.#outgoingHighWaterMark;
   }
 
-  set outgoingHighWaterMark(value: any) {
+  set outgoingHighWaterMark(rawValue: unknown) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
-    value = webidl.converters["unrestricted double"](
-      value,
+    let value = webidl.converters["unrestricted double"](
+      rawValue,
       "Failed to execute 'outgoingHighWaterMark' on 'WebTransportDatagramDuplexStream'",
     );
     if (value < 0 || NumberIsNaN(value)) {
@@ -930,7 +1006,7 @@ class WebTransportDatagramDuplexStream {
       this.#readable = new ReadableStream(
         {
           type: "bytes",
-          start: (controller: any) => {
+          start: (controller: ReadableByteStreamController) => {
             PromisePrototypeThen(
               PromisePrototypeThen(this.#promise, ({ conn }) => conn.closed),
               () => {
@@ -950,7 +1026,7 @@ class WebTransportDatagramDuplexStream {
             );
             this.#readableController = controller;
           },
-          pull: (controller: any) => {
+          pull: (controller: ReadableByteStreamController) => {
             assert(this.#incomingDatagramsPullPromise === null);
             const queue = this.#incomingDatagramsQueue;
             if (queue.length === 0) {
@@ -959,7 +1035,7 @@ class WebTransportDatagramDuplexStream {
             }
             const { datagram } = ArrayPrototypeShift(queue);
             if (controller.byobRequest) {
-              const view = controller.byobRequest.view;
+              const view = controller.byobRequest.view as Uint8Array;
               if (
                 ObjectPrototypeIsPrototypeOf(DataViewPrototype, view) ||
                 TypedArrayPrototypeGetLength(view) < datagram.length
@@ -968,7 +1044,9 @@ class WebTransportDatagramDuplexStream {
                   new RangeError("BYOB view is not large enough for datagram"),
                 );
               }
-              if (view.constructor.BYTES_PER_ELEMENT !== 1) {
+              if (
+                (view.constructor as typeof Uint8Array).BYTES_PER_ELEMENT !== 1
+              ) {
                 return PromiseReject(
                   new TypeError("BYOB view must be Uint8Array"),
                 );
@@ -991,7 +1069,8 @@ class WebTransportDatagramDuplexStream {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     if (!this.#writable) {
       this.#writable = new WritableStream({
-        write: (data: any) => {
+        write: (chunk: unknown) => {
+          const data = chunk as Uint8Array;
           if (!(
             ObjectPrototypeIsPrototypeOf(ArrayBufferPrototype, data) ||
             ArrayBufferIsView(data)
@@ -1054,15 +1133,13 @@ class WebTransportError extends DOMException {
   #source: string;
   #streamErrorCode: number | null;
 
-  constructor(message = "", init: any = undefined) {
+  constructor(message = "", rawInit: unknown = undefined) {
     super(message, "WebTransportError");
     this[webidl.brand] = webidl.brand;
 
-    init = webidl.converters["WebTransportErrorOptions"](
-      init,
-      "Failed to construct 'WebTransportError'",
-      "Argument 2",
-    );
+    const init: WebTransportErrorOptions = webidl.converters[
+      "WebTransportErrorOptions"
+    ](rawInit, "Failed to construct 'WebTransportError'", "Argument 2");
 
     this.#source = init.source;
     this.#streamErrorCode = init.streamErrorCode;
@@ -1211,6 +1288,14 @@ webidl.converters.WebTransportErrorOptions = webidl.createDictionaryConverter(
 // For the smoke tests (tests/smoke/webtransport_varint.ts).
 internals.webTransportVarint = { encodeVarint, decodeVarint };
 
+export type {
+  WebTransportCloseInfo,
+  WebTransportCongestionControl,
+  WebTransportErrorOptions,
+  WebTransportHash,
+  WebTransportOptions,
+  WebTransportSendStreamOptions,
+};
 export {
   upgradeWebTransport,
   WebTransport,

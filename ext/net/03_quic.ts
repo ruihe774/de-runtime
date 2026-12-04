@@ -308,8 +308,20 @@ class QuicIncoming {
   }
 }
 
-let webtransportConnect: (conn: QuicConn, url: string) => Promise<unknown>;
-let webtransportAccept: (conn: QuicConn) => Promise<unknown>;
+// The streams of a WebTransport session's HTTP/3 handshake.
+interface QuicWebTransportSession {
+  connect: QuicBidirectionalStream;
+  settingsTx: QuicSendStream;
+  settingsRx: QuicReceiveStream;
+}
+
+let webtransportConnect: (
+  conn: QuicConn,
+  url: string,
+) => Promise<QuicWebTransportSession>;
+let webtransportAccept: (
+  conn: QuicConn,
+) => Promise<QuicWebTransportSession & { url: string }>;
 let getQuicStreamResourceCount: (conn: QuicConn) => number;
 
 class QuicConn {
@@ -529,7 +541,7 @@ function readableStream(rid: number, resources: QuicStreamResourceTracker) {
       (...args: unknown[]) => ReflectConstruct(QuicReceiveStream, args),
       undefined,
       onClose,
-    );
+    ) as QuicReceiveStream;
   } catch (error) {
     resources.release(rid);
     throw error;
@@ -554,7 +566,7 @@ function writableStream(rid: number, resources: QuicStreamResourceTracker) {
             webtransportResetCodes.has(reason),
           ),
       },
-    );
+    ) as QuicSendStream;
   } catch (error) {
     resources.release(rid);
     throw error;
@@ -562,8 +574,8 @@ function writableStream(rid: number, resources: QuicStreamResourceTracker) {
 }
 
 class QuicBidirectionalStream {
-  #readable: ReadableStream;
-  #writable: WritableStream;
+  #readable: QuicReceiveStream;
+  #writable: QuicSendStream;
 
   constructor(
     txRid: number,
@@ -661,6 +673,7 @@ function connectQuic(options: QuicConnectOptions) {
 
 internals.getQuicStreamResourceCount = getQuicStreamResourceCount;
 
+export type { QuicWebTransportSession };
 export {
   connectQuic,
   QuicBidirectionalStream,
