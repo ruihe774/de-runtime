@@ -156,7 +156,7 @@ class SampledLRUCache<K, V> {
       if (MathRandom() < this.#sampleRate) {
         // if the map is at capacity, delete the oldest (first) element
         if (this.#map.size > this.#capacity) {
-          // eslint-disable-next-line deno-internal/prefer-primordials -- known gap: Map iterator next() on an internal Map; not yet replaced with a SafeMap iteration
+          // eslint-disable-next-line deno-internal/prefer-primordials -- #map is a SafeMap, whose keys() iterator is already safe; the rule cannot see the type
           this.#map.delete(this.#map.keys().next().value as K);
         }
         // insert the new value
