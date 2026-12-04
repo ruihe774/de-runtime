@@ -10,5 +10,5 @@ const unsupported = () => {
 
 export const connect = unsupported;
 export const constants = new Proxy({}, { get: unsupported });
-// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type IncomingHttpHeaders = any;

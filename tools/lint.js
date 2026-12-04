@@ -1,12 +1,17 @@
 #!/usr/bin/env -S deno run --allow-all --no-config
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// JS/TS lint for the repository, run with a plain `deno` (not de-runtime).
-// Rust is linted by `cargo clippy` (see CLAUDE.md), not here.
+// JS/TS lint for the repository: `bun lint`, spawned from a plain `deno` (not de-runtime) that
+// only picks the files. Rust is linted by `cargo clippy` (see CLAUDE.md), not here.
+// The rules are the Deno ones this repo used (see tools/bun_lint/rules.js).
 
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 
 import { getSources, ROOT_PATH } from "./util.js";
+import { bunConfig } from "./bun_lint/rules.js";
+
+const PLUGIN_PATH = new URL("./bun_lint/prefer_primordials.ts", import.meta.url)
+  .pathname;
 
 const promises = [lintJS(), lintBootstraps()];
 
@@ -18,28 +23,10 @@ for (const result of results) {
   }
 }
 
-async function lintJS() {
-  const configPath = await Deno.makeTempFile({ suffix: ".json" });
-  try {
-    await Deno.writeTextFile(
-      configPath,
-      JSON.stringify({
-        lint: {
-          rules: {
-            tags: ["recommended"],
-            include: [
-              "ban-untagged-todo",
-              "camelcase",
-              "no-console",
-              "guard-for-in",
-            ],
-            exclude: ["no-invalid-triple-slash-reference"],
-          },
-        },
-      }),
-    );
-
-    const sourceFiles = await getSources(ROOT_PATH, [
+function lintJS() {
+  return lint("bun lint", {
+    bootstrap: false,
+    patterns: [
       "*.js",
       "*.ts",
       ":!:cli/tsc/**",
@@ -55,107 +42,63 @@ async function lintJS() {
       ":!:tests/util/deno_dom/**",
       ":!:tests/wpt/runner/**",
       ":!:tests/wpt/suite/**",
-    ]);
-
-    if (!sourceFiles.length) {
-      return;
-    }
-
-    const chunks = splitToChunks(
-      sourceFiles,
-      `${Deno.execPath()} lint --config=`.length + configPath.length,
-    );
-    const pending = [];
-    for (const chunk of chunks) {
-      const cmd = new Deno.Command(Deno.execPath(), {
-        cwd: ROOT_PATH,
-        args: ["lint", "--config=" + configPath, ...chunk],
-        // capture to not conflict with clippy output
-        stderr: "piped",
-      });
-      pending.push(
-        cmd.output().then(({ stderr, code }) => {
-          if (code > 0) {
-            const decoder = new TextDecoder();
-            console.log("\n------ deno lint ------");
-            console.log(decoder.decode(stderr));
-            throw new Error("deno lint failed");
-          }
-        }),
-      );
-    }
-    const results = await Promise.allSettled(pending);
-    for (const result of results) {
-      if (result.status === "rejected") {
-        throw new Error(result.reason);
-      }
-    }
-  } finally {
-    await Deno.remove(configPath);
-  }
+    ],
+  });
 }
 
 // Bootstrap files need a separate lint run because prefer-primordials applies
-// only to them. Implemented as an internal Deno lint plugin (not the public
-// deno_lint rule) — see tools/lint_plugins/prefer_primordials.ts.
-async function lintBootstraps() {
-  const pluginPath = import.meta
-    .resolve("./lint_plugins/prefer_primordials.ts");
-
-  // Create a temp deno.json config that only enables our plugin.
-  const configPath = await Deno.makeTempFile({ suffix: ".json" });
-  try {
-    await Deno.writeTextFile(
-      configPath,
-      JSON.stringify({
-        lint: {
-          plugins: [pluginPath],
-          rules: {
-            tags: ["recommended"],
-            include: [
-              "ban-untagged-todo",
-              "camelcase",
-              "no-console",
-              "guard-for-in",
-            ],
-            exclude: ["no-invalid-triple-slash-reference"],
-          },
-        },
-      }),
-    );
-
-    const sourceFiles = await getSources(ROOT_PATH, [
+// only to them. It is an internal ESLint plugin (not a public rule), see
+// tools/bun_lint/prefer_primordials.ts.
+function lintBootstraps() {
+  return lint("bun lint bootstraps", {
+    bootstrap: true,
+    patterns: [
       "runtime/**/*.js",
       "runtime/**/*.ts",
       "ext/**/*.js",
       "ext/**/*.ts",
       ":!:ext/**/*.d.ts",
       ":!:runtime/cpu_profiler/flamegraph.js",
-    ]);
+    ],
+  });
+}
 
-    if (!sourceFiles.length) {
-      return;
-    }
+async function lint(name, { bootstrap, patterns }) {
+  const sourceFiles = await getSources(ROOT_PATH, patterns);
+  if (!sourceFiles.length) {
+    return;
+  }
 
-    const chunks = splitToChunks(
-      sourceFiles,
-      `${Deno.execPath()} lint --config=`.length + configPath.length,
+  const configPath = await Deno.makeTempFile({ suffix: ".json" });
+  try {
+    await Deno.writeTextFile(
+      configPath,
+      JSON.stringify(bunConfig({ bootstrap, pluginPath: PLUGIN_PATH })),
     );
+    const args = [
+      "lint",
+      "--no-config-lookup",
+      "--no-script",
+      "--max-warnings=0",
+      "--config=" + configPath,
+    ];
+    const chunks = splitToChunks(sourceFiles, `bun ${args.join(" ")}`.length);
     const pending = [];
     for (const chunk of chunks) {
-      const cmd = new Deno.Command(Deno.execPath(), {
+      const cmd = new Deno.Command("bun", {
         cwd: ROOT_PATH,
-        args: ["lint", "--config=" + configPath, ...chunk],
+        args: [...args, ...chunk],
         // capture to not conflict with clippy output
+        stdout: "piped",
         stderr: "piped",
       });
       pending.push(
-        cmd.output().then(({ stderr, code }) => {
+        cmd.output().then(({ stdout, stderr, code }) => {
           if (code > 0) {
             const decoder = new TextDecoder();
-            console.log("\n------ deno lint bootstraps ------");
-            console.log(decoder.decode(stderr));
-            throw new Error("deno lint bootstraps failed");
+            console.log(`\n------ ${name} ------`);
+            console.log(decoder.decode(stdout) + decoder.decode(stderr));
+            throw new Error(`${name} failed`);
           }
         }),
       );

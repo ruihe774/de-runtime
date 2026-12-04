@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Prints what the runtime flags changed; see run.sh.
 console.log(
   String(globalThis.location?.href),

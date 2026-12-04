@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { core, primordials } from "ext:core/mod.js";
 import { op_utf8_to_byte_string } from "ext:core/ops";
@@ -304,7 +304,7 @@ class EventSource extends EventTarget {
     let lastEventId = this.#lastEventId;
 
     try {
-      for await (// deno-lint-ignore deno-internal/prefer-primordials
+      for await (// eslint-disable-next-line deno-internal/prefer-primordials
       const chunk of res.body.stream
         .pipeThrough(new TextDecoderStream())
         .pipeThrough(new TextLineStream({ allowCR: true }))) {

@@ -37,7 +37,7 @@ function emit(event: Record<string, unknown>) {
   }
 }
 
-// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Fn = (...args: any[]) => unknown;
 
 interface TestDef {
@@ -55,7 +55,7 @@ interface TestDef {
 // Deno.test overloads: (def) | (name, fn) | (name, options, fn) |
 // (options, fn) | (fn).
 function parseArgs(
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   args: any[],
   extra: Partial<TestDef> = {},
 ): TestDef {
@@ -82,7 +82,7 @@ function parseArgs(
 
 // ---- permissions -----------------------------------------------------------
 
-// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ops = (Deno as any)[(Deno as any).internal]?.core?.ops;
 const canPledge = typeof ops?.op_pledge_test_permissions === "function";
 let warnedNoPledge = false;
@@ -100,9 +100,9 @@ function serializePermissions(permissions: unknown): unknown {
   if (typeof permissions !== "object" || permissions === null) {
     return permissions;
   }
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const input = permissions as any;
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const out: any = { __proto__: null };
   for (const key of ["read", "write", "run", "ffi", "import"]) {
     out[key] = Array.isArray(input[key])
@@ -145,7 +145,7 @@ async function withExitSanitizer<T>(
   sanitizeExit: boolean,
   fn: () => Promise<T>,
 ): Promise<T> {
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ns = Deno as any;
   ns.exit = (code?: number) => {
     if (!sanitizeExit) {
@@ -188,13 +188,13 @@ test.only = (...args: unknown[]) => {
   tests.push(parseArgs(args, { only: true }));
 };
 for (const kind of Object.keys(hooks) as (keyof typeof hooks)[]) {
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (test as any)[kind] = (fn: Fn) => hooks[kind].push(fn);
 }
 // Sanitizers are not enforced, so there is nothing to configure.
-// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 (test as any).sanitizer = () => {};
-// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 (Deno as any).test = test;
 
 // ---- running ---------------------------------------------------------------
@@ -218,7 +218,7 @@ class TestContext {
     return this.#pending;
   }
 
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async step(...args: any[]): Promise<boolean> {
     const def = parseArgs(args);
     const child = new TestContext(def.name, this.origin, this);

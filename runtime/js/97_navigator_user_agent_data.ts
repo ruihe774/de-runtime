@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 // Implements the `NavigatorUAData` interface (the User-Agent Client Hints API)
 // exposed via `navigator.userAgentData`. This is shared between the window and

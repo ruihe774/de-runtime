@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 import bytes from "./hello.js" with { type: "bytes" };
 console.log(
   bytes instanceof Uint8Array,

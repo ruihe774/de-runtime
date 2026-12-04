@@ -1,6 +1,14 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// Internal-only: used by tools/lint.js on runtime/ and ext/ bootstrap code.
+// Internal-only: ESLint-API port of tools/lint_plugins/prefer_primordials.ts, loaded by
+// `bun lint` (see tools/bun_lint/) for runtime/ and ext/ bootstrap code.
+//
+// Differences from the Deno plugin: the plugin shape is `{ meta: { name }, rules }`, ESLint
+// reports have no `hint` (it is appended to the message), and nodes are plain ESTree objects
+// (not lazy proxies), so `walkChildren` can use Object.keys.
+
+// Bun ships no ESLint typings; this file is not part of any tsconfig.
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 const GLOBAL_TARGETS = new Set([
   "isFinite",
@@ -285,26 +293,38 @@ export const HINT = {
   In: "Instead use either `ObjectHasOwn` or `ReflectHas` from the `primordials` object",
 } as const;
 
-type Node = Deno.lint.Node;
-type Identifier = Deno.lint.Identifier;
-type ObjectExpression = Deno.lint.ObjectExpression;
+// Loose ESTree aliases.
+type LintNode = any;
+type LintIdentifier = any;
+type LintObjectExpression = any;
+type LintParameter = any;
+type LintProgram = any;
+type LintStaticBlock = any;
+type LintLiteral = any;
+type LintMemberExpression = any;
+type LintRuleContext = any;
+type LintNewExpression = any;
+type LintCallExpression = any;
+type LintAssignmentExpression = any;
+type LintRange = [number, number];
+
+type Node = LintNode;
+type Identifier = LintIdentifier;
+type ObjectExpression = LintObjectExpression;
 
 interface Scope {
   parent: Scope | null;
   bindings: Set<string>;
   consts: Map<string, Node>;
-  range: Deno.lint.Range;
+  range: LintRange;
   children: Scope[];
 }
 
-function rangeContains(
-  outer: Deno.lint.Range,
-  inner: Deno.lint.Range,
-): boolean {
+function rangeContains(outer: LintRange, inner: LintRange): boolean {
   return outer[0] <= inner[0] && inner[1] <= outer[1];
 }
 
-function posInRange(range: Deno.lint.Range, pos: number): boolean {
+function posInRange(range: LintRange, pos: number): boolean {
   return range[0] <= pos && pos < range[1];
 }
 
@@ -342,7 +362,7 @@ function addBindingPattern(scope: Scope, node: Node | null | undefined): void {
 
 function collectBindingsFromParams(
   scope: Scope,
-  params: Deno.lint.Parameter[],
+  params: LintParameter[],
 ): void {
   for (const param of params) {
     if (param.type === "TSParameterProperty") {
@@ -354,11 +374,11 @@ function collectBindingsFromParams(
 }
 
 /** Build a scope tree so we can detect shadowed globals (e.g. `const Array = ...`). */
-function buildScopeTreeFixed(ast: Deno.lint.Program): Scope {
+function buildScopeTreeFixed(ast: LintProgram): Scope {
   type ScopeEx = Scope & { isFn: boolean };
   function create(
     parent: ScopeEx | null,
-    range: Deno.lint.Range,
+    range: LintRange,
     isFn: boolean,
   ): ScopeEx {
     const scope: ScopeEx = {
@@ -449,7 +469,7 @@ function buildScopeTreeFixed(ast: Deno.lint.Program): Scope {
         const inner = create(scope, node.range, false);
         // StaticBlock.body is Statement[], but plugin host proxies can
         // occasionally surface a non-iterable value — walk defensively.
-        const body = (node as Deno.lint.StaticBlock).body;
+        const body = (node as LintStaticBlock).body;
         if (Array.isArray(body)) {
           for (const stmt of body) visit(stmt, inner);
         } else {
@@ -617,7 +637,7 @@ function isNullLiteral(node: Node): boolean {
   if (node.type !== "Literal") return false;
   // Avoid `"regex" in node` — lint AST nodes are proxies and may report
   // inherited keys. Check the actual regex field / value / raw instead.
-  const lit = node as Deno.lint.Literal & { regex?: unknown; raw?: string };
+  const lit = node as LintLiteral & { regex?: unknown; raw?: string };
   if (lit.regex) return false;
   return lit.value === null || lit.raw === "null";
 }
@@ -708,17 +728,13 @@ function insideParam(node: Node): boolean {
   return false;
 }
 
-function memberPropName(member: Deno.lint.MemberExpression): string | null {
+function memberPropName(member: LintMemberExpression): string | null {
   if (member.computed) return null;
   if (member.property.type === "Identifier") return member.property.name;
   return null;
 }
 
-function checkDescriptor(
-  ctx: Deno.lint.RuleContext,
-  root: Scope,
-  node: Node,
-): void {
+function checkDescriptor(ctx: LintRuleContext, root: Scope, node: Node): void {
   const literal = resolveObjectLiteral(root, node);
   if (!literal || isNullProto(literal)) return;
   if (node.type === "Identifier") {
@@ -734,17 +750,39 @@ function checkDescriptor(
 }
 
 function report(
-  ctx: Deno.lint.RuleContext,
+  ctx: LintRuleContext,
   node: Node,
   message: string,
   hint: string,
 ): void {
-  ctx.report({ node, message, hint });
+  ctx.report({ node, message: `${message}. ${hint}` });
 }
 
-const plugin: Deno.lint.Plugin = {
-  name: "deno-internal",
+const plugin = {
+  meta: { name: "deno-internal" },
   rules: {
+    // Deno's `ban-untagged-todo` (no Bun built-in): TODOs need an owner or issue, `TODO(name)`.
+    "ban-untagged-todo": {
+      meta: {
+        type: "suggestion",
+        schema: [],
+        messages: {
+          untagged: "TODO should be tagged with (@username) or (#issue)",
+        },
+      },
+      create(context: any) {
+        return {
+          Program() {
+            for (const comment of context.sourceCode.getAllComments()) {
+              // Like Deno's rule: only a comment (or a block comment line) that starts with `TODO`.
+              if (/^\s*\*?\s*TODO\b(?!\()/m.test(comment.value)) {
+                context.report({ loc: comment.loc, messageId: "untagged" });
+              }
+            }
+          },
+        };
+      },
+    },
     "prefer-primordials": {
       create(context) {
         const scopeRoot = buildScopeTreeFixed(context.sourceCode.ast);
@@ -765,7 +803,7 @@ const plugin: Deno.lint.Plugin = {
             if (
               UNSAFE_CONSTRUCTOR_TARGETS.has(name) &&
               node.parent?.type === "NewExpression" &&
-              (node.parent as Deno.lint.NewExpression).callee === node
+              (node.parent as LintNewExpression).callee === node
             ) {
               report(context, node, MSG.UnsafeIntrinsic, HINT.UnsafeIntrinsic);
             }
@@ -773,7 +811,7 @@ const plugin: Deno.lint.Plugin = {
             if (
               UNSAFE_FUNCTION_TARGETS.has(name) &&
               node.parent?.type === "CallExpression" &&
-              (node.parent as Deno.lint.CallExpression).callee === node
+              (node.parent as LintCallExpression).callee === node
             ) {
               report(context, node, MSG.UnsafeIntrinsic, HINT.UnsafeIntrinsic);
             }
@@ -784,7 +822,7 @@ const plugin: Deno.lint.Plugin = {
             ) {
               if (
                 node.parent?.type === "CallExpression" &&
-                (node.parent as Deno.lint.CallExpression).callee === node
+                (node.parent as LintCallExpression).callee === node
               ) {
                 const arg = node.parent.arguments[2];
                 if (arg) checkDescriptor(context, scopeRoot, arg as Node);
@@ -794,7 +832,7 @@ const plugin: Deno.lint.Plugin = {
             if (name === "ObjectDefineProperties" || name === "ObjectCreate") {
               if (
                 node.parent?.type === "CallExpression" &&
-                (node.parent as Deno.lint.CallExpression).callee === node
+                (node.parent as LintCallExpression).callee === node
               ) {
                 const arg = node.parent.arguments[1];
                 const descriptors =
@@ -823,7 +861,7 @@ const plugin: Deno.lint.Plugin = {
             // chain, though: `obj[Symbol.iterator]` must still flag `Symbol`.
             const isChainedObject =
               node.parent?.type === "MemberExpression" &&
-              (node.parent as Deno.lint.MemberExpression).object === node;
+              (node.parent as LintMemberExpression).object === node;
             if (
               !isChainedObject &&
               node.object.type === "Identifier" &&
@@ -842,7 +880,7 @@ const plugin: Deno.lint.Plugin = {
             // the receiver prototype chain, so flag them for pollution resistance.
             const isCallCallee =
               node.parent?.type === "CallExpression" &&
-              (node.parent as Deno.lint.CallExpression).callee === node;
+              (node.parent as LintCallExpression).callee === node;
 
             if (isCallCallee && METHOD_TARGETS.has(propName)) {
               report(context, node, MSG.GlobalIntrinsic, HINT.GlobalIntrinsic);
@@ -850,7 +888,7 @@ const plugin: Deno.lint.Plugin = {
 
             const isAssignLeft =
               node.parent?.type === "AssignmentExpression" &&
-              (node.parent as Deno.lint.AssignmentExpression).left === node;
+              (node.parent as LintAssignmentExpression).left === node;
 
             if (
               !isAssignLeft &&

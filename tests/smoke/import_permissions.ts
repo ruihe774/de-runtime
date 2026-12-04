@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Import permissions: --allow-import / --deny-import for remote modules (also
 // on redirects), remote main modules, remote -> local imports, and dynamic
 // imports of local files (statically analyzable ones need no --allow-read).

@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console no-unused-vars no-control-regex no-inner-declarations no-empty
+/* eslint-disable no-console, no-unused-vars, no-control-regex, no-inner-declarations, no-empty */
 // console/inspect formatting: Deno.inspect on primitives, collections, special
 // objects, options, custom-inspect protocols, and error/stack formatting.
 import { assert, assertEquals } from "./assert.ts";

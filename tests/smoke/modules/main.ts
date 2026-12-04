@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 import { greet } from "./lib.ts";
 import data from "./data.json" with { type: "json" };
 import { alias } from "alias";

@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 import { assert, assertEquals } from "./assert.ts";
 
 const exe = Deno.execPath();

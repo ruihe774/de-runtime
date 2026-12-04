@@ -73,7 +73,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
 - `tools/` — JS/TS dev scripts: `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
   `.prettierignore`; `cargo fmt` owns Rust); `tools/lint.js` and `tools/check_import_cycles.js` run with a plain `deno` (not de-runtime):
-  `tools/lint.js` (`deno lint` plus `tools/lint_plugins/prefer_primordials.ts` for `ext/` and `runtime/`, `.js` and `.ts`),
+  `tools/lint.js` (`bun lint` spawned from deno, config in `tools/bun_lint/`: `prefer_primordials.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
   `tools/typecheck.js` (see `ext/`) and `deno run --allow-read --no-config tools/check_import_cycles.js`.
   All four are CI lint steps.
 - `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint

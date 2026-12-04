@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // RFC 5958 v2 wrappers must not limit the provider's RSA/EC key support.
 import { assert, assertEquals, assertRejects } from "./assert.ts";
 

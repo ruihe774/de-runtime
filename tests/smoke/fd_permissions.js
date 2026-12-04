@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Fd-based file ops re-check permissions against the path the file was opened
 // with and its resolved path (see check_opened_file in ext/fs/ops.rs).
 import { assert } from "./assert.ts";

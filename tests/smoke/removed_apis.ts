@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Documents the surface that the minimal runtime intentionally does not have.
 import { assertEquals } from "./assert.ts";
 const g = globalThis as Record<string, unknown>;

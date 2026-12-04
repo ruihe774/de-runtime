@@ -399,7 +399,7 @@ function pathFromURL(pathOrUrl: string | FileURL): string {
 // it in unit tests
 internals.pathFromURL = pathFromURL;
 
-// deno-lint-ignore deno-internal/prefer-primordials
+// eslint-disable-next-line deno-internal/prefer-primordials
 const SymbolMetadata = Symbol.metadata ?? Symbol("Symbol.metadata");
 
 export {

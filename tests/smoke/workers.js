@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Nested workers, and state shared between workers: BroadcastChannel,
 // SharedArrayBuffer and blob URLs.
 const sab = new SharedArrayBuffer(4);

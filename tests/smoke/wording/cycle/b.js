@@ -1,3 +1,3 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 import { deps } from ".//a.js";
 console.log(deps);

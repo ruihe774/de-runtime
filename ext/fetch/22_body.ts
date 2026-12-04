@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { core, primordials } from "ext:core/mod.js";
 const {
@@ -523,7 +523,7 @@ function extractBody(object: any) {
     contentType = res.type;
   } else if (ObjectPrototypeIsPrototypeOf(URLSearchParamsPrototype, object)) {
     // TODO(@satyarohith): not sure what primordial here.
-    // deno-lint-ignore deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials
     source = object.toString();
     contentType = "application/x-www-form-urlencoded;charset=UTF-8";
   } else if (ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, object)) {
@@ -576,7 +576,7 @@ function extractBody(object: any) {
       stream = new ReadableStream({
         type: "bytes",
         async pull(controller: any) {
-          // deno-lint-ignore deno-internal/prefer-primordials
+          // eslint-disable-next-line deno-internal/prefer-primordials
           const res = await iter.next();
           if (res.done) {
             controller.close();
@@ -586,7 +586,7 @@ function extractBody(object: any) {
         },
         async cancel(reason: unknown) {
           if (iter.return !== undefined) {
-            // deno-lint-ignore deno-internal/prefer-primordials
+            // eslint-disable-next-line deno-internal/prefer-primordials
             await iter.return(reason);
           }
         },

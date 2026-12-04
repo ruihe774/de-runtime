@@ -108,7 +108,7 @@ function convertLineEndingsToNative(s: string) {
 /** @param {(BlobReference | Blob)[]} parts */
 async function* toIterator(parts: BlobPartRef[]) {
   for (let i = 0; i < parts.length; ++i) {
-    // deno-lint-ignore deno-internal/prefer-primordials
+    // eslint-disable-next-line deno-internal/prefer-primordials
     yield* parts[i]!.stream() as AsyncIterable<Uint8Array>;
   }
 }
@@ -323,7 +323,7 @@ class Blob {
       );
     }
 
-    // deno-lint-ignore no-this-alias
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const O = this;
     /** @type {number} */
     let relativeStart;
@@ -368,7 +368,7 @@ class Blob {
         relativeStart -= size;
         relativeEnd -= size;
       } else {
-        // deno-lint-ignore deno-internal/prefer-primordials
+        // eslint-disable-next-line deno-internal/prefer-primordials
         const chunk = part.slice(
           relativeStart,
           MathMin(part.size, relativeEnd),
@@ -501,7 +501,7 @@ webidl.converters["Blob"] = webidl.createInterfaceConverter(
   Blob.prototype,
 );
 webidl.converters["BlobPart"] = (
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   V: any,
   prefix: string,
   context: string,

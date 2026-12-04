@@ -156,7 +156,7 @@ class SampledLRUCache<K, V> {
       if (MathRandom() < this.#sampleRate) {
         // if the map is at capacity, delete the oldest (first) element
         if (this.#map.size > this.#capacity) {
-          // deno-lint-ignore deno-internal/prefer-primordials
+          // eslint-disable-next-line deno-internal/prefer-primordials
           this.#map.delete(this.#map.keys().next().value as K);
         }
         // insert the new value
@@ -284,7 +284,7 @@ class URLPattern {
       const c = parsed[key];
       try {
         c.regexp = new SafeRegExp(c.regexpString, flags);
-        // deno-lint-ignore no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } catch (e: any) {
         throw new TypeError(`${prefix}: ${key} is invalid; ${e.message}`);
       }
@@ -498,7 +498,7 @@ webidl.converters.URLPatternInit = webidl.createDictionaryConverter(
 );
 
 webidl.converters["URLPatternInput"] = (
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   V: any,
   prefix: string,
   context: string,

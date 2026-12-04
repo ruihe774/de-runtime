@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file
+/* eslint-disable */
 
 import { $ } from "https://deno.land/x/dax@0.31.0/mod.ts";
 import { checkCiHash } from "../../../tools/util.js";

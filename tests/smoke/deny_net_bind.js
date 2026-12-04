@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Native-API port of tests/specs/permission/deny_net_node_tcp_wrap_bind_resolved_ip
 // (raw process.binding("tcp_wrap")). --deny-net=127.0.0.1,[::1] must block a
 // listener whose hostname resolves to a denied address, so the check has to run

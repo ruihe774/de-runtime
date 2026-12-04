@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { core, primordials } from "ext:core/mod.js";
 import {
@@ -168,7 +168,7 @@ class HttpConn {
   }
 
   [SymbolAsyncIterator]() {
-    // deno-lint-ignore no-this-alias
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const httpConn = this;
     return {
       async next() {
@@ -262,7 +262,7 @@ function createRespondWith(
           ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
           connError != null
         ) {
-          // deno-lint-ignore no-ex-assign
+          // eslint-disable-next-line no-ex-assign
           error = new connError.constructor(connError.message);
         }
         if (
@@ -300,7 +300,7 @@ function createRespondWith(
               ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
               connError != null
             ) {
-              // deno-lint-ignore no-ex-assign
+              // eslint-disable-next-line no-ex-assign
               error = new connError.constructor(connError.message);
             }
             await reader.cancel(error);
@@ -325,7 +325,7 @@ function createRespondWith(
                 ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
                 connError != null
               ) {
-                // deno-lint-ignore no-ex-assign
+                // eslint-disable-next-line no-ex-assign
                 error = new connError.constructor(connError.message);
               }
               await reader.cancel(error);

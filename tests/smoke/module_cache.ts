@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // The on-disk module cache (cli/remote.rs): entries are named after the
 // SHA-256 of the URL, a body is only used with a record that matches it, a
 // broken or missing record means a new download (whose redirects are checked

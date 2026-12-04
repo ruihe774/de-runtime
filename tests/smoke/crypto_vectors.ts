@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Fixed vectors and provider-boundary failures for the aws-lc crypto paths.
 // No external tools, services, or randomly generated expected results at runtime.
 import { assert, assertEquals, assertRejects } from "./assert.ts";

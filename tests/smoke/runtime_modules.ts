@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Behaviour that depends on how the runtime's own modules import each other
 // (ext/web, ext/fetch): the structured-clone opt-outs, the MessagePort
 // registration hook of MessageEvent, inspecting a URL, Blob streams, the

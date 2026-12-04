@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-unused-vars
+/* eslint-disable no-unused-vars */
 function used() {
   return 1;
 }

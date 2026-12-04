@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // WebTransport streams: close() sends a FIN (the peer reads EOF), abort() sends
 // RESET_STREAM with the mapped WebTransport error code, and finished streams
 // release their resources (more than 100 streams on one session).

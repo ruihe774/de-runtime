@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 // Remove Intl.v8BreakIterator because it is a non-standard API.
 delete (Intl as any).v8BreakIterator;
@@ -109,7 +109,7 @@ import {
 } from "ext:runtime/98_global_scope_window.js";
 import { workerRuntimeGlobalProperties } from "ext:runtime/98_global_scope_worker.js";
 import { SymbolMetadata } from "ext:deno_web/00_infra.js";
-// deno-lint-ignore deno-internal/prefer-primordials
+// eslint-disable-next-line deno-internal/prefer-primordials
 if (Symbol.metadata) {
   throw "V8 supports Symbol.metadata now, no need to shim it";
 }

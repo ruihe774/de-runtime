@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 
 // This script is used to run WPT tests for de-runtime. Run it through
 // tests/wpt/run.sh, which sets up the host names the WPT server needs.
@@ -423,7 +423,7 @@ async function generateWptReport(
       message: escapeLoneSurrogates(message),
       duration: result.duration,
       expected: status === "OK" ? undefined : "OK",
-      // deno-lint-ignore camelcase
+      // eslint-disable-next-line camelcase
       known_intermittent: [],
     };
     reportResults.push(reportResult);

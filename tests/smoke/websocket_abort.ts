@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Aborting Deno.serve's signal while a WebSocket is open must close the client
 // cleanly: the server's close frame must not carry the reserved code 1005
 // (the client rejected it as "Invalid close code"). Regression test for the

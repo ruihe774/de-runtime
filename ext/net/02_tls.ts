@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
@@ -187,7 +187,7 @@ function listenTls({
   return new TlsListener(rid, localAddr);
 }
 
-// deno-lint-ignore require-await
+// eslint-disable-next-line require-await
 async function startTls(
   conn: any,
   {

@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // removeImportedOps() strips internal ops from Deno.core.ops. Nothing that runs
 // later (loading residual extension modules, permission-checked calls) may add
 // them back.

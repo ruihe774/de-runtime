@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console */
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 console.log("hi");

@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import { core, internals, primordials } from "ext:core/mod.js";
 const {
@@ -189,7 +189,7 @@ class InnerRequest {
     if (this.#context.legacyAbort) {
       if (success && this.#signalAccessed && !legacyAbortWarned) {
         legacyAbortWarned = true;
-        // deno-lint-ignore no-console
+        // eslint-disable-next-line no-console
         console.warn(
           "Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort",
         );
