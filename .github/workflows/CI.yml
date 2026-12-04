@@ -51,7 +51,7 @@ env:
 
 jobs:
   triage:
-    name: Triage build type
+    name: Triage and JS lint
     runs-on: ubuntu-slim
     outputs:
       full_build: ${{ steps.step1.outputs.full_build }}
@@ -418,7 +418,7 @@ jobs:
           retention-days: 7
 
   lint:
-    name: Lint
+    name: Rust lint
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
