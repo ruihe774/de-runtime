@@ -77,7 +77,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
   `tools/check_primordials.js` is the type-aware half of `prefer-primordials` (TypeScript 7 API: globals, built-in prototype
   members and iteration the checker resolves to the lib, unless the receiver is a `Safe*` type from `libs/core/core.d.ts`);
-  `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). The full run is manual until its findings are fixed.
+  `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). `tools/lint.js` runs the full pass.
   All four are CI lint steps.
 - `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
   (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `docs/old-deps.py` report) and the

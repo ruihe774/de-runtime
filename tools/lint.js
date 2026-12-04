@@ -22,7 +22,7 @@ if (Bun.argv.slice(2).includes("--rules")) {
   process.exit(0);
 }
 
-const promises = [lintJS(), lintBootstraps()];
+const promises = [lintJS(), lintBootstraps(), lintTypedPrimordials()];
 
 const results = await Promise.allSettled(promises);
 for (const result of results) {
@@ -60,6 +60,20 @@ function printRules() {
       [...UNMAPPED].filter((rule) => rule !== "ban-unused-ignore").join(", ") +
       "\n\nAlso an error: unused eslint-disable comments (Deno's ban-unused-ignore).",
   );
+}
+
+// The type-aware half of prefer-primordials (tools/check_primordials.js, TypeScript 7 API).
+async function lintTypedPrimordials() {
+  const { stdout, stderr, exitCode } =
+    await Bun.$`bun ${join(ROOT_PATH, "tools/check_primordials.js")}`
+      .cwd(ROOT_PATH)
+      .quiet()
+      .nothrow();
+  if (exitCode > 0) {
+    console.log("\n------ type-aware prefer-primordials ------");
+    console.log(stdout.toString() + stderr.toString());
+    throw new Error("type-aware prefer-primordials failed");
+  }
 }
 
 function lintJS() {

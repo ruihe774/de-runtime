@@ -97,8 +97,8 @@ jobs:
           tools/check_import_cycles.js --selftest
           tools/check_import_cycles.js
 
-      # Selftest of the type-aware prefer-primordials pass (tools/check_primordials.js). The pass itself is
-      # not a CI step yet: the tree still has findings.
+      # Selftest of the type-aware prefer-primordials pass (tools/check_primordials.js); the pass itself
+      # runs in tools/lint.js.
       - name: Check type-aware primordials selftest
         run: tools/check_primordials.js --selftest
 
