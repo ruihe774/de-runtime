@@ -85,10 +85,17 @@ export function bunConfig({ bootstrap, pluginPath }) {
       },
     ],
   });
+  Object.assign(rules, {
+    // Replaces Deno's ban-untagged-ignore: a directive must name its rules.
+    "unicorn/no-abusive-eslint-disable": "error",
+    "bun/consistent-directive-prefix": "error",
+    // Local rules (tools/bun_lint/prefer_primordials.ts).
+    "deno-internal/require-disable-reason": "error",
+  });
   if (bootstrap) rules["deno-internal/prefer-primordials"] = "error";
   return {
     // Bun turns on its own defaults (some of them warnings) unless told otherwise.
-    plugins: ["typescript"],
+    plugins: ["typescript", "unicorn"],
     categories: { correctness: "off" },
     jsPlugins: [pluginPath],
     rules,

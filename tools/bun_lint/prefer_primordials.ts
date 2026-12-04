@@ -783,6 +783,32 @@ const plugin = {
         };
       },
     },
+    // No built-in: `eslint-disable` comments must say why, `// eslint-disable-next-line rule -- why`.
+    "require-disable-reason": {
+      meta: {
+        type: "suggestion",
+        schema: [],
+        messages: {
+          missing: "Add a reason to the directive: `-- why it is needed`",
+        },
+      },
+      create(context: any) {
+        return {
+          Program() {
+            for (const comment of context.sourceCode.getAllComments()) {
+              if (
+                /^\s*eslint-disable(-next-line|-line)?(\s|$)/.test(
+                  comment.value,
+                ) &&
+                !/\s--\s+\S/.test(comment.value)
+              ) {
+                context.report({ loc: comment.loc, messageId: "missing" });
+              }
+            }
+          },
+        };
+      },
+    },
     "prefer-primordials": {
       create(context) {
         const scopeRoot = buildScopeTreeFixed(context.sourceCode.ast);

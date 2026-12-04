@@ -32,3 +32,8 @@ everything, and the `runtime/` + `ext/` bootstraps that also get `prefer-primord
   optional calls like `iter?.next?.()`, which Deno's AST version of the plugin missed.
 - `overrides[].files` globs are relative to the config file and, for `jsPlugins` rules, only matched with a `**/`
   prefix; hence two runs instead of one config with an override.
+- Directive hygiene (beyond what Deno checked): `unicorn/no-abusive-eslint-disable` (a directive must name its rules,
+  Deno's `ban-untagged-ignore`), `bun/consistent-directive-prefix`, and the local `require-disable-reason`
+  (`// eslint-disable-next-line rule -- why`). The existing directives were written without reasons, so
+  `tools/lint.js` fails until they are added (208 of them in 119 files, plus one bare `eslint-disable` in
+  `ext/websocket/autobahn/fuzzingclient.js`).
