@@ -1,5 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
+mod net_interfaces;
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env;
@@ -557,7 +559,12 @@ fn op_network_interfaces(
   state
     .borrow_mut::<PermissionsContainer>()
     .check_sys("networkInterfaces", "Deno.networkInterfaces()")?;
-  Ok(netif::up()?.map(NetworkInterface::from).collect())
+  Ok(
+    net_interfaces::up()?
+      .into_iter()
+      .map(NetworkInterface::from)
+      .collect(),
+  )
 }
 
 #[derive(ToV8)]
@@ -571,30 +578,29 @@ struct NetworkInterface {
   mac: String,
 }
 
-impl From<netif::Interface> for NetworkInterface {
-  fn from(ifa: netif::Interface) -> Self {
-    let family = match ifa.address() {
+impl From<net_interfaces::Interface> for NetworkInterface {
+  fn from(ifa: net_interfaces::Interface) -> Self {
+    let family = match ifa.address {
       std::net::IpAddr::V4(_) => "IPv4",
       std::net::IpAddr::V6(_) => "IPv6",
     };
 
-    let (address, range) = ifa.cidr();
-    let cidr = format!("{address:?}/{range}");
+    // Node.js convention: "192.168.0.42/24", not "192.168.0.0/24".
+    let range = match ifa.netmask {
+      std::net::IpAddr::V4(m) => u32::from(m).count_ones(),
+      std::net::IpAddr::V6(m) => u128::from(m).count_ones(),
+    };
+    let cidr = format!("{}/{range}", ifa.address);
 
-    let name = ifa.name().to_owned();
-    let address = format!("{:?}", ifa.address());
-    let netmask = format!("{:?}", ifa.netmask());
-    let scopeid = ifa.scope_id();
-
-    let [b0, b1, b2, b3, b4, b5] = ifa.mac();
+    let [b0, b1, b2, b3, b4, b5] = ifa.mac;
     let mac = format!("{b0:02x}:{b1:02x}:{b2:02x}:{b3:02x}:{b4:02x}:{b5:02x}");
 
     Self {
       family,
-      name,
-      address,
-      netmask,
-      scopeid,
+      name: ifa.name,
+      address: ifa.address.to_string(),
+      netmask: ifa.netmask.to_string(),
+      scopeid: ifa.scope_id,
       cidr,
       mac,
     }
