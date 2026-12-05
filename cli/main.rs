@@ -73,10 +73,6 @@ fn main() {
     // The first element stands in for the program name.
     let mut v8_args = vec!["UNUSED_BUT_NECESSARY_ARG0".to_string()];
     v8_args.extend(flags::DEFAULT_V8_FLAGS.iter().map(|flag| flag.to_string()));
-    if flags.inspector_address().is_some() {
-      v8_args
-        .extend(flags::INSPECT_V8_FLAGS.iter().map(|flag| flag.to_string()));
-    }
     v8_args.extend(flags.v8_flags.iter().cloned());
     let unknown = deno_core::v8_set_flags(v8_args);
     if unknown.len() > 1 {
