@@ -79,7 +79,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `.ts` files as lcov (the `esm = [...]` lists give the paths; a module no run loaded counts as uncovered). The CI `js-coverage` job
   runs smoke and harness that way (`DENO_COVERAGE_DIR` set, children inherit it; `inspector_wait` fails by design, as a collecting
   process does not wait for a debugger) and uploads flag `js`. `tests/smoke/run.sh` checks both modes (`DE_RUNTIME_NO_SNAPSHOT=1` for the
-  no-snapshot binary). It is a debug-build, line-coverage tool: lines count as covered when all the code on them ran, no branch data.
+  no-snapshot binary). It is a debug-build, line-coverage tool: a line is uncovered when all its code is in ranges V8 counted zero times (the c8 rule), no branch data.
 - `tools/` — JS/TS dev scripts: `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
   `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
   `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),

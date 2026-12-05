@@ -552,8 +552,8 @@ pub type BeforeExtensionJs = Box<dyn FnOnce(&mut JsRuntime)>;
 #[derive(Default)]
 pub struct RuntimeOptions {
   /// Called with the runtime right before the extensions' JS is evaluated
-  /// (spike: lets the coverage collector attach before the runtime's own
-  /// modules run).
+  /// (lets the coverage collector attach before the runtime's own modules
+  /// run).
   pub before_extension_js: Option<BeforeExtensionJs>,
   /// Implementation of `ModuleLoader` which will be
   /// called when V8 requests to load ES modules in the main realm.

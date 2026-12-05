@@ -264,7 +264,9 @@ pub struct WorkerOptions {
 
   /// The directory the embedder collects V8 coverage into. A runtime without
   /// a startup snapshot also collects the coverage of its own JS from the
-  /// start (see `coverage::take_early_collector`).
+  /// start (see `coverage::take_early_collector`). With a startup snapshot
+  /// that JS has already run, so the field only matters for the embedder's
+  /// own collector.
   pub maybe_coverage_dir: Option<PathBuf>,
 }
 

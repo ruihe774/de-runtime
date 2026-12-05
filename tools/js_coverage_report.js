@@ -15,8 +15,11 @@
 // the .ts files. Modules that no run loaded (they are loaded lazily) count as
 // not covered, from the lines their source map has code on.
 //
-// Line coverage of a source line is the smallest count of the code on it, so a
-// line with a branch that never ran is not covered. Several runs add up per line.
+// A source line is not covered when all the code on it is in ranges V8 counted
+// zero times (a function that never ran, a branch never taken that spans the whole
+// line), the rule c8 applies. Otherwise its count is the highest count of the code
+// on it, so a line that ran but holds a callback nobody called is covered. Several
+// runs add up per line.
 /* eslint-disable no-console -- CLI script: stdout is its interface */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
@@ -188,7 +191,7 @@ for (const specifier of [
   if (!scripts.length) unloaded++;
 
   const lineCount = new Map(); // original line (0-based) -> count
-  const fnHits = new Map(); // "name:line" -> count
+  const fnHits = new Map(); // "name@line" -> [line, count]
   for (const script of scripts.length ? scripts : [null]) {
     const counts = script ? countsFor(code.length, script.functions) : null;
     const perScript = new Map();
@@ -200,12 +203,15 @@ for (const specifier of [
           segs[i + 1] ? lineStart[gl] + segs[i + 1][0] : lineEnd,
           lineEnd,
         );
-        let p = start;
-        while (p < end && /\s/.test(code[p])) p++;
-        if (p >= end) return;
-        const count = counts ? counts[p] : 0;
-        if (count < 0) return;
-        perScript.set(ol, Math.min(perScript.get(ol) ?? count, count));
+        // The most any of the segment's code ran; whitespace belongs to no code.
+        let count = -1;
+        for (let p = start; p < end; p++) {
+          if (code.charCodeAt(p) <= 32) continue;
+          const c = counts ? counts[p] : 0;
+          if (c > count) count = c;
+        }
+        if (count < 0) return; // only whitespace, or outside every range
+        perScript.set(ol, Math.max(perScript.get(ol) ?? count, count));
       });
     });
     for (const [l, c] of perScript)
@@ -218,17 +224,21 @@ for (const specifier of [
       const segs = segsByLine[gl] ?? [];
       const seg = segs.findLast(([c]) => c <= col) ?? segs[0];
       if (!seg) continue;
-      const key = `${seg[1] + 1},${f.functionName}`;
-      fnHits.set(key, (fnHits.get(key) ?? 0) + f.ranges[0].count);
+      // lcov identifies a function by its name alone, and names repeat
+      // (constructor, get, ...), so the name carries the line.
+      const line = seg[1] + 1;
+      const name = `${f.functionName}@${line}`;
+      const hits = fnHits.get(name) ?? [line, 0];
+      hits[1] += f.ranges[0].count;
+      fnHits.set(name, hits);
     }
   }
   lcov.push("TN:", `SF:${src}`);
-  for (const key of fnHits.keys()) lcov.push(`FN:${key}`);
-  for (const [key, c] of fnHits)
-    lcov.push(`FNDA:${c},${key.slice(key.indexOf(",") + 1)}`);
+  for (const [name, [line]] of fnHits) lcov.push(`FN:${line},${name}`);
+  for (const [name, [, c]] of fnHits) lcov.push(`FNDA:${c},${name}`);
   lcov.push(
     `FNF:${fnHits.size}`,
-    `FNH:${[...fnHits.values()].filter((c) => c > 0).length}`,
+    `FNH:${[...fnHits.values()].filter(([, c]) => c > 0).length}`,
   );
   const lines = [...lineCount].sort((a, b) => a[0] - b[0]);
   for (const [l, c] of lines) lcov.push(`DA:${l + 1},${c}`);

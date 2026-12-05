@@ -374,6 +374,7 @@ pub struct WebWorkerOptions {
   /// Captured root blob for `main_module`; paired with `main_module` when
   /// constructing the worker's internal handle.
   pub maybe_main_module_blob: Option<Arc<Blob>>,
+  /// As `WorkerOptions::maybe_coverage_dir`.
   pub maybe_coverage_dir: Option<PathBuf>,
   pub enable_raw_imports: bool,
   pub enable_stack_trace_arg_in_ops: bool,

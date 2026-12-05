@@ -63,10 +63,10 @@ impl CoverageCollectorState {
   }
 
   fn write_coverages(&self, script_coverages: Vec<cdp::ScriptCoverage>) {
+    let include_ext = self.0.lock().include_runtime_js;
     for script_coverage in script_coverages {
       // Filter out internal and http/https JS files, eval'd scripts,
       // and scripts with invalid urls from being included in coverage reports
-      let include_ext = self.0.lock().include_runtime_js;
       if script_coverage.url.is_empty()
         || (!include_ext && script_coverage.url.starts_with("ext:"))
         || script_coverage.url.starts_with("[ext:")
