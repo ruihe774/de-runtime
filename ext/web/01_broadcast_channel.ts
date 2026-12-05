@@ -47,12 +47,17 @@ const refBroadcastChannel: typeof refBroadcastChannelSym = Symbol(
 
 const channels: BroadcastChannel[] = [];
 let rid: number | null = null;
-let recvPromise: Promise<unknown> | null = null;
+let recvPromise: Promise<BroadcastMessage | null> | null = null;
 let refedBroadcastChannelsCount = 0;
+
+// `[name, data, sabId]`, as produced by `op_broadcast_recv`.
+type BroadcastMessage = [string, Uint8Array, number];
 
 async function recv() {
   while (channels.length > 0) {
-    const promise = op_broadcast_recv(rid);
+    const promise = op_broadcast_recv(
+      rid as number,
+    ) as Promise<BroadcastMessage | null>;
     recvPromise = promise;
     if (refedBroadcastChannelsCount === 0) {
       core.unrefOpPromise(promise);
@@ -162,7 +167,10 @@ class BroadcastChannel extends EventTarget {
     // Serialize the message, carrying any SharedArrayBuffer backing stores
     // out-of-band (referenced by `sabId`) so the message can be deserialized by
     // an arbitrary number of receivers. `sabId` is 0 when there are none.
-    const { 0: data, 1: sabId } = op_broadcast_serialize(message, null);
+    const { 0: data, 1: sabId } = op_broadcast_serialize(message, null) as [
+      Uint8Array,
+      number,
+    ];
 
     // Send to other listeners in this VM.
     dispatch(this, this[_name], data, sabId);
@@ -170,7 +178,7 @@ class BroadcastChannel extends EventTarget {
     // Send to listeners in other VMs. This must happen before returning from
     // postMessage(), otherwise close() immediately after postMessage() can
     // cancel the deferred send before other workers observe the message.
-    op_broadcast_send(rid, this[_name], data, sabId);
+    op_broadcast_send(rid as number, this[_name], data, sabId);
 
     // In-VM dispatch deserialized eagerly and op_broadcast_send moved a clone
     // of the backing stores into the cross-VM message, so the sender's stash

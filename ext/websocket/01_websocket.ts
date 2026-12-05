@@ -443,7 +443,7 @@ class WebSocket extends EventTarget {
       "WebSocket.abort()",
       this[_url],
       true,
-    );
+    )!; // non-null: a cancel handle was requested
 
     this[_cancelHandle] = cancelRid;
 
@@ -558,7 +558,7 @@ class WebSocket extends EventTarget {
         }
 
         if (this[_readyState] === CLOSING) {
-          PromisePrototypeThen(op_ws_close(this[_rid]), () => {
+          PromisePrototypeThen(op_ws_close(this[_rid]!), () => {
             this[_readyState] = CLOSED;
 
             const errEvent = new ErrorEvent("error");
@@ -654,7 +654,7 @@ class WebSocket extends EventTarget {
   get bufferedAmount() {
     webidl.assertBranded(this, WebSocketPrototype);
     if (this[_readyState] === OPEN) {
-      return op_ws_get_buffered_amount(this[_rid]);
+      return op_ws_get_buffered_amount(this[_rid]!);
     } else {
       return 0;
     }
@@ -683,16 +683,16 @@ class WebSocket extends EventTarget {
       // Fast path if the send queue is empty, for example when only synchronous
       // data is being sent.
       if (ArrayBufferIsView(data)) {
-        op_ws_send_binary(this[_rid], data);
+        op_ws_send_binary(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (isArrayBuffer(data)) {
-        op_ws_send_binary_ab(this[_rid], data);
+        op_ws_send_binary_ab(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, data)) {
         this[_queueSend](data);
       } else {
         const string = String(data);
-        op_ws_send_text(this[_rid], string);
+        op_ws_send_text(this[_rid]!, string);
         emitWebSocketFrame(this, "frameSent", 1, string);
       }
     } else {
@@ -753,7 +753,7 @@ class WebSocket extends EventTarget {
     } else if (this[_readyState] === OPEN) {
       this[_readyState] = CLOSING;
 
-      PromisePrototypeCatch(op_ws_close(this[_rid], code, reason), (err) => {
+      PromisePrototypeCatch(op_ws_close(this[_rid]!, code, reason), (err) => {
         this[_readyState] = CLOSED;
 
         const errorEv = new ErrorEvent("error", {
@@ -898,19 +898,21 @@ class WebSocket extends EventTarget {
     while (queue.length > 0) {
       const data = queue[0] as WebSocketData;
       if (ArrayBufferIsView(data)) {
-        op_ws_send_binary(this[_rid], data);
+        op_ws_send_binary(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (isArrayBuffer(data)) {
-        op_ws_send_binary_ab(this[_rid], data);
+        op_ws_send_binary_ab(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, data)) {
         // eslint-disable-next-line deno-internal/prefer-primordials -- Blob/BlobReference method of this runtime, not an intrinsic; the rule matches by name
-        const ab = await (data as BlobClass).slice().arrayBuffer();
-        op_ws_send_binary_ab(this[_rid], ab);
+        const ab = (await (data as BlobClass)
+          .slice()
+          .arrayBuffer()) as ArrayBuffer;
+        op_ws_send_binary_ab(this[_rid]!, ab);
         emitWebSocketFrame(this, "frameSent", 2, ab);
       } else {
         const string = String(data);
-        op_ws_send_text(this[_rid], string);
+        op_ws_send_text(this[_rid]!, string);
         emitWebSocketFrame(this, "frameSent", 1, string);
       }
       ArrayPrototypeShift(queue);
@@ -925,14 +927,14 @@ class WebSocket extends EventTarget {
       this[_idleTimeoutTimeout] = core.createSystemTimer(
         async () => {
           if (this[_readyState] === OPEN) {
-            await PromisePrototypeCatch(op_ws_send_ping(this[_rid]), () => {});
+            await PromisePrototypeCatch(op_ws_send_ping(this[_rid]!), () => {});
             this[_idleTimeoutTimeout] = core.createSystemTimer(
               async () => {
                 if (this[_readyState] === OPEN) {
                   this[_readyState] = CLOSING;
                   const reason = "No response from ping frame.";
                   await PromisePrototypeCatch(
-                    op_ws_close(this[_rid], 1001, reason),
+                    op_ws_close(this[_rid]!, 1001, reason),
                     () => {},
                   );
                   this[_readyState] = CLOSED;

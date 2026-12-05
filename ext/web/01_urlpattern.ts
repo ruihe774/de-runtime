@@ -64,7 +64,7 @@ const COMPONENTS_KEYS = [
   "pathname",
   "search",
   "hash",
-];
+] as const;
 
 /**
  * @typedef Component
@@ -103,6 +103,11 @@ interface Component {
   regexp: RegExp;
   groupNameList: string[];
 }
+
+type ParsedURLPattern = { hasRegexpGroups: boolean } & Record<
+  (typeof COMPONENTS_KEYS)[number],
+  Component
+>;
 
 interface MatchComponent {
   input: string | undefined;
@@ -278,7 +283,13 @@ class URLPattern {
       );
     }
 
-    const parsed = op_urlpattern_parse(input, baseURL, options);
+    // `op_urlpattern_parse` returns a serde struct: `hasRegexpGroups` plus one
+    // `Component` per key of `COMPONENTS_KEYS`.
+    const parsed = op_urlpattern_parse(
+      input,
+      baseURL,
+      options,
+    ) as ParsedURLPattern;
     this[_hasRegExpGroups] = parsed.hasRegexpGroups;
 
     const flags = options.ignoreCase ? "ui" : "u";

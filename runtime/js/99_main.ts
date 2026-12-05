@@ -157,18 +157,27 @@ const LOG_LEVELS = {
   trace: 5,
 };
 
-op_get_ext_import_meta_proto().log = function internalLog(
-  this: { url: string },
-  levelStr: keyof typeof LOG_LEVELS,
-  ...args: unknown[]
-) {
-  const level = LOG_LEVELS[levelStr];
-  const message = inspectArgs(
-    args,
-    getConsoleInspectOptions(getStderrNoColor()),
-  );
-  op_internal_log(this.url, level, message);
-};
+// The prototype object of `import.meta` for the runtime's own modules.
+interface ExtImportMetaProto {
+  log: (
+    this: { url: string },
+    levelStr: keyof typeof LOG_LEVELS,
+    ...args: unknown[]
+  ) => void;
+}
+(op_get_ext_import_meta_proto() as ExtImportMetaProto).log =
+  function internalLog(
+    this: { url: string },
+    levelStr: keyof typeof LOG_LEVELS,
+    ...args: unknown[]
+  ) {
+    const level = LOG_LEVELS[levelStr];
+    const message = inspectArgs(
+      args,
+      getConsoleInspectOptions(getStderrNoColor()),
+    );
+    op_internal_log(this.url, level, message!);
+  };
 
 // Equivalent of import.meta.log for use in lazy-loaded (IIFE) scripts that
 // lack access to import.meta.
@@ -181,7 +190,7 @@ internals.log = function internalLog(
     args,
     getConsoleInspectOptions(getStderrNoColor()),
   );
-  op_internal_log("ext:runtime", level, message);
+  op_internal_log("ext:runtime", level, message!);
 };
 
 let windowIsClosing = false;
@@ -392,7 +401,7 @@ function importScripts(...urls: string[]) {
   }
 
   const baseUrl = location.getLocationHref();
-  const parsedUrls = ArrayPrototypeMap(urls, (scriptUrl) => {
+  const parsedUrls = ArrayPrototypeMap(urls, (scriptUrl): string => {
     try {
       return new url.URL(scriptUrl, baseUrl ?? undefined).href;
     } catch {
@@ -401,17 +410,21 @@ function importScripts(...urls: string[]) {
         "SyntaxError",
       );
     }
-  });
+  }) as string[];
 
   // A classic worker's main script has looser MIME type checks than any
   // imported scripts, so we use `loadedMainWorkerScript` to distinguish them.
   // TODO(andreubotella) Refactor worker creation so the main script isn't
   // loaded with `importScripts()`.
-  const scripts = op_worker_sync_fetch(parsedUrls, !loadedMainWorkerScript);
+  // Each element is a `SyncFetchScript` (ToV8 struct).
+  const scripts = op_worker_sync_fetch(parsedUrls, !loadedMainWorkerScript) as {
+    url: string;
+    script: string;
+  }[];
   loadedMainWorkerScript = true;
 
   for (let i = 0; i < scripts.length; ++i) {
-    const { url, script } = scripts[i];
+    const { url, script } = scripts[i]!;
     const err = core.evalContext(script, url)[1];
     if (err !== null) {
       throw err.thrown;
@@ -705,7 +718,11 @@ ObjectDefineProperties(finalDenoNs, {
   },
 });
 
-const { tsVersion, v8Version, target } = op_snapshot_options();
+const { tsVersion, v8Version, target } = op_snapshot_options() as {
+  tsVersion: string;
+  v8Version: string;
+  target: string;
+};
 
 let protoSetRecorded = false;
 let protoGetRecorded = false;
