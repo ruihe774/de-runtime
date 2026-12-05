@@ -993,6 +993,15 @@ pub async fn op_dns_resolve(
   let name = Name::from_utf8(&query)
     .map_err(|_| NetError::DnsInvalidName(query.clone()))?;
 
+  // The error type of `read_system_conf` differs per platform (ProtoError on
+  // Windows/macOS/Android, NetError on other unix); both convert into
+  // hickory's NetError.
+  #[allow(clippy::useless_conversion, clippy::needless_question_mark)]
+  fn read_system_conf() -> Result<(ResolverConfig, ResolverOpts), ResolveError>
+  {
+    Ok(system_conf::read_system_conf()?)
+  }
+
   let (config, mut opts) = if let Some(name_server) =
     options.as_ref().and_then(|o| o.name_server.as_ref())
   {
@@ -1009,7 +1018,7 @@ pub async fn op_dns_resolve(
       opts
     })
   } else {
-    system_conf::read_system_conf()?
+    read_system_conf()?
   };
 
   // When a cancel handle is provided, use a short resolver timeout so
