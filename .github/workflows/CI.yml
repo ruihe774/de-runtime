@@ -441,7 +441,7 @@ jobs:
 
       - name: List old deps
         run: |
-          tools/old-deps.py | grep -E 'workspace|vendor' | tee '${{ runner.temp }}/old-deps.txt'
+          tools/old-deps.py | grep -E 'workspace|vendor' | grep -vf docs/old-deps-allowed.txt | tee '${{ runner.temp }}/old-deps.txt'
           [[ `wc -l '${{ runner.temp }}/old-deps.txt' | cut -f 1 -d' '` = 0 ]]
         continue-on-error: true
 
