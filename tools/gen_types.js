@@ -25,8 +25,8 @@ import {
   ObjectFlags,
   SignatureKind,
   SymbolFlags,
-} from "typescript@7.0.2/unstable/async";
-import * as ast from "typescript@7.0.2/unstable/ast";
+} from "typescript@7.1.1-rc/async";
+import * as ast from "typescript@7.1.1-rc/ast";
 import { join, ROOT_PATH } from "./util.js";
 
 const { SyntaxKind } = ast;
@@ -143,10 +143,10 @@ async function run(config) {
   warnings.length = 0;
   const api = new API({ cwd: cfg.root });
   try {
-    const snapshot = await api.updateSnapshot({ openProject: cfg.tsconfig });
-    const project = snapshot.getProjects()[0];
+    const snapshot = await api.createSnapshot({ openProjects: [cfg.tsconfig] });
+    const project = snapshot.getConfiguredProject(cfg.tsconfig);
     if (!project) throw new Error(`no project opened for ${cfg.tsconfig}`);
-    return await generate(project);
+    return await generate(project, api.printer);
   } finally {
     await api.close();
   }
@@ -240,8 +240,8 @@ const args = Bun.argv.slice(2);
 if (args.includes("--selftest")) await selftest(args.includes("--update"));
 else await main(args.includes("--check"));
 
-async function generate(project) {
-  const { checker, program, emitter } = project;
+async function generate(project, printer) {
+  const { checker, program } = project;
   // the handles of the Rust side: `export interface XResource { readonly [cppgcBrand]: "XResource" }`
   const resourceBrands = new RegExp(
     `\\b(${[
@@ -325,7 +325,7 @@ async function generate(project) {
       FLAGS | extraFlags,
     );
     if (!node) return "unknown";
-    return clean(await emitter.printNode(node));
+    return clean(await printer.printNode(node));
   }
 
   async function printSignature(signature, kind, extraFlags = 0) {
@@ -337,7 +337,7 @@ async function generate(project) {
     );
     if (!node) throw new Error("cannot print a signature");
     // `({ port, hostname }: Options)` -> `(options: Options)`: the names of a destructuring are not the API
-    return clean(await emitter.printNode(node))
+    return clean(await printer.printNode(node))
       .replace(/;\s*$/, "")
       .replace(/(?<=\(|, )\{ [\w$, ]*\}(?=\??: )/g, "options");
   }
@@ -483,8 +483,11 @@ async function generate(project) {
     !!(s.flags & SymbolFlags.Class) &&
     !!index.get(s.name)?.some((x) => x.id === s.id);
 
+  // A class `extends` entry is an `ExpressionWithTypeArguments`, an interface `extends` entry a `TypeReference`.
   async function baseSymbol(typeNode) {
-    let s = await checker.getSymbolAtLocation(typeNode.expression);
+    let s = await checker.getSymbolAtLocation(
+      typeNode.expression ?? typeNode.typeName,
+    );
     if (s && s.flags & SymbolFlags.Alias) s = await checker.getAliasedSymbol(s);
     return s;
   }
@@ -516,6 +519,8 @@ async function generate(project) {
     const entries = [];
     for (const [, member] of table) {
       if (SYNTHETIC.has(member.escapedName)) continue;
+      // A class symbol's members include its type parameters (`R` of `ReadableStream<R>`).
+      if (member.flags & SymbolFlags.TypeParameter) continue;
       const nodes = await declarationsOf(member);
       let name;
       if (member.escapedName.startsWith("__@")) {
@@ -534,7 +539,6 @@ async function generate(project) {
       }
       if (isPrivateMember(member, nodes)) continue;
       const type = await checker.getTypeOfSymbol(member);
-      if (!type) continue;
       const doc = await docBlock([member]);
       const prefix = isStatic ? "static " : "";
       const optional = member.flags & SymbolFlags.Optional ? "?" : "";
@@ -942,6 +946,7 @@ async function generate(project) {
     if (
       !member.getter &&
       properties.length &&
+      type.isObjectType() &&
       type.objectFlags & ObjectFlags.Anonymous &&
       !(await isConstructor(type))
     ) {
@@ -1014,7 +1019,7 @@ async function generate(project) {
       const kw = writable ? (inNamespace ? "let" : "var") : "const";
       let type = member.type;
       if (kw === "var" && type.isLiteralType()) {
-        type = (await checker.getBaseTypeOfLiteralType(type)) ?? type;
+        type = await checker.getBaseTypeOfLiteralType(type);
       }
       text = `${inNamespace ? "" : "declare "}${kw} ${propName(name)}: ${await printType(type)};`;
     }

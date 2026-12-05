@@ -90,7 +90,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
   `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
   `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
-  `tools/gen_types.js [--check]` (`--selftest [--update]` checks it on `tools/gen_types_fixtures/`, a CI step) generates `cli/dts/lib.de-runtime.d.ts` with the TypeScript 7 API (`typescript@7.0.2/unstable/async`, as
+  `tools/gen_types.js [--check]` (`--selftest [--update]` checks it on `tools/gen_types_fixtures/`, a CI step) generates `cli/dts/lib.de-runtime.d.ts` with the TypeScript 7 API (`typescript@7.1.1-rc/async`, as
   `check_primordials.js`). `Deno` and the web globals are assembled at bootstrap from descriptor objects, so the generator reads those
   object literals from the AST (`ROOTS` in the script: `denoNs`, `windowOrWorkerGlobalScope`, `core.defineGlobalProperties(...)`, ...), asks the
   checker for the type of each value and prints `declare class/function/var`, `namespace Deno` and the named types they reach (declared in

@@ -26,6 +26,18 @@ declare namespace Deno {
     onDone?: (() => void) | undefined;
   }
 
+  /**
+   * An interface `extends` clause: the base stays in the declaration.
+   */
+  interface ReadOptions extends OpenOptions {
+    length?: number | undefined;
+  }
+
+  class Box<T> {
+    constructor(value: T);
+    value: T;
+  }
+
   class Conn {
     protected constructor();
     readonly endpoint: Widget;
@@ -43,6 +55,8 @@ declare namespace Deno {
   const exitCode: 0;
 
   function open(path: string | Uint8Array<ArrayBufferLike>, options?: OpenOptions | undefined): Promise<Widget>;
+
+  function read(options?: ReadOptions | undefined): number;
 
   class Sealed {
     protected constructor();

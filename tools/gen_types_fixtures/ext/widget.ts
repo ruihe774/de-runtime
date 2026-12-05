@@ -89,6 +89,23 @@ export class Gadget extends Widget {
   readonly ready: boolean = true;
 }
 
+/** An interface `extends` clause: the base stays in the declaration. */
+export interface ReadOptions extends OpenOptions {
+  length?: number;
+}
+
+export function read(options?: ReadOptions): number {
+  return options?.length ?? 0;
+}
+
+/** Generic: its type parameter is not a member. */
+export class Box<T> {
+  value: T;
+  constructor(value: T) {
+    this.value = value;
+  }
+}
+
 /** Not reachable from any root: not declared. */
 export class Unused {
   value = 1;

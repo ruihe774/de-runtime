@@ -945,7 +945,6 @@ declare class ReadableByteStreamController {
 declare class ReadableStream<R = any> {
   constructor(rawUnderlyingSource?: unknown, rawStrategy?: unknown);
   static from(rawAsyncIterable: unknown): ReadableStream<unknown>;
-  R: any;
   /**
    * @returns
    */
@@ -1028,7 +1027,6 @@ declare class ReadableStreamBYOBRequest {
  */
 declare class ReadableStreamDefaultController<R = any> {
   constructor(brand?: unknown);
-  R: any;
   /**
    * @returns
    */
@@ -1054,7 +1052,6 @@ declare class ReadableStreamDefaultController<R = any> {
  */
 declare class ReadableStreamDefaultReader<R = any> {
   constructor(stream: ReadableStream<any>);
-  R: any;
   /**
    * @returns
    */
@@ -1262,8 +1259,6 @@ declare class TextEncoderStream {
  */
 declare class TransformStream<I = any, O = any> {
   constructor(rawTransformer?: unknown, rawWritableStrategy?: unknown, rawReadableStrategy?: unknown);
-  I: any;
-  O: any;
   /**
    * @returns
    */
@@ -1279,7 +1274,6 @@ declare class TransformStream<I = any, O = any> {
  */
 declare class TransformStreamDefaultController<O = any> {
   constructor(brand?: unknown);
-  O: any;
   /**
    * @returns
    */
@@ -1601,7 +1595,6 @@ declare class Worker extends EventTarget {
  */
 declare class WritableStream<W = any> {
   constructor(rawUnderlyingSink?: unknown, rawStrategy?: unknown);
-  W: any;
   /**
    * @returns
    */
@@ -1626,7 +1619,6 @@ declare class WritableStream<W = any> {
  */
 declare class WritableStreamDefaultController<W = any> {
   constructor(brand?: unknown);
-  W: any;
   readonly signal: AbortSignal;
   /**
    * @param e
@@ -1640,7 +1632,6 @@ declare class WritableStreamDefaultController<W = any> {
  */
 declare class WritableStreamDefaultWriter<W = any> {
   constructor(stream: WritableStream<W>);
-  W: any;
   /**
    * @returns
    */
