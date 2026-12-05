@@ -90,17 +90,11 @@ ENVIRONMENT:
 ";
 
 /// The V8 flags `deno` sets for `run` and `eval` (its
-/// `get_default_v8_flags`), before `DENO_V8_FLAGS` and `--v8-flags`. Its
-/// `--inspector-live-edit` is [`INSPECT_V8_FLAGS`].
+/// `get_default_v8_flags`), before `DENO_V8_FLAGS` and `--v8-flags`.
 pub const DEFAULT_V8_FLAGS: &[&str] = &[
   "--stack-size=1024",
   "--external-memory-max-reasonable-size=0",
 ];
-
-/// The V8 flags added with an `--inspect*` flag. `--inspector-live-edit`
-/// enables `Debugger.setScriptSource`; only a debugger can send that, and
-/// without `--inspect*` none can connect (upstream sets it always).
-pub const INSPECT_V8_FLAGS: &[&str] = &["--inspector-live-edit"];
 
 /// `--unstable-*` features whose functionality de-runtime does not include,
 /// with what that is. They are rejected rather than silently accepted. Every
