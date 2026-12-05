@@ -71,7 +71,7 @@ serde_v8 = { version = "0.322.0", path = "./libs/serde_v8", default-features = f
 
 # widely used libraries
 anyhow = "1.0.57"
-approx = "0.5.1"
+approx = "0.7.0"
 async-compression = "0.4"
 async-stream = "0.3"
 async-trait = "0.1.73"
@@ -98,7 +98,7 @@ data-url = "=0.3.2"
 der = { version = "0.8.3", features = ["alloc", "derive", "oid", "std"] }
 encoding_rs = "=0.8.44"
 error_reporter = "1"
-fast-socks5 = "0.9.6"
+fast-socks5 = "1.0.0"
 fastwebsockets = { version = "0.8.1", path = "./libs/fastwebsockets" }
 filetime = "0.2.16"
 flate2 = { version = "1.0.30", default-features = false }
@@ -159,7 +159,7 @@ rustls = { version = "=0.23.46", default-features = false, features = [
 ] }
 rustls-tokio-stream = "=0.8.1"
 rustls-webpki = "0.103.16"
-rustyline = { version = "=17.0.2", features = ["custom-bindings"] }
+rustyline = { version = "=19.0.0", features = ["custom-bindings"] }
 same-file = "1.0.6"
 scopeguard = "1.2.0"
 serde = { version = "1.0.149", features = ["derive"] }
@@ -200,7 +200,7 @@ url = { version = "2.5.9", features = ["serde", "expose_internals"] }
 urlpattern = "=0.4.2"
 uuid = { version = "1.3.0", features = ["v4"] }
 wasm_dep_analyzer = "0.4.0"
-web-transport-proto = "0.2.7"
+web-transport-proto = "0.7.0"
 webpki-roots = "1.0.10"
 which = { version = "8.0.0", default-features = false }
 
@@ -211,10 +211,10 @@ unicode-normalization = "0.1"
 pkcs1 = { version = "0.8.0", features = ["std"] }
 pkcs8 = { version = "0.11.0", features = ["std"] }
 spki = { version = "0.8.1", features = ["std"] }
-x509-parser = "0.15.0"
+x509-parser = "0.18.1"
 
 # geometry
-cssparser = "0.36.0"
+cssparser = "0.38.0"
 
 # macros
 quote = "1"
@@ -232,7 +232,7 @@ oxc_span = "=0.161.0"
 oxc_transformer = "=0.161.0"
 
 # unix deps
-nix = "=0.30.1"
+nix = "=0.31.4"
 tokio-vsock = "0.7"
 
 # windows deps
