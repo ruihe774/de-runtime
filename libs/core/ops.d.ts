@@ -240,26 +240,26 @@ export declare function op_fs_file_sync_async(rid: number): Promise<void>;
 export declare function op_fs_file_sync_data_async(rid: number): Promise<void>;
 export declare function op_fs_file_sync_data_sync(rid: number): void;
 export declare function op_fs_file_sync_sync(rid: number): void;
-export declare function op_fs_file_truncate_async(rid: number, len: number): Promise<void>;
+export declare function op_fs_file_truncate_async(rid: number, len: number | bigint): Promise<void>;
 export declare function op_fs_flock_async(rid: number, exclusive: boolean): Promise<void>;
 export declare function op_fs_flock_sync(rid: number, exclusive: boolean): void;
 export declare function op_fs_flock_try_async(rid: number, exclusive: boolean): Promise<boolean>;
 export declare function op_fs_flock_try_sync(rid: number, exclusive: boolean): boolean;
-export declare function op_fs_ftruncate_sync(rid: number, len: number): void;
+export declare function op_fs_ftruncate_sync(rid: number, len: number | bigint): void;
 export declare function op_fs_funlock_async(rid: number): Promise<void>;
 export declare function op_fs_funlock_sync(rid: number): void;
 export declare function op_fs_futime_async(
   rid: number,
-  atime_secs: number,
+  atime_secs: number | bigint,
   atime_nanos: number,
-  mtime_secs: number,
+  mtime_secs: number | bigint,
   mtime_nanos: number,
 ): Promise<void>;
 export declare function op_fs_futime_sync(
   rid: number,
-  atime_secs: number,
+  atime_secs: number | bigint,
   atime_nanos: number,
-  mtime_secs: number,
+  mtime_secs: number | bigint,
   mtime_nanos: number,
 ): void;
 export declare function op_fs_link_async(oldpath: string, newpath: string): Promise<void>;
@@ -322,10 +322,14 @@ export declare function op_fs_rename_async(oldpath: string, newpath: string): Pr
 export declare function op_fs_rename_sync(oldpath: string, newpath: string): void;
 export declare function op_fs_seek_async(
   rid: number,
-  offset: number,
+  offset: number | bigint,
   whence: number,
 ): Promise<number>;
-export declare function op_fs_seek_sync(rid: number, offset: number, whence: number): number;
+export declare function op_fs_seek_sync(
+  rid: number,
+  offset: number | bigint,
+  whence: number,
+): number;
 export declare function op_fs_stat_async(path: string): Promise<unknown>;
 export declare function op_fs_stat_sync(path: string, stat_out_buf: Uint32Array): void;
 export declare function op_fs_symlink_async(
@@ -338,21 +342,21 @@ export declare function op_fs_symlink_sync(
   newpath: string,
   file_type?: unknown,
 ): void;
-export declare function op_fs_truncate_async(path: string, len: number): Promise<void>;
-export declare function op_fs_truncate_sync(path: string, len: number): void;
+export declare function op_fs_truncate_async(path: string, len: number | bigint): Promise<void>;
+export declare function op_fs_truncate_sync(path: string, len: number | bigint): void;
 export declare function op_fs_umask(mask?: number | null): number;
 export declare function op_fs_utime_async(
   path: string,
-  atime_secs: number,
+  atime_secs: number | bigint,
   atime_nanos: number,
-  mtime_secs: number,
+  mtime_secs: number | bigint,
   mtime_nanos: number,
 ): Promise<void>;
 export declare function op_fs_utime_sync(
   path: string,
-  atime_secs: number,
+  atime_secs: number | bigint,
   atime_nanos: number,
-  mtime_secs: number,
+  mtime_secs: number | bigint,
   mtime_nanos: number,
 ): void;
 export declare function op_fs_write_file_async(
@@ -816,7 +820,7 @@ export declare function op_read_line_prompt(
 ): string | null;
 export declare function op_read_sync(rid: number, data: Uint8Array): number;
 export declare function op_readable_stream_resource_allocate(): number;
-export declare function op_readable_stream_resource_allocate_sized(length: number): number;
+export declare function op_readable_stream_resource_allocate_sized(length: number | bigint): number;
 export declare function op_readable_stream_resource_await_close(rid: number): Promise<void>;
 export declare function op_readable_stream_resource_close(sink_rid: number): void;
 export declare function op_readable_stream_resource_get_sink(rid: number): number | null;

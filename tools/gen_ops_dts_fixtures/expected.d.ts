@@ -44,7 +44,11 @@ export declare function op_optional(a: number, b?: number | null, c?: boolean | 
 export declare function op_optional_first(a: number | null | undefined, b: number): void;
 export declare function op_overload(a: number): void;
 export declare function op_overload(a: boolean): void;
-export declare function op_resource(rid: number, size: number, id: number | bigint): number;
+export declare function op_resource(
+  rid: number,
+  size: number | bigint,
+  id: number | bigint,
+): number;
 export declare function op_result_option(): string | null;
 export declare function op_same(a: number): void;
 export declare function op_serde(
