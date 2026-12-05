@@ -48,6 +48,10 @@ async function lintJS() {
       ":!:libs/**",
       ":!:vendor/**",
       ":!:target/",
+      // Transpile fixtures: deliberately use any/console/namespaces/unused
+      // bindings (and a syntax error), and tests assert on their line numbers.
+      ":!:tests/smoke/transpile/**",
+      ":!:tests/smoke/accessor.ts",
       ":!:tests/specs/**",
       ":!:tests/testdata/**",
       ":!:tests/unit/**",

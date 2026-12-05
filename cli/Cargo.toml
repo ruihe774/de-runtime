@@ -15,7 +15,7 @@ path = "main.rs"
 
 [dependencies]
 aws-lc-rs.workspace = true
-deno_ast = { workspace = true, features = ["transpiling", "visit"] }
+de_transpile.workspace = true
 deno_core.workspace = true
 deno_error.workspace = true
 deno_media_type = { workspace = true, features = ["data_url"] }

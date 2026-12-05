@@ -23,12 +23,8 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use deno_ast::ModuleSpecifier;
-use deno_ast::ParsedSource;
-use deno_ast::swc::ast;
-use deno_ast::swc::ecma_visit::Visit;
-use deno_ast::swc::ecma_visit::VisitWith;
 use deno_core::ModuleLoadReferrer;
+use deno_core::ModuleSpecifier;
 use deno_core::error::ModuleLoaderError;
 use deno_error::JsErrorBox;
 use deno_runtime::deno_permissions::CheckSpecifierKind;
@@ -179,22 +175,21 @@ impl ImportPermissions {
     })
   }
 
-  /// Remembers the literal dynamic imports of a loaded module.
+  /// Remembers the literal dynamic imports of a loaded module
+  /// (`import("literal")` / ``import(`literal`)``, as written).
   /// `resolve` turns a specifier as written into the one the loader sees.
   pub fn record_dynamic_imports(
     &self,
     module: &ModuleSpecifier,
-    parsed: &ParsedSource,
+    specifiers: &[String],
     resolve: impl Fn(&str) -> Option<ModuleSpecifier>,
   ) {
     if !matches!(module.scheme(), "file" | "http" | "https") {
       return;
     }
-    let mut finder = DynamicImports::default();
-    parsed.program().visit_with(&mut finder);
     let mut analyzed = self.analyzed.borrow_mut();
-    for specifier in finder.specifiers {
-      let Some(resolved) = resolve(&specifier) else {
+    for specifier in specifiers {
+      let Some(resolved) = resolve(specifier) else {
         continue;
       };
       // A remote module may only reach local files through the checked path.
@@ -202,39 +197,6 @@ impl ImportPermissions {
         continue;
       }
       analyzed.insert(resolved);
-    }
-  }
-}
-
-/// Collects the specifiers of `import("literal")` / ``import(`literal`)``.
-#[derive(Default)]
-struct DynamicImports {
-  specifiers: Vec<String>,
-}
-
-impl Visit for DynamicImports {
-  fn visit_call_expr(&mut self, node: &ast::CallExpr) {
-    node.visit_children_with(self);
-    if !matches!(node.callee, ast::Callee::Import(_)) {
-      return;
-    }
-    let Some(arg) = node.args.first() else {
-      return;
-    };
-    match &*arg.expr {
-      ast::Expr::Lit(ast::Lit::Str(s)) => {
-        self
-          .specifiers
-          .push(s.value.to_atom_lossy().into_owned().to_string());
-      }
-      ast::Expr::Tpl(tpl) if tpl.exprs.is_empty() && tpl.quasis.len() == 1 => {
-        if let Some(cooked) = &tpl.quasis[0].cooked {
-          self
-            .specifiers
-            .push(cooked.to_atom_lossy().into_owned().to_string());
-        }
-      }
-      _ => {}
     }
   }
 }
