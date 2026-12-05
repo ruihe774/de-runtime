@@ -53,6 +53,9 @@
     "tests/unit/version_test.ts": {
       "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"
     },
+    "tests/unit/websocket_test.ts": {
+      "Close connection": "writes unmasked frames from a raw socket client; the server rejects them (RFC 6455 section 5.1: a client MUST mask every frame), so onerror fires"
+    },
     "tests/unit/webcrypto_test.ts": {
       "testDeriveKeyAesOcb": "webcrypto-modern-algos (tentative-only) not implemented: AES-OCB",
       "testAesGcmTagLength": "asserts the stage-3 fix backwards: it expects a truncated AES-GCM tag to be rejected on decrypt, but WebCrypto accepts tagLength 32-128 bits and WPT aes_gcm expects the decrypt to succeed",

@@ -108,7 +108,7 @@ impl Payload<'_> {
         }
       }
       Payload::BorrowedMut(borrowed) => borrowed,
-      Payload::Owned(ref mut owned) => owned,
+      Payload::Owned(owned) => owned,
       Payload::Bytes(b) => b.as_mut(),
     }
   }
@@ -227,15 +227,12 @@ impl<'f> Frame<'f> {
   }
 
   /// Checks if the frame payload is valid UTF-8.
-  pub fn is_utf8(&self) -> bool {
-    #[cfg(feature = "simd")]
-    return simdutf8::basic::from_utf8(&self.payload).is_ok();
-
-    #[cfg(not(feature = "simd"))]
-    return std::str::from_utf8(&self.payload).is_ok();
+  pub(crate) fn is_utf8(&self) -> bool {
+    simdutf8::basic::from_utf8(&self.payload).is_ok()
   }
 
-  pub fn mask(&mut self) {
+  /// Masks the payload in place, generating a masking key if there is none.
+  pub(crate) fn mask(&mut self) {
     if let Some(mask) = self.mask {
       crate::mask::unmask(self.payload.to_mut(), mask);
     } else {
@@ -245,10 +242,16 @@ impl<'f> Frame<'f> {
     }
   }
 
+  /// Drops the masking key without touching the payload. Frames sent by a
+  /// server must not be masked.
+  pub(crate) fn clear_mask(&mut self) {
+    self.mask = None;
+  }
+
   /// Unmasks the frame payload in-place. This method does nothing if the frame is not masked.
   ///
   /// Note: By default, the frame payload is unmasked by `WebSocket::read_frame`.
-  pub fn unmask(&mut self) {
+  pub(crate) fn unmask(&mut self) {
     if let Some(mask) = self.mask {
       crate::mask::unmask(self.payload.to_mut(), mask);
     }
@@ -259,7 +262,7 @@ impl<'f> Frame<'f> {
   /// # Panics
   ///
   /// This method panics if the head buffer is not at least n-bytes long, where n is the size of the length field (0, 2, 4, or 10)
-  pub fn fmt_head(&mut self, head: &mut [u8]) -> usize {
+  pub(crate) fn fmt_head(&mut self, head: &mut [u8]) -> usize {
     head[0] = (self.fin as u8) << 7 | (self.opcode as u8);
 
     let len = self.payload.len();
@@ -285,7 +288,7 @@ impl<'f> Frame<'f> {
     }
   }
 
-  pub async fn writev<S>(
+  pub(crate) async fn writev<S>(
     &mut self,
     stream: &mut S,
   ) -> Result<(), std::io::Error>
@@ -321,7 +324,7 @@ impl<'f> Frame<'f> {
   }
 
   /// Writes the frame to the buffer and returns a slice of the buffer containing the frame.
-  pub fn write<'a>(&mut self, buf: &'a mut Vec<u8>) -> &'a [u8] {
+  pub(crate) fn write<'a>(&mut self, buf: &'a mut Vec<u8>) -> &'a [u8] {
     fn reserve_enough(buf: &mut Vec<u8>, len: usize) {
       if buf.len() < len {
         buf.resize(len, 0);
@@ -350,6 +353,6 @@ repr_u8! {
 }
 
 #[inline]
-pub fn is_control(opcode: OpCode) -> bool {
+pub(crate) fn is_control(opcode: OpCode) -> bool {
   matches!(opcode, OpCode::Close | OpCode::Ping | OpCode::Pong)
 }
