@@ -25,8 +25,8 @@
 /* eslint-disable no-console -- CLI script: stdout is its interface */
 
 import { readFile } from "node:fs/promises";
-import { API, SymbolFlags, TypeFlags } from "typescript@7.0.2/unstable/async";
-import * as ast from "typescript@7.0.2/unstable/ast";
+import { API, SymbolFlags, TypeFlags } from "typescript@7.1.1-rc/async";
+import * as ast from "typescript@7.1.1-rc/ast";
 import { join, ROOT_PATH } from "./util.js";
 import { HINT, MSG } from "./bun_lint/deno_internal_plugin.ts";
 
@@ -177,8 +177,8 @@ async function checkProject(projectPath) {
   const projectDir = projectPath.slice(0, projectPath.lastIndexOf("/"));
   const api = new API({ cwd: projectDir });
   try {
-    const snapshot = await api.updateSnapshot({ openProject: projectPath });
-    const project = snapshot.getProjects()[0];
+    const snapshot = await api.createSnapshot({ openProjects: [projectPath] });
+    const project = snapshot.getConfiguredProject(projectPath);
     if (!project) throw new Error(`no project opened for ${projectPath}`);
     const { checker, program } = project;
 
@@ -216,7 +216,7 @@ async function checkProject(projectPath) {
         );
       }
       if (type.flags & TypeFlags.StringLike) return true;
-      if (await checker.isTupleType(type)) return true;
+      if (type.isTupleType()) return true;
       const symbol = await type.getSymbol();
       return !!symbol && isLibSymbol(symbol) && !isSafeName(symbol.name);
     };
@@ -296,7 +296,7 @@ async function checkProject(projectPath) {
 
       const fileFindings = [];
       const report = (node, kind, message, hint) => {
-        const pos = ast.getTokenPosOfNode(node, sourceFile);
+        const pos = node.getStart(sourceFile);
         const { line, column } = positionOf(starts, pos);
         fileFindings.push({
           file: fileName,
