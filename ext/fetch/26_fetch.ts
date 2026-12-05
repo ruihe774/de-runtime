@@ -183,6 +183,25 @@ import { getInspectorNetwork } from "ext:deno_web/19_inspector_network.js";
 type InnerRequest = ReturnType<typeof toInnerRequest>;
 type InnerResponse = ReturnType<typeof networkError>;
 type HeaderList = [string, string][];
+
+// Shapes of the `ToV8` structs returned by `op_fetch` and `op_fetch_send`
+// (`FetchReturn` and `FetchResponse` in ext/fetch/lib.rs), which the generated
+// op types leave as `unknown`.
+interface FetchStarted {
+  requestRid: number;
+  cancelHandleRid: number | null;
+}
+
+interface FetchSendResult {
+  status: number;
+  statusText: string;
+  headers: HeaderList;
+  url: string;
+  responseRid: number;
+  contentLength: number | null;
+  bodyDecoded: boolean;
+  error: [string, string] | null;
+}
 type InspectorNetwork = NonNullable<ReturnType<typeof getInspectorNetwork>>;
 
 // The abort signal that cancels a fetch; its listeners are managed through the
@@ -444,8 +463,8 @@ function inspectResponseBody(
  * @param {number} rid
  * @returns {Promise<{ status: number, statusText: string, headers: [string, string][], url: string, responseRid: number, error: [string, string]? }>}
  */
-function opFetchSend(rid: number) {
-  return op_fetch_send(rid);
+function opFetchSend(rid: number): Promise<FetchSendResult> {
+  return op_fetch_send(rid) as Promise<FetchSendResult>;
 }
 
 /**
@@ -563,7 +582,7 @@ async function mainFetch(
     reqBody !== null || reqRid !== null,
     reqBody,
     reqRid,
-  );
+  ) as FetchStarted;
 
   // ---- Inspector: Network.requestWillBeSent ------------------------------
   // Only fires when a debugger session has enabled Network recording.
@@ -658,7 +677,7 @@ async function mainFetch(
     }
   }
   terminator[abortSignal.add](onAbort);
-  let resp;
+  let resp: FetchSendResult;
   try {
     resp = await opFetchSend(requestRid);
   } catch (err) {

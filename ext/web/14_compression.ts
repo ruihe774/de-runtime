@@ -40,7 +40,8 @@ function convertChunk(chunk: unknown, prefix: string) {
     throw err;
   }
   try {
-    return webidl.converters.BufferSource(chunk, prefix, "chunk");
+    return webidl.converters.BufferSource(chunk, prefix, "chunk") as
+      ArrayBuffer | ArrayBufferView;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` or catches an arbitrary error
   } catch (err: any) {
     if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, err)) {
@@ -56,14 +57,17 @@ class CompressionStream {
   constructor(format: unknown) {
     const prefix = "Failed to construct 'CompressionStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    format = webidl.converters.CompressionFormat(format, prefix, "Argument 1");
+    const formatName = webidl.converters.CompressionFormat(
+      format,
+      prefix,
+      "Argument 1",
+    ) as string;
 
-    const rid = op_compression_new(format, false);
+    const rid = op_compression_new(formatName, false);
 
     this.#transform = new TransformStream({
       transform(chunk: unknown, controller: TransformStreamDefaultController) {
-        chunk = convertChunk(chunk, prefix);
-        const output = op_compression_write(rid, chunk);
+        const output = op_compression_write(rid, convertChunk(chunk, prefix));
         maybeEnqueue(controller, output);
       },
       flush(controller: TransformStreamDefaultController) {
@@ -115,14 +119,17 @@ class DecompressionStream {
   constructor(format: unknown) {
     const prefix = "Failed to construct 'DecompressionStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    format = webidl.converters.CompressionFormat(format, prefix, "Argument 1");
+    const formatName = webidl.converters.CompressionFormat(
+      format,
+      prefix,
+      "Argument 1",
+    ) as string;
 
-    const rid = op_compression_new(format, true);
+    const rid = op_compression_new(formatName, true);
 
     this.#transform = new TransformStream({
       transform(chunk: unknown, controller: TransformStreamDefaultController) {
-        chunk = convertChunk(chunk, prefix);
-        const output = op_compression_write(rid, chunk);
+        const output = op_compression_write(rid, convertChunk(chunk, prefix));
         maybeEnqueue(controller, output);
       },
       flush(controller: TransformStreamDefaultController) {

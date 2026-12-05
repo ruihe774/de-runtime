@@ -235,13 +235,17 @@ applyWebIdlInterfaceShape(SubtleCrypto);
 // `assertBranded` checks at the top of every method body pass. The same
 // call hands `webidl.brand` and `kKeyObject` to Rust so freshly-minted
 // `CryptoKey`s carry both brands.
-let subtleSingleton: object | undefined;
+interface WebIdlBranded {
+  [webidl.brand]: typeof webidl.brand;
+}
+
+let subtleSingleton: SubtleCrypto | undefined;
 function getSubtleSingleton() {
   if (subtleSingleton === undefined) {
     Crypto.registerSymbols(webidl.brand, kKeyObject);
     const subtle = SubtleCrypto.create();
     subtleSingleton = subtle;
-    subtle[webidl.brand] = webidl.brand;
+    (subtle as SubtleCrypto & WebIdlBranded)[webidl.brand] = webidl.brand;
   }
   return subtleSingleton;
 }
@@ -296,7 +300,7 @@ ObjectDefineProperty(CryptoPrototype, SymbolFor("Deno.privateCustomInspect"), {
 webidl.configureInterface(Crypto);
 applyWebIdlInterfaceShape(Crypto);
 
-let cryptoSingleton: object | undefined;
+let cryptoSingleton: Crypto | undefined;
 let usesSeededRng = false;
 function getCryptoSingleton() {
   if (cryptoSingleton === undefined) {
@@ -306,7 +310,7 @@ function getCryptoSingleton() {
     // Stamp the WebIDL brand so `Reflect.getPrototypeOf(crypto)` and
     // the IDL `Crypto interface: operation randomUUID()` invariants
     // resolve through the same brand-check path as `SubtleCrypto`.
-    crypto[webidl.brand] = webidl.brand;
+    (crypto as Crypto & WebIdlBranded)[webidl.brand] = webidl.brand;
   }
   return cryptoSingleton;
 }
@@ -322,8 +326,8 @@ function importCryptoKeySync(
   format: unknown,
   keyData: unknown,
   algorithm: unknown,
-  extractable: unknown,
-  usages: unknown,
+  extractable: boolean,
+  usages: Iterable<string>,
 ) {
   return CryptoKey.importSync(format, keyData, algorithm, extractable, usages);
 }

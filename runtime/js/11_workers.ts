@@ -80,6 +80,7 @@ function createWorker(
   workerType: string,
   closeOnIdle: boolean,
 ) {
+  // The op returns the new worker's id (`WorkerId`, a u32).
   return op_create_worker({
     hasSourceCode,
     name,
@@ -88,7 +89,7 @@ function createWorker(
     specifier,
     workerType,
     closeOnIdle,
-  });
+  }) as number;
 }
 
 function hostTerminateWorker(id: number) {

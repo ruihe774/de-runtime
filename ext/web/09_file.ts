@@ -673,7 +673,7 @@ class BlobReference {
    * @returns {BlobReference}
    */
   static fromUint8Array(data: Uint8Array) {
-    const id = op_blob_create_part(data);
+    const id = op_blob_create_part(data) as string;
     return new BlobReference(id, TypedArrayPrototypeGetByteLength(data));
   }
 
@@ -691,7 +691,7 @@ class BlobReference {
     const id = op_blob_slice_part(this._id, {
       start,
       len: size,
-    });
+    }) as string;
     return new BlobReference(id, size);
   }
 
@@ -835,8 +835,13 @@ core.registerCloneableResource("File", (data: CloneData) => {
  * @param {string} url
  * @returns {Blob | null}
  */
+interface ReturnBlob {
+  mediaType: string;
+  parts: { uuid: string; size: number }[];
+}
+
 function blobFromObjectUrl(url: string) {
-  const blobData = op_blob_from_object_url(url);
+  const blobData = op_blob_from_object_url(url) as ReturnBlob | null;
   if (blobData === null) {
     return null;
   }
