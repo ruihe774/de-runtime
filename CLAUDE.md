@@ -90,7 +90,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
   `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
   `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
-  `tools/gen_types.js [--check]` generates `cli/dts/lib.de-runtime.d.ts` with the TypeScript 7 API (`typescript@7.0.2/unstable/async`, as
+  `tools/gen_types.js [--check]` (`--selftest [--update]` checks it on `tools/gen_types_fixtures/`, a CI step) generates `cli/dts/lib.de-runtime.d.ts` with the TypeScript 7 API (`typescript@7.0.2/unstable/async`, as
   `check_primordials.js`). `Deno` and the web globals are assembled at bootstrap from descriptor objects, so the generator reads those
   object literals from the AST (`ROOTS` in the script: `denoNs`, `windowOrWorkerGlobalScope`, `core.defineGlobalProperties(...)`, ...), asks the
   checker for the type of each value and prints `declare class/function/var`, `namespace Deno` and the named types they reach (declared in
@@ -100,7 +100,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   the stderr summary counts them. A new public member needs nothing but the usual registration in `denoNs`/the global scope; run the script
   and commit the result (`tools/typecheck.js` runs `--check`, so CI fails on a stale file). A name declared twice in the sources that a
   public type reaches is an error until `PICK` names the one meant; what the bootstrap sets up imperatively (`addEventListener`, `onload`,
-  `queueMicrotask`) is the `SUPPLEMENT` string. `tests/smoke/types_match.js` checks that what is declared exists at run time and the other way round.
+  `queueMicrotask`) is the `SUPPLEMENT` string. `INTERNAL` lists the constructors and statics of op classes that are the runtime's plumbing (hidden or made `protected`; an entry that matches nothing is an error), and a constructor that takes a handle type of `libs/core/ops.d.ts` is made `protected` by itself. `tests/smoke/types_match.js` checks that what is declared exists at run time and the other way round.
   `tools/check_primordials.js` is the type-aware half of `prefer-primordials` (TypeScript 7 API: globals, built-in prototype
   members and iteration the checker resolves to the lib, unless the receiver is a `Safe*` type from `libs/core/core.d.ts`);
   `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). `tools/lint.js` runs the full pass.
@@ -127,6 +127,7 @@ tools/check_import_cycles.js  # the runtime modules import each other acyclicall
 tools/check_primordials.js [--selftest]  # type-aware prefer-primordials pass (TS 7 API)
 tools/gen_ops_dts.js  # regenerate libs/core/ops.d.ts after adding/removing/changing an #[op2] signature
 tools/gen_ops_dts.js --selftest  # check the generator on tools/gen_ops_dts_fixtures (--update rewrites expected.d.ts)
+tools/gen_types.js --selftest  # check the generator on tools/gen_types_fixtures (--update rewrites expected.d.ts)
 tools/gen_types.js    # regenerate cli/dts/lib.de-runtime.d.ts (`de-runtime types`) after changing a public API
 cargo clippy -p de-runtime
 cargo build -p de-runtime --features no-snapshot  # no V8 snapshot: --coverage also reports the runtime's own JS

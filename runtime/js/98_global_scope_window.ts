@@ -91,7 +91,7 @@ class Navigator {
   }
 }
 
-const navigator = webidl.createBranded(Navigator);
+const navigator: Navigator = webidl.createBranded(Navigator);
 
 function memoizeLazy<T>(f: () => T): () => T {
   let v_: T | null = null;

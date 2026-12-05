@@ -18,9 +18,12 @@ const {
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import type { BufferSource } from "ext:deno_web/00_infra.js";
 import {
+  type ReadableStream,
   TransformStream,
   type TransformStreamDefaultController,
+  type WritableStream,
 } from "ext:deno_web/06_streams.js";
 
 webidl.converters.CompressionFormat = webidl.createEnumConverter(
@@ -52,7 +55,7 @@ function convertChunk(chunk: unknown, prefix: string) {
 }
 
 class CompressionStream {
-  #transform: TransformStream;
+  #transform: TransformStream<BufferSource, Uint8Array>;
 
   constructor(format: unknown) {
     const prefix = "Failed to construct 'CompressionStream'";
@@ -82,12 +85,12 @@ class CompressionStream {
     (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
   }
 
-  get readable() {
+  get readable(): ReadableStream<Uint8Array> {
     webidl.assertBranded(this, CompressionStreamPrototype);
     return this.#transform.readable;
   }
 
-  get writable() {
+  get writable(): WritableStream<BufferSource> {
     webidl.assertBranded(this, CompressionStreamPrototype);
     return this.#transform.writable;
   }
@@ -114,7 +117,7 @@ webidl.configureInterface(CompressionStream);
 const CompressionStreamPrototype = CompressionStream.prototype;
 
 class DecompressionStream {
-  #transform: TransformStream;
+  #transform: TransformStream<BufferSource, Uint8Array>;
 
   constructor(format: unknown) {
     const prefix = "Failed to construct 'DecompressionStream'";
@@ -144,12 +147,12 @@ class DecompressionStream {
     (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
   }
 
-  get readable() {
+  get readable(): ReadableStream<Uint8Array> {
     webidl.assertBranded(this, DecompressionStreamPrototype);
     return this.#transform.readable;
   }
 
-  get writable() {
+  get writable(): WritableStream<BufferSource> {
     webidl.assertBranded(this, DecompressionStreamPrototype);
     return this.#transform.writable;
   }

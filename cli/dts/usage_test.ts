@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-/* eslint-disable no-console, no-unused-expressions -- the file is only type checked, never run */
+/* eslint-disable no-console -- the file is only type checked, never run */
 
 // Type-level test of `lib.de-runtime.d.ts` (what `de-runtime types` prints): the checks are the compile errors
 // `tools/typecheck.js` reports for this file (`@ts-expect-error` lines must stay errors).

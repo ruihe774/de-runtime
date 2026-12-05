@@ -23,6 +23,11 @@ declare interface BlobLike {
 
 declare type BlobPart = string | ArrayBuffer | ArrayBufferView<ArrayBufferLike> | Blob;
 
+/**
+ * The WebIDL `BufferSource`.
+ */
+declare type BufferSource = ArrayBuffer | ArrayBufferView<ArrayBufferLike>;
+
 declare interface CloseEventInit extends EventInit {
   wasClean?: boolean | undefined;
   code?: number | undefined;
@@ -272,11 +277,11 @@ declare class Blob {
   /**
    * @returns
    */
-  stream(): ReadableStream<any>;
+  stream(): ReadableStream<Uint8Array<ArrayBufferLike>>;
   /**
    * @returns
    */
-  textStream(): ReadableStream<any>;
+  textStream(): ReadableStream<string>;
   /**
    * @returns
    */
@@ -341,8 +346,8 @@ declare class CloseEvent extends Event {
 
 declare class CompressionStream {
   constructor(format: unknown);
-  readonly readable: ReadableStream<any>;
-  readonly writable: WritableStream<any>;
+  readonly readable: ReadableStream<Uint8Array<ArrayBufferLike>>;
+  readonly writable: WritableStream<BufferSource>;
 }
 
 declare function confirm(message?: string): boolean;
@@ -366,19 +371,14 @@ declare class CountQueuingStrategy {
 declare const crypto: Crypto;
 
 declare class Crypto {
-  constructor(arg0: boolean);
-  static create(subtle: unknown): Crypto;
-  static registerSymbols(webidl_brand: unknown, k_key_object: unknown): boolean;
+  protected constructor();
   readonly subtle: unknown;
   getRandomValues(typed_array: unknown): unknown;
   randomUUID(): string;
 }
 
 declare class CryptoKey {
-  constructor(arg0: boolean);
-  static exportNodeMaterial(key: unknown): unknown;
-  static fromCloneData(data: unknown): object;
-  static importSync(format: unknown, key_data: unknown, algorithm: unknown, extractable: boolean, usages: Iterable<string>): object;
+  protected constructor();
   readonly algorithm: unknown;
   readonly extractable: boolean;
   readonly type: string;
@@ -410,8 +410,8 @@ declare class CustomEvent extends Event {
 
 declare class DecompressionStream {
   constructor(format: unknown);
-  readonly readable: ReadableStream<any>;
-  readonly writable: WritableStream<any>;
+  readonly readable: ReadableStream<Uint8Array<ArrayBufferLike>>;
+  readonly writable: WritableStream<BufferSource>;
 }
 
 declare class DOMException {
@@ -795,7 +795,7 @@ declare class MessagePort {
 
 declare var name: string;
 
-declare const navigator: any;
+declare const navigator: Navigator;
 
 declare class Navigator {
   protected constructor();
@@ -823,9 +823,9 @@ declare class Performance extends EventTarget {
   clearMeasures(measureName?: string | undefined): void;
   clearResourceTimings(): void;
   setResourceTimingBufferSize(_maxSize: unknown): void;
-  getEntries(): any[];
-  getEntriesByName(name: string, type?: string | undefined): any[];
-  getEntriesByType(type: string): any[];
+  getEntries(): PerformanceEntry[];
+  getEntriesByName(name: string, type?: string | undefined): PerformanceEntry[];
+  getEntriesByType(type: string): PerformanceEntry[];
   mark(markName: string, rawMarkOptions?: unknown): PerformanceMark;
   measure(measureName: string, rawStartOrMeasureOptions?: unknown, endMark?: string | undefined): PerformanceMeasure;
   now(): number;
@@ -884,9 +884,9 @@ declare class PerformanceObserver {
 
 declare class PerformanceObserverEntryList {
   protected constructor();
-  getEntries(): any[];
-  getEntriesByType(type: string): any[];
-  getEntriesByName(name: string, type?: string | undefined): any[];
+  getEntries(): PerformanceEntry[];
+  getEntriesByType(type: string): PerformanceEntry[];
+  getEntriesByName(name: string, type?: string | undefined): PerformanceEntry[];
 }
 
 declare class ProgressEvent extends Event {
@@ -1095,7 +1095,7 @@ declare class Response {
   /**
    * @returns
    */
-  static error(): any;
+  static error(): Response;
   /**
    * @param url
    * @param status
@@ -1139,7 +1139,7 @@ declare class Response {
   /**
    * @returns
    */
-  clone(): any;
+  clone(): Response;
 }
 
 declare const self: typeof globalThis;
@@ -1157,8 +1157,7 @@ declare function setTimeout(this: unknown, callback: unknown, timeout?: number, 
 declare function structuredClone(value: unknown, rawOptions?: unknown): unknown;
 
 declare class SubtleCrypto {
-  constructor(arg0: boolean);
-  static create(): SubtleCrypto;
+  protected constructor();
   static supports(operation: string, algorithm: unknown, length_or_hash?: unknown): boolean;
   digest(algorithm: unknown, data: ArrayBuffer | ArrayBufferView<ArrayBufferLike>): Promise<ArrayBuffer>;
   encrypt(algorithm: unknown, key: unknown, data: ArrayBuffer | ArrayBufferView<ArrayBufferLike>): Promise<ArrayBuffer>;
@@ -1183,11 +1182,11 @@ declare class TextDecoder {
   /**
    * @returns
    */
-  readonly fatal: any;
+  readonly fatal: boolean;
   /**
    * @returns
    */
-  readonly ignoreBOM: any;
+  readonly ignoreBOM: boolean;
   /**
    * @param input
    * @param options
@@ -1204,19 +1203,19 @@ declare class TextDecoderStream {
   /**
    * @returns
    */
-  readonly fatal: any;
+  readonly fatal: boolean;
   /**
    * @returns
    */
-  readonly ignoreBOM: any;
+  readonly ignoreBOM: boolean;
   /**
    * @returns
    */
-  readonly readable: ReadableStream<any>;
+  readonly readable: ReadableStream<string>;
   /**
    * @returns
    */
-  readonly writable: WritableStream<any>;
+  readonly writable: WritableStream<BufferSource>;
 }
 
 declare class TextEncoder {
@@ -1250,11 +1249,11 @@ declare class TextEncoderStream {
   /**
    * @returns
    */
-  readonly readable: ReadableStream<any>;
+  readonly readable: ReadableStream<Uint8Array<ArrayBufferLike>>;
   /**
    * @returns
    */
-  readonly writable: WritableStream<any>;
+  readonly writable: WritableStream<string>;
 }
 
 /**
@@ -1686,11 +1685,6 @@ declare namespace Deno {
     path?: string | null | undefined;
     cid?: number | undefined;
   }
-
-  /**
-   * The WebIDL `BufferSource`.
-   */
-  type BufferSource = ArrayBuffer | ArrayBufferView<ArrayBufferLike>;
 
   interface ChildStatus {
     success: boolean;
@@ -2525,7 +2519,7 @@ declare namespace Deno {
    * @experimental Requires `--unstable-net`.
    */
   class QuicConn {
-    constructor(resource: ConnectionResource, endpoint: QuicEndpoint);
+    protected constructor();
     readonly endpoint: QuicEndpoint;
     readonly protocol: string | null;
     readonly remoteAddr: unknown;
@@ -2546,7 +2540,10 @@ declare namespace Deno {
    * @experimental Requires `--unstable-net`.
    */
   class QuicEndpoint {
-    constructor({ hostname, port, [kRid]: rid }?: any);
+    constructor(options?: {
+      hostname?: string;
+      port?: number;
+    } | undefined);
     readonly addr: unknown;
     listen(options: QuicListenOptions): QuicListener;
     close(options?: QuicCloseInfo): void;
@@ -2556,7 +2553,7 @@ declare namespace Deno {
    * @experimental Requires `--unstable-net`.
    */
   class QuicIncoming {
-    constructor(incoming: IncomingResource, endpoint: QuicEndpoint);
+    protected constructor();
     readonly localIp: string | null;
     readonly remoteAddr: unknown;
     readonly remoteAddressValidated: boolean;
@@ -2569,7 +2566,7 @@ declare namespace Deno {
    * @experimental Requires `--unstable-net`.
    */
   class QuicListener {
-    constructor(listener: ListenerResource, endpoint: QuicEndpoint);
+    protected constructor();
     readonly endpoint: QuicEndpoint;
     incoming(): Promise<QuicIncoming>;
     accept(): Promise<unknown>;

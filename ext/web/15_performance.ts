@@ -452,12 +452,12 @@ class PerformanceObserverEntryList {
     this[_entries] = entries;
   }
 
-  getEntries() {
+  getEntries(): PerformanceEntry[] {
     webidl.assertBranded(this, PerformanceObserverEntryListPrototype);
     return ArrayPrototypeSlice(this[_entries]);
   }
 
-  getEntriesByType(type: string) {
+  getEntriesByType(type: string): PerformanceEntry[] {
     webidl.assertBranded(this, PerformanceObserverEntryListPrototype);
     const prefix =
       "Failed to execute 'getEntriesByType' on 'PerformanceObserverEntryList'";
@@ -469,7 +469,10 @@ class PerformanceObserverEntryList {
     );
   }
 
-  getEntriesByName(name: string, type: string | undefined = undefined) {
+  getEntriesByName(
+    name: string,
+    type: string | undefined = undefined,
+  ): PerformanceEntry[] {
     webidl.assertBranded(this, PerformanceObserverEntryListPrototype);
     const prefix =
       "Failed to execute 'getEntriesByName' on 'PerformanceObserverEntryList'";
@@ -690,12 +693,15 @@ class Performance extends EventTarget {
     // This is a noop in Deno as we don't have resource timing entries
   }
 
-  getEntries() {
+  getEntries(): PerformanceEntry[] {
     webidl.assertBranded(this, PerformancePrototype);
     return filterByNameType();
   }
 
-  getEntriesByName(name: string, type: string | undefined = undefined) {
+  getEntriesByName(
+    name: string,
+    type: string | undefined = undefined,
+  ): PerformanceEntry[] {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'getEntriesByName' on 'Performance'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -709,7 +715,7 @@ class Performance extends EventTarget {
     return filterByNameType(name, type);
   }
 
-  getEntriesByType(type: string) {
+  getEntriesByType(type: string): PerformanceEntry[] {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'getEntriesByName' on 'Performance'";
     webidl.requiredArguments(arguments.length, 1, prefix);

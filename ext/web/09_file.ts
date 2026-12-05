@@ -47,7 +47,10 @@ const {
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { brand } from "ext:deno_webidl/00_webidl.js";
-import { ReadableStream } from "ext:deno_web/06_streams.js";
+import {
+  ReadableStream,
+  type WritableStream,
+} from "ext:deno_web/06_streams.js";
 import { TextDecoderStream } from "ext:deno_web/08_text_encoding.js";
 import { URL } from "ext:deno_web/00_url.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
@@ -398,7 +401,7 @@ class Blob {
   /**
    * @returns {ReadableStream<Uint8Array>}
    */
-  stream() {
+  stream(): ReadableStream<Uint8Array> {
     webidl.assertBranded(this, BlobPrototype);
     const partIterator = toIterator(this[_parts]);
     const stream = new ReadableStream({
@@ -425,9 +428,15 @@ class Blob {
   /**
    * @returns {ReadableStream<string>}
    */
-  textStream() {
+  textStream(): ReadableStream<string> {
     webidl.assertBranded(this, BlobPrototype);
-    return this.stream().pipeThrough(new TextDecoderStream());
+    // WritableStream is invariant in its chunk type: BufferSource accepts a Uint8Array
+    return this.stream().pipeThrough(
+      new TextDecoderStream() as unknown as {
+        readable: ReadableStream<string>;
+        writable: WritableStream<Uint8Array>;
+      },
+    );
   }
 
   /**
