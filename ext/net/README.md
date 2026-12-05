@@ -49,7 +49,6 @@ Following ops are provided, which can be accessed through `Deno.ops`:
 - op_net_set_multi_ttl_udp
 - op_net_set_broadcast_udp
 - op_net_validate_multicast
-- op_net_get_system_dns_servers
 - op_net_listen_vsock
 - op_net_accept_vsock
 - op_net_connect_vsock

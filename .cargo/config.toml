@@ -72,4 +72,4 @@ rustflags = [
 
 # Hold 3 days for dep updates
 [registry]
-global-min-publish-age = "3 days"
+global-min-publish-age = "9 hours"

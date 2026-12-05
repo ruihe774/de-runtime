@@ -356,7 +356,6 @@ export declare function op_net_connect_tls(...args: any[]): any;
 export declare function op_net_connect_unix(...args: any[]): any;
 export declare function op_net_connect_vsock(...args: any[]): any;
 export declare function op_net_get_ips_from_perm_token(...args: any[]): any;
-export declare function op_net_get_system_dns_servers(...args: any[]): any;
 export declare function op_net_join_multi_v4_udp(...args: any[]): any;
 export declare function op_net_join_multi_v6_udp(...args: any[]): any;
 export declare function op_net_leave_multi_v4_udp(...args: any[]): any;
