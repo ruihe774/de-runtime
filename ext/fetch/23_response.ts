@@ -718,7 +718,7 @@ class Response {
   /**
    * @returns {Response}
    */
-  static error() {
+  static error(): Response {
     const inner = newInnerResponse(0);
     inner.type = "error";
     const response = webidl.createBranded(Response);
@@ -908,7 +908,7 @@ class Response {
   /**
    * @returns {Response}
    */
-  clone() {
+  clone(): Response {
     webidl.assertBranded(this, ResponsePrototype);
     materializeLazyStaticBody(this);
     if (this[_body] && this[_body].unusable()) {
