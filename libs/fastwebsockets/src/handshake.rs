@@ -31,6 +31,8 @@ use std::pin::Pin;
 use crate::Role;
 use crate::WebSocket;
 use crate::WebSocketError;
+use crate::upgrade::header_has_token;
+use crate::upgrade::sec_websocket_accept;
 
 /// Perform the client handshake.
 ///
@@ -48,6 +50,13 @@ where
   B::Data: Send,
   B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
+  // The key must be known to validate the response (RFC 6455 section 4.1).
+  let key = request
+    .headers()
+    .get("Sec-WebSocket-Key")
+    .ok_or(WebSocketError::MissingSecWebSocketKey)?
+    .clone();
+
   let (mut sender, conn) =
     hyper::client::conn::http1::handshake(TokioIo::new(socket)).await?;
   let fut = Box::pin(async move {
@@ -58,7 +67,7 @@ where
   executor.execute(fut);
 
   let mut response = sender.send_request(request).await?;
-  verify(&response)?;
+  verify(&key, &response)?;
 
   match hyper::upgrade::on(&mut response).await {
     Ok(upgraded) => Ok((
@@ -77,8 +86,12 @@ pub fn generate_key() -> String {
   STANDARD.encode(r)
 }
 
-// https://github.com/snapview/tungstenite-rs/blob/314feea3055a93e585882fb769854a912a7e6dae/src/handshake/client.rs#L189
-fn verify(response: &Response<Incoming>) -> Result<(), WebSocketError> {
+/// Validates the server's response as RFC 6455 section 4.1 requires. The
+/// extensions and subprotocol the server selected are for the caller to check.
+fn verify(
+  key: &hyper::header::HeaderValue,
+  response: &Response<Incoming>,
+) -> Result<(), WebSocketError> {
   if response.status() != StatusCode::SWITCHING_PROTOCOLS {
     return Err(WebSocketError::InvalidStatusCode(
       response.status().as_u16(),
@@ -87,22 +100,20 @@ fn verify(response: &Response<Incoming>) -> Result<(), WebSocketError> {
 
   let headers = response.headers();
 
-  if !headers
-    .get("Upgrade")
-    .and_then(|h| h.to_str().ok())
-    .map(|h| h.eq_ignore_ascii_case("websocket"))
-    .unwrap_or(false)
-  {
+  if !header_has_token(headers, hyper::header::UPGRADE, "websocket") {
     return Err(WebSocketError::InvalidUpgradeHeader);
   }
 
-  if !headers
-    .get("Connection")
-    .and_then(|h| h.to_str().ok())
-    .map(|h| h.eq_ignore_ascii_case("Upgrade"))
-    .unwrap_or(false)
-  {
+  if !header_has_token(headers, hyper::header::CONNECTION, "upgrade") {
     return Err(WebSocketError::InvalidConnectionHeader);
+  }
+
+  let expected = sec_websocket_accept(key.as_bytes());
+  let accepted = headers
+    .get("Sec-WebSocket-Accept")
+    .is_some_and(|v| v.as_bytes().trim_ascii() == expected.as_bytes());
+  if !accepted {
+    return Err(WebSocketError::InvalidSecWebSocketAccept);
   }
 
   Ok(())
