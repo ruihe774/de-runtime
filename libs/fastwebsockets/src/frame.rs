@@ -242,6 +242,12 @@ impl<'f> Frame<'f> {
     }
   }
 
+  /// Drops the masking key without touching the payload. Frames sent by a
+  /// server must not be masked.
+  pub(crate) fn clear_mask(&mut self) {
+    self.mask = None;
+  }
+
   /// Unmasks the frame payload in-place. This method does nothing if the frame is not masked.
   ///
   /// Note: By default, the frame payload is unmasked by `WebSocket::read_frame`.

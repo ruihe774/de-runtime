@@ -38,11 +38,26 @@ use crate::WebSocketError;
 /// The `Sec-WebSocket-Accept` value for a `Sec-WebSocket-Key` (RFC 6455
 /// section 4.2.2). SHA-1 is mandated by the protocol; it is not used for
 /// security here.
-fn sec_websocket_accept(key: &[u8]) -> String {
+pub(crate) fn sec_websocket_accept(key: &[u8]) -> String {
   let mut ctx = digest::Context::new(&digest::SHA1_FOR_LEGACY_USE_ONLY);
   ctx.update(key);
   ctx.update(b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"); // magic string
   STANDARD.encode(ctx.finish())
+}
+
+/// Whether any of the comma-separated tokens of the header's values is an ASCII
+/// case-insensitive match for `token`.
+pub(crate) fn header_has_token(
+  headers: &hyper::HeaderMap,
+  name: hyper::header::HeaderName,
+  token: &str,
+) -> bool {
+  headers.get_all(name).iter().any(|value| {
+    value
+      .as_bytes()
+      .split(|&c| c == b',')
+      .any(|t| t.trim_ascii().eq_ignore_ascii_case(token.as_bytes()))
+  })
 }
 
 /// A future that resolves to a websocket stream when the associated HTTP
@@ -58,17 +73,38 @@ pub struct UpgradeFut {
 /// websocket stream. The response body *MUST* be sent to the client before the
 /// future can be resolved.
 ///
-/// This functions checks the `Sec-WebSocket-Key` and `Sec-WebSocket-Version`
-/// headers. It does not inspect the `Connection`, `Upgrade`, `Origin`,
+/// This function validates the request as RFC 6455 section 4.2.1 requires: a
+/// GET over HTTP/1.1 or later with `Connection: Upgrade`, `Upgrade: websocket`,
+/// a `Sec-WebSocket-Key` that is a base64-encoded 16-byte value and
+/// `Sec-WebSocket-Version: 13`. It does not inspect the `Origin`,
 /// `Sec-WebSocket-Protocol` or `Sec-WebSocket-Extensions` headers; do that
 /// before calling this function and modify the response headers accordingly.
 pub fn upgrade<B>(
   request: &mut Request<B>,
 ) -> Result<(Response<Empty<Bytes>>, UpgradeFut), WebSocketError> {
+  if request.method() != hyper::Method::GET {
+    return Err(WebSocketError::InvalidMethod);
+  }
+  if request.version() < hyper::Version::HTTP_11 {
+    return Err(WebSocketError::InvalidHttpVersion);
+  }
+  if !header_has_token(request.headers(), hyper::header::CONNECTION, "upgrade")
+  {
+    return Err(WebSocketError::InvalidConnectionHeader);
+  }
+  if !header_has_token(request.headers(), hyper::header::UPGRADE, "websocket") {
+    return Err(WebSocketError::InvalidUpgradeHeader);
+  }
   let key = request
     .headers()
     .get("Sec-WebSocket-Key")
     .ok_or(WebSocketError::MissingSecWebSocketKey)?;
+  if !STANDARD
+    .decode(key.as_bytes())
+    .is_ok_and(|decoded| decoded.len() == 16)
+  {
+    return Err(WebSocketError::InvalidSecWebSocketKey);
+  }
   if request
     .headers()
     .get("Sec-WebSocket-Version")
@@ -110,6 +146,95 @@ impl std::future::Future for UpgradeFut {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  fn valid_request() -> hyper::http::request::Builder {
+    Request::builder()
+      .method("GET")
+      .version(hyper::Version::HTTP_11)
+      .header("Connection", "keep-alive, Upgrade")
+      .header("Upgrade", "WebSocket")
+      .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+      .header("Sec-WebSocket-Version", "13")
+  }
+
+  fn rejection(builder: hyper::http::request::Builder) -> WebSocketError {
+    match upgrade(&mut builder.body(()).unwrap()) {
+      Ok(_) => panic!("request was accepted"),
+      Err(e) => e,
+    }
+  }
+
+  #[tokio::test]
+  async fn accepts_valid_request() {
+    let (response, _) =
+      upgrade(&mut valid_request().body(()).unwrap()).unwrap();
+    assert_eq!(response.status(), hyper::StatusCode::SWITCHING_PROTOCOLS);
+    assert_eq!(
+      response.headers()["Sec-WebSocket-Accept"],
+      "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+    );
+  }
+
+  #[test]
+  fn rejects_invalid_requests() {
+    use WebSocketError::*;
+    assert!(matches!(
+      rejection(valid_request().method("POST")),
+      InvalidMethod
+    ));
+    assert!(matches!(
+      rejection(valid_request().version(hyper::Version::HTTP_10)),
+      InvalidHttpVersion
+    ));
+    let no = |name| {
+      let mut req = valid_request().body(()).unwrap();
+      req.headers_mut().remove(name);
+      match upgrade(&mut req) {
+        Ok(_) => panic!("request was accepted"),
+        Err(e) => e,
+      }
+    };
+    assert!(matches!(no("Connection"), InvalidConnectionHeader));
+    assert!(matches!(no("Upgrade"), InvalidUpgradeHeader));
+    assert!(matches!(no("Sec-WebSocket-Key"), MissingSecWebSocketKey));
+    assert!(matches!(
+      no("Sec-WebSocket-Version"),
+      InvalidSecWebsocketVersion
+    ));
+    for key in ["", "not base64!", "dGhlIHNhbXBsZQ=="] {
+      let req = valid_request().header("Sec-WebSocket-Key", key);
+      // `header` appends: build the request by hand to replace the key.
+      let mut req = req.body(()).unwrap();
+      req
+        .headers_mut()
+        .insert("Sec-WebSocket-Key", key.parse().unwrap());
+      assert!(
+        matches!(upgrade(&mut req), Err(InvalidSecWebSocketKey)),
+        "key {key:?}"
+      );
+    }
+    assert!(matches!(
+      rejection(
+        Request::builder()
+          .header("Sec-WebSocket-Version", "12")
+          .header("Connection", "Upgrade")
+          .header("Upgrade", "websocket")
+          .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+      ),
+      InvalidSecWebsocketVersion
+    ));
+  }
+
+  #[test]
+  fn header_tokens() {
+    let mut h = hyper::HeaderMap::new();
+    h.append("Connection", "keep-alive,  UPGRADE ".parse().unwrap());
+    h.append("Connection", "close".parse().unwrap());
+    assert!(header_has_token(&h, hyper::header::CONNECTION, "upgrade"));
+    assert!(header_has_token(&h, hyper::header::CONNECTION, "close"));
+    assert!(!header_has_token(&h, hyper::header::CONNECTION, "upgrad"));
+    assert!(!header_has_token(&h, hyper::header::UPGRADE, "upgrade"));
+  }
 
   #[test]
   fn accept_key_rfc6455_example() {

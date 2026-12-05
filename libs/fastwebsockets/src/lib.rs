@@ -258,7 +258,7 @@ impl<'f, S> WebSocketRead<S> {
 const MAX_HEADER_SIZE: usize = 14;
 
 /// Messages (and frames) of this size or larger are rejected.
-const MAX_MESSAGE_SIZE: usize = 64 << 20;
+pub(crate) const MAX_MESSAGE_SIZE: usize = 64 << 20;
 
 /// Payloads larger than this are written with a vectored write instead of
 /// being copied next to the frame header.
@@ -367,6 +367,14 @@ impl ReadHalf {
     let opcode = frame::OpCode::try_from(self.buffer[0] & 0b00001111)?;
     let masked = self.buffer[1] & 0b10000000 != 0;
 
+    // RFC 6455 section 5.1: a client MUST mask all frames it sends and a
+    // server MUST NOT mask any.
+    match (self.role, masked) {
+      (Role::Server, false) => return Err(WebSocketError::UnmaskedClientFrame),
+      (Role::Client, true) => return Err(WebSocketError::MaskedServerFrame),
+      _ => {}
+    }
+
     let length_code = self.buffer[1] & 0x7F;
     let extra = match length_code {
       126 => 2,
@@ -400,8 +408,8 @@ impl ReadHalf {
       return Err(WebSocketError::ControlFrameFragmented);
     }
 
-    if opcode == OpCode::Ping && payload_len > 125 {
-      return Err(WebSocketError::PingFrameTooLarge);
+    if frame::is_control(opcode) && payload_len > 125 {
+      return Err(WebSocketError::ControlFrameTooLarge);
     }
 
     if payload_len >= MAX_MESSAGE_SIZE {
@@ -440,8 +448,9 @@ impl WriteHalf {
   where
     S: AsyncWrite + Unpin,
   {
-    if self.role == Role::Client {
-      frame.mask();
+    match self.role {
+      Role::Client => frame.mask(),
+      Role::Server => frame.clear_mask(),
     }
 
     if self.closed {
@@ -469,6 +478,66 @@ impl WriteHalf {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  async fn read(
+    role: Role,
+    bytes: &[u8],
+  ) -> Result<Option<Frame<'static>>, WebSocketError> {
+    let mut stream = bytes;
+    ReadHalf::after_handshake(role)
+      .read_frame_inner(&mut stream)
+      .await
+      .0
+  }
+
+  const MASK: [u8; 4] = [1, 2, 3, 4];
+
+  #[tokio::test]
+  async fn server_requires_masked_frames() {
+    // Unmasked text "a".
+    let res = read(Role::Server, &[0x81, 1, b'a']).await;
+    assert!(matches!(res, Err(WebSocketError::UnmaskedClientFrame)));
+    // Masked text "a".
+    let frame = read(Role::Server, &[0x81, 0x81, 1, 2, 3, 4, b'a' ^ 1])
+      .await
+      .unwrap()
+      .unwrap();
+    assert_eq!(&*frame.payload, b"a");
+  }
+
+  #[tokio::test]
+  async fn client_rejects_masked_frames() {
+    let res = read(Role::Client, &[0x81, 0x81, 1, 2, 3, 4, b'a' ^ 1]).await;
+    assert!(matches!(res, Err(WebSocketError::MaskedServerFrame)));
+    let frame = read(Role::Client, &[0x81, 1, b'a']).await.unwrap().unwrap();
+    assert_eq!(&*frame.payload, b"a");
+  }
+
+  #[tokio::test]
+  async fn control_frames_are_limited_to_125_bytes() {
+    for opcode in [0x88u8, 0x89, 0x8a] {
+      let mut bytes = vec![opcode, 126, 0, 126];
+      bytes.extend_from_slice(&[0; 126]);
+      let res = read(Role::Client, &bytes).await;
+      assert!(
+        matches!(res, Err(WebSocketError::ControlFrameTooLarge)),
+        "opcode {opcode:#x}"
+      );
+    }
+    // 125 bytes is fine.
+    let mut bytes = vec![0x8a, 125];
+    bytes.extend_from_slice(&[0; 125]);
+    assert!(read(Role::Client, &bytes).await.is_ok());
+  }
+
+  #[tokio::test]
+  async fn server_frames_are_never_masked() {
+    let mut write_half = WriteHalf::after_handshake(Role::Server);
+    let mut out = Vec::new();
+    let frame = Frame::new(true, OpCode::Binary, Some(MASK), vec![1].into());
+    write_half.write_frame(&mut out, frame).await.unwrap();
+    assert_eq!(out, [0x82, 1, 1]);
+  }
 
   const _: () = {
     const fn assert_unsync<S>() {
