@@ -146,7 +146,7 @@ percent-encoding = "2.3.0"
 phf = { version = "0.14", features = ["macros"] }
 pin-project = "1.0.11" # don't pin because they yank crates from cargo
 pretty_assertions = "1.4.1"
-prettyplease = "0.2.31"
+prettyplease = "0.3.0"
 proc-macro2 = "1.0"
 proptest = "1"
 quinn = { version = "0.11.8", default-features = false }
