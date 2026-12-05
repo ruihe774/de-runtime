@@ -75,6 +75,7 @@ import {
 const { isDate, internalRidSymbol, createCancelHandle } = core;
 const {
   ArrayPrototypeFilter,
+  ArrayPrototypeValues,
   Date,
   DatePrototypeGetTime,
   Error,
@@ -93,7 +94,6 @@ const {
   Symbol,
   SymbolAsyncIterator,
   SymbolDispose,
-  SymbolIterator,
   TypeError,
   Uint32Array,
 } = primordials;
@@ -236,8 +236,17 @@ async function mkdir(path: PathLike, options?: MkdirOptions) {
   );
 }
 
+interface DirEntry {
+  name: string;
+  isFile: boolean;
+  isDirectory: boolean;
+  isSymlink: boolean;
+}
+
 function readDirSync(path: PathLike) {
-  return op_fs_read_dir_sync(pathFromURL(path))[SymbolIterator]();
+  return ArrayPrototypeValues(
+    op_fs_read_dir_sync(pathFromURL(path)) as DirEntry[],
+  );
 }
 
 function readDir(path: PathLike) {
@@ -470,9 +479,40 @@ const { 0: statStruct, 1: statBuf } = createByteStruct({
   isSocket: "?bool",
 });
 
-function parseFileInfo(
-  response: Awaited<ReturnType<typeof op_fs_stat_async>>,
-): FileInfo {
+// Shape of Rust's `SerializableStat` (ext/fs/ops.rs), as serialized by the
+// stat ops (the `u64`/`i64` fields arrive as numbers).
+interface SerializableStat {
+  isFile: boolean;
+  isDirectory: boolean;
+  isSymlink: boolean;
+  size: number;
+  mtimeSet: boolean;
+  mtime: number;
+  atimeSet: boolean;
+  atime: number;
+  birthtimeSet: boolean;
+  birthtime: number;
+  ctimeSet: boolean;
+  ctime: number;
+  dev: number;
+  inoSet: boolean;
+  ino: number;
+  mode: number;
+  nlinkSet: boolean;
+  nlink: number;
+  uid: number;
+  gid: number;
+  rdev: number;
+  blksize: number;
+  blocksSet: boolean;
+  blocks: number;
+  isBlockDevice: boolean;
+  isCharDevice: boolean;
+  isFifo: boolean;
+  isSocket: boolean;
+}
+
+function parseFileInfo(response: SerializableStat): FileInfo {
   const unix =
     core.build.os === "darwin" ||
     core.build.os === "linux" ||
@@ -506,7 +546,7 @@ function parseFileInfo(
 }
 
 async function lstat(path: PathLike) {
-  const res = await op_fs_lstat_async(pathFromURL(path));
+  const res = (await op_fs_lstat_async(pathFromURL(path))) as SerializableStat;
   return parseFileInfo(res);
 }
 
@@ -516,7 +556,7 @@ function lstatSync(path: PathLike) {
 }
 
 async function stat(path: PathLike) {
-  const res = await op_fs_stat_async(pathFromURL(path));
+  const res = (await op_fs_stat_async(pathFromURL(path))) as SerializableStat;
   return parseFileInfo(res);
 }
 
@@ -694,7 +734,9 @@ class FsFile {
   }
 
   async stat() {
-    return parseFileInfo(await op_fs_file_stat_async(this.#rid));
+    return parseFileInfo(
+      (await op_fs_file_stat_async(this.#rid)) as SerializableStat,
+    );
   }
 
   statSync() {
@@ -941,7 +983,7 @@ async function writeFile(
         options.append ?? false,
         options.create ?? true,
         options.createNew ?? false,
-        data,
+        data as Uint8Array,
         cancelRid,
       );
     }

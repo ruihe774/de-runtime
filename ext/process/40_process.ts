@@ -116,6 +116,19 @@ interface ChildResource {
   extraPipeRids: number[];
 }
 
+interface RunStatus {
+  gotSignal: boolean;
+  exitCode: number;
+  exitSignal: number;
+}
+
+interface SpawnSyncOutput {
+  pid: number;
+  status: ChildStatus;
+  stdout: Uint8Array | null;
+  stderr: Uint8Array | null;
+}
+
 interface ChildStatus {
   success: boolean;
   code: number;
@@ -130,13 +143,15 @@ function kill(pid: number, signo: string = "SIGTERM") {
   opKill(pid, signo, "Deno.kill()");
 }
 
+// The op results are serde values, typed `unknown` by the generated ops.d.ts;
+// these casts name the shapes of ext/process/lib.rs.
 function opRunStatus(rid: number) {
-  return op_run_status(rid);
+  return op_run_status(rid) as Promise<RunStatus>;
 }
 
 function opRun(request: { cmd: unknown[]; [key: string]: unknown }) {
   assert(request.cmd.length > 0);
-  return op_run(request);
+  return op_run(request) as ProcessResource;
 }
 
 async function runStatus(rid: number) {
@@ -275,7 +290,7 @@ function spawnChildInner(
       detached,
     },
     apiName,
-  );
+  ) as ChildResource;
   return new ChildProcess(illegalConstructorKey, {
     ...child,
     signal,
@@ -423,7 +438,7 @@ class ChildProcess {
       }
     };
     signal?.[abortSignal.add](onAbort);
-    const waitPromise = op_spawn_wait(this.#rid);
+    const waitPromise = op_spawn_wait(this.#rid) as Promise<ChildStatus>;
     this.#waitPromise = waitPromise;
     this.#status = PromisePrototypeThen(waitPromise, (res: ChildStatus) => {
       signal?.[abortSignal.remove](onAbort);
@@ -580,7 +595,7 @@ function spawnInner(
       detached: false,
     },
     "Deno.Command().output()",
-  );
+  ) as ChildResource;
 
   const stdoutRid = child.stdoutRid;
   const stderrRid = child.stderrRid;
@@ -603,7 +618,7 @@ function spawnInner(
 
   return PromisePrototypeThen(
     SafePromiseAll([
-      op_spawn_wait(child.rid),
+      op_spawn_wait(child.rid) as Promise<ChildStatus>,
       stdoutRid != null ? readAllRid(stdoutRid) : null,
       stderrRid != null ? readAllRid(stderrRid) : null,
     ]),
@@ -677,7 +692,7 @@ function spawnSyncInner(
       spawnArgs.killSignal = killSignal;
     }
   }
-  const result = op_spawn_sync(spawnArgs);
+  const result = op_spawn_sync(spawnArgs) as SpawnSyncOutput;
   const output = {
     success: result.status.success,
     code: result.status.code,

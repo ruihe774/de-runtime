@@ -3,6 +3,7 @@
 // @ts-check
 
 import { core, primordials } from "ext:core/mod.js";
+import type { TextDecoderResource } from "ext:core/ops";
 import {
   op_encoding_decode,
   op_encoding_decode_single,
@@ -65,8 +66,7 @@ class TextDecoder {
   /** @type {boolean} */
   #utf8SinglePass;
 
-  /** @type {object | null} */
-  #handle = null;
+  #handle: TextDecoderResource | null = null;
 
   /**
    * @param {string} label

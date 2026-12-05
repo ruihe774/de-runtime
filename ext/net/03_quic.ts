@@ -39,6 +39,12 @@ import {
   op_webtransport_accept,
   op_webtransport_connect,
 } from "ext:core/ops";
+import type {
+  ConnectionResource,
+  EndpointResource,
+  IncomingResource,
+  ListenerResource,
+} from "ext:core/ops";
 import {
   getReadableStreamResourceBacking,
   getWritableStreamResourceBacking,
@@ -76,7 +82,7 @@ function webtransportResetReason(code: unknown) {
   return reason;
 }
 
-let getEndpointResource: (endpoint: QuicEndpoint) => number;
+let getEndpointResource: (endpoint: QuicEndpoint) => EndpointResource;
 
 function promiseFinallyWithoutUnhandled(p: Promise<unknown>, f: () => void) {
   return PromisePrototypeThen(p, f, f);
@@ -188,7 +194,7 @@ function transportOptions({
 const kRid = Symbol("rid");
 
 class QuicEndpoint {
-  #endpoint: number;
+  #endpoint: EndpointResource;
 
   constructor({ hostname = "::", port = 0, [kRid]: rid } = EMPTY_OPTIONS) {
     this.#endpoint = rid ?? op_quic_endpoint_create({ hostname, port }, true);
@@ -222,10 +228,10 @@ class QuicEndpoint {
 }
 
 class QuicListener {
-  #listener: unknown;
+  #listener: ListenerResource;
   #endpoint: QuicEndpoint;
 
-  constructor(listener: unknown, endpoint: QuicEndpoint) {
+  constructor(listener: ListenerResource, endpoint: QuicEndpoint) {
     this.#listener = listener;
     this.#endpoint = endpoint;
   }
@@ -267,10 +273,10 @@ class QuicListener {
 }
 
 class QuicIncoming {
-  #incoming: unknown;
+  #incoming: IncomingResource;
   #endpoint: QuicEndpoint;
 
-  constructor(incoming: unknown, endpoint: QuicEndpoint) {
+  constructor(incoming: IncomingResource, endpoint: QuicEndpoint) {
     this.#incoming = incoming;
     this.#endpoint = endpoint;
   }
@@ -295,7 +301,7 @@ class QuicIncoming {
     }
     return PromisePrototypeThen(
       op_quic_incoming_accept(this.#incoming, tOptions),
-      (conn: unknown) => new QuicConn(conn, this.#endpoint),
+      (conn: ConnectionResource) => new QuicConn(conn, this.#endpoint),
     );
   }
 
@@ -325,7 +331,7 @@ let webtransportAccept: (
 let getQuicStreamResourceCount: (conn: QuicConn) => number;
 
 class QuicConn {
-  #resource: unknown;
+  #resource: ConnectionResource;
   #bidiStream: ReadableStream | null = null;
   #uniStream: ReadableStream | null = null;
   #closed: Promise<unknown>;
@@ -333,7 +339,7 @@ class QuicConn {
   #endpoint: QuicEndpoint;
   #streamResources: QuicStreamResourceTracker;
 
-  constructor(resource: unknown, endpoint: QuicEndpoint) {
+  constructor(resource: ConnectionResource, endpoint: QuicEndpoint) {
     this.#resource = resource;
     this.#endpoint = endpoint;
 
@@ -602,7 +608,7 @@ class QuicBidirectionalStream {
 }
 
 async function* bidiStream(
-  conn: unknown,
+  conn: ConnectionResource,
   resources: QuicStreamResourceTracker,
 ) {
   try {
@@ -618,7 +624,10 @@ async function* bidiStream(
   }
 }
 
-async function* uniStream(conn: unknown, resources: QuicStreamResourceTracker) {
+async function* uniStream(
+  conn: ConnectionResource,
+  resources: QuicStreamResourceTracker,
+) {
   try {
     while (true) {
       const uniRid = await op_quic_connection_accept_uni(conn);
@@ -636,7 +645,7 @@ function connectQuic(options: QuicConnectOptions) {
   const endpoint =
     options.endpoint ??
     new QuicEndpoint({
-      [kRid]: op_quic_endpoint_create({ hostname: "::", port: 0 }, 0, false),
+      [kRid]: op_quic_endpoint_create({ hostname: "::", port: 0 }, false),
     });
   const keyPair = loadTlsKeyPair("Deno.connectQuic", {
     cert: options.cert,
@@ -667,7 +676,7 @@ function connectQuic(options: QuicConnectOptions) {
 
   return PromisePrototypeThen(
     op_quic_connecting_1rtt(connecting),
-    (conn: unknown) => new QuicConn(conn, endpoint),
+    (conn: ConnectionResource) => new QuicConn(conn, endpoint),
   );
 }
 

@@ -1162,7 +1162,7 @@ async function readableStreamWriteChunkFn(
     return true;
   }
 
-  const res = op_readable_stream_resource_write_sync(sink.rid, chunk);
+  const res = op_readable_stream_resource_write_sync(sink.rid as number, chunk);
   if (res == 0) {
     // Closed
     await reader.cancel("resource closed");
@@ -1174,7 +1174,9 @@ async function readableStreamWriteChunkFn(
   } else if (res == 2) {
     // Full. If the channel is full, we perform an async await until we can write, and then return
     // to a synchronous loop.
-    if (await op_readable_stream_resource_write_buf(sink.rid, chunk)) {
+    if (
+      await op_readable_stream_resource_write_buf(sink.rid as number, chunk)
+    ) {
       return true;
     } else {
       await reader.cancel("resource closed");
@@ -1243,7 +1245,7 @@ async function readableStreamReadFn(
         onError(error);
       }
       const success = op_readable_stream_resource_write_error(
-        sink.rid,
+        sink.rid as number,
         extractStringErrorFromError(error as Error | string | undefined),
       );
       // We don't cancel the reader if there was an error reading. We'll let the downstream
