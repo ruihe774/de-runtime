@@ -51,7 +51,7 @@ env:
 
 jobs:
   triage:
-    name: Triage and JS lint
+    name: Triage
     runs-on: ubuntu-slim
     outputs:
       full_build: ${{ steps.step1.outputs.full_build }}
@@ -76,10 +76,40 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+        if: ${{ github.ref_type == 'tag' }}
+
+      # CI only runs for main and pull requests: only a commit of main is released. Checked in
+      # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
+      - name: Check that the tag is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not a commit of main"
+            exit 1
+          fi
+        if: ${{ github.ref_type == 'tag' }}
+
+      - name: Read the release notes
+        run: .github/scripts/release-notes.sh "$GITHUB_REF_NAME" | tee "$RUNNER_TEMP/notes.md"
+        if: ${{ github.ref_type == 'tag' }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+        if: ${{ github.ref_type == 'tag' }}
+
+  lint-js:
+    name: JS lint
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # JS/TS formatting (`bun fmt`) and lint (bun lint + the
       # primordials plugin); the dev scripts in tools/ run with Bun.
-      # Run in triage job because the parallel lint job takes long.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -107,28 +137,6 @@ jobs:
       # runs in tools/lint.js.
       - name: Check type-aware primordials selftest
         run: tools/check_primordials.js --selftest
-
-      # CI only runs for main and pull requests: only a commit of main is released. Checked in
-      # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
-      - name: Check that the tag is on main
-        run: |
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
-            echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) is not a commit of main"
-            exit 1
-          fi
-        if: ${{ github.ref_type == 'tag' }}
-
-      - name: Read the release notes
-        run: .github/scripts/release-notes.sh "$GITHUB_REF_NAME" | tee "$RUNNER_TEMP/notes.md"
-        if: ${{ github.ref_type == 'tag' }}
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-notes
-          path: ${{ runner.temp }}/notes.md
-          if-no-files-found: error
-        if: ${{ github.ref_type == 'tag' }}
 
   build-release:
     name: Build release (${{ matrix.target }})
@@ -423,6 +431,9 @@ jobs:
 
   lint:
     name: Rust lint (${{ matrix.runner }})
+    needs:
+      - triage
+      - lint-js
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
