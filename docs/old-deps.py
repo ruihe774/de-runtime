@@ -6,8 +6,14 @@ Usage: docs/old-deps.py [--days N] [--cache FILE] [--lock Cargo.lock] [--all]
 
 Reads Cargo.lock, so it covers every workspace member (including ones that are
 not default members). Packages without a `source` (workspace members and the
-`vendor/` path patches) are inside this repo and are skipped. "Direct" means a
-workspace member depends on it.
+`vendor/` path patches) are inside this repo and are skipped. The kind column says
+who depends on a package:
+  workspace         only workspace members (directly)
+  vendor            only crates under vendor/
+  workspace+vendor  both, and no external package
+  transitive        at least one other external package depends on it too (even
+                    if a workspace member or vendor crate also does), so
+                    replacing it needs the other dependents to move as well
 
 Release dates (`pubtime`) are read from cargo's local sparse-index cache
 (~/.cargo/registry/index/index.crates.io-*/.cache), which works offline. For
@@ -73,6 +79,29 @@ def fetch_date(name, version):
     raise RuntimeError(f"failed to fetch {name} {version}")
 
 
+def vendor_crate_names(vendor_dir):
+    """Names of the packages under vendor/ (they have no `source` in Cargo.lock,
+    like workspace members)."""
+    names = set()
+    for dirpath, dirnames, filenames in os.walk(vendor_dir):
+        if "Cargo.toml" in filenames:
+            try:
+                with open(os.path.join(dirpath, "Cargo.toml"), "rb") as f:
+                    names.add(tomllib.load(f)["package"]["name"])
+            except (OSError, KeyError, ValueError):
+                pass
+            dirnames[:] = []  # crates do not nest
+    return names
+
+
+def kind_of(who):
+    if not who:
+        return "unused"  # in the lockfile but no one depends on it (e.g. patched out)
+    if "external" in who:
+        return "transitive"
+    return "+".join(k for k in ("workspace", "vendor") if k in who)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--days", type=int, default=365, help="minimum age in days")
@@ -88,8 +117,9 @@ def main():
     with open(lock, "rb") as f:
         pkgs = tomllib.load(f)["package"]
 
+    vendor_names = vendor_crate_names(os.path.join(root, "vendor"))
     ext = {}  # (name, version) -> source
-    direct = set()
+    dependents = {}  # (name, version) -> set of "workspace" | "vendor" | "external"
     for p in pkgs:
         if "source" in p:
             ext[(p["name"], p["version"])] = p["source"]
@@ -98,7 +128,11 @@ def main():
         by_name.setdefault(n, []).append(v)
     for p in pkgs:
         if "source" in p:
-            continue
+            who = "external"
+        elif p["name"] in vendor_names:
+            who = "vendor"
+        else:
+            who = "workspace"
         for d in p.get("dependencies", []):
             parts = d.split(" ")  # "name", "name version" or "name version (source)"
             if len(parts) > 1:
@@ -108,7 +142,7 @@ def main():
             else:
                 continue
             if key in ext:
-                direct.add(key)
+                dependents.setdefault(key, set()).add(who)
 
     cache = {}
     if os.path.exists(cache_path):
@@ -138,13 +172,14 @@ def main():
     cutoff = datetime.now(timezone.utc) - timedelta(days=a.days)
     rows = []
     for (n, v), src in ext.items():
+        kind = kind_of(dependents.get((n, v)))
         d = cache.get(f"{n} {v}")
         if d is None:
-            rows.append((None, n, v, "direct" if (n, v) in direct else "transitive", src))
+            rows.append((None, n, v, kind, src))
             continue
         dt = datetime.fromisoformat(d.replace("Z", "+00:00"))
         if a.all or dt < cutoff:
-            rows.append((dt, n, v, "direct" if (n, v) in direct else "transitive", src))
+            rows.append((dt, n, v, kind, src))
     rows.sort(key=lambda r: (r[0] is not None, r[0] or datetime.min.replace(tzinfo=timezone.utc), r[1]))
 
     print(f"{'crate':40} {'version':18} {'released':11} {'age(y)':>6}  kind")
@@ -154,9 +189,12 @@ def main():
             print(f"{n:40} {v:18} {'unknown':11} {'':>6}  {kind} ({src})")
         else:
             print(f"{n:40} {v:18} {dt:%Y-%m-%d} {(now - dt).days / 365.25:6.1f}  {kind}")
+    counts = {}
+    for r in rows:
+        counts[r[3]] = counts.get(r[3], 0) + 1
+    summary = ", ".join(f"{c} {k}" for k, c in sorted(counts.items()))
     print(f"\n{len(rows)} of {len(ext)} external packages "
-          f"{'listed' if a.all else f'released over {a.days} days ago'}; "
-          f"{sum(r[3] == 'direct' for r in rows)} direct", file=sys.stderr)
+          f"{'listed' if a.all else f'released over {a.days} days ago'}; {summary}", file=sys.stderr)
 
 
 if __name__ == "__main__":
