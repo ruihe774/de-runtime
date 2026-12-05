@@ -66,7 +66,7 @@ reqwest = { version = "0.12", default-features = false, features = [
   "brotli",
   "deflate",
 ] }
-rusty_v8 = { package = "v8", version = "152.2.0", default-features = false }
+rusty_v8 = { package = "openworkers-v8", version = "152.2.0", default-features = false }
 serde_v8 = { version = "0.322.0", path = "./libs/serde_v8", default-features = false }
 
 # widely used libraries
