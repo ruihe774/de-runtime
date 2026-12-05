@@ -20,6 +20,16 @@ pub fn up() -> io::Result<Vec<Interface>> {
 
   let all: Vec<_> = getifaddrs().map_err(io::Error::from)?.collect();
 
+  // Caveats, shared with the `netif` crate this replaces:
+  // - There is one entry per address, in `getifaddrs` order, and nothing is
+  //   filtered on IFF_UP, IFF_RUNNING or loopback (despite the name `up`).
+  // - The MAC comes from the link-layer entry with the same name. Entries
+  //   without one get `00:00:00:00:00:00` (e.g. loopback). On Linux, glibc
+  //   reports a legacy IPv4 alias label (`eth0:1`) as the name of the address
+  //   entry only; the link entry is named `eth0`, so aliases get a zero MAC.
+  //   (Not verified on musl, Android or the BSDs.)
+  // - Entries without an address or a netmask, or of another family, are
+  //   skipped.
   let mac_of = |name: &str| -> [u8; 6] {
     all
       .iter()
@@ -58,6 +68,10 @@ pub fn up() -> io::Result<Vec<Interface>> {
   Ok(out)
 }
 
+// Caveats, same as the `netif` crate this replaces: only adapters whose
+// operational status is up are listed, with one entry per unicast address.
+// `name` is the adapter's friendly name (e.g. "Ethernet"), not its GUID, and
+// the MAC is zero for adapters without a physical address.
 #[cfg(windows)]
 pub fn up() -> io::Result<Vec<Interface>> {
   use std::net::Ipv4Addr;
