@@ -7,7 +7,7 @@
 //
 //   cargo build -p de-runtime --features no-snapshot
 //   target/debug/de-runtime run --coverage=<dir> script.js     (any number of runs)
-//   tools/js_coverage_report.js <dir> [out.lcov]
+//   tools/js_coverage_report.ts <dir> [out.lcov]
 //
 // <dir> holds the V8 JSON (one file per script and process) and ext-src/, the
 // transpiled code and source map of every `ext:` module (written by that build).
@@ -26,14 +26,31 @@ import { basename, dirname, join, relative } from "node:path";
 
 const root = join(import.meta.dir, "..");
 
+/** V8's coverage of one script (`Profiler.ScriptCoverage`), as the runtime writes it. */
+interface V8Range {
+  startOffset: number;
+  endOffset: number;
+  count: number;
+}
+interface V8Function {
+  functionName: string;
+  ranges: [V8Range, ...V8Range[]];
+}
+interface V8ScriptCoverage {
+  url: string;
+  functions: V8Function[];
+}
+/** A mapping of a generated line: [generated column, original line (0-based)]. */
+type Segment = [column: number, line: number];
+
 // --- specifier -> source file --------------------------------------------
 // The `esm = [ dir "js", "ext:x/a.js" = "a.ts", ... ]` lists of the extensions.
-function crateDir(file) {
+function crateDir(file: string): string {
   let d = dirname(file);
   while (!existsSync(join(d, "Cargo.toml"))) d = dirname(d);
   return d;
 }
-function rustFiles(d, out = []) {
+function rustFiles(d: string, out: string[] = []): string[] {
   for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
     if (e.isDirectory()) {
@@ -47,26 +64,26 @@ function rustFiles(d, out = []) {
   }
   return out;
 }
-const sources = new Map(); // specifier -> path relative to the repository
+const sources = new Map<string, string>(); // specifier -> path relative to the repository
 for (const rs of [
   ...rustFiles(join(root, "ext")),
   ...rustFiles(join(root, "runtime")),
 ]) {
   const text = readFileSync(rs, "utf8");
   for (const list of text.matchAll(/\besm\s*=\s*\[([^\]]*)\]/g)) {
-    const dir = list[1].match(/\bdir\s+"([^"]*)"/)?.[1] ?? "";
-    for (const m of list[1].matchAll(/"(ext:[^"]+)"\s*=\s*"([^"]+)"/g)) {
-      sources.set(m[1], relative(root, join(crateDir(rs), dir, m[2])));
+    const dir = list[1]!.match(/\bdir\s+"([^"]*)"/)?.[1] ?? "";
+    for (const m of list[1]!.matchAll(/"(ext:[^"]+)"\s*=\s*"([^"]+)"/g)) {
+      sources.set(m[1]!, relative(root, join(crateDir(rs), dir, m[2]!)));
     }
   }
   // `ext:runtime_main/js/99_main.js`, loaded from the crate directory.
   for (const m of text.matchAll(
     /"(ext:[^"]+)",\s*concat!\(env!\("CARGO_MANIFEST_DIR"\),\s*"\/([^"]+)"\)/g,
   )) {
-    sources.set(m[1], relative(root, join(crateDir(rs), m[2])));
+    sources.set(m[1]!, relative(root, join(crateDir(rs), m[2]!)));
   }
 }
-function sourceFor(specifier) {
+function sourceFor(specifier: string): string | null {
   // ext:core/*.js are plain files of libs/core, evaluated as they are.
   const file = specifier.startsWith("ext:core/")
     ? join("libs/core", basename(specifier))
@@ -76,15 +93,15 @@ function sourceFor(specifier) {
 
 // --- source map -> the original line of every piece of generated code ------
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-function decodeMappings(mappings) {
-  const lines = []; // per generated line: [generated column, original line]
+function decodeMappings(mappings: string): Segment[][] {
+  const lines: Segment[][] = []; // per generated line: [generated column, original line]
   let srcLine = 0;
   for (const line of mappings.split(";")) {
-    const segs = [];
+    const segs: Segment[] = [];
     let genCol = 0;
     for (const seg of line.split(",")) {
       if (!seg) continue;
-      const vals = [];
+      const vals: number[] = [];
       let shift = 0;
       let value = 0;
       for (const ch of seg) {
@@ -97,9 +114,9 @@ function decodeMappings(mappings) {
           value = 0;
         }
       }
-      genCol += vals[0];
+      genCol += vals[0]!;
       if (vals.length >= 4) {
-        srcLine += vals[2];
+        srcLine += vals[2]!;
         segs.push([genCol, srcLine]);
       }
     }
@@ -109,7 +126,7 @@ function decodeMappings(mappings) {
 }
 
 // A count for every character of the script; inner ranges override outer ones.
-function countsFor(length, functions) {
+function countsFor(length: number, functions: V8Function[]): Int32Array {
   const counts = new Int32Array(length).fill(-1);
   const ranges = functions.flatMap((f) => f.ranges);
   ranges.sort(
@@ -126,28 +143,32 @@ const outPath = process.argv[3] ?? join(dir ?? ".", "js.lcov");
 if (!dir) throw new Error("usage: js_coverage_report.js <dir> [out.lcov]");
 
 let unreadable = 0;
-const runs = new Map(); // specifier -> [V8 script coverage]
+const runs = new Map<string, V8ScriptCoverage[]>(); // specifier -> [V8 script coverage]
 for (const f of readdirSync(dir)) {
   if (!f.endsWith(".json")) continue;
-  let script;
+  let script: V8ScriptCoverage;
   try {
-    script = JSON.parse(readFileSync(join(dir, f), "utf8"));
+    script = JSON.parse(readFileSync(join(dir, f), "utf8")) as V8ScriptCoverage;
   } catch {
     unreadable++; // a process killed while it wrote its coverage
     continue;
   }
   if (!script.url.startsWith("ext:")) continue;
   if (!runs.has(script.url)) runs.set(script.url, []);
-  runs.get(script.url).push(script);
+  runs.get(script.url)!.push(script);
 }
-const transpiled = new Map(); // specifier -> [code file, map file]
+const transpiled = new Map<string, [code: string, map: string]>(); // specifier -> [code file, map file]
 const srcDir = join(dir, "ext-src");
 if (existsSync(srcDir)) {
   for (const f of readdirSync(srcDir)) {
     if (!f.endsWith(".js.map")) continue;
-    let spec;
+    let spec: string | undefined;
     try {
-      spec = JSON.parse(readFileSync(join(srcDir, f), "utf8")).sources?.[0];
+      spec = (
+        JSON.parse(readFileSync(join(srcDir, f), "utf8")) as {
+          sources?: string[];
+        }
+      ).sources?.[0];
     } catch {
       continue;
     }
@@ -156,8 +177,8 @@ if (existsSync(srcDir)) {
   }
 }
 
-const lcov = [];
-const skipped = [];
+const lcov: string[] = [];
+const skipped: string[] = [];
 let totalLines = 0;
 let hitLines = 0;
 let unloaded = 0;
@@ -170,14 +191,14 @@ for (const specifier of [
     skipped.push(`${specifier} (no source file)`);
     continue;
   }
-  let code, segsByLine;
+  let code: string, segsByLine: Segment[][];
   if (t) {
     code = readFileSync(t[0], "utf8");
-    const map = JSON.parse(readFileSync(t[1], "utf8"));
+    const map = JSON.parse(readFileSync(t[1], "utf8")) as { mappings: string };
     segsByLine = decodeMappings(map.mappings);
   } else if (src.endsWith(".js")) {
     code = readFileSync(join(root, src), "utf8");
-    segsByLine = code.split("\n").map((_, i) => [[0, i]]);
+    segsByLine = code.split("\n").map((_, i): Segment[] => [[0, i]]);
   } else {
     skipped.push(
       `${specifier} (no transpiled copy: run it with the no-snapshot build)`,
@@ -190,24 +211,25 @@ for (const specifier of [
   const scripts = runs.get(specifier) ?? [];
   if (!scripts.length) unloaded++;
 
-  const lineCount = new Map(); // original line (0-based) -> count
-  const fnHits = new Map(); // "name@line" -> [line, count]
+  const lineCount = new Map<number, number>(); // original line (0-based) -> count
+  const fnHits = new Map<string, [line: number, count: number]>(); // "name@line" -> [line, count]
   for (const script of scripts.length ? scripts : [null]) {
     const counts = script ? countsFor(code.length, script.functions) : null;
-    const perScript = new Map();
+    const perScript = new Map<number, number>();
     segsByLine.forEach((segs, gl) => {
       const lineEnd = lineStart[gl + 1] ?? code.length;
       segs.forEach(([col, ol], i) => {
-        const start = lineStart[gl] + col;
+        const start = lineStart[gl]! + col;
+        const next = segs[i + 1];
         const end = Math.min(
-          segs[i + 1] ? lineStart[gl] + segs[i + 1][0] : lineEnd,
+          next ? lineStart[gl]! + next[0] : lineEnd,
           lineEnd,
         );
         // The most any of the segment's code ran; whitespace belongs to no code.
         let count = -1;
         for (let p = start; p < end; p++) {
           if (code.charCodeAt(p) <= 32) continue;
-          const c = counts ? counts[p] : 0;
+          const c = counts ? counts[p]! : 0;
           if (c > count) count = c;
         }
         if (count < 0) return; // only whitespace, or outside every range
@@ -220,7 +242,7 @@ for (const specifier of [
       if (!f.functionName) continue;
       const off = f.ranges[0].startOffset;
       const gl = lineStart.findLastIndex((s) => s <= off);
-      const col = off - lineStart[gl];
+      const col = off - lineStart[gl]!;
       const segs = segsByLine[gl] ?? [];
       const seg = segs.findLast(([c]) => c <= col) ?? segs[0];
       if (!seg) continue;

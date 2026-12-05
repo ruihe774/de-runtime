@@ -10,8 +10,8 @@ export { dirname, join };
 
 export const ROOT_PATH = dirname(dirname(fileURLToPath(import.meta.url)));
 
-let isKnownJjRepo = undefined;
-function isJjRepo() {
+let isKnownJjRepo: boolean | undefined = undefined;
+function isJjRepo(): boolean {
   if (isKnownJjRepo !== undefined) {
     return isKnownJjRepo;
   }
@@ -19,17 +19,27 @@ function isJjRepo() {
   return isKnownJjRepo;
 }
 
-async function run(cmd, args, cwd) {
+async function run(
+  cmd: string,
+  args: string[],
+  cwd?: string,
+): Promise<{ success: boolean; output: string }> {
   const proc = Bun.spawn([cmd, ...args], {
-    cwd,
+    ...(cwd === undefined ? {} : { cwd }),
     stdout: "pipe",
     stderr: "inherit",
   });
-  const [output, code] = await Promise.all([proc.stdout.text(), proc.exited]);
+  const [output, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    proc.exited,
+  ]);
   return { success: code === 0, output };
 }
 
-async function getFilesFromGit(baseDir, args) {
+async function getFilesFromGit(
+  baseDir: string,
+  args: string[],
+): Promise<string[]> {
   const { success, output } = await run("git", args);
   if (!success) {
     throw new Error("gitLsFiles failed");
@@ -45,7 +55,7 @@ async function getFilesFromGit(baseDir, args) {
         return null;
       }
     })
-    .filter((filePath) => filePath !== null);
+    .filter((filePath): filePath is string => filePath !== null);
 
   return files;
 }
@@ -54,7 +64,7 @@ async function getFilesFromGit(baseDir, args) {
 // pathspec wildcards match across `/` (fnmatch without FNM_PATHNAME) and a
 // trailing directory matches everything under it, but jj's `glob:` `*` stops at
 // `/`. So map the directory-recursive forms to `**`.
-function normalizeGitGlob(glob) {
+function normalizeGitGlob(glob: string): string {
   // `*.ext` matches at any depth in git.
   const extMatch = glob.match(/^\*(\..+)/);
   if (extMatch) {
@@ -71,23 +81,22 @@ function normalizeGitGlob(glob) {
   return glob;
 }
 
-function gitGlobsToJjFileset(patterns) {
+function gitGlobsToJjFileset(patterns: string[]): string[] {
   if (patterns.length === 0) {
     return ['glob:"*"'];
   }
   let output = "";
-  const negative = [];
-  /** @type {string[]} */
-  const positive = [];
-  for (let i = 0; i < patterns.length; i++) {
-    if (patterns[i].startsWith(":!:")) {
-      negative.push(patterns[i].replace(/^:!:/, ""));
+  const negative: string[] = [];
+  const positive: string[] = [];
+  for (const pattern of patterns) {
+    if (pattern.startsWith(":!:")) {
+      negative.push(pattern.replace(/^:!:/, ""));
     } else {
-      positive.push(patterns[i]);
+      positive.push(pattern);
     }
   }
   for (let i = 0; i < positive.length; i++) {
-    const glob = normalizeGitGlob(positive[i]);
+    const glob = normalizeGitGlob(positive[i]!);
     if (i === 0) {
       output += `(glob-i:"${glob}"`;
     } else {
@@ -99,7 +108,7 @@ function gitGlobsToJjFileset(patterns) {
     output += " ~ ";
   }
   for (let i = 0; i < negative.length; i++) {
-    const glob = normalizeGitGlob(negative[i]);
+    const glob = normalizeGitGlob(negative[i]!);
     if (i === 0) {
       output += `(glob-i:"${glob}"`;
     } else {
@@ -112,7 +121,10 @@ function gitGlobsToJjFileset(patterns) {
   return [output];
 }
 
-async function getFilesFromJj(baseDir, patterns) {
+async function getFilesFromJj(
+  baseDir: string,
+  patterns: string[],
+): Promise<string[]> {
   baseDir = realpathSync(baseDir);
   const jjPatterns = gitGlobsToJjFileset(patterns);
   const cmd = ["file", "list", ...jjPatterns];
@@ -130,11 +142,14 @@ async function getFilesFromJj(baseDir, patterns) {
         return null;
       }
     })
-    .filter((filePath) => filePath !== null);
+    .filter((filePath): filePath is string => filePath !== null);
   return files;
 }
 
-export function gitLsFiles(baseDir, patterns) {
+export function gitLsFiles(
+  baseDir: string,
+  patterns: string[],
+): Promise<string[]> {
   if (isJjRepo()) {
     return getFilesFromJj(baseDir, patterns);
   }
@@ -155,7 +170,7 @@ export function gitLsFiles(baseDir, patterns) {
 }
 
 /** List all files staged for commit */
-function gitStaged(baseDir, patterns) {
+function gitStaged(baseDir: string, patterns: string[]): Promise<string[]> {
   baseDir = realpathSync(baseDir);
   const cmd = [
     "-C",
@@ -183,7 +198,10 @@ function gitStaged(baseDir, patterns) {
  * If --staged argument was provided when program is run
  * only staged sources will be returned.
  */
-export async function getSources(baseDir, patterns) {
+export async function getSources(
+  baseDir: string,
+  patterns: string[],
+): Promise<string[]> {
   const stagedOnly = Bun.argv.slice(2).includes("--staged");
 
   if (stagedOnly) {

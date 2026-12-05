@@ -81,37 +81,37 @@ jobs:
           no-cache: true
 
       - name: Format JS/TS
-        run: tools/format.js --check
+        run: tools/format.ts --check
 
       - name: Lint JS/TS
-        run: tools/lint.js
+        run: tools/lint.ts
         if: false # only supported by Bun canary
 
       # TypeScript 7 over `ext/` and `runtime/js/` (tsconfig.json), and the
       # generated libs/core/ops.d.ts being up to date.
       - name: Type check JS/TS
-        run: tools/typecheck.js
+        run: tools/typecheck.ts
 
       # The imports between the runtime's own modules (`ext/`, `runtime/js/`) form a DAG.
       - name: Check import cycles
         run: |
-          tools/check_import_cycles.js --selftest
-          tools/check_import_cycles.js
+          tools/check_import_cycles.ts --selftest
+          tools/check_import_cycles.ts
 
-      # Selftest of the type-aware prefer-primordials pass (tools/check_primordials.js); the pass itself
-      # runs in tools/lint.js.
+      # Selftest of the type-aware prefer-primordials pass (tools/check_primordials.ts); the pass itself
+      # runs in tools/lint.ts.
       - name: Check type-aware primordials selftest
-        run: tools/check_primordials.js --selftest
+        run: tools/check_primordials.ts --selftest
 
-      # Selftest of the generator of libs/core/ops.d.ts (tools/gen_ops_dts.js); that the generated file is up to
+      # Selftest of the generator of libs/core/ops.d.ts (tools/gen_ops_dts.ts); that the generated file is up to
       # date is checked by the type check above.
       - name: Check ops.d.ts generator selftest
-        run: tools/gen_ops_dts.js --selftest
+        run: tools/gen_ops_dts.ts --selftest
 
-      # Selftest of the generator of cli/dts/lib.de-runtime.d.ts (tools/gen_types.js); that the generated file is
+      # Selftest of the generator of cli/dts/lib.de-runtime.d.ts (tools/gen_types.ts); that the generated file is
       # up to date is checked by the type check above.
       - name: Check types generator selftest
-        run: tools/gen_types.js --selftest
+        run: tools/gen_types.ts --selftest
 
       # CI only runs for main and pull requests: only a commit of main is released. Checked in
       # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
@@ -738,7 +738,7 @@ jobs:
   # snapshot, where `--coverage` cannot see it, so this job builds without the snapshot (the
   # `no-snapshot` feature: the modules are evaluated when each runtime is created, and the collector
   # attaches before that). Every process the suites start writes V8 coverage to DENO_COVERAGE_DIR
-  # (children inherit it), and tools/js_coverage_report.js maps it back to the .ts files as lcov.
+  # (children inherit it), and tools/js_coverage_report.ts maps it back to the .ts files as lcov.
   # The binary is not instrumented for Rust coverage; the pass/fail of the suites is the job of the
   # smoke, harness and specs jobs.
   js-coverage:
@@ -798,7 +798,7 @@ jobs:
         run: |
           mkdir -p target/coverage
           for suite in smoke harness; do
-            tools/js_coverage_report.js "target/js-coverage/$suite" "target/coverage/js-$suite.lcov"
+            tools/js_coverage_report.ts "target/js-coverage/$suite" "target/coverage/js-$suite.lcov"
           done
 
       - uses: codecov/codecov-action@v7

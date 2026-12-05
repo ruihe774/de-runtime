@@ -3,7 +3,7 @@
 /* eslint-disable no-console -- the file is only type checked, never run */
 
 // Type-level test of `lib.de-runtime.d.ts` (what `de-runtime types` prints): the checks are the compile errors
-// `tools/typecheck.js` reports for this file (`@ts-expect-error` lines must stay errors).
+// `tools/typecheck.ts` reports for this file (`@ts-expect-error` lines must stay errors).
 
 // The `Deno` namespace: functions, classes, errors, and the types they use.
 const text: Promise<unknown> = Deno.readTextFile("a.txt");

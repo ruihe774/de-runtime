@@ -16,8 +16,8 @@
 // A type is only as good as the source's annotations: a parameter the WebIDL converters validate at runtime is
 // `unknown`, an op that returns a serde value is `any`. The summary on stderr lists where they are.
 //
-//   tools/gen_types.js [--check]     write the file (--check: fail when the committed one is out of date)
-//   tools/gen_types.js --selftest [--update]   check the generator on tools/gen_types_fixtures (--update: rewrite expected.d.ts)
+//   tools/gen_types.ts [--check]     write the file (--check: fail when the committed one is out of date)
+//   tools/gen_types.ts --selftest [--update]   check the generator on tools/gen_types_fixtures (--update: rewrite expected.d.ts)
 import { readFile, writeFile } from "node:fs/promises";
 import {
   API,
@@ -26,10 +26,45 @@ import {
   SignatureKind,
   SymbolFlags,
 } from "typescript@7.1.1-rc/async";
+import type {
+  Printer,
+  Project,
+  Signature,
+  Symbol as TsSymbol,
+  Type,
+} from "typescript@7.1.1-rc/async";
 import * as ast from "typescript@7.1.1-rc/ast";
-import { join, ROOT_PATH } from "./util.js";
+import { join, ROOT_PATH } from "./util.ts";
 
 const { SyntaxKind } = ast;
+
+// The two scopes the public surface is assembled in (a nested scope is a string like `deno.test`).
+type Scope = "global" | "deno";
+const SCOPES: Scope[] = ["global", "deno"];
+
+/** One description of where a scope's members are assembled (see ROOTS). */
+interface Root {
+  file: string;
+  variable?: string;
+  define?: string;
+  contains?: string;
+  assigned?: string;
+  initializerArgument?: number;
+  unstable?: string;
+}
+
+/** What the generator reads: the production tree or the fixture tree. */
+interface Config {
+  root: string;
+  output: string;
+  tsconfig: string;
+  roots: Record<Scope, Root[]>;
+  skip: Record<Scope, Set<string>>;
+  pick: Record<string, string>;
+  internal: Record<string, string[]>;
+  supplement: string;
+  quiet: boolean;
+}
 
 const OUTPUT = join(ROOT_PATH, "cli/dts/lib.de-runtime.d.ts");
 const TSCONFIG = join(ROOT_PATH, "tsconfig.json");
@@ -37,7 +72,7 @@ const TSCONFIG = join(ROOT_PATH, "tsconfig.json");
 // Where the public surface is assembled. `define` is a call `core.defineGlobalProperties(<target>, {...})` or
 // `ObjectDefineProperties(<target>, {...})`; `contains` picks the call whose literal has that key.
 // `unstable` marks the members of a feature that needs a flag.
-const ROOTS = {
+const ROOTS: Record<Scope, Root[]> = {
   deno: [
     { file: "runtime/js/90_deno_ns.ts", variable: "denoNs" },
     { file: "runtime/js/90_deno_ns.ts", define: "denoNs" },
@@ -81,20 +116,20 @@ const ROOTS = {
 };
 
 // Not part of the public surface, although the object literals above have them.
-const SKIP = {
+const SKIP: Record<Scope, Set<string>> = {
   deno: new Set(["internal"]),
   global: new Set(),
 };
 
 // A name declared more than once in the sources: the file of the declaration the public types mean.
-const PICK = {
+const PICK: Record<string, string> = {
   Listener: "ext/net/01_net.ts",
 };
 
 // Members that are the runtime's own plumbing, not API: the statics and constructor of classes whose Rust side
 // (`#[op2]` `objects = [...]`) has to expose them to the JS that mints the instances. The key is the member as
 // printed (`static create`); `constructor` makes the constructor `protected`. An entry that matches nothing is an error.
-const INTERNAL = {
+const INTERNAL: Record<string, string[]> = {
   Crypto: ["constructor", "static create", "static registerSymbols"],
   CryptoKey: [
     "constructor",
@@ -122,7 +157,7 @@ const FLAGS =
   NodeBuilderFlags.WriteTypeArgumentsOfSignature;
 
 // What the generator reads: the production tree, or the tree of tools/gen_types_fixtures (--selftest).
-const PRODUCTION = {
+const PRODUCTION: Config = {
   root: ROOT_PATH,
   output: OUTPUT,
   tsconfig: TSCONFIG,
@@ -133,12 +168,12 @@ const PRODUCTION = {
   supplement: SUPPLEMENT,
   quiet: false,
 };
-let cfg = PRODUCTION;
-const warnings = [];
-const warn = (message) => warnings.push(message);
+let cfg: Config = PRODUCTION;
+const warnings: string[] = [];
+const warn = (message: string) => warnings.push(message);
 
 /** Generates the declarations of the tree `config` describes. */
-async function run(config) {
+async function run(config: Config): Promise<string> {
   cfg = config;
   warnings.length = 0;
   const api = new API({ cwd: cfg.root });
@@ -152,14 +187,14 @@ async function run(config) {
   }
 }
 
-async function main(check) {
+async function main(check: boolean) {
   const text = await run(PRODUCTION);
   for (const w of warnings) console.error(`warning: ${w}`);
   if (check) {
     const current = await readFile(OUTPUT, "utf8").catch(() => "");
     if (current !== text) {
       console.error(
-        `${OUTPUT} is out of date; regenerate it with tools/gen_types.js`,
+        `${OUTPUT} is out of date; regenerate it with tools/gen_types.ts`,
       );
       process.exit(1);
     }
@@ -173,10 +208,10 @@ async function main(check) {
 // The generator on a small tree (tools/gen_types_fixtures: a Deno root, a global root, internal members, handle
 // constructors, hidden overload implementations, PICK, private members, unreachable classes), against its
 // expected.d.ts, and the errors it has to raise.
-async function selftest(update) {
+async function selftest(update: boolean) {
   const root = join(ROOT_PATH, "tools/gen_types_fixtures");
   const expectedPath = join(root, "expected.d.ts");
-  const fixture = {
+  const fixture: Config = {
     root,
     output: expectedPath,
     tsconfig: join(root, "tsconfig.json"),
@@ -195,7 +230,7 @@ async function selftest(update) {
     supplement: "declare var fixtureSupplement: number;",
     quiet: true,
   };
-  const failures = [];
+  const failures: string[] = [];
   const text = await run(fixture);
   if (warnings.length) failures.push(`warnings: ${warnings.join("; ")}`);
   if (update) {
@@ -212,7 +247,7 @@ async function selftest(update) {
       );
     }
   }
-  const REJECTED = [
+  const REJECTED: [string, Config, RegExp][] = [
     [
       "an INTERNAL member that does not exist",
       { ...fixture, internal: { Widget: ["static missing"] } },
@@ -224,8 +259,10 @@ async function selftest(update) {
       await run(config);
       failures.push(`accepted ${what}`);
     } catch (e) {
-      if (!pattern.test(String(e?.message))) {
-        failures.push(`wrong error for ${what}: ${e?.message}`);
+      if (!pattern.test(String((e as Error | undefined)?.message))) {
+        failures.push(
+          `wrong error for ${what}: ${(e as Error | undefined)?.message}`,
+        );
       }
     }
   }
@@ -240,7 +277,83 @@ const args = Bun.argv.slice(2);
 if (args.includes("--selftest")) await selftest(args.includes("--update"));
 else await main(args.includes("--check"));
 
-async function generate(project, printer) {
+/** A named type waiting to be declared. */
+interface Pending {
+  symbol: TsSymbol;
+  scope: string;
+}
+
+/** A declaration printed for a scope: `named` marks the types reached by reference. */
+interface PrintedItem {
+  name: string;
+  text: string;
+  named?: true;
+}
+
+/** A member of a class or interface as printed: `key` is the member as written (`static create`). */
+interface MemberEntry {
+  key: string;
+  lines: string[];
+}
+
+/** The classes, interfaces, aliases and enums the runtime's sources declare. */
+type NamedDeclaration =
+  | ast.ClassDeclaration
+  | ast.InterfaceDeclaration
+  | ast.TypeAliasDeclaration
+  | ast.EnumDeclaration;
+
+/**
+ * A declaration of a class, interface, alias or enum: the members of those that the generator reads. (The API
+ * types a declaration as the bare `DeclarationBase`.)
+ */
+type DeclNode = ast.Declaration & {
+  readonly modifiers?: readonly ast.ModifierLike[] | undefined;
+  readonly typeParameters?: readonly ast.TypeParameterDeclaration[] | undefined;
+  readonly heritageClauses?: readonly ast.HeritageClause[] | undefined;
+  readonly members?: readonly ast.Node[] | undefined;
+  readonly name?: ast.Node | undefined;
+};
+
+/** What `unwrapDescriptor` found in the expression of a descriptor. */
+interface Descriptor {
+  value?: ast.Node | undefined;
+  getter?: ast.Node | undefined;
+  readonly?: boolean;
+  writable?: boolean;
+}
+
+/** A property of an object literal: its name and the node that gives its value. */
+interface LiteralProperty {
+  name: string;
+  expr: ast.Node;
+}
+
+/** A property of a root literal, with the feature flag it needs. */
+interface RootProperty extends LiteralProperty {
+  unstable: string | undefined;
+}
+
+/** A member of a scope: what is known before and after `classify`. */
+interface Member {
+  scope: string;
+  name: string;
+  type: Type;
+  docSymbols?: (TsSymbol | undefined)[];
+  expr?: ast.Node;
+  unstable?: string | undefined;
+  value?: ast.Node | undefined;
+  getter?: ast.Node | undefined;
+  readonly?: boolean | undefined;
+  writable?: boolean | undefined;
+  depthName?: string | undefined;
+  kind?: "class" | "function" | "namespace" | "value";
+  symbol?: TsSymbol;
+  signatures?: readonly Signature[];
+  children?: Member[];
+}
+
+async function generate(project: Project, printer: Printer): Promise<string> {
   const { checker, program } = project;
   // the handles of the Rust side: `export interface XResource { readonly [cppgcBrand]: "XResource" }`
   const resourceBrands = new RegExp(
@@ -252,8 +365,8 @@ async function generate(project, printer) {
       .map((m) => m[1])
       .join("|")})\\b`,
   );
-  const usedInternal = new Set();
-  const isSource = (name) =>
+  const usedInternal = new Set<string>();
+  const isSource = (name: string) =>
     (name.startsWith(join(cfg.root, "ext") + "/") ||
       name.startsWith(join(cfg.root, "runtime/js") + "/")) &&
     name.endsWith(".ts") &&
@@ -262,19 +375,20 @@ async function generate(project, printer) {
   // ---- the index of named types declared by the runtime's sources ------------------------------------------
 
   /** name -> symbols of the class/interface/alias/enum declarations with that name */
-  const index = new Map();
-  const NAMED = new Set([
+  const index = new Map<string, TsSymbol[]>();
+  const NAMED = new Set<ast.SyntaxKind>([
     SyntaxKind.ClassDeclaration,
     SyntaxKind.InterfaceDeclaration,
     SyntaxKind.TypeAliasDeclaration,
     SyntaxKind.EnumDeclaration,
   ]);
+  const isNamed = (n: ast.Node): n is NamedDeclaration => NAMED.has(n.kind);
   for (const name of await program.getSourceFileNames()) {
     if (!isSource(name)) continue;
     const sf = await program.getSourceFile(name);
     if (!sf) continue;
     for (const statement of sf.statements) {
-      if (!NAMED.has(statement.kind) || !statement.name) continue;
+      if (!isNamed(statement) || !statement.name) continue;
       const symbol = await checker.getSymbolAtLocation(statement.name);
       if (!symbol) continue;
       const list = index.get(statement.name.text) ?? [];
@@ -286,26 +400,26 @@ async function generate(project, printer) {
   // ---- printing ----------------------------------------------------------------------------------------------
 
   // `const brand: unique symbol` and the like are the runtime's keys: not part of a public type.
-  const uniqueSymbols = new Set();
+  const uniqueSymbols = new Set<string>();
   for (const name of await program.getSourceFileNames()) {
     if (!isSource(name)) continue;
     const sf = await program.getSourceFile(name);
     for (const statement of sf?.statements ?? []) {
-      if (statement.kind !== SyntaxKind.VariableStatement) continue;
+      if (!ast.isVariableStatement(statement)) continue;
       for (const d of statement.declarationList.declarations) {
-        if (d.type?.getText() === "unique symbol")
+        if (d.type?.getText() === "unique symbol" && ast.isIdentifier(d.name))
           uniqueSymbols.add(d.name.text);
       }
     }
   }
   const uniqueAlt = [...uniqueSymbols].join("|");
-  const clean = (text) => {
+  const clean = (text: string) => {
     let result = text
       .replace(/import\("[^"]*"\)\./g, "")
       .replace(/^\s*__proto__: null;?\n/gm, "")
       .replace(/\b__proto__: null;\s*/g, "")
       // the printer indents by four
-      .replace(/^( +)/gm, (spaces) => " ".repeat(spaces.length >> 1));
+      .replace(/^( +)/gm, (spaces: string) => " ".repeat(spaces.length >> 1));
     if (uniqueAlt) {
       result = result
         .replace(
@@ -318,7 +432,7 @@ async function generate(project, printer) {
     return result;
   };
 
-  async function printType(type, extraFlags = 0) {
+  async function printType(type: Type, extraFlags = 0): Promise<string> {
     const node = await checker.typeToTypeNode(
       type,
       undefined,
@@ -328,7 +442,11 @@ async function generate(project, printer) {
     return clean(await printer.printNode(node));
   }
 
-  async function printSignature(signature, kind, extraFlags = 0) {
+  async function printSignature(
+    signature: Signature,
+    kind: ast.SyntaxKind,
+    extraFlags = 0,
+  ): Promise<string> {
     const node = await checker.signatureToSignatureDeclaration(
       signature,
       kind,
@@ -343,9 +461,10 @@ async function generate(project, printer) {
   }
 
   const IDENT = /^[A-Za-z_$][\w$]*$/;
-  const propName = (name) => (IDENT.test(name) ? name : JSON.stringify(name));
+  const propName = (name: string) =>
+    IDENT.test(name) ? name : JSON.stringify(name);
 
-  const indent = (text, depth) =>
+  const indent = (text: string, depth: number) =>
     depth === 0
       ? text
       : text
@@ -353,11 +472,15 @@ async function generate(project, printer) {
           .map((line) => (line ? "  ".repeat(depth) + line : line))
           .join("\n");
 
-  async function docBlock(symbols, tags = []) {
+  async function docBlock(
+    symbols: (TsSymbol | undefined)[],
+    tags: string[] = [],
+  ): Promise<string> {
     for (let symbol of symbols) {
       if (!symbol) continue;
       if (symbol.flags & SymbolFlags.Alias) {
-        symbol = await checker.getAliasedSymbol(symbol).catch(() => symbol);
+        const alias = symbol;
+        symbol = await checker.getAliasedSymbol(alias).catch(() => alias);
       }
       const doc = (await symbol.getDocumentationComment(checker)).trim();
       const jsTags = await symbol.getJsDocTags(checker);
@@ -379,13 +502,16 @@ async function generate(project, printer) {
   // ---- named types -------------------------------------------------------------------------------------------
 
   /** symbol id -> scope ("global" | "deno") it is declared in */
-  const declared = new Map();
+  const declared = new Map<number, string>();
   /** the symbols of the classes that are values of the global scope or of Deno */
-  const rootClasses = new Set();
-  const pending = [];
-  const ambiguous = new Map();
+  const rootClasses = new Set<number>();
+  const pending: Pending[] = [];
+  const ambiguous = new Map<
+    string,
+    { candidates: TsSymbol[]; owners: Set<string> }
+  >();
 
-  function enqueue(symbol, scope) {
+  function enqueue(symbol: TsSymbol, scope: string) {
     if (declared.has(symbol.id)) return;
     declared.set(symbol.id, scope);
     pending.push({ symbol, scope });
@@ -393,23 +519,29 @@ async function generate(project, printer) {
 
   /** Queues the named types a printed declaration refers to. */
   // Returns the text with the references to types of another scope qualified (`QuicConn` -> `Deno.QuicConn`).
-  async function scan(text, scope, owner) {
-    const qualified = [];
+  async function scan(
+    text: string,
+    scope: string,
+    owner: string,
+  ): Promise<string> {
+    const qualified: { at: number; length: number; name: string }[] = [];
     for (const m of text.matchAll(
       /(?<![.\w$])[A-Za-z_$][\w$]*(?![\w$])(?!\s*\??:)/g,
     )) {
       const candidates = index.get(m[0]);
       if (!candidates) continue;
-      let chosen = candidates.length === 1 ? candidates[0] : undefined;
+      let chosen: TsSymbol | undefined =
+        candidates.length === 1 ? candidates[0] : undefined;
       if (!chosen) {
         // a class that is a root (`Request`, `Response`) is the public one
         const roots = candidates.filter((s) => declared.has(s.id));
         if (roots.length === 1) chosen = roots[0];
       }
-      if (!chosen && cfg.pick[m[0]]) {
+      const picked = cfg.pick[m[0]];
+      if (!chosen && picked) {
         for (const s of candidates) {
           const files = await Promise.all(s.declarations.map((h) => h.path));
-          if (files.some((f) => f.endsWith(cfg.pick[m[0]]))) chosen = s;
+          if (files.some((f) => f.endsWith(picked))) chosen = s;
         }
       }
       if (!chosen) {
@@ -421,6 +553,7 @@ async function generate(project, printer) {
       enqueue(chosen, scope);
       const home = declared.get(chosen.id);
       if (
+        home !== undefined &&
         home !== "global" &&
         home !== scope &&
         !scope.startsWith(home + ".")
@@ -439,7 +572,7 @@ async function generate(project, printer) {
     return result;
   }
 
-  const isPrivateMember = (symbol, declarations) =>
+  const isPrivateMember = (symbol: TsSymbol, declarations: DeclNode[]) =>
     symbol.escapedName.startsWith("__@") ||
     symbol.escapedName.startsWith("__#") ||
     declarations.some((d) =>
@@ -457,36 +590,41 @@ async function generate(project, printer) {
     "prototype",
   ]);
 
-  async function declarationsOf(symbol) {
-    const nodes = [];
+  async function declarationsOf(symbol: TsSymbol): Promise<DeclNode[]> {
+    const nodes: DeclNode[] = [];
     for (const handle of symbol.declarations) {
       const node = await handle.resolve(project);
-      if (node) nodes.push(node);
+      // the declarations of a class, interface or alias have these members
+      if (node) nodes.push(node as DeclNode);
     }
     return nodes;
   }
 
-  const hasModifier = (nodes, kind) =>
+  const hasModifier = (nodes: DeclNode[], kind: ast.SyntaxKind) =>
     nodes.some((d) => d.modifiers?.some((m) => m.kind === kind));
-  const sliceText = (node) => node.getText().replace(/\s+/g, " ");
+  const sliceText = (node: ast.Node) => node.getText().replace(/\s+/g, " ");
   // `streams.ReadableStream` in the source is `ReadableStream` in the declarations.
-  const unqualify = (text) =>
+  const unqualify = (text: string) =>
     text.replace(/(?<![.\w$])[a-z][\w$]*\.(?=[A-Z])/g, "");
 
-  function typeParameters(nodes) {
+  function typeParameters(nodes: DeclNode[]): string {
     const node = nodes.find((n) => n.typeParameters?.length);
-    if (!node) return "";
+    if (!node?.typeParameters) return "";
     return `<${unqualify(node.typeParameters.map(sliceText).join(", "))}>`;
   }
 
-  const isSourceClass = (s) =>
+  const isSourceClass = (s: TsSymbol) =>
     !!(s.flags & SymbolFlags.Class) &&
     !!index.get(s.name)?.some((x) => x.id === s.id);
 
   // A class `extends` entry is an `ExpressionWithTypeArguments`, an interface `extends` entry a `TypeReference`.
-  async function baseSymbol(typeNode) {
+  async function baseSymbol(
+    typeNode: ast.ExpressionWithTypeArguments | ast.TypeReferenceNode,
+  ): Promise<TsSymbol | undefined> {
     let s = await checker.getSymbolAtLocation(
-      typeNode.expression ?? typeNode.typeName,
+      ast.isExpressionWithTypeArguments(typeNode)
+        ? typeNode.expression
+        : typeNode.typeName,
     );
     if (s && s.flags & SymbolFlags.Alias) s = await checker.getAliasedSymbol(s);
     return s;
@@ -497,9 +635,9 @@ async function generate(project, printer) {
    * sources that is not a value of the global scope or of `Deno` (`Deno.Conn`) does not exist at run time, so
    * it cannot be extended; its members are copied into the subclass.
    */
-  async function bases(nodes) {
-    const kept = [];
-    const flattened = [];
+  async function bases(nodes: DeclNode[]) {
+    const kept: string[] = [];
+    const flattened: TsSymbol[] = [];
     for (const node of nodes) {
       for (const clause of node.heritageClauses ?? []) {
         if (clause.token !== SyntaxKind.ExtendsKeyword) continue;
@@ -515,19 +653,23 @@ async function generate(project, printer) {
   }
 
   /** The members of `table` (a symbol table of a class or interface): { key, lines }. */
-  async function memberEntries(table, isStatic) {
-    const entries = [];
+  async function memberEntries(
+    table: ReadonlyMap<ast.__String, TsSymbol>,
+    isStatic: boolean,
+  ): Promise<MemberEntry[]> {
+    const entries: MemberEntry[] = [];
     for (const [, member] of table) {
       if (SYNTHETIC.has(member.escapedName)) continue;
       // A class symbol's members include its type parameters (`R` of `ReadableStream<R>`).
       if (member.flags & SymbolFlags.TypeParameter) continue;
       const nodes = await declarationsOf(member);
-      let name;
+      let name: string;
       if (member.escapedName.startsWith("__@")) {
         // `[Symbol.asyncIterator]` is API; the runtime's own symbols are not
         const key = nodes[0]?.name;
         if (
-          key?.kind === SyntaxKind.ComputedPropertyName &&
+          key &&
+          ast.isComputedPropertyName(key) &&
           /^Symbol\.\w+$/.test(key.expression.getText())
         ) {
           name = `[${key.expression.getText()}]`;
@@ -542,7 +684,7 @@ async function generate(project, printer) {
       const doc = await docBlock([member]);
       const prefix = isStatic ? "static " : "";
       const optional = member.flags & SymbolFlags.Optional ? "?" : "";
-      let body;
+      let body: string[];
       if (member.flags & SymbolFlags.Method) {
         const signatures = await checker.getSignaturesOfType(
           type,
@@ -573,9 +715,12 @@ async function generate(project, printer) {
   }
 
   /** The members of a class by key, those of the classes flattened into it first (an override replaces them). */
-  async function chainMap(symbol, isStatic) {
+  async function chainMap(
+    symbol: TsSymbol,
+    isStatic: boolean,
+  ): Promise<Map<string, MemberEntry>> {
     const { flattened } = await bases(await declarationsOf(symbol));
-    const entries = new Map();
+    const entries = new Map<string, MemberEntry>();
     for (const base of flattened) {
       for (const [key, e] of await chainMap(base, isStatic))
         entries.set(key, e);
@@ -586,8 +731,12 @@ async function generate(project, printer) {
     for (const e of await memberEntries(table, isStatic)) entries.set(e.key, e);
     return entries;
   }
-  async function chainLines(symbol, isStatic, name) {
-    const hidden = new Set(cfg.internal[name]);
+  async function chainLines(
+    symbol: TsSymbol,
+    isStatic: boolean,
+    name?: string,
+  ): Promise<string[]> {
+    const hidden = new Set(cfg.internal[name ?? ""]);
     return [...(await chainMap(symbol, isStatic)).entries()].flatMap(
       ([key, e]) =>
         hidden.has(key) ? (usedInternal.add(`${name} ${key}`), []) : e.lines,
@@ -596,9 +745,14 @@ async function generate(project, printer) {
 
   // A root class (a value of the global scope or of `Deno`) is declared as a class. A class that is only reached by
   // reference (`Console`, `ServeHandlerInfo`) is made by the runtime: an interface, so it is not taken for a value.
-  async function classDeclaration(symbol, name, nodes, scope) {
+  async function classDeclaration(
+    symbol: TsSymbol,
+    name: string,
+    nodes: DeclNode[],
+    scope: string,
+  ): Promise<string> {
     const statics = await checker.getTypeOfSymbol(symbol);
-    const body = [];
+    const body: string[] = [];
     const hidden = new Set(cfg.internal[name]);
     // a constructor that takes a resource of the Rust side (`libs/core/ops.d.ts`) can only be called by the runtime
     const takesResource = async () => {
@@ -617,7 +771,7 @@ async function generate(project, printer) {
     const illegal = nodes.some((n) =>
       n.members?.some(
         (m) =>
-          m.kind === SyntaxKind.Constructor &&
+          ast.isConstructorDeclaration(m) &&
           /illegal\s*constructor/i.test(m.getText()) &&
           (m.parameters.length === 0 ||
             /illegalConstructorKey|\bkey\b/.test(m.getText())),
@@ -646,14 +800,19 @@ async function generate(project, printer) {
     return `${head} {\n${indent(body.join("\n"), 1)}\n}`;
   }
 
-  async function interfaceDeclaration(symbol, name, nodes, scope) {
+  async function interfaceDeclaration(
+    symbol: TsSymbol,
+    name: string,
+    nodes: DeclNode[],
+    scope: string,
+  ): Promise<string> {
     const type = await checker.getDeclaredTypeOfSymbol(symbol);
     const isClass = !!(symbol.flags & SymbolFlags.Class);
-    const body = [];
-    const declaredHere = async (signature) => {
+    const body: string[] = [];
+    const declaredHere = async (signature: Signature) => {
       if (!signature.declaration) return true;
       const node = await signature.declaration.resolve(project);
-      return !!node && nodes.includes(node.parent);
+      return !!node && nodes.some((n) => n === node.parent);
     };
     if (!isClass) {
       for (const kind of [SignatureKind.Call, SignatureKind.Construct]) {
@@ -671,7 +830,7 @@ async function generate(project, printer) {
       for (const info of await checker.getIndexInfosOfType(type)) {
         if (info.declaration) {
           const node = await info.declaration.resolve(project);
-          if (!node || !nodes.includes(node.parent)) continue;
+          if (!node || !nodes.some((n) => n === node.parent)) continue;
         }
         body.push(
           `${info.isReadonly ? "readonly " : ""}[key: ${await printType(info.keyType)}]: ${await printType(info.valueType)};`,
@@ -685,10 +844,10 @@ async function generate(project, printer) {
     return `${head} {\n${indent(body.join("\n"), 1)}\n}`;
   }
 
-  async function declareNamed({ symbol, scope }) {
+  async function declareNamed({ symbol, scope }: Pending) {
     const nodes = await declarationsOf(symbol);
     const doc = await docBlock([symbol]);
-    let text;
+    let text: string;
     const prefix = scope === "global" ? "declare " : "";
     if (symbol.flags & (SymbolFlags.Class | SymbolFlags.Interface)) {
       text = await interfaceDeclaration(symbol, symbol.name, nodes, scope);
@@ -706,18 +865,27 @@ async function generate(project, printer) {
     return { name: symbol.name, scope, text: (doc ? doc + "\n" : "") + text };
   }
 
+  // The name of an object literal element, if it has one (a spread does not), and its text.
+  const nameOf = (p: ast.Node): ast.Node | undefined =>
+    "name" in p ? (p.name as ast.Node | undefined) : undefined;
+  const nameText = (p: ast.Node): string | undefined => {
+    const name = nameOf(p);
+    return name && "text" in name && typeof name.text === "string"
+      ? name.text
+      : undefined;
+  };
+
   // ---- the roots -----------------------------------------------------------------------------------------------
 
-  const unwrapDescriptor = (expr) => {
+  const unwrapDescriptor = (expr: ast.Node): Descriptor => {
     // core.propNonEnumerable(x) / propWritable / propReadOnly -> x; propGetterOnly(f) -> the result of f
-    if (expr.kind === SyntaxKind.CallExpression) {
+    if (ast.isCallExpression(expr)) {
       const callee = expr.expression;
-      const calleeName =
-        callee.kind === SyntaxKind.PropertyAccessExpression
-          ? callee.name.text
-          : callee.kind === SyntaxKind.Identifier
-            ? callee.text
-            : "";
+      const calleeName = ast.isPropertyAccessExpression(callee)
+        ? callee.name.text
+        : ast.isIdentifier(callee)
+          ? callee.text
+          : "";
       if (/^prop(NonEnumerable|Writable|ReadOnly)$/.test(calleeName)) {
         return {
           value: expr.arguments[0],
@@ -729,33 +897,38 @@ async function generate(project, printer) {
         return { getter: expr.arguments[0], readonly: true };
       }
     }
-    if (expr.kind === SyntaxKind.ObjectLiteralExpression) {
-      const get = expr.properties.find((p) => p.name?.text === "get");
-      const set = expr.properties.find((p) => p.name?.text === "set");
-      const value = expr.properties.find((p) => p.name?.text === "value");
+    if (ast.isObjectLiteralExpression(expr)) {
+      const get = expr.properties.find((p) => nameText(p) === "get");
+      const set = expr.properties.find((p) => nameText(p) === "set");
+      const value = expr.properties.find((p) => nameText(p) === "value");
       if (get) return { getter: get, readonly: !set, writable: !!set };
-      if (value?.initializer) return { value: value.initializer };
+      if (value && ast.isPropertyAssignment(value) && value.initializer)
+        return { value: value.initializer };
     }
     return { value: expr };
   };
 
-  const literalProperties = (literal) => {
-    const result = [];
+  const literalProperties = (
+    literal: ast.ObjectLiteralExpression,
+  ): LiteralProperty[] => {
+    const result: LiteralProperty[] = [];
     for (const p of literal.properties) {
-      if (!p.name || p.name.kind === SyntaxKind.ComputedPropertyName) continue;
-      const name = p.name.text;
-      if (p.kind === SyntaxKind.PropertyAssignment) {
+      const key = nameOf(p);
+      if (!key || key.kind === SyntaxKind.ComputedPropertyName) continue;
+      const name = nameText(p);
+      if (name === undefined) continue;
+      if (ast.isPropertyAssignment(p)) {
         result.push({ name, expr: p.initializer });
-      } else if (p.kind === SyntaxKind.ShorthandPropertyAssignment) {
+      } else if (ast.isShorthandPropertyAssignment(p)) {
         result.push({ name, expr: p.name });
-      } else if (p.kind === SyntaxKind.MethodDeclaration) {
+      } else if (ast.isMethodDeclaration(p)) {
         result.push({ name, expr: p });
       }
     }
     return result;
   };
 
-  const walk = (node, visit) => {
+  const walk = (node: ast.Node, visit: (node: ast.Node) => void) => {
     node.forEachChild((child) => {
       visit(child);
       walk(child, visit);
@@ -763,30 +936,35 @@ async function generate(project, printer) {
   };
 
   /** The property lists of one root description (see ROOTS). */
-  async function rootProperties(root) {
+  async function rootProperties(root: Root): Promise<RootProperty[]> {
     const sf = await program.getSourceFile(join(cfg.root, root.file));
     if (!sf) throw new Error(`no source file ${root.file}`);
-    const literals = [];
+    const literals: (ast.ObjectLiteralExpression & {
+      unstableFeature?: string;
+    })[] = [];
     if (root.variable) {
       for (const statement of sf.statements) {
-        if (statement.kind !== SyntaxKind.VariableStatement) continue;
+        if (!ast.isVariableStatement(statement)) continue;
         for (const d of statement.declarationList.declarations) {
-          if (d.name.text !== root.variable || !d.initializer) continue;
-          let init = d.initializer;
+          if (!ast.isIdentifier(d.name) || d.name.text !== root.variable)
+            continue;
+          if (!d.initializer) continue;
+          let init: ast.Node | undefined = d.initializer;
           if (root.initializerArgument !== undefined) {
-            init = init.arguments[root.initializerArgument];
+            init = ast.isCallExpression(init)
+              ? init.arguments[root.initializerArgument]
+              : undefined;
           }
-          if (init.kind === SyntaxKind.ObjectLiteralExpression)
-            literals.push(init);
+          if (init && ast.isObjectLiteralExpression(init)) literals.push(init);
         }
       }
     } else if (root.define) {
       walk(sf, (node) => {
-        if (node.kind !== SyntaxKind.CallExpression) return;
+        if (!ast.isCallExpression(node)) return;
         const [target, literal] = node.arguments;
-        if (!target || target.kind !== SyntaxKind.Identifier) return;
+        if (!target || !ast.isIdentifier(target)) return;
         if (target.text !== root.define) return;
-        if (literal?.kind !== SyntaxKind.ObjectLiteralExpression) return;
+        if (!literal || !ast.isObjectLiteralExpression(literal)) return;
         if (
           !/(defineGlobalProperties|ObjectDefineProperties)$/.test(
             node.expression.getText(),
@@ -803,11 +981,11 @@ async function generate(project, printer) {
     } else if (root.assigned) {
       walk(sf, (node) => {
         if (
-          node.kind === SyntaxKind.BinaryExpression &&
+          ast.isBinaryExpression(node) &&
           node.operatorToken.kind === SyntaxKind.EqualsToken &&
-          node.left.kind === SyntaxKind.ElementAccessExpression &&
+          ast.isElementAccessExpression(node.left) &&
           node.left.expression.getText() === root.assigned &&
-          node.right.kind === SyntaxKind.ObjectLiteralExpression
+          ast.isObjectLiteralExpression(node.right)
         ) {
           // `unstableIds.net` -> "net"
           literals.push(
@@ -831,29 +1009,38 @@ async function generate(project, printer) {
   }
 
   // A member of a scope, before printing: `kind` is class | function | namespace | value.
-  async function describe(scope, name, entry, depthName) {
+  async function describe(
+    scope: string,
+    name: string,
+    entry: RootProperty,
+    depthName?: string,
+  ): Promise<Member | undefined> {
     let descriptor = unwrapDescriptor(entry.expr);
     const { value, getter } = descriptor;
     const node = getter ?? value;
+    if (!node) throw new Error(`${scope}.${name}: no value`);
     let type = await checker.getTypeAtLocation(node);
     if (!type) {
       warn(`${scope}.${name}: no type`);
       return undefined;
     }
     const symbol = await checker.getSymbolAtLocation(
-      node.kind === SyntaxKind.PropertyAccessExpression ? node.name : node,
+      ast.isPropertyAccessExpression(node) ? node.name : node,
     );
-    const docSymbols = [symbol];
+    const docSymbols: (TsSymbol | undefined)[] = [symbol];
     if (!getter) {
       // `location.locationConstructorDescriptor`: a descriptor object defined elsewhere
       const props = new Map(
-        (await checker.getPropertiesOfType(type)).map((p) => [p.name, p]),
+        (await checker.getPropertiesOfType(type)).map(
+          (p): [string, TsSymbol] => [p.name, p],
+        ),
       );
       if (
         (props.has("configurable") || props.has("enumerable")) &&
         (props.has("value") || props.has("get"))
       ) {
-        const own = props.get("value") ?? props.get("get");
+        // one of them is there: the condition above
+        const own = props.get("value") ?? props.get("get")!;
         const ownType = await checker.getTypeOfSymbol(own);
         if (props.has("value")) {
           type = ownType;
@@ -863,7 +1050,9 @@ async function generate(project, printer) {
             ownType,
             SignatureKind.Call,
           );
-          type = await checker.getReturnTypeOfSignature(signatures[0]);
+          const signature = signatures[0];
+          if (!signature) throw new Error(`${scope}.${name}: no getter`);
+          type = await checker.getReturnTypeOfSignature(signature);
           descriptor = {
             getter: node,
             readonly: !props.has("set"),
@@ -889,27 +1078,27 @@ async function generate(project, printer) {
     }
     return {
       scope,
-      name,
       type,
       docSymbols,
-      ...entry,
+      ...entry, // includes `name`
       ...descriptor,
       depthName,
     };
   }
 
-  const isConstructor = async (type) =>
+  const isConstructor = async (type: Type) =>
     (await checker.getSignaturesOfType(type, SignatureKind.Construct)).length >
     0;
 
   /** Classifies a described member (recursively for namespaces) and registers the classes it declares. */
-  async function classify(member) {
+  async function classify(member: Member): Promise<Member> {
     const { type, name } = member;
     const typeSymbol = await type.getSymbol();
     if (
       member.getter === undefined &&
       (await isConstructor(type)) &&
-      typeSymbol?.flags & SymbolFlags.Class
+      typeSymbol &&
+      typeSymbol.flags & SymbolFlags.Class
     ) {
       member.kind = "class";
       member.symbol = typeSymbol;
@@ -950,7 +1139,7 @@ async function generate(project, printer) {
       type.objectFlags & ObjectFlags.Anonymous &&
       !(await isConstructor(type))
     ) {
-      const children = [];
+      const children: Member[] = [];
       for (const p of properties) {
         const pt = await checker.getTypeOfSymbol(p);
         children.push({
@@ -963,7 +1152,11 @@ async function generate(project, printer) {
       let all = true;
       for (const c of children) {
         const s = await c.type.getSymbol();
-        if (!((await isConstructor(c.type)) && s?.flags & SymbolFlags.Class))
+        if (!(
+          (await isConstructor(c.type)) &&
+          s &&
+          s.flags & SymbolFlags.Class
+        ))
           all = false;
       }
       if (all) {
@@ -977,27 +1170,28 @@ async function generate(project, printer) {
     return member;
   }
 
-  async function printMember(member, depth) {
+  async function printMember(member: Member, depth: number): Promise<string> {
     const { name, kind, scope } = member;
     const inNamespace = scope !== "global";
     const unstableTag = member.unstable
       ? [`@experimental Requires \`--unstable-${member.unstable}\`.`]
       : [];
     const doc = await docBlock(member.docSymbols ?? [], unstableTag);
-    let text;
+    let text: string;
     if (kind === "class") {
+      if (!member.symbol) throw new Error(`${scope}.${name}: no class symbol`);
       const nodes = await declarationsOf(member.symbol);
       text = await classDeclaration(member.symbol, name, nodes, scope);
     } else if (kind === "function") {
-      const lines = [];
-      for (const s of member.signatures) {
+      const lines: string[] = [];
+      for (const s of member.signatures ?? []) {
         const printed = await printSignature(s, SyntaxKind.FunctionDeclaration);
         lines.push(
           `${inNamespace ? "" : "declare "}${printed.replace(/^function\s*/, `function ${name}`)};`,
         );
       }
       if (member.children) {
-        const inner = [];
+        const inner: string[] = [];
         for (const c of member.children)
           inner.push(await printMember(c, depth + 1));
         lines.push(
@@ -1006,8 +1200,8 @@ async function generate(project, printer) {
       }
       text = lines.join("\n");
     } else if (kind === "namespace") {
-      const inner = [];
-      for (const c of member.children) {
+      const inner: string[] = [];
+      for (const c of member.children ?? []) {
         inner.push(await printMember(c, depth + 1));
       }
       text = `${inNamespace ? "" : "declare "}namespace ${name} {\n${indent(inner.join("\n\n"), 1)}\n}`;
@@ -1030,8 +1224,11 @@ async function generate(project, printer) {
   }
 
   const sections = {};
-  const members = { deno: new Map(), global: new Map() };
-  for (const scope of ["global", "deno"]) {
+  const members: Record<Scope, Map<string, Member>> = {
+    deno: new Map(),
+    global: new Map(),
+  };
+  for (const scope of SCOPES) {
     for (const root of cfg.roots[scope]) {
       for (const entry of await rootProperties(root)) {
         if (cfg.skip[scope].has(entry.name)) continue;
@@ -1050,17 +1247,18 @@ async function generate(project, printer) {
   }
 
   // print: globals first, so the named types they refer to are global
-  const printed = { global: [], deno: [] };
-  for (const scope of ["global", "deno"]) {
+  const printed: Record<Scope, PrintedItem[]> = { global: [], deno: [] };
+  for (const scope of SCOPES) {
     for (const m of [...members[scope].values()].sort((a, b) =>
       a.name.localeCompare(b.name),
     )) {
       printed[scope].push({ name: m.name, text: await printMember(m, 0) });
     }
     while (pending.length) {
-      const item = pending.shift();
+      const item = pending.shift()!; // the loop condition: not empty
       const named = await declareNamed(item);
-      printed[named.scope].push({
+      // a nested scope (`deno.test`) has no list: it is not declared by reference
+      printed[named.scope as Scope].push({
         name: named.name,
         text: named.text,
         named: true,
@@ -1076,13 +1274,14 @@ async function generate(project, printer) {
     throw new Error(`ambiguous type names:\n${lines.join("\n")}`);
   }
 
-  const byName = (a, b) => a.name.localeCompare(b.name);
-  const body = [];
+  const byName = (a: PrintedItem, b: PrintedItem) =>
+    a.name.localeCompare(b.name);
+  const body: string[] = [];
   body.push(
     `// Copyright 2018-2026 the Deno authors. MIT license.
 
-// Generated by tools/gen_types.js from the runtime's TypeScript: do not edit.
-// Regenerate it with \`tools/gen_types.js\`; \`de-runtime types\` prints it.
+// Generated by tools/gen_types.ts from the runtime's TypeScript: do not edit.
+// Regenerate it with \`tools/gen_types.ts\`; \`de-runtime types\` prints it.
 
 /// <reference no-default-lib="true" />
 /// <reference lib="esnext" />
@@ -1112,8 +1311,8 @@ async function generate(project, printer) {
   // a summary of the weak spots
   let anys = 0;
   let unknowns = 0;
-  const perMember = [];
-  for (const scope of ["global", "deno"]) {
+  const perMember: [string, number, number][] = [];
+  for (const scope of SCOPES) {
     for (const p of printed[scope]) {
       const a = (p.text.match(/\bany\b/g) ?? []).length;
       const u = (p.text.match(/\bunknown\b/g) ?? []).length;

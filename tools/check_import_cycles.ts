@@ -13,15 +13,15 @@
 // ext/web/00_inspect_proxy.ts) or by registering from the importing side (see
 // `setMessagePortPrototype` in ext/web/02_event.ts).
 //
-//   tools/check_import_cycles.js [--selftest]
+//   tools/check_import_cycles.ts [--selftest]
 //
 // Relative imports are resolved against the importing file; type-only imports
 // (`import type`, `export type`, and braces holding only `type X` specifiers)
 // are erased and not counted.
 import { readdirSync, readFileSync } from "node:fs";
-import { join, ROOT_PATH } from "./util.js";
+import { join, ROOT_PATH } from "./util.ts";
 
-function* walk(dir) {
+function* walk(dir: string): Generator<string> {
   for (const entry of readdirSync(join(ROOT_PATH, dir), {
     withFileTypes: true,
   })) {
@@ -35,8 +35,12 @@ function* walk(dir) {
 }
 
 /** Resolves `specifier` imported by `importer` to a repo-relative path. */
-export function resolve(specifier, importer, prefixes) {
-  let path;
+export function resolve(
+  specifier: string,
+  importer: string,
+  prefixes: Map<string, string>,
+): string | undefined {
+  let path: string;
   if (specifier.startsWith("./") || specifier.startsWith("../")) {
     const parts = importer.split("/").slice(0, -1);
     for (const part of specifier.split("/")) {
@@ -47,9 +51,9 @@ export function resolve(specifier, importer, prefixes) {
     path = parts.join("/");
   } else {
     const m = specifier.match(/^(ext:[a-z_]+)\/(.+)$/);
-    const dir = m && prefixes.get(m[1]);
+    const dir = m ? prefixes.get(m[1]!) : undefined;
     if (dir === undefined) return undefined; // ext:core/*, ext:deno_features/*
-    path = dir + m[2];
+    path = dir + m![2];
   }
   return path.replace(/\.js$/, ".ts");
 }
@@ -58,54 +62,54 @@ const importRe =
   /^(import|export)\s+(type\s+)?(?:([^;"]*?)\s+from\s+)?"([^"]+)"/gms;
 
 /** The specifiers of the runtime (not type-only) imports of `source`. */
-export function runtimeImports(source) {
-  const specifiers = [];
+export function runtimeImports(source: string): string[] {
+  const specifiers: string[] = [];
   for (const m of source.matchAll(importRe)) {
     const [, , typeOnly, clause, specifier] = m;
     if (typeOnly) continue;
     const braces = clause?.trim().match(/^\{([^}]*)\}$/);
     if (braces) {
-      const names = braces[1]
+      const names = braces[1]!
         .split(",")
         .map((n) => n.trim())
         .filter(Boolean);
       if (names.length > 0 && names.every((n) => /^type\s/.test(n))) continue;
     }
-    specifiers.push(specifier);
+    specifiers.push(specifier!);
   }
   return specifiers;
 }
 
 /** Strongly connected components of size > 1 (or self loops), Tarjan. */
-export function findCycles(graph) {
+export function findCycles(graph: Map<string, string[]>): string[][] {
   let index = 0;
-  const indices = new Map();
-  const lowlinks = new Map();
-  const stack = [];
-  const onStack = new Set();
-  const cycles = [];
-  function visit(v) {
+  const indices = new Map<string, number>();
+  const lowlinks = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const cycles: string[][] = [];
+  function visit(v: string): void {
     indices.set(v, index);
     lowlinks.set(v, index++);
     stack.push(v);
     onStack.add(v);
-    for (const w of graph.get(v)) {
+    for (const w of graph.get(v)!) {
       if (!indices.has(w)) {
         visit(w);
-        lowlinks.set(v, Math.min(lowlinks.get(v), lowlinks.get(w)));
+        lowlinks.set(v, Math.min(lowlinks.get(v)!, lowlinks.get(w)!));
       } else if (onStack.has(w)) {
-        lowlinks.set(v, Math.min(lowlinks.get(v), indices.get(w)));
+        lowlinks.set(v, Math.min(lowlinks.get(v)!, indices.get(w)!));
       }
     }
     if (lowlinks.get(v) === indices.get(v)) {
-      const component = [];
-      let w;
+      const component: string[] = [];
+      let w: string;
       do {
-        w = stack.pop();
+        w = stack.pop()!;
         onStack.delete(w);
         component.push(w);
       } while (w !== v);
-      if (component.length > 1 || graph.get(v).includes(v)) {
+      if (component.length > 1 || graph.get(v)!.includes(v)) {
         cycles.push(component.sort());
       }
     }
@@ -115,10 +119,13 @@ export function findCycles(graph) {
 }
 
 /** Builds the graph of `sources` (path -> text); throws on unresolvable imports. */
-export function buildGraph(sources, prefixes) {
-  const graph = new Map();
+export function buildGraph(
+  sources: Map<string, string>,
+  prefixes: Map<string, string>,
+): Map<string, string[]> {
+  const graph = new Map<string, string[]>();
   for (const [file, source] of sources) {
-    const deps = [];
+    const deps: string[] = [];
     for (const specifier of runtimeImports(source)) {
       const dep = resolve(specifier, file, prefixes);
       if (dep === undefined) continue;
@@ -134,13 +141,13 @@ export function buildGraph(sources, prefixes) {
 
 function selftest() {
   const prefixes = new Map([["ext:x", "ext/x/"]]);
-  const check = (cond, what) => {
+  const check = (cond: boolean, what: string) => {
     if (!cond) {
       console.error(`selftest failed: ${what}`);
       process.exit(1);
     }
   };
-  const cyclesOf = (files) =>
+  const cyclesOf = (files: Record<string, string>) =>
     findCycles(buildGraph(new Map(Object.entries(files)), prefixes));
   check(
     cyclesOf({
@@ -197,13 +204,13 @@ if (import.meta.main) {
   } else {
     // `ext:<crate>/*` -> directory, from the `paths` of tsconfig.json.
     const tsconfig = readFileSync(join(ROOT_PATH, "tsconfig.json"), "utf8");
-    const prefixes = new Map();
+    const prefixes = new Map<string, string>();
     for (const m of tsconfig.matchAll(
       /"(ext:[a-z_]+)\/\*":\s*\["\.\/([^*]+)\*"\]/g,
     )) {
-      prefixes.set(m[1], m[2]);
+      prefixes.set(m[1]!, m[2]!);
     }
-    const sources = new Map();
+    const sources = new Map<string, string>();
     for (const file of [...walk("ext"), ...walk("runtime/js")]) {
       sources.set(file, readFileSync(join(ROOT_PATH, file), "utf8"));
     }
@@ -211,7 +218,7 @@ if (import.meta.main) {
     try {
       graph = buildGraph(sources, prefixes);
     } catch (e) {
-      console.error(e.message);
+      console.error(e instanceof Error ? e.message : String(e));
       process.exit(1);
     }
     const cycles = findCycles(graph);

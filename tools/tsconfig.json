@@ -1,0 +1,39 @@
+{
+  // Type check of the dev scripts in tools/ (run by Bun): tools/typecheck_tools.ts, also run by
+  // tools/typecheck.ts. Not `bun check`: the scripts have no node_modules (Bun auto-installs the
+  // versioned specifiers they import), and typecheck_tools.ts supplies a virtual one.
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "esnext",
+    "lib": ["esnext"],
+    // Bun and node: built-ins (@types/bun -> bun-types -> @types/node).
+    "types": ["bun"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    // The packages are links in the virtual tools/node_modules; their own dependencies resolve
+    // from the link path, not from Bun's cache.
+    "preserveSymlinks": true,
+    // Third-party declarations are checked by their authors.
+    "skipLibCheck": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "stableTypeOrdering": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  },
+  "include": ["**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "**/fixtures",
+    "gen_ops_dts_fixtures",
+    "gen_types_fixtures"
+  ]
+}
