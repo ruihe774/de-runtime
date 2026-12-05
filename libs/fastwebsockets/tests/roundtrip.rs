@@ -196,21 +196,62 @@ async fn split_clients() {
   }
 }
 
-#[tokio::test]
-async fn upgrade_rejects_bad_requests() {
-  let mut req = Request::builder().body(()).unwrap();
-  assert!(matches!(
-    upgrade::upgrade(&mut req),
-    Err(WebSocketError::MissingSecWebSocketKey)
-  ));
+/// Answers one handshake request with a canned response.
+async fn canned_server(response: &'static str) -> SocketAddr {
+  use tokio::io::AsyncReadExt;
+  use tokio::io::AsyncWriteExt;
 
-  let mut req = Request::builder()
-    .header("Sec-WebSocket-Key", handshake::generate_key())
-    .header("Sec-WebSocket-Version", "12")
-    .body(())
-    .unwrap();
-  assert!(matches!(
-    upgrade::upgrade(&mut req),
-    Err(WebSocketError::InvalidSecWebsocketVersion)
-  ));
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let addr = listener.local_addr().unwrap();
+  tokio::spawn(async move {
+    let (mut stream, _) = listener.accept().await.unwrap();
+    let mut buf = [0; 4096];
+    let mut n = 0;
+    while !buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+      n += stream.read(&mut buf[n..]).await.unwrap();
+    }
+    stream.write_all(response.as_bytes()).await.unwrap();
+    // Keep the connection open until the client is done with it.
+    let _ = stream.read(&mut buf).await;
+  });
+  addr
+}
+
+#[tokio::test]
+async fn client_validates_the_response() {
+  let cases = [
+    (
+      "HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n",
+      "InvalidStatusCode",
+    ),
+    (
+      "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n\r\n",
+      "InvalidUpgradeHeader",
+    ),
+    (
+      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n",
+      "InvalidConnectionHeader",
+    ),
+    // No accept header, and one that does not match the key.
+    (
+      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\n\r\n",
+      "InvalidSecWebSocketAccept",
+    ),
+    (
+      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+      "InvalidSecWebSocketAccept",
+    ),
+  ];
+  for (response, expected) in cases {
+    let addr = canned_server(response).await;
+    let err = match connect(addr, 0).await {
+      Ok(_) => panic!("{expected}: handshake succeeded"),
+      Err(e) => e,
+    };
+    let err = err.downcast::<WebSocketError>().unwrap();
+    assert!(
+      format!("{err:?}").starts_with(expected),
+      "{expected}: {err:?}"
+    );
+  }
 }
