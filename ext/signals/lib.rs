@@ -417,8 +417,14 @@ mod tests {
     assert_eq!(stream.recv().await, Some(()));
   }
 
+  // Both ctrl_c tests raise the process-wide SIGINT: run in parallel, one
+  // test's raise resolves the other's waiter, which then unregisters its
+  // handler before its own raise (so `raise` returns false). Serialize them.
+  static SIGINT_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
   #[tokio::test]
   async fn ctrl_c_resolves_when_sigint_is_raised() {
+    let _guard = SIGINT_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let waiter = ctrl_c();
     let raiser = async {
       tokio::task::yield_now().await;
@@ -443,6 +449,7 @@ mod tests {
 
   #[tokio::test]
   async fn ctrl_c_allow_default_resolves_when_sigint_is_raised() {
+    let _guard = SIGINT_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let waiter = ctrl_c_allow_default();
     let raiser = async {
       tokio::task::yield_now().await;
