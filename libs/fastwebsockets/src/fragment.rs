@@ -17,6 +17,7 @@ use std::future::Future;
 use tokio::io::AsyncRead;
 use tokio::io::AsyncWrite;
 
+use crate::MAX_MESSAGE_SIZE;
 use crate::OpCode;
 use crate::ReadHalf;
 use crate::WebSocket;
@@ -203,6 +204,11 @@ impl Fragments {
           // An unfragmented text frame was validated when it was read.
           return Ok(Some(Frame::new(true, frame.opcode, None, frame.payload)));
         }
+        // RFC 6455 section 5.4: the fragments of one message must not be
+        // interleaved with another data message.
+        if self.message.is_some() {
+          return Err(WebSocketError::InvalidFragment);
+        }
         self.message = Some(Message::new(frame.opcode, frame.payload.into())?);
       }
       OpCode::Continuation => {
@@ -210,6 +216,12 @@ impl Fragments {
           .message
           .as_mut()
           .ok_or(WebSocketError::InvalidContinuationFrame)?;
+        // Each frame is bounded on its own; bound the whole message too.
+        if message.data.len().saturating_add(frame.payload.len())
+          >= MAX_MESSAGE_SIZE
+        {
+          return Err(WebSocketError::FrameTooLarge);
+        }
         message.data.extend_from_slice(&frame.payload);
         message.validate()?;
         if frame.fin {
@@ -315,6 +327,38 @@ mod tests {
   fn data_frame_inside_message() {
     let out = collect(&[(false, T, b"a"), (true, OpCode::Binary, b"b")]);
     assert!(matches!(out, Err(WebSocketError::InvalidFragment)));
+  }
+
+  #[test]
+  fn new_message_inside_message() {
+    let out = collect(&[(false, T, b"a"), (false, OpCode::Binary, b"b")]);
+    assert!(matches!(out, Err(WebSocketError::InvalidFragment)));
+    let out = collect(&[(false, T, b"a"), (false, T, b"b")]);
+    assert!(matches!(out, Err(WebSocketError::InvalidFragment)));
+  }
+
+  #[test]
+  fn message_size_is_capped() {
+    for opcode in [T, OpCode::Binary] {
+      let half = vec![b'a'; MAX_MESSAGE_SIZE / 2];
+      let mut fragments = Fragments::default();
+      assert!(
+        fragments
+          .accumulate(frame(false, opcode, &half))
+          .unwrap()
+          .is_none()
+      );
+      // One byte short of the limit is fine ...
+      assert!(
+        fragments
+          .accumulate(frame(false, C, &half[..half.len() - 1]))
+          .unwrap()
+          .is_none()
+      );
+      // ... and reaching it is not.
+      let res = fragments.accumulate(frame(true, C, b"aa"));
+      assert!(matches!(res, Err(WebSocketError::FrameTooLarge)));
+    }
   }
 
   #[test]
