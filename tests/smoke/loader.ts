@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Module loader details: `with { type: "text" | "bytes" }`, redirects and
 // content types of remote modules. Serves its own modules from a local server.
 import { assert, assertEquals, toFileUrl } from "./assert.ts";

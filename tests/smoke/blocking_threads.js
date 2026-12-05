@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // The runtime has at most 32 blocking threads, as upstream's: opening a FIFO
 // nobody writes to blocks one, and 64 of them must not start 64 threads.
 // (Linux: counts the threads in /proc/self/task.)

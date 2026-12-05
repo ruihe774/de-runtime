@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Raw HTTP/1.x exercises for `Deno.serve` (the fork's Rust H1 path).
 //
 // The requests are written as raw bytes over 127.0.0.1 so the test controls

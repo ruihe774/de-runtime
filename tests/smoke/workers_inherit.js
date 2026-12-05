@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Web Workers get the main thread's Deno.args and --seed, and a worker whose
 // blob: URL is revoked right after `new Worker()` still starts (the root blob
 // is captured when the worker is created).

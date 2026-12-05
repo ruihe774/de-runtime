@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // --inspect-brk: a debugger finds the script on /json, connects over the
 // Chrome DevTools Protocol, is paused at the start of the (TypeScript) script,
 // steps and evaluates in it, and resumes it; the finished program then waits

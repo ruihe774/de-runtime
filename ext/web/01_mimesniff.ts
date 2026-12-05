@@ -414,6 +414,7 @@ function sniffImage(mimeTypeString: MimeType | null, byteSequence: Uint8Array) {
   return mimeTypeString;
 }
 
+export type { MimeType };
 export {
   essence,
   extractMimeType,

@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_encoding_decode_single,
@@ -57,6 +55,8 @@ import {
   resourceForReadableStream,
 } from "ext:deno_web/06_streams.js";
 import { extractBody, InnerBody } from "ext:deno_fetch/22_body.js";
+import type { ReadableStream as ReadableStreamClass } from "ext:deno_web/06_streams.js";
+import type { Response as ResponseClass } from "ext:deno_fetch/23_response.js";
 import {
   processUrlList,
   Request,
@@ -189,7 +189,7 @@ type InspectorNetwork = NonNullable<ReturnType<typeof getInspectorNetwork>>;
 // `abortSignal.add` / `abortSignal.remove` symbols.
 interface Terminator {
   readonly aborted: boolean;
-  readonly reason: any;
+  readonly reason: unknown;
   [abortSignal.add](algorithm: () => void): void;
   [abortSignal.remove](algorithm: () => void): void;
 }
@@ -213,7 +213,7 @@ interface ByteStreamController {
 // `op_inspector_emit_network_event`, etc.) we never want it to surface
 // as a fetch error to user code. Centralized so the call sites stay
 // straight-line.
-function safeEmit(fn: (params: any) => void, params: unknown) {
+function safeEmit<P>(fn: (params: P) => void, params: P) {
   try {
     fn(params);
   } catch {
@@ -226,14 +226,15 @@ function safeEmit(fn: (params: any) => void, params: unknown) {
 function failFetchForInspector(
   ins: InspectorNetwork | null,
   ctx: InspectorCtx | null,
-  err: any,
+  err: unknown,
   canceled = false,
 ) {
   if (ctx === null || ctx.finished) return;
   ctx.finished = true;
   let errorText = "Fetch failed";
   try {
-    errorText = err && err.message ? String(err.message) : String(err);
+    const message = (err as { message?: unknown } | null)?.message;
+    errorText = err && message ? String(message) : String(err);
   } catch {
     // An arbitrary cancellation/abort reason may throw when stringified.
   }
@@ -350,7 +351,7 @@ function parseContentTypeForCdp(headerList: HeaderList) {
 // Capture only what the caller pulls. An independently drained tee would
 // bypass backpressure and make cancellation wait for the inspector branch.
 function inspectResponseBody(
-  stream: any,
+  stream: ReadableStreamClass<Uint8Array>,
   ctx: InspectorCtx,
   ins: InspectorNetwork,
   terminator: Terminator,
@@ -619,7 +620,7 @@ async function mainFetch(
     } else if (requestCharset === undefined && postDataText !== undefined) {
       requestCharset = "utf-8";
     }
-    const requestWillBeSentParams: any = {
+    const requestWillBeSentParams: Record<string, unknown> = {
       requestId: inspectorRequestId,
       timestamp: DateNow() / 1000,
       wallTime: DateNow() / 1000,
@@ -931,7 +932,7 @@ function fetch(input: unknown, init: unknown = undefined) {
       return;
     }
     // 7.
-    let responseObject: any = null;
+    let responseObject: ResponseClass | null = null;
     // 9.
     let locallyAborted = false;
     // 10.
@@ -1027,7 +1028,7 @@ function abortFetch(
  * value of that promise.
  * @param {number} rid An rid that represents the wasm streaming resource.
  */
-function handleWasmStreaming(source: any, rid: number) {
+function handleWasmStreaming(source: unknown, rid: number) {
   // This implements part of
   // https://webassembly.github.io/spec/web-api/#compile-a-potential-webassembly-response
   try {

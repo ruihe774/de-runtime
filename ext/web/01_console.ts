@@ -692,7 +692,7 @@ class Console {
   profileEnd = (_label?: unknown) => {};
   timeStamp = (_label?: unknown) => {};
 
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Symbol.hasInstance receives an arbitrary value
   static [SymbolHasInstance](instance: any) {
     return instance[isConsoleInstance];
   }

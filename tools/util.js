@@ -1,10 +1,10 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// Helpers for the dev scripts in this directory. They run with a plain `deno`
-// (not the de-runtime binary), so they only use `node:` built-ins.
+// Helpers for the dev scripts in this directory. They run with Bun and use
+// `node:` built-ins and Bun APIs.
 
 import { dirname, join } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 export { dirname, join };
 
@@ -19,12 +19,18 @@ function isJjRepo() {
   return isKnownJjRepo;
 }
 
-async function getFilesFromGit(baseDir, args) {
-  const { success, stdout } = await new Deno.Command("git", {
+async function run(cmd, args, cwd) {
+  const proc = Bun.spawn([cmd, ...args], {
+    cwd,
+    stdout: "pipe",
     stderr: "inherit",
-    args,
-  }).output();
-  const output = new TextDecoder().decode(stdout);
+  });
+  const [output, code] = await Promise.all([proc.stdout.text(), proc.exited]);
+  return { success: code === 0, output };
+}
+
+async function getFilesFromGit(baseDir, args) {
+  const { success, output } = await run("git", args);
   if (!success) {
     throw new Error("gitLsFiles failed");
   }
@@ -34,7 +40,7 @@ async function getFilesFromGit(baseDir, args) {
     .filter((line) => line.length > 0)
     .map((filePath) => {
       try {
-        return Deno.realPathSync(join(baseDir, filePath));
+        return realpathSync(join(baseDir, filePath));
       } catch {
         return null;
       }
@@ -107,15 +113,10 @@ function gitGlobsToJjFileset(patterns) {
 }
 
 async function getFilesFromJj(baseDir, patterns) {
-  baseDir = Deno.realPathSync(baseDir);
+  baseDir = realpathSync(baseDir);
   const jjPatterns = gitGlobsToJjFileset(patterns);
   const cmd = ["file", "list", ...jjPatterns];
-  const { success, stdout } = await new Deno.Command("jj", {
-    stderr: "inherit",
-    args: cmd,
-    cwd: baseDir,
-  }).output();
-  const output = new TextDecoder().decode(stdout);
+  const { success, output } = await run("jj", cmd, baseDir);
   if (!success) {
     throw new Error("getFilesFromJj failed");
   }
@@ -124,7 +125,7 @@ async function getFilesFromJj(baseDir, patterns) {
     .filter((line) => line.length > 0)
     .map((filePath) => {
       try {
-        return Deno.realPathSync(join(baseDir, filePath));
+        return realpathSync(join(baseDir, filePath));
       } catch {
         return null;
       }
@@ -137,7 +138,7 @@ export function gitLsFiles(baseDir, patterns) {
   if (isJjRepo()) {
     return getFilesFromJj(baseDir, patterns);
   }
-  baseDir = Deno.realPathSync(baseDir);
+  baseDir = realpathSync(baseDir);
   const cmd = [
     "-C",
     baseDir,
@@ -155,7 +156,7 @@ export function gitLsFiles(baseDir, patterns) {
 
 /** List all files staged for commit */
 function gitStaged(baseDir, patterns) {
-  baseDir = Deno.realPathSync(baseDir);
+  baseDir = realpathSync(baseDir);
   const cmd = [
     "-C",
     baseDir,
@@ -183,7 +184,7 @@ function gitStaged(baseDir, patterns) {
  * only staged sources will be returned.
  */
 export async function getSources(baseDir, patterns) {
-  const stagedOnly = Deno.args.includes("--staged");
+  const stagedOnly = Bun.argv.slice(2).includes("--staged");
 
   if (stagedOnly) {
     return await gitStaged(baseDir, patterns);

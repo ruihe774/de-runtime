@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Constructors of cppgc-backed classes throw a TypeError when called without
 // `new` instead of wrapping the global object (denoland/deno#33663).
 import { assert, assertEquals } from "./assert.ts";

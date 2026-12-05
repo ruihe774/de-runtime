@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Module loader security: import checks use the real importing module (not
 // what its source map claims, and also for Wasm imports), import attributes
 // decide how a module is loaded (`type: "json"` or `"css"` never runs code),

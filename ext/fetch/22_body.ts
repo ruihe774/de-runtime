@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { core, primordials } from "ext:core/mod.js";
 const {
   BadResourcePrototype,
@@ -29,6 +27,7 @@ const {
   Uint8Array,
   WeakMapPrototypeGet,
   WeakMapPrototypeSet,
+  MapPrototypeGet,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -45,6 +44,13 @@ import {
 } from "ext:deno_fetch/21_formdata.js";
 import * as mimesniff from "ext:deno_web/01_mimesniff.js";
 import { BlobPrototype } from "ext:deno_web/09_file.js";
+import type { Blob as BlobClass } from "ext:deno_web/09_file.js";
+import type { FormData as FormDataClass } from "ext:deno_fetch/21_formdata.js";
+import type {
+  ReadableByteStreamController,
+  ReadableStreamDefaultController,
+  ReadableStream as ReadableStreamClass,
+} from "ext:deno_web/06_streams.js";
 import {
   createProxy,
   createReadableStream,
@@ -90,13 +96,15 @@ function chunkToString(chunk: Uint8Array | string): string {
 }
 
 class InnerBody {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a stream or a static body, told apart by a prototype check at each use
   declare streamOrStatic: any;
-  declare source: any;
-  declare length: any;
+  declare source: null | Uint8Array | string | BlobClass | FormDataClass;
+  declare length: null | number;
 
   /**
    * @param {ReadableStream<Uint8Array> | { body: Uint8Array | string, consumed: boolean }} stream
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see streamOrStatic
   constructor(stream?: any) {
     /** @type {ReadableStream<Uint8Array> | { body: Uint8Array | string, consumed: boolean }} */
     this.streamOrStatic = stream ?? { body: new Uint8Array(), consumed: false };
@@ -135,7 +143,7 @@ class InnerBody {
         // pull machinery (see `createReadableStream`).
         const stream = createReadableStream(
           noop,
-          (controller: any) => {
+          (controller: ReadableStreamDefaultController<Uint8Array>) => {
             controller.enqueue(chunkToU8(body));
             controller.close();
           },
@@ -192,10 +200,12 @@ class InnerBody {
       readableStreamThrowIfErrored(this.stream);
       return PromisePrototypeCatch(
         readableStreamCollectIntoUint8Array(this.stream),
-        (e: any) => {
-          if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, e)) {
+        (e: unknown) => {
+          if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, e as object)) {
             // TODO(kt3k): We probably like to pass e as `cause` if BadResource supports it.
-            throw new e.constructor(
+            throw new (
+              e as { constructor: new (message: string) => Error }
+            ).constructor(
               "Cannot read body as underlying resource unavailable",
             );
           }
@@ -280,8 +290,14 @@ class InnerBody {
  * @param {symbol} mimeTypeSymbol
  * @returns {void}
  */
-function mixinBody(prototype: any, bodySymbol: symbol, mimeTypeSymbol: symbol) {
+function mixinBody(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the prototype of Request or Response
+  prototype: any,
+  bodySymbol: symbol,
+  mimeTypeSymbol: symbol,
+) {
   async function consumeBody(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a Request or Response, indexed by the body symbols
     object: any,
     type: "ArrayBuffer" | "Blob" | "FormData" | "JSON" | "text" | "bytes",
   ) {
@@ -304,7 +320,8 @@ function mixinBody(prototype: any, bodySymbol: symbol, mimeTypeSymbol: symbol) {
       /**
        * @returns {ReadableStream<Uint8Array> | null}
        */
-      get(this: any): any {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- this is a Request or Response, indexed by the body symbols
+      get(this: any): ReadableStreamClass<Uint8Array> | null {
         webidl.assertBranded(this, prototype);
         if (this[bodySymbol] === null) {
           return null;
@@ -320,6 +337,7 @@ function mixinBody(prototype: any, bodySymbol: symbol, mimeTypeSymbol: symbol) {
       /**
        * @returns {boolean}
        */
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- this is a Request or Response, indexed by the body symbols
       get(this: any): boolean {
         webidl.assertBranded(this, prototype);
         try {
@@ -398,7 +416,8 @@ function mixinBody(prototype: any, bodySymbol: symbol, mimeTypeSymbol: symbol) {
     textStream: {
       __proto__: null,
       /** @returns {ReadableStream<string>} */
-      value: function textStream(this: any): any {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- this is a Request or Response, indexed by the body symbols
+      value: function textStream(this: any): ReadableStreamClass<string> {
         webidl.assertBranded(this, prototype);
         const inner = this[bodySymbol];
         if (inner !== null && inner.unusable()) {
@@ -430,7 +449,7 @@ function mixinBody(prototype: any, bodySymbol: symbol, mimeTypeSymbol: symbol) {
 function packageData(
   bytes: Uint8Array | string,
   type: "ArrayBuffer" | "Blob" | "FormData" | "JSON" | "text" | "bytes",
-  mimeType?: any,
+  mimeType: mimesniff.MimeType | null,
 ) {
   switch (type) {
     case "ArrayBuffer":
@@ -445,7 +464,7 @@ function packageData(
       if (mimeType !== null) {
         const essence = mimesniff.essence(mimeType);
         if (essence === "multipart/form-data") {
-          const boundary = mimeType.parameters.get("boundary");
+          const boundary = MapPrototypeGet(mimeType.parameters, "boundary");
           if (boundary === null) {
             throw new TypeError(
               "Cannot turn into form data: missing boundary parameter in mime type of multipart form data",
@@ -456,7 +475,7 @@ function packageData(
           // TODO(@AaronO): pass as-is with StringOrBuffer in op-layer
           const entries = parseUrlEncoded(chunkToU8(bytes));
           return formDataFromEntries(
-            ArrayPrototypeMap(entries, (x: any) => ({
+            ArrayPrototypeMap(entries, (x: [string, string]) => ({
               name: x[0],
               value: x[1],
             })) as { name: string; value: string }[],
@@ -477,7 +496,10 @@ function packageData(
  * @param {BodyInit} object
  * @returns {{body: InnerBody, contentType: string | null}}
  */
-function extractBody(object: any) {
+function extractBody(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a BodyInit: probed by prototype checks, then used as the matching type
+  object: any,
+) {
   /** @type {ReadableStream<Uint8Array> | { body: Uint8Array | string, consumed: boolean }} */
   let stream;
   let source = null;
@@ -574,8 +596,8 @@ function extractBody(object: any) {
       const iter = object.open();
       stream = new ReadableStream({
         type: "bytes",
-        async pull(controller: any) {
-          // deno-lint-ignore deno-internal/prefer-primordials
+        async pull(controller: ReadableByteStreamController) {
+          // eslint-disable-next-line deno-internal/prefer-primordials -- calls the user-supplied iterator returned by open()
           const res = await iter.next();
           if (res.done) {
             controller.close();
@@ -585,7 +607,7 @@ function extractBody(object: any) {
         },
         async cancel(reason: unknown) {
           if (iter.return !== undefined) {
-            // deno-lint-ignore deno-internal/prefer-primordials
+            // eslint-disable-next-line deno-internal/prefer-primordials -- calls the user-supplied iterator returned by open()
             await iter.return(reason);
           }
         },
@@ -614,10 +636,11 @@ webidl.converters["async_sequence<Uint8Array>"] =
   webidl.createAsyncSequenceConverter(webidl.converters.Uint8Array);
 
 webidl.converters["BodyInit_DOMString"] = (
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted BodyInit, probed by prototype checks
   V: any,
-  prefix: any,
-  context: any,
-  opts: any,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Fast path: a plain string is by far the most common shape for Response
   // body and `fetch(url, { body: "..." })`. Skip the union-of-types prototype

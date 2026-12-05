@@ -18,7 +18,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   specifiers and stack traces keep the `.js` names. At build time `runtime/transpile.rs::maybe_transpile_source` strips the types of
   each file (`de_transpile::transpile`, oxc) and the snapshot evaluates them as native ES modules: `ext:core/mod.js`
   (`core`, `internals`, `primordials`) and `ext:core/ops` are real modules. Every file must be registered in an `esm` list.
-  The static imports between the modules form a DAG, checked by `deno run --allow-read --no-config tools/check_import_cycles.js`
+  The static imports between the modules form a DAG, checked by `tools/check_import_cycles.js`
   (a CI step): a cycle makes the evaluation order depend on the first importer. Break one by moving the shared piece to a leaf
   module (`ext/web/00_inspect_proxy.ts`, `00_not_serializable.ts`) or by registering from the importing side
   (`setMessagePortPrototype` in `ext/web/02_event.ts`). A module that sets an `internals.*` slot another module reads at module
@@ -70,12 +70,24 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   profiles into `target/coverage/<suite>.lcov`, uploaded to Codecov with the suite as flag. `rust-tests` uses the same wrapper
   with `cargo test` and `report.sh rust [deps-directory]` (default `target/debug/deps`). `codecov.yml` carries `wpt` (PR-only)
   forward. Locally: build with that env var, run a suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
-  `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
+  `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts. The runtime's own JS/TS (`ext:`) is baked into the
+  snapshot, where V8 coverage cannot see it, so the normal binary leaves it out. Build with `--features no-snapshot`
+  (`cargo build -p de-runtime --features no-snapshot`; `cli/Cargo.toml`: no `deno_snapshots` snapshot, `deno_runtime/transpile`) and every
+  runtime (main and Web Workers, `runtime/coverage.rs::start_before_runtime_js` via `RuntimeOptions::before_extension_js`)
+  starts collecting before its own modules are evaluated, and writes their transpiled code and source maps to `<dir>/ext-src/`
+  (`transpile::maybe_transpile_source_for_coverage`). `tools/js_coverage_report.js <dir> [out.lcov]` (Bun) maps the V8 JSON back to the
+  `.ts` files as lcov (the `esm = [...]` lists give the paths; a module no run loaded counts as uncovered). The CI `js-coverage` job
+  runs smoke and harness that way (`DENO_COVERAGE_DIR` set, children inherit it; `inspector_wait` fails by design, as a collecting
+  process does not wait for a debugger) and uploads flag `js`. `tests/smoke/run.sh` checks both modes (`DE_RUNTIME_NO_SNAPSHOT=1` for the
+  no-snapshot binary). It is a debug-build, line-coverage tool: a line is uncovered when all its code is in ranges V8 counted zero times (the c8 rule), no branch data.
 - `tools/` — JS/TS dev scripts: `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
-  `.prettierignore`; `cargo fmt` owns Rust); `tools/lint.js` and `tools/check_import_cycles.js` run with a plain `deno` (not de-runtime):
-  `tools/lint.js` (`deno lint` plus `tools/lint_plugins/prefer_primordials.ts` for `ext/` and `runtime/`, `.js` and `.ts`),
-  `tools/typecheck.js` (see `ext/`) and `deno run --allow-read --no-config tools/check_import_cycles.js`.
-  All four are CI lint steps.
+  `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
+  `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
+  `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
+  `tools/check_primordials.js` is the type-aware half of `prefer-primordials` (TypeScript 7 API: globals, built-in prototype
+  members and iteration the checker resolves to the lib, unless the receiver is a `Safe*` type from `libs/core/core.d.ts`);
+  `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). `tools/lint.js` runs the full pass.
+  Format, lint, typecheck, import cycles and the primordials selftest are all CI steps (the triage job).
 - `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
   (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `docs/old-deps.py` report) and the
   `release` job.
@@ -95,9 +107,12 @@ cargo fmt --all                 # see .rustfmt.toml
 tools/format.js     # format JS/TS (bun) (add --check to verify)
 tools/lint.js       # lint JS/TS
 tools/typecheck.js  # type check ext/ and runtime/js (TS 7)
-deno run --allow-read --no-config tools/check_import_cycles.js  # the runtime modules import each other acyclically
+tools/check_import_cycles.js  # the runtime modules import each other acyclically
+tools/check_primordials.js [--selftest]  # type-aware prefer-primordials pass (TS 7 API)
 tools/gen_ops_dts.js  # regenerate libs/core/ops.d.ts after adding/removing an #[op2]
 cargo clippy -p de-runtime
+cargo build -p de-runtime --features no-snapshot  # no V8 snapshot: --coverage also reports the runtime's own JS
+tools/js_coverage_report.js <dir> [out.lcov]      # V8 coverage of the runtime's JS (from that build) -> lcov
 ```
 
 ## Things to know

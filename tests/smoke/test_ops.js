@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // The exact ops exposed to user code. The test harness's permission ops
 // (cli/test_ops.rs) are only there with --enable-testing-features-do-not-use:
 // they could undo a permission revocation. Workers never get them.

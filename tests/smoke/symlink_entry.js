@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // A symlinked script keeps its own path (made absolute and normalized, not
 // canonicalized): import.meta.url, Deno.mainModule and relative imports refer
 // to the link, as in upstream.

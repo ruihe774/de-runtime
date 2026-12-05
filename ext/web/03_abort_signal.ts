@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 // @ts-check
 
 import { core, primordials } from "ext:core/mod.js";
@@ -92,7 +90,7 @@ const illegalConstructorKey = Symbol("illegalConstructorKey");
 // its WeakRef from each source signal's dependentSignals set.
 // This prevents unbounded growth of the set when .any() is called in a loop.
 const dependentSignalCleanupRegistry = new SafeFinalizationRegistry(
-  (prevent: any) => {
+  (prevent: { ref: WeakRef<AbortSignal>; weak: WeakRef<AbortSignal> }) => {
     const sourceSignal = WeakRefPrototypeDeref(prevent.ref);
     if (sourceSignal === undefined) return;
     const deps = sourceSignal[dependentSignals];
@@ -102,7 +100,7 @@ const dependentSignalCleanupRegistry = new SafeFinalizationRegistry(
 );
 
 class AbortSignal extends EventTarget {
-  [abortReason]: any = undefined;
+  [abortReason]: unknown = undefined;
   [abortAlgos]: Set<() => void> | null = null;
   [dependent] = false;
   [sourceSignals]: Set<WeakRef<AbortSignal>> | null = null;
@@ -117,8 +115,8 @@ class AbortSignal extends EventTarget {
     // WebIDL machinery otherwise throws plain (code-less) TypeErrors.
     try {
       webidl.requiredArguments(arguments.length, 1, prefix);
-    } catch (e: any) {
-      e.code = "ERR_INVALID_ARG_TYPE";
+    } catch (e) {
+      (e as { code?: string }).code = "ERR_INVALID_ARG_TYPE";
       throw e;
     }
     // Validate array elements up front so a non-AbortSignal member reports
@@ -127,7 +125,7 @@ class AbortSignal extends EventTarget {
     if (ArrayIsArray(signals)) {
       for (let i = 0; i < signals.length; i++) {
         if (!ObjectPrototypeIsPrototypeOf(AbortSignalPrototype, signals[i])) {
-          const err: any = new TypeError(
+          const err: TypeError & { code?: string } = new TypeError(
             `signals[${i}] is not of type AbortSignal.`,
           );
           err.code = "ERR_INVALID_ARG_TYPE";
@@ -137,18 +135,18 @@ class AbortSignal extends EventTarget {
     }
     try {
       return createDependentAbortSignal(signals, prefix);
-    } catch (e: any) {
+    } catch (e) {
       if (
-        ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e) &&
-        e.code === undefined
+        ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e as object) &&
+        (e as { code?: string }).code === undefined
       ) {
-        e.code = "ERR_INVALID_ARG_TYPE";
+        (e as { code?: string }).code = "ERR_INVALID_ARG_TYPE";
       }
       throw e;
     }
   }
 
-  static abort(reason: any = undefined) {
+  static abort(reason: unknown = undefined) {
     if (reason !== undefined) {
       reason = webidl.converters.any(reason);
     }
@@ -157,11 +155,11 @@ class AbortSignal extends EventTarget {
     return signal;
   }
 
-  static timeout(millis: any) {
+  static timeout(rawMillis: unknown) {
     const prefix = "Failed to execute 'AbortSignal.timeout'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    millis = webidl.converters["unsigned long long"](
-      millis,
+    const millis = webidl.converters["unsigned long long"](
+      rawMillis,
       prefix,
       "Argument 1",
       {
@@ -196,7 +194,10 @@ class AbortSignal extends EventTarget {
   }
 
   [signalAbort](
-    reason: any = new DOMException("The signal has been aborted", "AbortError"),
+    reason: unknown = new DOMException(
+      "The signal has been aborted",
+      "AbortError",
+    ),
   ) {
     if (this.aborted) {
       return;
@@ -233,7 +234,7 @@ class AbortSignal extends EventTarget {
 
     if (algos !== null) {
       for (const algorithm of new SafeSetIterator(algos)) {
-        (algorithm as any)();
+        (algorithm as () => void)();
       }
     }
 
@@ -287,6 +288,10 @@ class AbortSignal extends EventTarget {
   // `[add]` and `[remove]` don't ref and unref the timer because they can
   // only be used by Deno internals, which use it to essentially cancel async
   // ops which would block the event loop.
+  // The implementations read `arguments` (their `length` is 0); this is the typed signature.
+  override addEventListener(
+    ...args: Parameters<EventTarget["addEventListener"]>
+  ): void;
   override addEventListener() {
     FunctionPrototypeApply(super.addEventListener, this, arguments);
     if (listenerCount(this, "abort") > 0) {
@@ -313,6 +318,9 @@ class AbortSignal extends EventTarget {
     }
   }
 
+  override removeEventListener(
+    ...args: Parameters<EventTarget["removeEventListener"]>
+  ): void;
   override removeEventListener() {
     FunctionPrototypeApply(super.removeEventListener, this, arguments);
     if (listenerCount(this, "abort") === 0) {
@@ -389,7 +397,7 @@ class AbortController {
     return this[signal];
   }
 
-  abort(reason?: any) {
+  abort(reason?: unknown) {
     webidl.assertBranded(this, AbortControllerPrototype);
     this[signal][signalAbort](reason);
   }
@@ -426,16 +434,16 @@ function newSignal() {
   return new AbortSignal(illegalConstructorKey);
 }
 
-function createDependentAbortSignal(signals: any, prefix: string) {
-  signals = webidl.converters["sequence<AbortSignal>"](
-    signals,
+function createDependentAbortSignal(rawSignals: unknown, prefix: string) {
+  const signals: AbortSignal[] = webidl.converters["sequence<AbortSignal>"](
+    rawSignals,
     prefix,
     "Argument 1",
   );
 
   const resultSignal = new AbortSignal(illegalConstructorKey);
   for (let i = 0; i < signals.length; ++i) {
-    const signal = signals[i];
+    const signal = signals[i]!;
     if (signal[abortReason] !== undefined) {
       resultSignal[abortReason] = signal[abortReason];
       return resultSignal;
@@ -445,13 +453,13 @@ function createDependentAbortSignal(signals: any, prefix: string) {
   resultSignal[dependent] = true;
   resultSignal[sourceSignals] = new SafeSet();
   for (let i = 0; i < signals.length; ++i) {
-    const signal = signals[i];
+    const signal = signals[i]!;
     if (!signal[dependent]) {
       signal[dependentSignals] ??= new SafeSet();
       const signalRef = new SafeWeakRef(signal);
       const resultRef = new SafeWeakRef(resultSignal);
-      SetPrototypeAdd(resultSignal[sourceSignals], signalRef);
-      SetPrototypeAdd(signal[dependentSignals], resultRef);
+      SetPrototypeAdd(resultSignal[sourceSignals]!, signalRef);
+      SetPrototypeAdd(signal[dependentSignals]!, resultRef);
       // When resultSignal is GC'd, remove its WeakRef from signal's dependentSignals
       dependentSignalCleanupRegistry.register(resultSignal, {
         ref: signalRef,
@@ -459,7 +467,7 @@ function createDependentAbortSignal(signals: any, prefix: string) {
       });
     } else {
       for (const sourceSignalRef of new SafeSetIterator(
-        signal[sourceSignals],
+        signal[sourceSignals]!,
       )) {
         const sourceSignal = WeakRefPrototypeDeref(sourceSignalRef);
         if (sourceSignal === undefined) continue;
@@ -481,8 +489,8 @@ function createDependentAbortSignal(signals: any, prefix: string) {
         sourceSignal[dependentSignals] ??= new SafeSet();
         const newSourceRef = new SafeWeakRef(sourceSignal);
         const resultRef = new SafeWeakRef(resultSignal);
-        SetPrototypeAdd(resultSignal[sourceSignals], newSourceRef);
-        SetPrototypeAdd(sourceSignal[dependentSignals], resultRef);
+        SetPrototypeAdd(resultSignal[sourceSignals]!, newSourceRef);
+        SetPrototypeAdd(sourceSignal[dependentSignals]!, resultRef);
         dependentSignalCleanupRegistry.register(resultSignal, {
           ref: newSourceRef,
           weak: resultRef,

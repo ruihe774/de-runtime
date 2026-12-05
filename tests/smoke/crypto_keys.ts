@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // WebCrypto import/export and CryptoKey interop coverage.
 //
 // Exercises SubtleCrypto.importKey/exportKey across key formats (raw, jwk,
@@ -697,7 +697,7 @@ await rejects(
   subtle.importKey(
     "spki",
     bytes(8),
-    // deno-lint-ignore no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- deliberately passes an invalid or unsupported algorithm to exercise the error path
     { name: "NotAnAlgorithm" } as any,
     true,
     [],
@@ -851,7 +851,7 @@ await rejects(
   ];
   for (const name of droppedGenerate) {
     const error = await rejects(
-      // deno-lint-ignore no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- deliberately passes an invalid or unsupported algorithm to exercise the error path
       subtle.generateKey({ name } as any, true, ["sign"]),
       `${name} generateKey`,
     );
@@ -868,7 +868,7 @@ await rejects(
     "KangarooTwelve",
   ]) {
     const error = await rejects(
-      // deno-lint-ignore no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- deliberately passes an invalid or unsupported algorithm to exercise the error path
       subtle.digest(name as any, bytes(4)),
       `${name} digest`,
     );
@@ -882,7 +882,7 @@ await rejects(
     ["deriveBits"],
   );
   const argonError = await rejects(
-    // deno-lint-ignore no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- deliberately passes an invalid or unsupported algorithm to exercise the error path
     subtle.deriveBits({ name: "Argon2id" } as any, kdfKey, 128),
     "Argon2id deriveBits",
   );
@@ -900,7 +900,7 @@ await rejects(
   assertEquals(sha3HashError.name, "NotSupportedError");
 
   // supports() reflects exactly the surviving registry.
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SubtleCrypto members under test are missing from the lib types
   const supports = (globalThis as any).SubtleCrypto.supports as (
     operation: string,
     algorithm: string | Record<string, unknown>,
@@ -934,7 +934,7 @@ await rejects(
   }
 
   // The modern-algos-only SubtleCrypto methods are not present.
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SubtleCrypto members under test are missing from the lib types
   const subtleAny = subtle as any;
   assertEquals(subtleAny.getPublicKey, undefined);
   assertEquals(subtleAny.encapsulateKey, undefined);

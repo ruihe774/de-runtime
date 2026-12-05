@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 // Implements the `NavigatorUAData` interface (the User-Agent Client Hints API)
 // exposed via `navigator.userAgentData`. This is shared between the window and
 // worker global scopes.
@@ -156,14 +154,16 @@ class NavigatorUAData {
       );
 
       // The low-entropy values are always included.
-      const result: any = {
+      const result: Record<string, unknown> = {
         brands: this.brands,
         mobile: false,
         platform: getPlatform(core.build.os),
       };
 
-      for (const hint of new SafeArrayIterator(hints as any[])) {
-        const getter = (highEntropyValues as any)[hint];
+      for (const hint of new SafeArrayIterator(hints as string[])) {
+        const getter = (
+          highEntropyValues as Record<string, (() => unknown) | undefined>
+        )[hint];
         if (getter !== undefined) {
           result[hint] = getter();
         }

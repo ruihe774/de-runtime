@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 // Interfaces 100% copied from Go.
 // Documentation liberally lifted from them too.
 // Thank you! We love Go! <3
@@ -21,6 +19,11 @@ const {
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
+import {
+  bufferSourceAsUint8Array,
+  bufferSourceByteLength,
+} from "ext:deno_web/00_infra.js";
+import type { BufferSource } from "ext:deno_web/00_infra.js";
 import * as streams from "ext:deno_web/06_streams.js";
 import type {
   ReadableStream,
@@ -39,15 +42,15 @@ const SeekMode = {
   End: 2,
 };
 
-function readSync(rid: number, buffer: Uint8Array): number | null {
-  if (buffer.length === 0) return 0;
-  const nread = core.readSync(rid, buffer);
+function readSync(rid: number, buffer: BufferSource): number | null {
+  if (bufferSourceByteLength(buffer) === 0) return 0;
+  const nread = core.readSync(rid, bufferSourceAsUint8Array(buffer));
   return nread === 0 ? null : nread;
 }
 
-async function read(rid: number, buffer: Uint8Array): Promise<number | null> {
-  if (buffer.length === 0) return 0;
-  const nread = await core.read(rid, buffer);
+async function read(rid: number, buffer: BufferSource): Promise<number | null> {
+  if (bufferSourceByteLength(buffer) === 0) return 0;
+  const nread = await core.read(rid, bufferSourceAsUint8Array(buffer));
   return nread === 0 ? null : nread;
 }
 
@@ -134,9 +137,9 @@ class Stdin {
     return this.#rid;
   }
 
-  async read(p: Uint8Array): Promise<number | null> {
-    if (p.length === 0) return 0;
-    this.#opPromise = core.read(this.#rid, p);
+  async read(p: BufferSource): Promise<number | null> {
+    if (bufferSourceByteLength(p) === 0) return 0;
+    this.#opPromise = core.read(this.#rid, bufferSourceAsUint8Array(p));
     if (!this.#ref) {
       core.unrefOpPromise(this.#opPromise);
     }
@@ -144,7 +147,7 @@ class Stdin {
     return nread === 0 ? null : nread;
   }
 
-  readSync(p: Uint8Array): number | null {
+  readSync(p: BufferSource): number | null {
     return readSync(this.#rid, p);
   }
 
@@ -154,7 +157,7 @@ class Stdin {
 
   get readable() {
     if (this.#readable === undefined) {
-      this.#readable = (streams as any).readableStreamForRid(this.#rid, false);
+      this.#readable = streams.readableStreamForRid(this.#rid, false);
     }
     return this.#readable;
   }
@@ -207,7 +210,7 @@ class Stdout {
 
   get writable() {
     if (this.#writable === undefined) {
-      this.#writable = (streams as any).writableStreamForRid(this.#rid);
+      this.#writable = streams.writableStreamForRid(this.#rid);
     }
     return this.#writable;
   }
@@ -241,7 +244,7 @@ class Stderr {
 
   get writable() {
     if (this.#writable === undefined) {
-      this.#writable = (streams as any).writableStreamForRid(this.#rid);
+      this.#writable = streams.writableStreamForRid(this.#rid);
     }
     return this.#writable;
   }

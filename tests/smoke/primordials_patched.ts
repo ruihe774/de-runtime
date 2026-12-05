@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Built-ins must not run user code installed on globals after startup:
 // WebTransport used `Promise.withResolvers`, and a client WebSocket read the
 // `%TypedArray%.prototype.buffer` getter of each binary frame.

@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 // This module follows most of the WHATWG Living Standard for the DOM logic.
 // Many parts of the DOM are not implemented in Deno, but the logic for those
 // parts still exists.  This means you will observe a lot of strange structures
@@ -57,6 +55,7 @@ import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
 
 interface EventInit {
   bubbles?: boolean | undefined;
@@ -69,27 +68,49 @@ interface EventAttributes {
   bubbles: boolean;
   cancelable: boolean;
   composed: boolean;
-  currentTarget: any;
+  currentTarget: DispatchTarget | null;
   eventPhase: number;
-  target: any;
+  target: DispatchTarget | null;
   timeStamp: number;
 }
 
 // An entry of an event's path. Targets are duck-typed DOM nodes/event targets.
 interface PathItem {
-  item: any;
+  item: DispatchTarget;
   itemInShadowTree: boolean;
-  target: any;
-  relatedTarget: any;
-  touchTargetList: any[];
+  target: DispatchTarget | null;
+  relatedTarget: DispatchTarget | null | undefined;
+  touchTargetList: DispatchTarget[];
   rootOfClosedTree: boolean;
   slotInClosedTree: boolean;
 }
 
+interface EventListenerObject {
+  handleEvent(event: Event): unknown;
+}
+
+type EventListenerLike = ((event: Event) => unknown) | EventListenerObject;
+
+interface AddEventListenerOptions {
+  capture?: boolean | undefined;
+  once?: boolean | undefined;
+  passive?: boolean | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+// `addEventListener` options after conversion.
+interface ListenerOptions {
+  capture: boolean;
+  once: boolean;
+  passive: boolean;
+  signal?: AbortSignal;
+  [kResistStopImmediatePropagationSym]: boolean;
+}
+
 interface Listener {
-  callback: any;
-  options: any;
-  signal: any;
+  callback: EventListenerLike;
+  options: ListenerOptions | boolean;
+  signal: AbortSignal | undefined;
   abortListener: (() => void) | undefined;
 }
 
@@ -98,20 +119,38 @@ type ListenerMap = Record<string, Listener[]>;
 interface EventTargetData {
   assignedSlot: boolean;
   hasActivationBehavior: boolean;
-  host: any;
+  host: DispatchTarget | null;
   listeners: ListenerMap;
   mode: string;
 }
 
 // The event as seen by the dispatch algorithm.
-type EventImpl = Event & { relatedTarget?: any };
+type EventImpl = Event & { relatedTarget?: DispatchTarget | null | undefined };
+
+// Event targets are duck-typed: the dispatch algorithm also walks DOM nodes
+// (anything with a nodeType), although the runtime has none of its own.
+interface DispatchTarget {
+  nodeType?: number;
+  parentNode?: DispatchTarget | null;
+  getRootNode?(options?: { composed: boolean }): DispatchTarget | null;
+  [eventTargetData]?: EventTargetData | undefined;
+}
+
+type DomNode = DispatchTarget & {
+  nodeType: number;
+  parentNode: DispatchTarget | null;
+  getRootNode(options?: { composed: boolean }): DispatchTarget | null;
+};
+
+// The global scope: an event target that is also a bag of properties.
+type GlobalScope = EventTarget & { [key: symbol]: unknown };
 
 // This should be set via setGlobalThis this is required so that if even
 // user deletes globalThis it is still usable
-let globalThis_: any;
+let globalThis_: GlobalScope;
 
-function saveGlobalThisReference(val: any) {
-  globalThis_ = val;
+function saveGlobalThisReference(val: object) {
+  globalThis_ = val as GlobalScope;
 }
 
 // accessors for non runtime visible data
@@ -128,7 +167,7 @@ function getStopImmediatePropagation(event: Event) {
   return Boolean(event[_stopImmediatePropagationFlag]);
 }
 
-function setCurrentTarget(event: Event, value: any) {
+function setCurrentTarget(event: Event, value: DispatchTarget | null) {
   event[_attributes].currentTarget = value;
 }
 
@@ -152,11 +191,14 @@ function setPath(event: Event, value: PathItem[]) {
   event[_path] = value;
 }
 
-function setRelatedTarget(event: EventImpl, value: any) {
+function setRelatedTarget(
+  event: EventImpl,
+  value: DispatchTarget | null | undefined,
+) {
   event.relatedTarget = value;
 }
 
-function setTarget(event: Event, value: any) {
+function setTarget(event: Event, value: DispatchTarget | null) {
   event[_attributes].target = value;
 }
 
@@ -526,7 +568,7 @@ ReflectDefineProperty(Event.prototype, "isTrusted", {
 });
 
 function defineEnumerableProps(
-  Ctor: { prototype: any },
+  Ctor: { prototype: object },
   props: readonly string[],
 ) {
   for (let i = 0; i < props.length; ++i) {
@@ -564,22 +606,27 @@ const DOCUMENT_FRAGMENT_NODE = 11;
 /** Get the parent node, for event targets that have a parent.
  *
  * Ref: https://dom.spec.whatwg.org/#get-the-parent */
-function getParent(eventTarget: any) {
+function getParent(eventTarget: DispatchTarget | null | undefined) {
   return isNode(eventTarget) ? eventTarget.parentNode : null;
 }
 
-function getRoot(eventTarget: any) {
+function getRoot(eventTarget: DispatchTarget | null | undefined) {
   return isNode(eventTarget)
     ? eventTarget.getRootNode({ composed: true })
     : null;
 }
 
-function isNode(eventTarget: any) {
+function isNode(
+  eventTarget: DispatchTarget | null | undefined,
+): eventTarget is DomNode {
   return eventTarget?.nodeType !== undefined;
 }
 
 // https://dom.spec.whatwg.org/#concept-shadow-including-inclusive-ancestor
-function isShadowInclusiveAncestor(ancestor: any, node: any) {
+function isShadowInclusiveAncestor(
+  ancestor: DispatchTarget | null | undefined,
+  node: DispatchTarget | null | undefined,
+) {
   while (isNode(node)) {
     if (node === ancestor) {
       return true;
@@ -595,7 +642,7 @@ function isShadowInclusiveAncestor(ancestor: any, node: any) {
   return false;
 }
 
-function isShadowRoot(nodeImpl: any) {
+function isShadowRoot(nodeImpl: DispatchTarget | null | undefined) {
   return Boolean(
     nodeImpl &&
     isNode(nodeImpl) &&
@@ -604,7 +651,7 @@ function isShadowRoot(nodeImpl: any) {
   );
 }
 
-function isSlottable(_nodeImpl?: any /* nodeImpl, */) {
+function isSlottable(_nodeImpl?: DispatchTarget /* nodeImpl, */) {
   // TODO(marcosc90) currently there aren't any slottables nodes
   // https://dom.spec.whatwg.org/#concept-slotable
   // return isNode(nodeImpl) && ReflectHas(nodeImpl, "assignedSlot");
@@ -619,10 +666,10 @@ function isSlottable(_nodeImpl?: any /* nodeImpl, */) {
  */
 function appendToEventPath(
   eventImpl: Event,
-  target: any,
-  targetOverride: any,
-  relatedTarget: any,
-  touchTargets: any[],
+  target: DispatchTarget,
+  targetOverride: DispatchTarget | null,
+  relatedTarget: DispatchTarget | null | undefined,
+  touchTargets: DispatchTarget[],
   slotInClosedTree: boolean,
 ) {
   const itemInShadowTree = isNode(target) && isShadowRoot(getRoot(target));
@@ -639,7 +686,11 @@ function appendToEventPath(
   });
 }
 
-function dispatch(targetImpl: any, eventImpl: EventImpl, targetOverride?: any) {
+function dispatch(
+  targetImpl: DispatchTarget,
+  eventImpl: EventImpl,
+  targetOverride?: DispatchTarget | null,
+) {
   let clearTargets = false;
   let activationTarget = null;
 
@@ -650,7 +701,7 @@ function dispatch(targetImpl: any, eventImpl: EventImpl, targetOverride?: any) {
   let relatedTarget = retarget(eventRelatedTarget, targetImpl);
 
   if (targetImpl !== relatedTarget || targetImpl === eventRelatedTarget) {
-    const touchTargets: any[] = [];
+    const touchTargets: DispatchTarget[] = [];
 
     appendToEventPath(
       eventImpl,
@@ -832,7 +883,7 @@ function innerInvokeEventListeners(
 
     if (
       getStopImmediatePropagation(eventImpl) &&
-      !listener.options[kResistStopImmediatePropagation]
+      !(listener.options as ListenerOptions)[kResistStopImmediatePropagation]
     ) {
       continue;
     }
@@ -929,7 +980,9 @@ function invokeEventListeners(tuple: PathItem, eventImpl: EventImpl) {
 }
 
 // https://dom.spec.whatwg.org/#dom-eventtarget-removeeventlistener
-function normalizeEventHandlerOptions(options: any) {
+function normalizeEventHandlerOptions(
+  options: { capture?: unknown } | boolean | null | undefined,
+) {
   if (
     typeof options === "boolean" ||
     typeof options === "undefined" ||
@@ -962,7 +1015,7 @@ function removeListener(
 
   ArrayPrototypeSplice(list, index, 1);
   if (listener.abortListener) {
-    listener.signal.removeEventListener("abort", listener.abortListener);
+    listener.signal!.removeEventListener("abort", listener.abortListener);
     listener.signal = undefined;
     listener.abortListener = undefined;
   }
@@ -971,7 +1024,10 @@ function removeListener(
 /** Retarget the target following the spec logic.
  *
  * Ref: https://dom.spec.whatwg.org/#retarget */
-function retarget(a: any, b: any) {
+function retarget(
+  a: DispatchTarget | null | undefined,
+  b: DispatchTarget | null | undefined,
+) {
   while (true) {
     if (!isNode(a)) {
       return a;
@@ -995,40 +1051,43 @@ function retarget(a: any, b: any) {
 // Accessors for non-public data
 
 declare const eventTargetDataSym: unique symbol;
+declare const kResistStopImmediatePropagationSym: unique symbol;
 const eventTargetData: typeof eventTargetDataSym =
   Symbol() as unknown as typeof eventTargetDataSym;
-declare const kResistStopImmediatePropagationSym: unique symbol;
 const kResistStopImmediatePropagation: typeof kResistStopImmediatePropagationSym =
   Symbol(
     "kResistStopImmediatePropagation",
   ) as unknown as typeof kResistStopImmediatePropagationSym;
 
-function setEventTargetData(target: any) {
-  target[eventTargetData] = getDefaultTargetData();
+function setEventTargetData(target: object) {
+  (target as DispatchTarget)[eventTargetData] = getDefaultTargetData();
 }
 
-function getAssignedSlot(target: any) {
+function getAssignedSlot(target: DispatchTarget | null | undefined) {
   return Boolean(target?.[eventTargetData]?.assignedSlot);
 }
 
-function getHasActivationBehavior(target: any) {
+function getHasActivationBehavior(target: DispatchTarget | null | undefined) {
   return Boolean(target?.[eventTargetData]?.hasActivationBehavior);
 }
 
-function getHost(target: any) {
+function getHost(target: DispatchTarget | null | undefined) {
   return target?.[eventTargetData]?.host ?? null;
 }
 
-function getListeners(target: any) {
+function getListeners(target: DispatchTarget | null | undefined): ListenerMap {
   return target?.[eventTargetData]?.listeners ?? {};
 }
 
-function getMode(target: any) {
+function getMode(target: DispatchTarget | null | undefined) {
   return target?.[eventTargetData]?.mode ?? null;
 }
 
-function listenerCount(target: any, type: string) {
-  return getListeners(target)?.[type]?.length ?? 0;
+function listenerCount(target: object | null | undefined, type: string) {
+  return (
+    getListeners(target as DispatchTarget | null | undefined)?.[type]?.length ??
+    0
+  );
 }
 
 function getDefaultTargetData(): EventTargetData {
@@ -1041,12 +1100,27 @@ function getDefaultTargetData(): EventTargetData {
   };
 }
 
-function addEventListenerOptionsConverter(V: any, prefix: string) {
-  if (webidl.type(V) !== "Object") {
-    return { capture: !!V, once: false, passive: false };
+function addEventListenerOptionsConverter(
+  value: unknown,
+  prefix: string,
+): ListenerOptions {
+  if (webidl.type(value) !== "Object") {
+    return {
+      capture: !!value,
+      once: false,
+      passive: false,
+      [kResistStopImmediatePropagation]: false,
+    };
   }
 
-  const options: any = {
+  const V = value as {
+    capture?: unknown;
+    once?: unknown;
+    passive?: unknown;
+    signal?: unknown;
+    [kResistStopImmediatePropagation]?: unknown;
+  };
+  const options: ListenerOptions = {
     capture: !!V.capture,
     once: !!V.once,
     passive: !!V.passive,
@@ -1081,14 +1155,18 @@ class EventTarget {
     this[webidl.brand] = webidl.brand;
   }
 
-  addEventListener(type: string, callback: any, options?: any) {
+  addEventListener(
+    type: string,
+    callback: EventListenerLike | null,
+    options?: AddEventListenerOptions | boolean,
+  ) {
     const self = this ?? globalThis_;
     webidl.assertBranded(self, EventTargetPrototype);
     const prefix = "Failed to execute 'addEventListener' on 'EventTarget'";
 
     webidl.requiredArguments(arguments.length, 2, prefix);
 
-    options = addEventListenerOptionsConverter(options, prefix);
+    const opts = addEventListenerOptionsConverter(options, prefix);
 
     if (callback === null) {
       return;
@@ -1109,18 +1187,18 @@ class EventTarget {
       const listener = listenerList[i]!;
       if (
         ((typeof listener.options === "boolean" &&
-          listener.options === options.capture) ||
+          listener.options === opts.capture) ||
           (typeof listener.options === "object" &&
-            listener.options.capture === options.capture)) &&
+            listener.options.capture === opts.capture)) &&
         listener.callback === callback
       ) {
         return;
       }
     }
-    let signal;
-    let abortListener;
-    if (options?.signal) {
-      signal = options.signal;
+    let signal: AbortSignal | undefined;
+    let abortListener: (() => void) | undefined;
+    if (opts.signal) {
+      signal = opts.signal;
       if (signal.aborted) {
         // If signal is not null and its aborted flag is set, then return.
         return;
@@ -1128,7 +1206,7 @@ class EventTarget {
         // If listener's signal is not null, then add the following abort
         // abort steps to it: Remove an event listener.
         abortListener = () => {
-          self.removeEventListener(type, callback, options);
+          self.removeEventListener(type, callback, opts);
         };
         signal.addEventListener("abort", abortListener);
       }
@@ -1136,13 +1214,17 @@ class EventTarget {
 
     ArrayPrototypePush(listeners[type], {
       callback,
-      options,
+      options: opts,
       signal,
       abortListener,
     });
   }
 
-  removeEventListener(type: string, callback: any, options?: any) {
+  removeEventListener(
+    type: string,
+    callback: EventListenerLike | null,
+    options?: AddEventListenerOptions | boolean,
+  ) {
     const self = this ?? globalThis_;
     webidl.assertBranded(self, EventTargetPrototype);
     webidl.requiredArguments(
@@ -1161,15 +1243,15 @@ class EventTarget {
       return;
     }
 
-    options = normalizeEventHandlerOptions(options);
+    const opts = normalizeEventHandlerOptions(options);
 
     for (let i = 0; i < list.length; ++i) {
       const listener = list[i]!;
       if (
         ((typeof listener.options === "boolean" &&
-          listener.options === options.capture) ||
+          listener.options === opts.capture) ||
           (typeof listener.options === "object" &&
-            listener.options.capture === options.capture)) &&
+            listener.options.capture === opts.capture)) &&
         listener.callback === callback
       ) {
         removeListener(listeners, type, listener, i);
@@ -1196,7 +1278,7 @@ class EventTarget {
     // Stores the flag for checking whether unload is dispatched or not.
     // This prevents the recursive dispatches of unload events.
     // See https://github.com/denoland/deno/issues/9201.
-    if (event.type === "unload" && self === globalThis_) {
+    if (event.type === "unload" && self === (globalThis_ as EventTarget)) {
       globalThis_[SymbolFor("Deno.isUnloadDispatched")] = true;
     }
 
@@ -1427,19 +1509,19 @@ function formatForRaw(value: unknown) {
 }
 
 interface MessageEventInit extends EventInit {
-  data?: any;
-  ports?: any;
+  data?: unknown;
+  ports?: unknown;
   origin?: unknown;
   lastEventId?: unknown;
   source?: unknown;
 }
 
 class MessageEvent extends Event {
-  declare data: any;
-  declare ports: any;
+  declare data: unknown;
+  declare ports: readonly object[];
   declare origin: string;
   declare lastEventId: string;
-  #source: any = null;
+  #source: unknown = null;
 
   get source() {
     return this.#source;
@@ -1465,7 +1547,7 @@ class MessageEvent extends Event {
       if (
         ports === null ||
         typeof ports !== "object" ||
-        ports[SymbolIterator] === undefined
+        (ports as { [SymbolIterator]?: unknown })[SymbolIterator] === undefined
       ) {
         throw new TypeError(
           `MessageEvent constructor: eventInitDict.ports (${formatForRaw(
@@ -1473,15 +1555,15 @@ class MessageEvent extends Event {
           )}) is not iterable.`,
         );
       }
-      const arr: any[] = [];
+      const arr: object[] = [];
       let i = 0;
       // Iterate using the user's own iterator so values that aren't real
       // arrays (e.g. a `RegExp` with a custom `Symbol.iterator` -- covered
       // by WPT's no-regexp-special-casing test) still produce the
       // expected `ports` array. SafeArrayIterator can't be used here
       // because it walks the value as if it were an Array.
-      // deno-lint-ignore deno-internal/prefer-primordials
-      for (const p of ports) {
+      // eslint-disable-next-line deno-internal/prefer-primordials -- must use the user's own iterator (see comment above)
+      for (const p of ports as Iterable<unknown>) {
         if (
           p === null ||
           typeof p !== "object" ||
@@ -1566,11 +1648,11 @@ class MessageEvent extends Event {
 const MessageEventPrototype = MessageEvent.prototype;
 
 interface CustomEventInit extends EventInit {
-  detail?: any;
+  detail?: unknown;
 }
 
 class CustomEvent extends Event {
-  #detail: any = null;
+  #detail: unknown = null;
 
   constructor(type: string, eventInitDict: CustomEventInit = EMPTY_EVENT_INIT) {
     super(type, eventInitDict);
@@ -1727,8 +1809,24 @@ const _eventHandlers: typeof _eventHandlersSym = Symbol(
   "eventHandlers",
 ) as unknown as typeof _eventHandlersSym;
 
-function makeWrappedHandler(handler: any, isSpecialErrorEventHandler: boolean) {
-  function wrappedHandler(this: any, evt: any) {
+type EventHandlerValue =
+  ((this: unknown, ...args: never[]) => unknown) | EventListenerObject | null;
+
+interface WrappedHandler {
+  (this: unknown, evt: Event): unknown;
+  handler: EventHandlerValue;
+}
+
+// An event target that carries `on<event>` handler properties.
+interface EventHandlerHost extends EventTarget {
+  [_eventHandlers]?: Map<string, WrappedHandler>;
+}
+
+function makeWrappedHandler(
+  handler: EventHandlerValue,
+  isSpecialErrorEventHandler: boolean,
+): WrappedHandler {
+  function wrappedHandler(this: unknown, evt: Event) {
     if (typeof wrappedHandler.handler !== "function") {
       return;
     }
@@ -1738,14 +1836,18 @@ function makeWrappedHandler(handler: any, isSpecialErrorEventHandler: boolean) {
       ObjectPrototypeIsPrototypeOf(ErrorEventPrototype, evt) &&
       evt.type === "error"
     ) {
+      const errorEvent = evt as ErrorEvent;
       const ret = FunctionPrototypeCall(
-        wrappedHandler.handler,
+        wrappedHandler.handler as (
+          this: unknown,
+          ...args: unknown[]
+        ) => unknown,
         this,
-        evt.message,
-        evt.filename,
-        evt.lineno,
-        evt.colno,
-        evt.error,
+        errorEvent.message,
+        errorEvent.filename,
+        errorEvent.lineno,
+        errorEvent.colno,
+        errorEvent.error,
       );
       if (ret === true) {
         evt.preventDefault();
@@ -1753,7 +1855,11 @@ function makeWrappedHandler(handler: any, isSpecialErrorEventHandler: boolean) {
       return;
     }
 
-    return FunctionPrototypeCall(wrappedHandler.handler, this, evt);
+    return FunctionPrototypeCall(
+      wrappedHandler.handler as (this: unknown, ...args: unknown[]) => unknown,
+      this,
+      evt,
+    );
   }
   wrappedHandler.handler = handler;
   return wrappedHandler;
@@ -1764,23 +1870,23 @@ function makeWrappedHandler(handler: any, isSpecialErrorEventHandler: boolean) {
 // the property is set as its argument.
 // `isSpecialErrorEventHandler` can be set to true to opt into the special
 // behavior of event handlers for the "error" event in a global scope.
-function defineEventHandler(
-  emitter: any,
+function defineEventHandler<T extends object>(
+  emitter: T,
   name: string,
-  init: ((emitter: any) => void) | undefined = undefined,
+  init: ((emitter: T) => void) | undefined = undefined,
   isSpecialErrorEventHandler = false,
 ) {
   // HTML specification section 8.1.7.1
   ObjectDefineProperty(emitter, `on${name}`, {
     __proto__: null,
-    get(this: any) {
+    get(this: EventHandlerHost) {
       if (!this[_eventHandlers]) {
         return null;
       }
 
       return MapPrototypeGet(this[_eventHandlers], name)?.handler ?? null;
     },
-    set(this: any, value: any) {
+    set(this: EventHandlerHost, value: unknown) {
       // All three Web IDL event handler types are nullable callback functions
       // with the [LegacyTreatNonObjectAsNull] extended attribute, meaning
       // anything other than an object is treated as null.
@@ -1793,13 +1899,16 @@ function defineEventHandler(
       }
       let handlerWrapper = MapPrototypeGet(this[_eventHandlers], name);
       if (handlerWrapper) {
-        handlerWrapper.handler = value;
+        handlerWrapper.handler = value as EventHandlerValue;
       } else if (value !== null) {
-        handlerWrapper = makeWrappedHandler(value, isSpecialErrorEventHandler);
+        handlerWrapper = makeWrappedHandler(
+          value as EventHandlerValue,
+          isSpecialErrorEventHandler,
+        );
         this.addEventListener(name, handlerWrapper);
-        init?.(this);
+        init?.(this as unknown as T);
       }
-      MapPrototypeSet(this[_eventHandlers], name, handlerWrapper);
+      MapPrototypeSet(this[_eventHandlers], name, handlerWrapper!);
     },
     configurable: true,
     enumerable: true,
@@ -1858,7 +1967,7 @@ function checkThis(thisArg: unknown) {
 }
 
 // https://html.spec.whatwg.org/#dom-reporterror
-function reportError(this: any, error: unknown) {
+function reportError(this: unknown, error: unknown) {
   checkThis(this);
   const prefix = "Failed to execute 'reportError'";
   webidl.requiredArguments(arguments.length, 1, prefix);

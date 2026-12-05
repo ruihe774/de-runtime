@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-unused-vars
+/* eslint-disable no-unused-vars -- the unused function is deliberate: the test checks it is reported as uncovered */
 function used() {
   return 1;
 }

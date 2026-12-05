@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Where remote modules are cached: DE_RUNTIME_DIR (made absolute at startup,
 // so Deno.chdir() does not move it), else an absolute XDG_CACHE_HOME, else
 // ~/.cache; empty values and a relative XDG_CACHE_HOME are ignored.

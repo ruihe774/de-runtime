@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Remote module fetching: `--cert`, `--unsafely-ignore-certificate-errors`,
 // `Content-Encoding` and the https -> http import rule. Serves its own modules
 // over https (test certificate of tests/testdata/tls) and runs the runtime on

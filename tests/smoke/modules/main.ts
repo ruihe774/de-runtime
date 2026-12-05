@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 import { greet } from "./lib.ts";
 import data from "./data.json" with { type: "json" };
 import { alias } from "alias";

@@ -374,6 +374,7 @@ pub struct WebWorkerOptions {
   /// Captured root blob for `main_module`; paired with `main_module` when
   /// constructing the worker's internal handle.
   pub maybe_main_module_blob: Option<Arc<Blob>>,
+  /// As `WorkerOptions::maybe_coverage_dir`.
   pub maybe_coverage_dir: Option<PathBuf>,
   pub enable_raw_imports: bool,
   pub enable_stack_trace_arg_in_ops: bool,
@@ -497,7 +498,18 @@ impl WebWorker {
     // Get our op metrics
     let op_metrics_factory_fn = create_op_metrics(options.trace_ops);
 
+    // As in `common_runtime`: no snapshot, so the runtime's own JS runs inside
+    // `JsRuntime::new` and the collector has to be attached there.
+    let runtime_js_coverage_dir = options
+      .maybe_coverage_dir
+      .clone()
+      .filter(|_| options.startup_snapshot.is_none());
     let mut js_runtime = JsRuntime::new(RuntimeOptions {
+      before_extension_js: runtime_js_coverage_dir.clone().map(|dir| {
+        Box::new(move |js_runtime: &mut JsRuntime| {
+          crate::coverage::start_before_runtime_js(js_runtime, dir)
+        }) as _
+      }),
       module_loader: Some(services.module_loader),
       startup_snapshot: options.startup_snapshot,
       create_params: options.create_params,
@@ -505,8 +517,15 @@ impl WebWorker {
       compiled_wasm_module_store: services.compiled_wasm_module_store,
       extensions,
       #[cfg(feature = "transpile")]
-      extension_transpiler: Some(Rc::new(|specifier, source| {
-        crate::transpile::maybe_transpile_source(specifier, source)
+      extension_transpiler: Some(Rc::new({
+        let dir = runtime_js_coverage_dir.clone();
+        move |specifier, source| {
+          crate::transpile::maybe_transpile_source_for_coverage(
+            dir.as_deref(),
+            specifier,
+            source,
+          )
+        }
       })),
       #[cfg(not(feature = "transpile"))]
       extension_transpiler: None,
@@ -707,8 +726,14 @@ impl WebWorker {
     &mut self,
   ) -> Option<CoverageCollector> {
     let coverage_dir = self.maybe_coverage_dir.as_ref()?;
+    // Already collecting, since before the runtime's own JS ran.
+    if let Some(collector) =
+      crate::coverage::take_early_collector(&mut self.js_runtime)
+    {
+      return Some(collector);
+    }
     let mut coverage_collector =
-      CoverageCollector::new(&mut self.js_runtime, coverage_dir.clone());
+      CoverageCollector::new(&mut self.js_runtime, coverage_dir.clone(), false);
     coverage_collector.start_collecting();
 
     Some(coverage_collector)

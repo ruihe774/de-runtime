@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 import { assertEquals, assertRejects } from "./assert.ts";
 
 const mode = Deno.args[0];
@@ -6,7 +6,7 @@ const probe = {
   read: () => Deno.readTextFile(import.meta.filename!),
   // Relative: resolved against the working directory, never written (it must be denied).
   write: () => Deno.writeTextFile("de-runtime-perm-test", "x"),
-  // deno-lint-ignore require-await
+  // eslint-disable-next-line require-await -- probe table entries must all return a promise
   env: async () => Deno.env.get("HOME"),
   run: () => new Deno.Command("echo").output(),
   net: () => fetch("http://127.0.0.1:8080/"),
@@ -28,7 +28,7 @@ if (mode === "denied") {
   }, "NotCapable");
 } else if (mode === "env-scoped") {
   assertEquals(typeof Deno.env.get("HOME"), "string");
-  // deno-lint-ignore require-await
+  // eslint-disable-next-line require-await -- assertRejects needs a promise-returning function; the sync throw becomes the rejection
   await assertRejects(async () => {
     Deno.env.get("PATH");
   }, "NotCapable");

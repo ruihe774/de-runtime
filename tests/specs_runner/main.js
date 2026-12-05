@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- CLI script: stdout is its interface */
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // Runs the part of upstream's `tests/specs` (vendored by tests/util/vendor_specs.py)
@@ -354,7 +354,7 @@ function skipReason(test) {
 // ------------------------------------------------------------ execution
 
 const stripAnsi = (s) =>
-  // deno-lint-ignore no-control-regex
+  // eslint-disable-next-line no-control-regex -- strips ANSI escape sequences, which are control characters by definition
   s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g, "");
 
 // The `if` conditions of upstream's tests/specs/mod.rs (`should_run`), for the host.

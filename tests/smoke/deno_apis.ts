@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 import { assert, assertEquals } from "./assert.ts";
 
 // Removed rather than stubbed: these subcommands do not exist.

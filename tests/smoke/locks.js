@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Web Locks API: navigator.locks request/query, sharing, queues, ifAvailable,
 // steal, abort, error paths and lock-name escaping.
 import { assert, assertEquals, assertRejects } from "./assert.ts";
@@ -453,7 +453,7 @@ assertTypeError(() => new Lock(), "new Lock()");
     if (waiter) waiter(e.data);
     else messages.push(e.data);
   };
-  // deno-lint-ignore no-inner-declarations
+  // eslint-disable-next-line no-inner-declarations -- function declaration inside a block is hoisted and used by the handlers above it in the same block
   function nextMessage() {
     if (messages.length) return Promise.resolve(messages.shift());
     return new Promise((r) => waiters.push(r));

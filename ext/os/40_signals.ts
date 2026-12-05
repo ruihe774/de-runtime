@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { core, primordials } from "ext:core/mod.js";
 import { op_signal_bind, op_signal_poll, op_signal_unbind } from "ext:core/ops";
 const {
@@ -11,9 +9,10 @@ const {
   SetPrototypeAdd,
   SetPrototypeDelete,
   TypeError,
+  SetPrototypeGetSize,
 } = primordials;
 
-function bindSignal(signo: number) {
+function bindSignal(signo: string) {
   return op_signal_bind(signo);
 }
 
@@ -34,10 +33,10 @@ interface SignalData {
   listeners: Set<() => void>;
 }
 
-const signalData: Record<number, SignalData> = ObjectCreate(null);
+const signalData: Record<string, SignalData> = ObjectCreate(null);
 
 /** Gets the signal handlers and resource data of the given signal */
-function getSignalData(signo: number): SignalData {
+function getSignalData(signo: string): SignalData {
   return (
     signalData[signo] ??
     (signalData[signo] = { rid: undefined, listeners: new SafeSet() })
@@ -52,7 +51,7 @@ function checkSignalListenerType(listener: unknown) {
   }
 }
 
-function addSignalListener(signo: number, listener: () => void) {
+function addSignalListener(signo: string, listener: () => void) {
   checkSignalListenerType(listener);
 
   const sigData = getSignalData(signo);
@@ -66,13 +65,13 @@ function addSignalListener(signo: number, listener: () => void) {
   }
 }
 
-function removeSignalListener(signo: number, listener: () => void) {
+function removeSignalListener(signo: string, listener: () => void) {
   checkSignalListenerType(listener);
 
   const sigData = getSignalData(signo);
   SetPrototypeDelete(sigData.listeners, listener);
 
-  if (sigData.listeners.size === 0 && sigData.rid) {
+  if (SetPrototypeGetSize(sigData.listeners) === 0 && sigData.rid) {
     unbindSignal(sigData.rid);
     sigData.rid = undefined;
   }
@@ -84,7 +83,7 @@ async function loop(sigData: SignalData) {
       return;
     }
     for (const listener of new SafeSetIterator(sigData.listeners)) {
-      (listener as any)();
+      listener();
     }
   }
 }

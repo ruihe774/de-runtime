@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { core, primordials } from "ext:core/mod.js";
 
 import {
@@ -36,6 +34,8 @@ const {
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { Deferred, writableStreamClose } from "ext:deno_web/06_streams.js";
+import type { ReadableStreamDefaultController } from "ext:deno_web/06_streams.js";
+import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 import { add, remove } from "ext:deno_web/03_abort_signal.js";
 import {
@@ -43,6 +43,19 @@ import {
   headerListFromHeaders,
   headersFromHeaderList,
 } from "ext:deno_fetch/20_headers.js";
+
+/** The converted `WebSocketStreamOptions` dictionary. */
+interface WebSocketStreamOptions {
+  protocols: string[];
+  signal?: AbortSignal;
+  headers?: [string, string][] | Record<string, string>;
+}
+
+/** The converted `WebSocketCloseInfo` dictionary. */
+interface WebSocketCloseInfo {
+  closeCode?: number | null | undefined;
+  reason?: string | undefined;
+}
 
 webidl.converters.WebSocketStreamOptions = webidl.createDictionaryConverter(
   "WebSocketStreamOptions",
@@ -69,7 +82,12 @@ webidl.converters.WebSocketCloseInfo = webidl.createDictionaryConverter(
   [
     {
       key: "closeCode",
-      converter: (V: any, prefix?: string, context?: string, opts?: any) =>
+      converter: (
+        V: unknown,
+        prefix?: string,
+        context?: string,
+        opts?: webidl.ConverterOptions,
+      ) =>
         webidl.converters["unsigned short"](V, prefix, context, {
           ...opts,
           enforceRange: true,
@@ -120,16 +138,17 @@ class WebSocketStream {
     return this[_url];
   }
 
-  constructor(url: string, options?: any) {
+  constructor(url: string, rawOptions?: unknown) {
     this[webidl.brand] = webidl.brand;
     const prefix = "Failed to construct 'WebSocketStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     url = webidl.converters.USVString(url, prefix, "Argument 1");
-    options = webidl.converters.WebSocketStreamOptions(
-      options,
-      prefix,
-      "Argument 2",
-    );
+    const options: WebSocketStreamOptions =
+      webidl.converters.WebSocketStreamOptions(
+        rawOptions,
+        prefix,
+        "Argument 2",
+      );
 
     const wsURL = new URL(url);
 
@@ -228,7 +247,7 @@ class WebSocketStream {
             this[_rid] = create.rid;
 
             const writable = new WritableStream({
-              write: async (chunk: any) => {
+              write: async (chunk: unknown) => {
                 if (typeof chunk === "string") {
                   await op_ws_send_text_async(this[_rid], chunk);
                 } else if (
@@ -243,18 +262,21 @@ class WebSocketStream {
                 }
               },
               close: async () => {
-                (this as any).close();
+                this.close();
                 await this.closed;
               },
-              abort: async (reason: any) => {
-                let closeCode: number | null = null;
-                let reasonString = "";
+              abort: async (reason: unknown) => {
+                let closeCode: number | null | undefined = null;
+                let reasonString: string | undefined = "";
 
                 if (
-                  ObjectPrototypeIsPrototypeOf(WebSocketErrorPrototype, reason)
+                  ObjectPrototypeIsPrototypeOf(
+                    WebSocketErrorPrototype,
+                    reason as object,
+                  )
                 ) {
-                  closeCode = reason.closeCode;
-                  reasonString = reason.reason;
+                  closeCode = (reason as WebSocketError).closeCode;
+                  reasonString = (reason as WebSocketError).reason;
                 }
 
                 try {
@@ -263,12 +285,14 @@ class WebSocketStream {
                     reason: reasonString,
                   });
                 } catch (_) {
-                  (this as any).close();
+                  this.close();
                 }
                 await this.closed;
               },
             });
-            const pull = async (controller: any): Promise<void> => {
+            const pull = async (
+              controller: ReadableStreamDefaultController<string | Uint8Array>,
+            ): Promise<void> => {
               // Remember that this pull method may be re-entered before it has completed
               const kind = await op_ws_next_event(this[_rid]);
               switch (kind) {
@@ -328,7 +352,11 @@ class WebSocketStream {
               }
             };
             const readable = new ReadableStream({
-              start: (controller: any) => {
+              start: (
+                controller: ReadableStreamDefaultController<
+                  string | Uint8Array
+                >,
+              ) => {
                 PromisePrototypeThen(
                   this.closed,
                   () => {
@@ -359,14 +387,17 @@ class WebSocketStream {
                 });
               },
               pull,
-              cancel: async (reason: any) => {
-                let closeCode: number | null = null;
-                let reasonString = "";
+              cancel: async (reason: unknown) => {
+                let closeCode: number | null | undefined = null;
+                let reasonString: string | undefined = "";
                 if (
-                  ObjectPrototypeIsPrototypeOf(WebSocketErrorPrototype, reason)
+                  ObjectPrototypeIsPrototypeOf(
+                    WebSocketErrorPrototype,
+                    reason as object,
+                  )
                 ) {
-                  closeCode = reason.closeCode;
-                  reasonString = reason.reason;
+                  closeCode = (reason as WebSocketError).closeCode;
+                  reasonString = (reason as WebSocketError).reason;
                 }
 
                 try {
@@ -375,7 +406,7 @@ class WebSocketStream {
                     reason: reasonString,
                   });
                 } catch (_) {
-                  (this as any).close();
+                  this.close();
                 }
                 await this.closed;
               },
@@ -389,13 +420,19 @@ class WebSocketStream {
             });
           }
         },
-        (err: any) => {
-          if (ObjectPrototypeIsPrototypeOf(core.InterruptedPrototype, err)) {
+        (error: unknown) => {
+          let err: unknown = error;
+          if (
+            ObjectPrototypeIsPrototypeOf(
+              core.InterruptedPrototype,
+              err as object,
+            )
+          ) {
             // The signal was aborted.
-            err = options.signal.reason;
+            err = options.signal!.reason;
           } else {
             core.tryClose(cancelRid);
-            err = new WebSocketError(err.message);
+            err = new WebSocketError((err as Error).message);
           }
           this[_opened].reject(err);
           this[_closed].reject(err);
@@ -412,16 +449,16 @@ class WebSocketStream {
 
   [_earlyClose] = false;
   [_closed] = new Deferred();
-  [_closeSent] = new Deferred();
+  [_closeSent] = new Deferred<number>();
   get closed() {
     webidl.assertBranded(this, WebSocketStreamPrototype);
     return this[_closed].promise;
   }
 
-  close(closeInfo?: any) {
+  close(rawCloseInfo?: unknown) {
     webidl.assertBranded(this, WebSocketStreamPrototype);
-    closeInfo = webidl.converters.WebSocketCloseInfo(
-      closeInfo,
+    const closeInfo: WebSocketCloseInfo = webidl.converters.WebSocketCloseInfo(
+      rawCloseInfo,
       "Failed to execute 'close' on 'WebSocketStream'",
       "Argument 1",
     );
@@ -442,9 +479,9 @@ class WebSocketStream {
             this[_closeSent].resolve(DateNow());
           }, 0);
         },
-        (err: any) => {
+        (err: unknown) => {
           this[_rid] && core.tryClose(this[_rid]);
-          err = new WebSocketError(err.message);
+          err = new WebSocketError((err as Error).message);
           this[_closed].reject(err);
         },
       );
@@ -467,7 +504,7 @@ class WebSocketStream {
 }
 const WebSocketStreamPrototype = WebSocketStream.prototype;
 
-function validateCloseCodeAndReason(closeInfo: any) {
+function validateCloseCodeAndReason(closeInfo: WebSocketCloseInfo) {
   if (!closeInfo.closeCode) {
     closeInfo.closeCode = null;
   }
@@ -501,12 +538,12 @@ class WebSocketError extends DOMException {
   #closeCode;
   #reason;
 
-  constructor(message = "", init: any = undefined) {
+  constructor(message = "", rawInit: unknown = undefined) {
     super(message, "WebSocketError");
     this[webidl.brand] = webidl.brand;
 
-    init = webidl.converters["WebSocketCloseInfo"](
-      init,
+    const init: WebSocketCloseInfo = webidl.converters["WebSocketCloseInfo"](
+      rawInit,
       "Failed to construct 'WebSocketError'",
       "Argument 2",
     );

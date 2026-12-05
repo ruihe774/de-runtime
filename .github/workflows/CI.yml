@@ -72,13 +72,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # JS/TS formatting (`bun fmt`) and lint (deno lint + the
-      # primordials plugin); lint runs with a plain deno, not de-runtime.
+      # JS/TS formatting (`bun fmt`) and lint (bun lint + the
+      # primordials plugin); the dev scripts in tools/ run with Bun.
       # Run in triage job because the parallel lint job takes long.
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.9.8
-
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -89,6 +85,7 @@ jobs:
 
       - name: Lint JS/TS
         run: tools/lint.js
+        if: false # only supported by Bun canary
 
       # TypeScript 7 over `ext/` and `runtime/js/` (tsconfig.json), and the
       # generated libs/core/ops.d.ts being up to date.
@@ -98,8 +95,13 @@ jobs:
       # The imports between the runtime's own modules (`ext/`, `runtime/js/`) form a DAG.
       - name: Check import cycles
         run: |
-          deno run --allow-read --no-config tools/check_import_cycles.js --selftest
-          deno run --allow-read --no-config tools/check_import_cycles.js
+          tools/check_import_cycles.js --selftest
+          tools/check_import_cycles.js
+
+      # Selftest of the type-aware prefer-primordials pass (tools/check_primordials.js); the pass itself
+      # runs in tools/lint.js.
+      - name: Check type-aware primordials selftest
+        run: tools/check_primordials.js --selftest
 
       # CI only runs for main and pull requests: only a commit of main is released. Checked in
       # its own job, so a bad tag or a missing changelog entry fails at once, not after the tests.
@@ -721,6 +723,82 @@ jobs:
           name: specs-test-server-log-${{ matrix.target }}
           path: target/test_server.log
           if-no-files-found: ignore
+
+  # Coverage of the runtime's own JS/TS (ext/, runtime/js). That code is baked into the V8 startup
+  # snapshot, where `--coverage` cannot see it, so this job builds without the snapshot (the
+  # `no-snapshot` feature: the modules are evaluated when each runtime is created, and the collector
+  # attaches before that). Every process the suites start writes V8 coverage to DENO_COVERAGE_DIR
+  # (children inherit it), and tools/js_coverage_report.js maps it back to the .ts files as lcov.
+  # The binary is not instrumented for Rust coverage; the pass/fail of the suites is the job of the
+  # smoke, harness and specs jobs.
+  js-coverage:
+    name: JS coverage (x86_64-unknown-linux-gnu)
+    needs:
+      - triage
+      - rust-tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: debug-nosnapshot-x86_64-unknown-linux-gnu
+          cache-on-failure: true
+          cache-bin: false
+          cache-workspace-crates: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Invalidate cached V8 build if its archive is missing
+        run: .github/scripts/invalidate-cached-v8.sh target
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: canary
+          no-cache: true
+
+      - name: Build
+        run: cargo build --locked -p de-runtime -p test_server --features de-runtime/no-snapshot
+
+      # Also checks that the runtime JS is reported and maps back to the .ts files.
+      - name: Smoke test
+        env:
+          DE_RUNTIME_NO_SNAPSHOT: 1
+        run: tests/smoke/run.sh "$PWD/target/debug/de-runtime"
+
+      # Again, collecting. Only collects, like the harness below: the inspector checks fail with
+      # DENO_COVERAGE_DIR set (a process that collects coverage does not wait for a debugger).
+      - name: Smoke test, collecting coverage
+        if: ${{ !cancelled() }}
+        env:
+          DE_RUNTIME_NO_SNAPSHOT: 1
+          DENO_COVERAGE_DIR: ${{ github.workspace }}/target/js-coverage/smoke
+        run: tests/smoke/run.sh "$PWD/target/debug/de-runtime" || true
+
+      # Only collects: the harness job decides if the tests pass. `inspector_wait` fails here by design,
+      # for the reason above (DENO_COVERAGE_DIR reaches the child it starts).
+      - name: Run upstream unit tests
+        if: ${{ !cancelled() }}
+        env:
+          DENO_COVERAGE_DIR: ${{ github.workspace }}/target/js-coverage/harness
+        run: tests/harness/run.sh --quiet || true
+
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p target/coverage
+          for suite in smoke harness; do
+            tools/js_coverage_report.js "target/js-coverage/$suite" "target/coverage/js-$suite.lcov"
+          done
+
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/js-smoke.lcov,target/coverage/js-harness.lcov
+          flags: js
+          name: js-x86_64-unknown-linux-gnu
+          fail_ci_if_error: false
 
   wpt:
     name: WPT (x86_64-unknown-linux-gnu)

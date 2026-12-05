@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // `DENO_CERT`: a PEM file of extra CA certificates, used like `--cert` when
 // no `--cert` is given (as upstream, `--cert` replaces it). Serves over https
 // with the test certificate of tests/testdata/tls and runs the runtime with

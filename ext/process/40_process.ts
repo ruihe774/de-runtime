@@ -1,7 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
+import type { ReadableStream as ReadableStreamClass } from "ext:deno_web/06_streams.js";
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_kill,
@@ -33,6 +32,7 @@ const {
   PromisePrototypeThen,
   SafePromiseAll,
   Symbol,
+  TypedArrayPrototypeGetLength,
 } = primordials;
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
@@ -134,7 +134,7 @@ function opRunStatus(rid: number) {
   return op_run_status(rid);
 }
 
-function opRun(request: any) {
+function opRun(request: { cmd: unknown[]; [key: string]: unknown }) {
   assert(request.cmd.length > 0);
   return op_run(request);
 }
@@ -153,11 +153,11 @@ async function runStatus(rid: number) {
 }
 
 class Process {
-  declare rid: any;
-  declare pid: any;
-  declare stdin: any;
-  declare stdout: any;
-  declare stderr: any;
+  declare rid: number;
+  declare pid: number;
+  declare stdin: FsFile | undefined;
+  declare stdout: FsFile | undefined;
+  declare stderr: FsFile | undefined;
 
   constructor(res: ProcessResource) {
     this.rid = res.rid;
@@ -289,12 +289,19 @@ function spawnChild(
   return spawnChildInner(command, "Deno.Command().spawn()", options);
 }
 
-function collectOutput(readableStream: any) {
-  if (!ObjectPrototypeIsPrototypeOf(ReadableStreamPrototype, readableStream)) {
+function collectOutput(readableStream: unknown) {
+  if (
+    !ObjectPrototypeIsPrototypeOf(
+      ReadableStreamPrototype,
+      readableStream as object,
+    )
+  ) {
     return null;
   }
 
-  return readableStreamCollectIntoUint8Array(readableStream);
+  return readableStreamCollectIntoUint8Array(
+    readableStream as ReadableStreamClass<Uint8Array>,
+  );
 }
 
 const READ_PER_ITER = 64 * 1024;
@@ -312,20 +319,21 @@ async function readAllRid(rid: number) {
     core.tryClose(rid);
   }
   let totalLen = 0;
-  for (let i = 0; i < buffers.length; i++) totalLen += buffers[i]!.length;
+  for (let i = 0; i < buffers.length; i++)
+    totalLen += TypedArrayPrototypeGetLength(buffers[i]!);
   const result = new Uint8Array(totalLen);
   let offset = 0;
   for (let i = 0; i < buffers.length; i++) {
     TypedArrayPrototypeSet(result, buffers[i]!, offset);
-    offset += buffers[i]!.length;
+    offset += TypedArrayPrototypeGetLength(buffers[i]!);
   }
   return result;
 }
 
-const _extraPipeRids: unique symbol = Symbol("[[_extraPipeRids]]") as any;
-const _stdinRid: unique symbol = Symbol("[[stdinRid]]") as any;
-const _stdoutRid: unique symbol = Symbol("[[stdoutRid]]") as any;
-const _stderrRid: unique symbol = Symbol("[[stderrRid]]") as any;
+const _extraPipeRids: unique symbol = Symbol("[[_extraPipeRids]]") as never;
+const _stdinRid: unique symbol = Symbol("[[stdinRid]]") as never;
+const _stdoutRid: unique symbol = Symbol("[[stdoutRid]]") as never;
+const _stderrRid: unique symbol = Symbol("[[stderrRid]]") as never;
 
 class ChildProcess {
   #rid: number;
@@ -502,7 +510,10 @@ class ChildProcess {
 }
 
 class ReadableStreamWithCollectors extends ReadableStream {
-  constructor(underlyingSource: any = undefined, strategy: any = undefined) {
+  constructor(
+    underlyingSource: unknown = undefined,
+    strategy: unknown = undefined,
+  ) {
     super(underlyingSource, strategy);
   }
 
@@ -644,7 +655,7 @@ function spawnSyncInner(
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
     );
   }
-  const spawnArgs: any = {
+  const spawnArgs: Record<string, unknown> = {
     cmd: pathFromURL(command),
     args: ArrayPrototypeMap(args, String),
     cwd: cwd === undefined ? undefined : pathFromURL(cwd),

@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { internals, primordials } from "ext:core/mod.js";
 import { op_http_websocket_accept_header } from "ext:core/ops";
 const {
@@ -29,7 +27,7 @@ import { setEventTargetData } from "ext:deno_web/02_event.js";
 
 import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
 
-const _ws = Symbol("[[associated_ws]]");
+const _ws: unique symbol = Symbol("[[associated_ws]]") as never;
 
 const websocketCvf = buildCaseInsensitiveCommaValueFinder("websocket");
 const upgradeCvf = buildCaseInsensitiveCommaValueFinder("upgrade");
@@ -85,7 +83,7 @@ function upgradeWebSocket(
   ];
 
   const protocolsStr = request.headers.get("sec-websocket-protocol") || "";
-  const protocols = (StringPrototypeSplit as any)(protocolsStr, ", ");
+  const protocols = StringPrototypeSplit(protocolsStr, ", ");
   if (protocols && options.protocol) {
     if (ArrayPrototypeIncludes(protocols, options.protocol)) {
       ArrayPrototypePush(r.headerList, [
@@ -129,7 +127,7 @@ function upgradeWebSocket(
         const wsRid = await wsPromise;
 
         socket[_rid] = wsRid;
-        socket[_readyState] = (WebSocket as any).OPEN;
+        socket[_readyState] = (WebSocket as unknown as { OPEN: number }).OPEN;
         installServerInspector(socket, request.url);
         const event = new Event("open");
         socket.dispatchEvent(event);
@@ -150,7 +148,7 @@ function upgradeWebSocket(
 
   const response = fromInnerResponse(r, "response");
 
-  response[_ws] = socket;
+  (response as unknown as { [_ws]: unknown })[_ws] = socket;
 
   return { response, socket };
 }
@@ -167,12 +165,12 @@ const commaCharCode = StringPrototypeCharCodeAt(",", 0);
  */
 function buildCaseInsensitiveCommaValueFinder(checkText: string) {
   const charCodes = ArrayPrototypeMap(
-    (StringPrototypeSplit as any)(StringPrototypeToLowerCase(checkText), ""),
+    StringPrototypeSplit(StringPrototypeToLowerCase(checkText), ""),
     (c: string) => [
       StringPrototypeCharCodeAt(c, 0),
       StringPrototypeCharCodeAt(StringPrototypeToUpperCase(c), 0),
     ],
-  );
+  ) as [number, number][];
   let i: number;
   let char: number;
 
@@ -198,7 +196,7 @@ function buildCaseInsensitiveCommaValueFinder(checkText: string) {
   /** @param value {string} */
   function hasWord(value: string) {
     for (let j = 0; j < charCodes.length; ++j) {
-      const { 0: cLower, 1: cUpper } = charCodes[j] as any;
+      const { 0: cLower, 1: cUpper } = charCodes[j]!;
       if (cLower === char || cUpper === char) {
         char = StringPrototypeCharCodeAt(value, ++i);
       } else {

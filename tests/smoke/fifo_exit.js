@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // The process must exit even though a blocking read on a FIFO is still
 // pending (the runtime must not wait for blocking threads at exit).
 const dir = Deno.makeTempDirSync();

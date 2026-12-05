@@ -100,7 +100,7 @@ function getSerialization(status: number, href: string, maybeBase?: string) {
   }
 }
 
-// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- inspect options are an arbitrary user object
 type InspectOptions = { depth?: unknown; [key: string]: any };
 type InspectMethod = (
   inspect: InspectFunction,
@@ -115,7 +115,7 @@ class URLSearchParams {
   /**
    * @param {string | [string][] | Record<string, string>} init
    */
-  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- init is any WebIDL-accepted URLSearchParams init
   constructor(init: any = undefined) {
     (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
     // `undefined` is the default value of an optional argument, so it means
@@ -134,17 +134,17 @@ class URLSearchParams {
       const method = init[SymbolIterator];
       if (method !== undefined && method !== null) {
         if (typeof method !== "function") {
-          // deno-lint-ignore no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
           const err: any = new TypeError("Query pairs must be iterable");
           err.code = "ERR_ARG_NOT_ITERABLE";
           throw err;
         }
         // Sequence<sequence<USVString>>
         const pairs: [string, string][] = [];
-        // deno-lint-ignore deno-internal/prefer-primordials
+        // eslint-disable-next-line deno-internal/prefer-primordials -- WebIDL sequence conversion must call the user's own @@iterator method and its next()
         const iter = method.call(init);
         if (iter == null || typeof iter.next !== "function") {
-          // deno-lint-ignore no-explicit-any
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
           const err: any = new TypeError(
             "Each query pair must be an iterable [name, value] tuple",
           );
@@ -152,10 +152,10 @@ class URLSearchParams {
           throw err;
         }
         while (true) {
-          // deno-lint-ignore deno-internal/prefer-primordials
+          // eslint-disable-next-line deno-internal/prefer-primordials -- WebIDL sequence conversion must call the user's own @@iterator method and its next()
           const res = iter.next();
           if (res == null) {
-            // deno-lint-ignore no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
             const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
@@ -169,7 +169,7 @@ class URLSearchParams {
             pair === null ||
             typeof pair[SymbolIterator] !== "function"
           ) {
-            // deno-lint-ignore no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
             const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
@@ -184,7 +184,7 @@ class URLSearchParams {
             );
           }
           if (entry.length !== 2) {
-            // deno-lint-ignore no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
             const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
             );
@@ -466,7 +466,7 @@ webidl.converters["URLSearchParams"] = webidl.createInterfaceConverter(
   URLSearchParamsPrototype,
 );
 
-// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- unique symbol needs the cast
 const _updateUrlSearch: unique symbol = Symbol("updateUrlSearch") as any;
 
 function trim(s: string) {
@@ -1253,14 +1253,14 @@ function parseUrlEncoded(bytes: Uint8Array): [string, string][] {
 webidl.converters[
   "sequence<sequence<USVString>> or record<USVString, USVString> or USVString"
 ] = (
-  V: Record<symbol, unknown> | null,
+  V: unknown,
   prefix?: string,
   context?: string,
-  opts?: unknown,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for (sequence<sequence<USVString>> or record<USVString, USVString> or USVString)
   if (webidl.type(V) === "Object" && V !== null) {
-    if (V[SymbolIterator] !== undefined) {
+    if ((V as Record<symbol, unknown>)[SymbolIterator] !== undefined) {
       return webidl.converters["sequence<sequence<USVString>>"](
         V,
         prefix,

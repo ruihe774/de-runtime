@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file
+/* eslint-disable no-console, deno-internal/prefer-primordials -- standalone dev script run as a user script (not baked into the snapshot): it prints its report to stdout and has no primordials */
 
 import { $ } from "https://deno.land/x/dax@0.31.0/mod.ts";
 import { checkCiHash } from "../../../tools/util.js";

@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_create_worker,
@@ -134,6 +132,7 @@ class Worker extends EventTarget {
   // still be messages left to receive.
   #status: string = "RUNNING";
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- options is destructured and indexed by key before any WebIDL conversion
   constructor(rawSpecifier: unknown, options: any = EMPTY_OPTIONS) {
     super();
     let specifier = String(rawSpecifier);
@@ -230,7 +229,7 @@ class Worker extends EventTarget {
     // TODO(nayeemrmn): It's not correct to use `e.fileName` to detect user
     // errors. It won't be there for non-awaited async ops for example.
     if (e.fileName && !event.defaultPrevented) {
-      (globalThis as any).dispatchEvent(event);
+      (globalThis as unknown as EventTarget).dispatchEvent(event);
     }
 
     return event.defaultPrevented;
@@ -351,6 +350,7 @@ class Worker extends EventTarget {
     }
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted sequence or options bag, narrowed by webidl.type below
   postMessage(message: unknown, transferOrOptions: any = undefined) {
     const prefix = "Failed to execute 'postMessage' on 'MessagePort'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -370,6 +370,7 @@ class Worker extends EventTarget {
       return;
     }
     message = webidl.converters.any(message);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- transfer items are arbitrary transferable objects
     let options: { transfer: any };
     if (
       webidl.type(transferOrOptions) === "Object" &&

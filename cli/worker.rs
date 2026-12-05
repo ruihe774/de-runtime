@@ -18,6 +18,7 @@ use deno_runtime::FeatureChecker;
 use deno_runtime::WorkerExecutionMode;
 use deno_runtime::WorkerLogLevel;
 use deno_runtime::coverage::CoverageCollector;
+use deno_runtime::coverage::take_early_collector;
 use deno_runtime::deno_fs::RealFs;
 use deno_runtime::deno_inspector_server::MainInspectorSessionChannel;
 use deno_runtime::deno_inspector_server::create_inspector_server;
@@ -488,6 +489,7 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       },
       enable_raw_imports: config.enable_raw_imports,
       enable_stack_trace_arg_in_ops: config.trace_permissions,
+      maybe_coverage_dir: config.coverage_dir.clone(),
       // Handed down to the Web Workers, which print their uncaught errors.
       format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
       should_break_on_first_statement: inspect_brk,
@@ -502,8 +504,15 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
       .set(inspector.get_session_sender());
     // Shared with the `Deno.exit()` hook, which skips the code below.
     let collector = config.coverage_dir.clone().map(|dir| {
-      let mut c = CoverageCollector::new(&mut worker.js_runtime, dir);
-      c.start_collecting();
+      // A runtime without a startup snapshot (the `no-snapshot` feature) is
+      // already collecting, from before its own JS ran.
+      let c =
+        take_early_collector(&mut worker.js_runtime).unwrap_or_else(|| {
+          let mut c =
+            CoverageCollector::new(&mut worker.js_runtime, dir, false);
+          c.start_collecting();
+          c
+        });
       Rc::new(RefCell::new(c))
     });
     let mut callbacks = OpExitCallbacks::default();

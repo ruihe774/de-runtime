@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- CLI script: stdout is its interface */
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 // Self-test of the harness (main.ts + runner.ts): runs main.ts on the fixtures

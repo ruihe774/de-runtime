@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console no-explicit-any
+/* eslint-disable no-console, @typescript-eslint/no-explicit-any -- smoke test: stdout is the output the runner checks */
 // The datagram stream options validate NaN (NumberIsNaN must be in scope).
 const wt = new WebTransport("https://localhost:1");
 wt.ready.catch(() => {});

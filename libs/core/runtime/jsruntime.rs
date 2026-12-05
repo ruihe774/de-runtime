@@ -547,8 +547,14 @@ pub struct JsRuntimeState {
   tla_stall_retries: Cell<u32>,
 }
 
+pub type BeforeExtensionJs = Box<dyn FnOnce(&mut JsRuntime)>;
+
 #[derive(Default)]
 pub struct RuntimeOptions {
+  /// Called with the runtime right before the extensions' JS is evaluated
+  /// (lets the coverage collector attach before the runtime's own modules
+  /// run).
+  pub before_extension_js: Option<BeforeExtensionJs>,
   /// Implementation of `ModuleLoader` which will be
   /// called when V8 requests to load ES modules in the main realm.
   ///
@@ -1221,6 +1227,9 @@ impl JsRuntime {
       startup_phase_end(_phase, "store_js_callbacks");
 
       let _phase = startup_phase_begin();
+      if let Some(cb) = options.before_extension_js.take() {
+        cb(&mut js_runtime);
+      }
       js_runtime.init_extension_js(
         &realm,
         &module_map,

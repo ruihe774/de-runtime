@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console no-explicit-any
+/* eslint-disable no-console, @typescript-eslint/no-explicit-any -- smoke test: stdout is the output the runner checks */
 // QUIC variable-length integers round-trip across the width boundaries (the
 // 2/4/8-byte forms carry 14/30/62 bits).
 import { assert } from "./assert.ts";

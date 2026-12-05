@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Native-API port of tests/specs/permission/node_pipe_wrap_net_perm and
 // node_pipe_wrap_no_perms (which drive process.binding("pipe_wrap")). A unix
 // socket is a filesystem entry and a network primitive: path sockets need

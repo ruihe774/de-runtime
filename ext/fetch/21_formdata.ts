@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { core, primordials } from "ext:core/mod.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
@@ -39,9 +37,12 @@ const {
   TypeError,
   TypedArrayPrototypeSubarray,
   Uint8Array,
+  TypedArrayPrototypeGetLength,
 } = primordials;
 
-const entryList: unique symbol = Symbol("entry list") as any;
+// `never` satisfies the `unique symbol` annotation (a destructured `Symbol` is not
+// recognized by TypeScript).
+const entryList: unique symbol = Symbol("entry list") as never;
 
 type FormDataEntryValue = string | File;
 
@@ -91,6 +92,8 @@ function createEntry(
  */
 
 class FormData {
+  declare [webidl.brand]: typeof webidl.brand;
+
   /** @type {FormDataEntry[]} */
   [entryList]: FormDataEntry[] = [];
 
@@ -99,7 +102,7 @@ class FormData {
     if (form !== undefined) {
       webidl.illegalConstructor();
     }
-    (this as any)[webidl.brand] = webidl.brand;
+    this[webidl.brand] = webidl.brand;
   }
 
   /**
@@ -286,7 +289,7 @@ class FormData {
   ) {
     if (ObjectPrototypeIsPrototypeOf(FormDataPrototype, this)) {
       return `${this.constructor.name} ${inspect(
-        ObjectFromEntries(this as any),
+        ObjectFromEntries(this as unknown as Iterable<[string, unknown]>),
         inspectOptions,
       )}`;
     } else {
@@ -480,7 +483,7 @@ class MultipartParser {
    * @returns {boolean}
    */
   #matchesBoundary(index: number): boolean {
-    for (let i = 0; i < this.boundaryChars.length; i++) {
+    for (let i = 0; i < TypedArrayPrototypeGetLength(this.boundaryChars); i++) {
       if (this.body[index + i] !== this.boundaryChars[i]) {
         return false;
       }
@@ -498,7 +501,7 @@ class MultipartParser {
       return null;
     }
 
-    let suffixIndex = index + this.boundaryChars.length;
+    let suffixIndex = index + TypedArrayPrototypeGetLength(this.boundaryChars);
     /** @type {1 | 2} */
     let type: 1 | 2 = 1;
     if (
@@ -515,7 +518,7 @@ class MultipartParser {
       suffixIndex++;
     }
 
-    if (type === 2 && suffixIndex === this.body.length) {
+    if (type === 2 && suffixIndex === TypedArrayPrototypeGetLength(this.body)) {
       return { type, nextIndex: suffixIndex };
     }
     if (this.body[suffixIndex] === CR && this.body[suffixIndex + 1] === LF) {
@@ -532,7 +535,11 @@ class MultipartParser {
     // RFC 2046 section 5.1.1 requires receivers to ignore the preamble.
     // Only consider boundary delimiters at the start of a line so that
     // boundary-looking bytes within the preamble are not accepted.
-    for (let index = 0; index < this.body.length; index++) {
+    for (
+      let index = 0;
+      index < TypedArrayPrototypeGetLength(this.body);
+      index++
+    ) {
       const isLineStart =
         index === 0 ||
         (this.body[index - 2] === CR && this.body[index - 1] === LF);
@@ -568,7 +575,11 @@ class MultipartParser {
     let state = 1;
     let fileStart = 0;
 
-    for (let i = headerStart; i < this.body.length; i++) {
+    for (
+      let i = headerStart;
+      i < TypedArrayPrototypeGetLength(this.body);
+      i++
+    ) {
       const byte = this.body[i];
       const prevByte = this.body[i - 1];
       const isNewLine = byte === LF && prevByte === CR;

@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { primordials } from "ext:core/mod.js";
 import { op_now, op_time_origin } from "ext:core/ops";
 const {
@@ -56,25 +54,38 @@ function now() {
   return hr[0]! * 1000 + hr[1]! / 1e6;
 }
 
-webidl.converters["PerformanceMarkOptions"] = webidl.createDictionaryConverter(
-  "PerformanceMarkOptions",
-  [
-    {
-      key: "detail",
-      converter: webidl.converters.any,
-    },
-    {
-      key: "startTime",
-      converter: webidl.converters.DOMHighResTimeStamp,
-    },
-  ],
-);
+interface PerformanceMarkOptions {
+  detail?: unknown;
+  startTime?: number;
+}
+
+interface PerformanceMeasureOptions {
+  detail?: unknown;
+  start?: string | number;
+  duration?: number;
+  end?: string | number;
+}
+
+webidl.converters["PerformanceMarkOptions"] =
+  webidl.createDictionaryConverter<PerformanceMarkOptions>(
+    "PerformanceMarkOptions",
+    [
+      {
+        key: "detail",
+        converter: webidl.converters.any,
+      },
+      {
+        key: "startTime",
+        converter: webidl.converters.DOMHighResTimeStamp,
+      },
+    ],
+  );
 
 webidl.converters["DOMString or DOMHighResTimeStamp"] = (
-  V: any,
-  prefix: string,
-  context: string,
-  opts?: any,
+  V: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   if (webidl.type(V) === "Number" && V !== null) {
     return webidl.converters.DOMHighResTimeStamp(V, prefix, context, opts);
@@ -83,30 +94,33 @@ webidl.converters["DOMString or DOMHighResTimeStamp"] = (
 };
 
 webidl.converters["PerformanceMeasureOptions"] =
-  webidl.createDictionaryConverter("PerformanceMeasureOptions", [
-    {
-      key: "detail",
-      converter: webidl.converters.any,
-    },
-    {
-      key: "start",
-      converter: webidl.converters["DOMString or DOMHighResTimeStamp"],
-    },
-    {
-      key: "duration",
-      converter: webidl.converters.DOMHighResTimeStamp,
-    },
-    {
-      key: "end",
-      converter: webidl.converters["DOMString or DOMHighResTimeStamp"],
-    },
-  ]);
+  webidl.createDictionaryConverter<PerformanceMeasureOptions>(
+    "PerformanceMeasureOptions",
+    [
+      {
+        key: "detail",
+        converter: webidl.converters.any,
+      },
+      {
+        key: "start",
+        converter: webidl.converters["DOMString or DOMHighResTimeStamp"],
+      },
+      {
+        key: "duration",
+        converter: webidl.converters.DOMHighResTimeStamp,
+      },
+      {
+        key: "end",
+        converter: webidl.converters["DOMString or DOMHighResTimeStamp"],
+      },
+    ],
+  );
 
 webidl.converters["DOMString or PerformanceMeasureOptions"] = (
-  V: any,
-  prefix: string,
-  context: string,
-  opts?: any,
+  V: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   if (webidl.type(V) === "Object" && V !== null) {
     return webidl.converters["PerformanceMeasureOptions"](
@@ -260,17 +274,18 @@ class PerformanceMark extends PerformanceEntry {
     return "mark";
   }
 
-  constructor(name: string, options: any = undefined) {
+  constructor(name: string, rawOptions: unknown = undefined) {
     const prefix = "Failed to construct 'PerformanceMark'";
     webidl.requiredArguments(arguments.length, 1, prefix);
 
     name = webidl.converters.DOMString(name, prefix, "Argument 1");
 
-    options = webidl.converters.PerformanceMarkOptions(
-      options,
-      prefix,
-      "Argument 2",
-    );
+    const options: PerformanceMarkOptions =
+      webidl.converters.PerformanceMarkOptions(
+        rawOptions,
+        prefix,
+        "Argument 2",
+      );
 
     const { detail = null, startTime = now() } = options;
 
@@ -503,7 +518,7 @@ class PerformanceObserver {
     this[_callback] = callback;
   }
 
-  observe(options: any = EMPTY_OPTIONS) {
+  observe(options: unknown = EMPTY_OPTIONS) {
     webidl.assertBranded(this, PerformanceObserverPrototype);
     const prefix = "Failed to execute 'observe' on 'PerformanceObserver'";
 
@@ -513,7 +528,12 @@ class PerformanceObserver {
       );
     }
 
-    const { entryTypes, type } = options;
+    const observeOptions = options as {
+      entryTypes?: unknown;
+      type?: string;
+      buffered?: boolean;
+    };
+    const { entryTypes, type } = observeOptions;
 
     if (entryTypes !== undefined && type !== undefined) {
       throw new TypeError(
@@ -544,7 +564,7 @@ class PerformanceObserver {
       ) {
         return;
       }
-      types = [type];
+      types = [type!];
     }
 
     this[_entryTypes] = types;
@@ -557,7 +577,7 @@ class PerformanceObserver {
     // Per https://w3c.github.io/performance-timeline/#dom-performanceobserver-observe,
     // when the single-type form is used with buffered=true, prepend any
     // already-recorded entries of that type to the observer's buffer.
-    if (type !== undefined && options.buffered === true) {
+    if (type !== undefined && observeOptions.buffered === true) {
       let appended = false;
       for (let i = 0; i < performanceEntries.length; i++) {
         const entry = performanceEntries[i]!;
@@ -699,18 +719,19 @@ class Performance extends EventTarget {
     return filterByNameType(undefined, type);
   }
 
-  mark(markName: string, markOptions: any = undefined) {
+  mark(markName: string, rawMarkOptions: unknown = undefined) {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'mark' on 'Performance'";
     webidl.requiredArguments(arguments.length, 1, prefix);
 
     markName = webidl.converters.DOMString(markName, prefix, "Argument 1");
 
-    markOptions = webidl.converters.PerformanceMarkOptions(
-      markOptions,
-      prefix,
-      "Argument 2",
-    );
+    const markOptions: PerformanceMarkOptions =
+      webidl.converters.PerformanceMarkOptions(
+        rawMarkOptions,
+        prefix,
+        "Argument 2",
+      );
 
     // 3.1.1.1 If the global object is a Window object and markName uses the
     // same name as a read only attribute in the PerformanceTiming interface,
@@ -723,7 +744,7 @@ class Performance extends EventTarget {
 
   measure(
     measureName: string,
-    startOrMeasureOptions: any = EMPTY_OPTIONS,
+    rawStartOrMeasureOptions: unknown = EMPTY_OPTIONS,
     endMark: string | undefined = undefined,
   ) {
     webidl.assertBranded(this, PerformancePrototype);
@@ -736,9 +757,12 @@ class Performance extends EventTarget {
       "Argument 1",
     );
 
-    startOrMeasureOptions = webidl.converters[
-      "DOMString or PerformanceMeasureOptions"
-    ](startOrMeasureOptions, prefix, "Argument 2");
+    const startOrMeasureOptions: string | PerformanceMeasureOptions =
+      webidl.converters["DOMString or PerformanceMeasureOptions"](
+        rawStartOrMeasureOptions,
+        prefix,
+        "Argument 2",
+      );
 
     if (endMark !== undefined) {
       endMark = webidl.converters.DOMString(endMark, prefix, "Argument 3");
@@ -769,14 +793,14 @@ class Performance extends EventTarget {
       typeof startOrMeasureOptions === "object" &&
       ReflectHas(startOrMeasureOptions, "end")
     ) {
-      endTime = convertMarkToTimestamp(startOrMeasureOptions.end);
+      endTime = convertMarkToTimestamp(startOrMeasureOptions.end!);
     } else if (
       typeof startOrMeasureOptions === "object" &&
       ReflectHas(startOrMeasureOptions, "start") &&
       ReflectHas(startOrMeasureOptions, "duration")
     ) {
-      const start = convertMarkToTimestamp(startOrMeasureOptions.start);
-      const duration = convertMarkToTimestamp(startOrMeasureOptions.duration);
+      const start = convertMarkToTimestamp(startOrMeasureOptions.start!);
+      const duration = convertMarkToTimestamp(startOrMeasureOptions.duration!);
       endTime = start + duration;
     } else {
       endTime = now();
@@ -786,14 +810,14 @@ class Performance extends EventTarget {
       typeof startOrMeasureOptions === "object" &&
       ReflectHas(startOrMeasureOptions, "start")
     ) {
-      startTime = convertMarkToTimestamp(startOrMeasureOptions.start);
+      startTime = convertMarkToTimestamp(startOrMeasureOptions.start!);
     } else if (
       typeof startOrMeasureOptions === "object" &&
       ReflectHas(startOrMeasureOptions, "end") &&
       ReflectHas(startOrMeasureOptions, "duration")
     ) {
-      const end = convertMarkToTimestamp(startOrMeasureOptions.end);
-      const duration = convertMarkToTimestamp(startOrMeasureOptions.duration);
+      const end = convertMarkToTimestamp(startOrMeasureOptions.end!);
+      const duration = convertMarkToTimestamp(startOrMeasureOptions.duration!);
       startTime = end - duration;
     } else if (typeof startOrMeasureOptions === "string") {
       startTime = convertMarkToTimestamp(startOrMeasureOptions);

@@ -37,6 +37,7 @@ const {
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import { bufferSourceByteLength } from "ext:deno_web/00_infra.js";
 
 interface TextDecoderOptions {
   fatal?: boolean;
@@ -162,7 +163,7 @@ class TextDecoder {
         const prefix = "Failed to execute 'decode' on 'TextDecoder'";
         input = webidl.converters.BufferSource(input, prefix, "Argument 1", {
           allowShared: true,
-        });
+        }) as Uint8Array;
       }
     }
     let stream = false;
@@ -176,7 +177,7 @@ class TextDecoder {
       stream = converted.stream;
     }
 
-    if (stream && input.length === 0) {
+    if (stream && bufferSourceByteLength(input) === 0) {
       return "";
     }
 
@@ -414,7 +415,7 @@ class TextDecoderStream {
       transform: (chunk: unknown, controller: StreamController<string>) => {
         const buffer = webidl.converters.BufferSource(chunk, prefix, "chunk", {
           allowShared: true,
-        });
+        }) as Uint8Array;
         const decoded = this.#decoder.decode(buffer, { stream: true });
         if (decoded) {
           controller.enqueue(decoded);

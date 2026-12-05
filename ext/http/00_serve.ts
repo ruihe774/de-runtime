@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { core, internals, primordials } from "ext:core/mod.js";
 const {
   BadResourcePrototype,
@@ -101,15 +99,22 @@ import {
   resourceForReadableStream,
 } from "ext:deno_web/06_streams.js";
 import { listen, listenOptionApiName } from "ext:deno_net/01_net.js";
+import type { Addr, Listener, NetArgs } from "ext:deno_net/01_net.js";
+import type { TlsKeyOptions } from "ext:deno_net/02_tls.js";
+import type {
+  InnerRequest as FetchInnerRequest,
+  Request as RequestClass,
+} from "ext:deno_fetch/23_request.js";
+import type { ReadableByteStreamController } from "ext:deno_web/06_streams.js";
+import type { Response as ResponseClass } from "ext:deno_fetch/23_response.js";
+import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
 import { hasTlsKeyPairOptions, listenTls } from "ext:deno_net/02_tls.js";
 
-type Request = any;
-type Response = any;
-type AbortSignal = any;
+type Request = RequestClass;
+type Response = ResponseClass;
 type HeaderList = [string, string][];
-type Listener = any;
 type ServeError = (error: unknown) => Response | Promise<Response>;
-type ServeHandler = (...args: any[]) => any;
+type ServeHandler = (request: Request, info: ServeHandlerInfo) => unknown;
 type Completed = {
   promise: Promise<void>;
   resolve: (value?: undefined) => void;
@@ -146,7 +151,7 @@ class InnerRequest {
   #urlValue: string | undefined;
   #completed: Completed | undefined;
   #signalAccessed: boolean;
-  request: Request;
+  request: Request | undefined;
 
   constructor(external: unknown, context: CallbackContext) {
     this.#external = external;
@@ -179,7 +184,7 @@ class InnerRequest {
         this.#completed.resolve(undefined);
       } else {
         if (!this.#context.legacyAbort) {
-          abortRequest(this.request);
+          abortRequest(this.request!);
         }
         this.#completed.reject(
           new Interrupted("HTTP response was not sent successfully"),
@@ -189,12 +194,12 @@ class InnerRequest {
     if (this.#context.legacyAbort) {
       if (success && this.#signalAccessed && !legacyAbortWarned) {
         legacyAbortWarned = true;
-        // deno-lint-ignore no-console
+        // eslint-disable-next-line no-console -- one-time legacy-behavior warning for the user; there is no logger in the runtime JS
         console.warn(
           "Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort",
         );
       }
-      abortRequest(this.request);
+      abortRequest(this.request!);
     }
     this.#external = null;
   }
@@ -338,11 +343,15 @@ class InnerRequest {
         streamRid,
         true,
         undefined,
-        (controller: any, error: any) => {
-          if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error)) {
+        (controller: ReadableByteStreamController, error: unknown) => {
+          if (
+            ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object)
+          ) {
             // TODO(kt3k): We would like to pass `error` as `cause` when BadResource supports it.
             controller.error(
-              new error.constructor(
+              new (
+                error as { constructor: new (message: string) => Error }
+              ).constructor(
                 `Cannot read request body as underlying resource unavailable`,
               ),
             );
@@ -692,13 +701,20 @@ function mapToCallback(
     let inner: ReturnType<typeof toInnerResponse>;
     try {
       if (zeroArgCallback && op_http_is_raw_request(req)) {
-        response = await callback();
+        response = (await (callback as () => unknown)()) as Response;
       } else {
         innerRequest = new InnerRequest(req, context);
-        const request = fromInnerRequest(innerRequest as any, "immutable");
+        const request = fromInnerRequest(
+          // This class implements the part of the fetch InnerRequest that a Request reads.
+          innerRequest as unknown as FetchInnerRequest,
+          "immutable",
+        );
         innerRequest.request = request;
 
-        response = await callback(request, new ServeHandlerInfo(innerRequest));
+        response = (await callback(
+          request,
+          new ServeHandlerInfo(innerRequest),
+        )) as Response;
       }
 
       // Throwing Error if the handler return value is not a Response class
@@ -938,13 +954,13 @@ function mapToNativeResponseCallback(
   function finishOrReturnMaybePromise(
     req: unknown,
     innerRequest: InnerRequest | undefined,
-    response: any,
+    response: unknown,
     isOnErrorResponse = false,
   ): Promise<unknown> | undefined {
     if (
       (response !== null &&
         (typeof response === "object" || typeof response === "function") &&
-        typeof response.then === "function") ||
+        typeof (response as { then?: unknown }).then === "function") ||
       (innerRequest?.request !== undefined &&
         requestHeadersExposed(innerRequest.request))
     ) {
@@ -959,7 +975,7 @@ function mapToNativeResponseCallback(
           : handleError(req, innerRequest, error),
       );
     }
-    return finishOrReturnNative(req, innerRequest, response);
+    return finishOrReturnNative(req, innerRequest, response as Response);
   }
 
   return function nativeMapped(req: unknown) {
@@ -967,10 +983,14 @@ function mapToNativeResponseCallback(
     let response;
     try {
       if (zeroArgCallback && op_http_is_raw_request(req)) {
-        response = callback();
+        response = (callback as () => unknown)();
       } else {
         innerRequest = new InnerRequest(req, context);
-        const request = fromInnerRequest(innerRequest as any, "immutable");
+        const request = fromInnerRequest(
+          // This class implements the part of the fetch InnerRequest that a Request reads.
+          innerRequest as unknown as FetchInnerRequest,
+          "immutable",
+        );
         innerRequest.request = request;
         response = callback(request, new ServeHandlerInfo(innerRequest));
       }
@@ -998,12 +1018,19 @@ type RawServeOptions = {
   key?: string;
   cert?: string;
   onError?: (error: unknown) => Response | Promise<Response>;
-  onListen?: (params: { hostname: string; port: number }) => void;
+  onListen?: (addr: Addr) => void;
   handler?: RawHandler;
   automaticCompression?: boolean;
+  path?: string;
+  cid?: number;
+  tcpBacklog?: number;
+  certFile?: unknown;
+  keyFile?: unknown;
+  alpnProtocols?: unknown;
+  [kLoadBalanced]?: boolean;
 };
 
-const kLoadBalanced = Symbol("kLoadBalanced");
+const kLoadBalanced: unique symbol = Symbol("kLoadBalanced") as never;
 
 function formatHostName(hostname: string): string {
   // If the hostname is "0.0.0.0", we display "localhost" in console
@@ -1023,7 +1050,7 @@ function formatHostName(hostname: string): string {
 // Flag to track if DENO_SERVE_ADDRESS override has been consumed
 let serveAddressOverrideConsumed = false;
 
-function serve(arg1?: any, arg2?: any) {
+function serve(arg1?: RawServeOptions | RawHandler, arg2?: RawHandler) {
   let options: RawServeOptions | undefined;
   let handler: RawHandler | undefined;
 
@@ -1031,7 +1058,7 @@ function serve(arg1?: any, arg2?: any) {
     handler = arg1;
   } else if (typeof arg2 === "function") {
     handler = arg2;
-    options = arg1;
+    options = arg1 as RawServeOptions;
   } else {
     options = arg1;
   }
@@ -1065,13 +1092,13 @@ function serve(arg1?: any, arg2?: any) {
   if (overrideKind) {
     serveAddressOverrideConsumed = true;
 
-    let envOptions: any = duplicateListener
-      ? {
+    let envOptions: RawServeOptions = duplicateListener
+      ? ({
           __proto__: null,
           signal: options.signal,
           onError: options.onError,
           automaticCompression: options.automaticCompression,
-        }
+        } as RawServeOptions)
       : options;
 
     switch (overrideKind) {
@@ -1146,7 +1173,7 @@ function serve(arg1?: any, arg2?: any) {
   return serveInner(options, handler);
 }
 
-function serveInner(options: any, handler: ServeHandler) {
+function serveInner(options: RawServeOptions, handler: ServeHandler) {
   const wantsHttps = hasTlsKeyPairOptions(options);
   const wantsUnix = ObjectHasOwn(options, "path");
   const wantsVsock = ObjectHasOwn(options, "cid");
@@ -1207,7 +1234,7 @@ function serveInner(options: any, handler: ServeHandler) {
     );
   }
 
-  const listenOpts: any = {
+  const listenOpts: NetArgs & TlsKeyOptions & { alpnProtocols?: string[] } = {
     hostname: options.hostname ?? "0.0.0.0",
     port: options.port ?? 8000,
     reusePort: options.reusePort ?? false,
@@ -1249,7 +1276,7 @@ function serveInner(options: any, handler: ServeHandler) {
     if (options.onListen) {
       options.onListen(addr);
     } else {
-      const host = formatHostName(addr.hostname);
+      const host = formatHostName(addr.hostname!);
 
       const url = `${scheme}${host}:${addr.port}/`;
       const helper =
@@ -1329,7 +1356,7 @@ function serveHttpOnListener(
  * Serve HTTP/1.1 and/or HTTP/2 on an arbitrary connection.
  */
 function serveHttpOnConnection(
-  connection: any,
+  connection: Record<symbol, number> & { localAddr: Addr },
   signal: AbortSignal | undefined,
   handler: ServeHandler,
   onError: ServeError,
@@ -1393,12 +1420,12 @@ function serveHttpOn(context: CallbackContext, addr: unknown) {
       }
       await waitPromise;
       currentPromise = null;
-    } catch (error: any) {
+    } catch (error) {
       if (
-        !ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error) &&
-        !ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error)
+        !ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object) &&
+        !ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error as object)
       ) {
-        throw new Deno.errors.Http(error);
+        throw new Deno.errors.Http(error as string);
       }
     }
 
@@ -1409,11 +1436,11 @@ function serveHttpOn(context: CallbackContext, addr: unknown) {
       }
 
       await context.closing;
-    } catch (error: any) {
-      if (ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error)) {
+    } catch (error) {
+      if (ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error as object)) {
         return;
       }
-      if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error)) {
+      if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object)) {
         return;
       }
 
@@ -1438,12 +1465,16 @@ function serveHttpOn(context: CallbackContext, addr: unknown) {
         }
 
         await context.closing;
-      } catch (error: any) {
+      } catch (error) {
         // The server was interrupted
-        if (ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error)) {
+        if (
+          ObjectPrototypeIsPrototypeOf(InterruptedPrototype, error as object)
+        ) {
           return;
         }
-        if (ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error)) {
+        if (
+          ObjectPrototypeIsPrototypeOf(BadResourcePrototype, error as object)
+        ) {
           return;
         }
 
@@ -1477,7 +1508,10 @@ internals.resetLegacyAbortWarning = () => {
   legacyAbortWarned = false;
 };
 
-function registerDeclarativeServer(exports: any) {
+function registerDeclarativeServer(exports: {
+  fetch?: ServeHandler;
+  onListen?: (addr: Addr) => void;
+}) {
   if (!ObjectHasOwn(exports, "fetch")) return;
 
   if (typeof exports.fetch !== "function") {
@@ -1500,12 +1534,13 @@ function registerDeclarativeServer(exports: any) {
     serveHost: string;
     workerCountWhenMain: number | null | undefined;
   }) => {
-    const server = Deno.serve({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Deno.serve is installed after this module is evaluated (undefined in the namespace literal)
+    const server = (Deno as any).serve({
       port: servePort,
       hostname: serveHost,
       [kLoadBalanced]:
         workerCountWhenMain == null ? true : workerCountWhenMain > 0,
-      onListen: (localAddr: any) => {
+      onListen: (localAddr: Addr) => {
         if (workerCountWhenMain != null) {
           if (exports.onListen) {
             exports.onListen(localAddr);
@@ -1516,7 +1551,7 @@ function registerDeclarativeServer(exports: any) {
           switch (localAddr.transport) {
             case "tcp":
               target = `http://${formatHostName(
-                localAddr.hostname,
+                localAddr.hostname!,
               )}:${localAddr.port}/`;
               break;
             case "unix":
@@ -1543,7 +1578,7 @@ function registerDeclarativeServer(exports: any) {
         }
       },
       handler: (req: Request, connInfo: ServeHandlerInfo) => {
-        return exports.fetch(req, connInfo);
+        return exports.fetch!(req, connInfo);
       },
     });
 

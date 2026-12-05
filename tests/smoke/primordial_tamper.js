@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Body/URL/FormData/EventSource serialization must not call user-patchable methods.
 const assertEq = (a, b, m) => {
   if (a !== b)

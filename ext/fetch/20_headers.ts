@@ -1,7 +1,5 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-// deno-lint-ignore-file no-explicit-any
-
 import { core, primordials } from "ext:core/mod.js";
 const {
   ObjectCreate,
@@ -259,10 +257,11 @@ function appendHeaderToList(list: HeaderList, name: string, value: string) {
 // directly to `list`; callers must not use it to mutate guarded Headers.
 function fillHeaderList(
   list: HeaderList,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted init: a Headers, an array or a record, narrowed below
   object: any,
-  prefix: string,
-  context: string,
-  opts?: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) {
   // Fast path: initializing from an existing `Headers` object, e.g.
   // `new Response(body, otherResponse)` / `new Request(input, { headers })` /
@@ -298,7 +297,7 @@ function fillHeaderList(
           `Invalid header: length must be 2, but is ${header.length}`,
         );
       }
-      appendHeaderToList(list, header[0], header[1]);
+      appendHeaderToList(list, header[0]!, header[1]!);
     }
     return;
   }
@@ -463,6 +462,7 @@ class Headers {
   }
 
   /** @param {HeadersInit} [init] */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the init argument is converted by webidl.converters.HeadersInit (typed any)
   constructor(init: any = undefined) {
     if (init === _brand) {
       (this as Record<symbol, unknown>)[webidl.brand] = _brand;
@@ -681,7 +681,7 @@ class Headers {
     if (ObjectPrototypeIsPrototypeOf(HeadersPrototype, this)) {
       const headers: Record<string, string> = {};
       for (const entry of new SafeArrayIterator(
-        ArrayFrom(this as any) as Header[],
+        ArrayFrom(this as unknown as Iterable<Header>),
       )) {
         const name = entry[0];
         let value = entry[1];
@@ -710,10 +710,11 @@ const HeadersPrototype = Headers.prototype;
 markNotSerializable(HeadersPrototype);
 
 webidl.converters["HeadersInit"] = (
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted value whose members are probed by this converter
   V: any,
-  prefix: string,
-  context: string,
-  opts: unknown,
+  prefix?: string,
+  context?: string,
+  opts?: webidl.ConverterOptions,
 ) => {
   // Union for (sequence<sequence<ByteString>> or record<ByteString, ByteString>)
   if (webidl.type(V) === "Object" && V !== null) {
@@ -833,6 +834,7 @@ function headersEntries(headers: Headers): Header[] {
   return headers[_iterableHeaders];
 }
 
+export type { HeadersGuard };
 export {
   ensureLowerNames,
   fillHeaderList,

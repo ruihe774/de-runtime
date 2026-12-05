@@ -1,4 +1,4 @@
-// deno-lint-ignore-file no-console
+/* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // The SNI acceptor must tolerate false-positive readiness (Tokio 1.54+) and
 // fragmented ClientHello records. A rejected resolver must notify the client.
 import { assert, assertEquals, assertRejects } from "./assert.ts";
