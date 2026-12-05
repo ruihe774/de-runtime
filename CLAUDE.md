@@ -70,7 +70,16 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   profiles into `target/coverage/<suite>.lcov`, uploaded to Codecov with the suite as flag. `rust-tests` uses the same wrapper
   with `cargo test` and `report.sh rust [deps-directory]` (default `target/debug/deps`). `codecov.yml` carries `wpt` (PR-only)
   forward. Locally: build with that env var, run a suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
-  `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts (not the baked-in `ext:` JS).
+  `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts. The runtime's own JS/TS (`ext:`) is baked into the
+  snapshot, where V8 coverage cannot see it, so the normal binary leaves it out. Build with `--features no-snapshot`
+  (`cargo build -p de-runtime --features no-snapshot`; `cli/Cargo.toml`: no `deno_snapshots` snapshot, `deno_runtime/transpile`) and every
+  runtime (main and Web Workers, `runtime/coverage.rs::start_before_runtime_js` via `RuntimeOptions::before_extension_js`)
+  starts collecting before its own modules are evaluated, and writes their transpiled code and source maps to `<dir>/ext-src/`
+  (`transpile::maybe_transpile_source_for_coverage`). `tools/js_coverage_report.js <dir> [out.lcov]` (Bun) maps the V8 JSON back to the
+  `.ts` files as lcov (the `esm = [...]` lists give the paths; a module no run loaded counts as uncovered). The CI `js-coverage` job
+  runs smoke and harness that way (`DENO_COVERAGE_DIR` set, children inherit it; `inspector_wait` fails by design, as a collecting
+  process does not wait for a debugger) and uploads flag `js`. `tests/smoke/run.sh` checks both modes (`DE_RUNTIME_NO_SNAPSHOT=1` for the
+  no-snapshot binary). It is a debug-build, line-coverage tool: lines count as covered when all the code on them ran, no branch data.
 - `tools/` — JS/TS dev scripts: `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
   `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
   `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
@@ -101,6 +110,8 @@ tools/check_import_cycles.js  # the runtime modules import each other acyclicall
 tools/check_primordials.js [--selftest]  # type-aware prefer-primordials pass (TS 7 API)
 tools/gen_ops_dts.js  # regenerate libs/core/ops.d.ts after adding/removing an #[op2]
 cargo clippy -p de-runtime
+cargo build -p de-runtime --features no-snapshot  # no V8 snapshot: --coverage also reports the runtime's own JS
+tools/js_coverage_report.js <dir> [out.lcov]      # V8 coverage of the runtime's JS (from that build) -> lcov
 ```
 
 ## Things to know

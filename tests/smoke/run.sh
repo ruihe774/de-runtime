@@ -330,14 +330,34 @@ for mode in "" exit; do
   cov="$DE_RUNTIME_DIR/cov-${mode:-end}"
   check "coverage: ${mode:-normal end}" 0 "" -- run --coverage="$cov" coverage.js $mode
   check "coverage: ${mode:-normal end} output" 0 "unused" -- eval -A \
-    "for (const f of Deno.readDirSync('$cov')) console.log(Deno.readTextFileSync('$cov/' + f.name))"
+    "for (const f of Deno.readDirSync('$cov')) if (f.isFile) console.log(Deno.readTextFileSync('$cov/' + f.name))"
 done
 # DENO_COVERAGE_DIR is the environment variable (NODE_V8_COVERAGE is not read:
 # Node tools set it for their child processes).
 env_cov="$DE_RUNTIME_DIR/cov-env"
 DENO_COVERAGE_DIR="$env_cov" check "coverage: DENO_COVERAGE_DIR" 0 "" -- run coverage.js
 check "coverage: DENO_COVERAGE_DIR output" 0 "unused" -- eval -A \
-  "for (const f of Deno.readDirSync('$env_cov')) console.log(Deno.readTextFileSync('$env_cov/' + f.name))"
+  "for (const f of Deno.readDirSync('$env_cov')) if (f.isFile) console.log(Deno.readTextFileSync('$env_cov/' + f.name))"
+# The runtime's own JS (`ext:` scripts) is in the V8 snapshot, where coverage cannot see it, so the
+# normal binary leaves it out of the reports. The `no-snapshot` build (DE_RUNTIME_NO_SNAPSHOT=1, set
+# by CI for it) reports it from the start of each runtime, and tools/js_coverage_report.js
+# (needs bun) turns the reports into lcov for the .ts sources.
+js_cov="$DE_RUNTIME_DIR/cov-runtime-js"
+"$BIN" run --coverage="$js_cov" coverage.js >/dev/null 2>&1
+ext_scripts='let n = 0; for (const f of Deno.readDirSync(Deno.args[0])) if (f.name.endsWith(".json") && JSON.parse(Deno.readTextFileSync(Deno.args[0] + "/" + f.name)).url.startsWith("ext:")) n++; console.log("ext scripts:", n > 0)'
+if [ "${DE_RUNTIME_NO_SNAPSHOT:-}" = 1 ]; then
+  check "coverage: runtime JS is reported without a snapshot" 0 "ext scripts: true" -- eval -A "$ext_scripts" "$js_cov"
+  lcov="$js_cov/js.lcov"
+  if bun ../../tools/js_coverage_report.js "$js_cov" "$lcov" >/dev/null 2>&1 \
+    && grep -q '^SF:runtime/js/99_main.ts$' "$lcov" && grep -q '^SF:ext/webidl/00_webidl.ts$' "$lcov" \
+    && grep -q '^DA:[0-9]*,[1-9]' "$lcov" && grep -q '^DA:[0-9]*,0$' "$lcov"; then
+    echo "ok   coverage: runtime JS lcov maps back to the .ts files"; pass=$((pass + 1))
+  else
+    echo "FAIL coverage: runtime JS lcov maps back to the .ts files"; fail=$((fail + 1))
+  fi
+else
+  check "coverage: runtime JS is not reported with a snapshot" 0 "ext scripts: false" -- eval -A "$ext_scripts" "$js_cov"
+fi
 # --inspect*: the Chrome DevTools Protocol (tests/unit/inspector_test.ts covers it in depth).
 check "inspector: --inspect-brk, step, evaluate, resume" 0 "listed: true
 paused in script: true
