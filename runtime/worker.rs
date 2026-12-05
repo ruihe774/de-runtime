@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 #[cfg(target_os = "linux")]
@@ -260,6 +261,11 @@ pub struct WorkerOptions {
   pub enable_stack_trace_arg_in_ops: bool,
 
   pub unconfigured_runtime: Option<UnconfiguredRuntime>,
+
+  /// The directory the embedder collects V8 coverage into. A runtime without
+  /// a startup snapshot also collects the coverage of its own JS from the
+  /// start (see `coverage::take_early_collector`).
+  pub maybe_coverage_dir: Option<PathBuf>,
 }
 
 impl Default for WorkerOptions {
@@ -282,6 +288,7 @@ impl Default for WorkerOptions {
       enable_raw_imports: false,
       enable_stack_trace_arg_in_ops: false,
       unconfigured_runtime: None,
+      maybe_coverage_dir: None,
     }
   }
 }
@@ -428,6 +435,7 @@ impl MainWorker {
         extensions,
         op_metrics_factory_fn,
         enable_stack_trace_arg_in_ops: options.enable_stack_trace_arg_in_ops,
+        coverage_dir: options.maybe_coverage_dir.clone(),
       })
     };
 
@@ -974,11 +982,19 @@ struct CommonRuntimeOptions {
   extensions: Vec<Extension>,
   op_metrics_factory_fn: Option<OpMetricsFactoryFn>,
   enable_stack_trace_arg_in_ops: bool,
+  /// Where the embedder collects V8 coverage, if it does.
+  coverage_dir: Option<PathBuf>,
 }
 
 struct EnableRawImports(Arc<AtomicBool>);
 
 fn common_runtime(opts: CommonRuntimeOptions) -> JsRuntime {
+  // Without a startup snapshot the runtime's own JS runs when the runtime is
+  // created, so the coverage collector has to attach by then.
+  let runtime_js_coverage_dir = opts
+    .coverage_dir
+    .clone()
+    .filter(|_| opts.startup_snapshot.is_none());
   let enable_raw_imports = Arc::new(AtomicBool::new(false));
 
   let js_runtime = JsRuntime::new(RuntimeOptions {
@@ -989,11 +1005,23 @@ fn common_runtime(opts: CommonRuntimeOptions) -> JsRuntime {
     compiled_wasm_module_store: opts.compiled_wasm_module_store,
     extensions: opts.extensions,
     #[cfg(feature = "transpile")]
-    extension_transpiler: Some(Rc::new(|specifier, source| {
-      crate::transpile::maybe_transpile_source(specifier, source)
+    extension_transpiler: Some(Rc::new({
+      let dir = runtime_js_coverage_dir.clone();
+      move |specifier, source| {
+        crate::transpile::maybe_transpile_source_for_coverage(
+          dir.as_deref(),
+          specifier,
+          source,
+        )
+      }
     })),
     #[cfg(not(feature = "transpile"))]
     extension_transpiler: None,
+    before_extension_js: runtime_js_coverage_dir.map(|dir| {
+      Box::new(move |js_runtime: &mut JsRuntime| {
+        crate::coverage::start_before_runtime_js(js_runtime, dir)
+      }) as _
+    }),
     inspector: true,
     is_main: true,
     worker_id: None,
@@ -1070,6 +1098,7 @@ impl UnconfiguredRuntime {
       extensions,
       op_metrics_factory_fn: None,
       enable_stack_trace_arg_in_ops: false,
+      coverage_dir: None,
     });
 
     UnconfiguredRuntime {

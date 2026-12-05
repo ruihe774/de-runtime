@@ -21,6 +21,61 @@ pub fn maybe_transpile_source(
   name: ModuleName,
   source: ModuleCodeString,
 ) -> Result<(ModuleCodeString, Option<SourceMapData>), JsErrorBox> {
+  transpile_source(name, source, cfg!(debug_assertions))
+}
+
+/// `maybe_transpile_source` for a runtime that collects JS coverage of its own
+/// modules into `dir`: it always makes the source map and writes the
+/// transpiled code and the map to `<dir>/ext-src/`, which is what
+/// `tools/js_coverage_report.js` maps V8's offsets back with. `None` is the
+/// plain `maybe_transpile_source` (with its debug-only source maps).
+pub fn maybe_transpile_source_for_coverage(
+  dir: Option<&Path>,
+  name: ModuleName,
+  source: ModuleCodeString,
+) -> Result<(ModuleCodeString, Option<SourceMapData>), JsErrorBox> {
+  let Some(dir) = dir else {
+    return maybe_transpile_source(name, source);
+  };
+  let spec = name.as_str().to_owned();
+  let (code, map) = transpile_source(name, source, true)?;
+  if let Some(map) = &map {
+    dump_for_coverage(&dir.join("ext-src"), &spec, code.as_str(), map);
+  }
+  Ok((code, map))
+}
+
+/// The files are named after the specifier. Every process that collects
+/// writes the same bytes, so concurrent writers (workers, parallel tests) are
+/// harmless.
+#[allow(
+  clippy::disallowed_methods,
+  reason = "coverage always uses the real fs"
+)]
+fn dump_for_coverage(dir: &Path, name: &str, code: &str, map: &[u8]) {
+  let stem: String = name
+    .chars()
+    .map(|c| {
+      if c.is_ascii_alphanumeric() || c == '.' {
+        c
+      } else {
+        '_'
+      }
+    })
+    .collect();
+  let written = std::fs::create_dir_all(dir)
+    .and_then(|()| std::fs::write(dir.join(format!("{stem}.js")), code))
+    .and_then(|()| std::fs::write(dir.join(format!("{stem}.js.map")), map));
+  if let Err(err) = written {
+    log::error!("Failed to write the coverage sources of {name}: {err}");
+  }
+}
+
+fn transpile_source(
+  name: ModuleName,
+  source: ModuleCodeString,
+  source_map: bool,
+) -> Result<(ModuleCodeString, Option<SourceMapData>), JsErrorBox> {
   let media_type = MediaType::from_path(Path::new(&name));
   let media_type = match media_type {
     MediaType::JavaScript | MediaType::Mjs if name.starts_with("ext:") => {
@@ -45,7 +100,7 @@ pub fn maybe_transpile_source(
     source.as_str(),
     media_type,
     &Options {
-      source_map: cfg!(debug_assertions),
+      source_map,
       ascii_only: true,
       ..Default::default()
     },

@@ -27,6 +27,9 @@ fn next_msg_id() -> i32 {
 #[derive(Debug)]
 pub struct CoverageCollectorInner {
   dir: PathBuf,
+  /// Keep the `ext:` scripts (the runtime's own JS) in the output. They only
+  /// have coverage when the runtime was built without a startup snapshot.
+  include_runtime_js: bool,
   coverage_msg_id: Option<i32>,
 }
 
@@ -34,9 +37,10 @@ pub struct CoverageCollectorInner {
 pub struct CoverageCollectorState(Arc<Mutex<CoverageCollectorInner>>);
 
 impl CoverageCollectorState {
-  pub fn new(dir: PathBuf) -> Self {
+  pub fn new(dir: PathBuf, include_runtime_js: bool) -> Self {
     Self(Arc::new(Mutex::new(CoverageCollectorInner {
       dir,
+      include_runtime_js,
       coverage_msg_id: None,
     })))
   }
@@ -62,8 +66,9 @@ impl CoverageCollectorState {
     for script_coverage in script_coverages {
       // Filter out internal and http/https JS files, eval'd scripts,
       // and scripts with invalid urls from being included in coverage reports
+      let include_ext = self.0.lock().include_runtime_js;
       if script_coverage.url.is_empty()
-        || script_coverage.url.starts_with("ext:")
+        || (!include_ext && script_coverage.url.starts_with("ext:"))
         || script_coverage.url.starts_with("[ext:")
         || script_coverage.url.starts_with("http:")
         || script_coverage.url.starts_with("https:")
@@ -116,8 +121,12 @@ pub struct CoverageCollector {
 }
 
 impl CoverageCollector {
-  pub fn new(js_runtime: &mut JsRuntime, coverage_dir: PathBuf) -> Self {
-    let state = CoverageCollectorState::new(coverage_dir);
+  pub fn new(
+    js_runtime: &mut JsRuntime,
+    coverage_dir: PathBuf,
+    include_runtime_js: bool,
+  ) -> Self {
+    let state = CoverageCollectorState::new(coverage_dir, include_runtime_js);
 
     js_runtime.maybe_init_inspector();
     let insp = js_runtime.inspector();
@@ -164,6 +173,23 @@ impl CoverageCollector {
     );
     Ok(())
   }
+}
+
+/// Starts collecting before the runtime's own JS is evaluated and parks the
+/// collector in the runtime's `OpState`; `take_early_collector` hands it to
+/// the embedder. Only called for runtimes without a startup snapshot (with one,
+/// that JS has already run when the runtime is created).
+pub fn start_before_runtime_js(js_runtime: &mut JsRuntime, dir: PathBuf) {
+  let mut collector = CoverageCollector::new(js_runtime, dir, true);
+  collector.start_collecting();
+  js_runtime.op_state().borrow_mut().put(collector);
+}
+
+/// The collector `start_before_runtime_js` started, if it did.
+pub fn take_early_collector(
+  js_runtime: &mut JsRuntime,
+) -> Option<CoverageCollector> {
+  js_runtime.op_state().borrow_mut().try_take()
 }
 
 mod cdp {
