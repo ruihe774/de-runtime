@@ -65,6 +65,7 @@ import {
 } from "ext:deno_web/02_event.js";
 import {
   deserializeJsMessageData,
+  type StructuredSerializeOptions,
   MessagePortPrototype,
   serializeJsMessageData,
   serializeMessageData,
@@ -119,9 +120,25 @@ declare const privateWorkerRefSym: unique symbol;
 const privateWorkerRef: typeof privateWorkerRefSym =
   Symbol() as unknown as typeof privateWorkerRefSym;
 
+interface WorkerOptions {
+  /** The kind of script: a classic script or an ES module. */
+  type?: "classic" | "module";
+  /** A name for the worker, for debugging. */
+  name?: string;
+  /** Deno-specific options. */
+  deno?: {
+    /**
+     * The permissions of the worker: `"inherit"` (the default) takes those of
+     * the creating thread, `"none"` has none, or a set of permission
+     * descriptors (a worker cannot get more than its parent has).
+     */
+    permissions?: "inherit" | "none" | Record<string, unknown>;
+  };
+}
+
 class Worker extends EventTarget {
   #id = 0;
-  #name = "";
+  #name: string | undefined = "";
   #refCount = 1;
   #messagePromise: Promise<unknown> | undefined = undefined;
   #controlPromise: Promise<unknown> | undefined = undefined;
@@ -133,8 +150,10 @@ class Worker extends EventTarget {
   // still be messages left to receive.
   #status: string = "RUNNING";
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- options is destructured and indexed by key before any WebIDL conversion
-  constructor(rawSpecifier: unknown, options: any = EMPTY_OPTIONS) {
+  constructor(
+    rawSpecifier: string | URL,
+    options: WorkerOptions = EMPTY_OPTIONS,
+  ) {
     super();
     let specifier = String(rawSpecifier);
     const { deno, name, type = "classic" } = options;
@@ -143,7 +162,7 @@ class Worker extends EventTarget {
 
     const unsupported = ArrayPrototypeFilter(
       UNSUPPORTED_WORKER_OPTIONS,
-      (key) => options[key] !== undefined,
+      (key) => (options as Record<string, unknown>)[key] !== undefined,
     );
     if (unsupported.length > 0) {
       core.print(
@@ -351,8 +370,10 @@ class Worker extends EventTarget {
     }
   };
 
+  postMessage(message: unknown, transfer: object[]): void;
+  postMessage(message: unknown, options?: StructuredSerializeOptions): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted sequence or options bag, narrowed by webidl.type below
-  postMessage(message: unknown, transferOrOptions: any = undefined) {
+  postMessage(message: unknown, transferOrOptions: any = undefined): void {
     const prefix = "Failed to execute 'postMessage' on 'MessagePort'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     if (this.#status !== "RUNNING") return;

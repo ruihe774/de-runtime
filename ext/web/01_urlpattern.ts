@@ -97,6 +97,12 @@ const COMPONENTS_KEYS = [
  */
 type URLPatternInput = string | Record<string, string | undefined>;
 
+/** The options `new URLPattern(input, options)` takes. */
+interface URLPatternOptions {
+  /** Match case-insensitively (false by default). */
+  ignoreCase?: boolean;
+}
+
 interface Component {
   patternString: string;
   regexpString: string;
@@ -249,8 +255,8 @@ class URLPattern {
    */
   constructor(
     input: URLPatternInput | undefined,
-    baseURLOrOptions: string | Record<string, unknown> | undefined = undefined,
-    maybeOptions: Record<string, unknown> | undefined = undefined,
+    baseURLOrOptions: string | URLPatternOptions | undefined = undefined,
+    maybeOptions: URLPatternOptions | undefined = undefined,
   ) {
     this[brand] = brand;
     const prefix = "Failed to construct 'URLPattern'";

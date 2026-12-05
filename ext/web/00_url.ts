@@ -108,6 +108,10 @@ type InspectMethod = (
 ) => string;
 type InspectFunction = (value: unknown, options?: InspectOptions) => string;
 
+/** What `new URLSearchParams(init)` takes: a query string, pairs or a record. */
+type URLSearchParamsInit =
+  string | Iterable<readonly [string, string]> | Record<string, string>;
+
 class URLSearchParams {
   [_list]: [string, string][];
   [_urlObject]: URL | null = null;
@@ -115,8 +119,9 @@ class URLSearchParams {
   /**
    * @param {string | [string][] | Record<string, string>} init
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- init is any WebIDL-accepted URLSearchParams init
-  constructor(init: any = undefined) {
+  constructor(initArg: URLSearchParamsInit | undefined = undefined) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- probed and iterated as the WebIDL union member it turns out to be
+    const init: any = initArg;
     (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
     // `undefined` is the default value of an optional argument, so it means
     // "not passed". `null` is a value, and per WebIDL union resolution it

@@ -47,6 +47,11 @@ type TlsClientOptions = {
   unsafelyDisableHostnameVerification?: boolean | undefined;
 };
 
+interface TlsHandshakeInfo {
+  /** The ALPN protocol selected during negotiation, or `null` if none. */
+  alpnProtocol: string | null;
+}
+
 class TlsConn extends Conn {
   #rid = 0;
 
@@ -60,8 +65,8 @@ class TlsConn extends Conn {
     this.#rid = rid;
   }
 
-  handshake() {
-    return op_tls_handshake(this.#rid);
+  handshake(): Promise<TlsHandshakeInfo> {
+    return op_tls_handshake(this.#rid) as Promise<TlsHandshakeInfo>;
   }
 }
 

@@ -7,6 +7,17 @@ declare const externalBrand: unique symbol;
 export interface External { readonly [externalBrand]: "External" }
 export interface Handle { readonly [cppgcBrand]: "Handle" }
 
+export interface OriginInit {
+  type: string;
+}
+
+export interface PointInit {
+  x?: number | undefined;
+  labelText?: string | undefined;
+  "Z-axis"?: number | undefined;
+  origin: OriginInit;
+}
+
 export declare function op_add(a: number, b: number, ok: boolean): number;
 export declare function op_async(): Promise<void>;
 export declare function op_big(): bigint;
@@ -99,7 +110,7 @@ export declare class Counter {
 
 export declare class Point {
   constructor(x?: number, y?: number);
-  static fromCoordinates(init: unknown): Point;
+  static fromCoordinates(init: PointInit): Point;
   get isOrigin(): boolean;
   get x(): number;
   set x(value: number);
@@ -110,6 +121,6 @@ export declare class Point {
 
 export declare class Point3D extends Point {
   constructor(x: number, y: number, z: number);
-  static fromCoordinates(init: unknown): Point3D;
+  static fromCoordinates(init: PointInit): Point3D;
   get z(): number;
 }

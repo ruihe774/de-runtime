@@ -50,6 +50,18 @@ export class Sealed {
   readonly kind: string = "sealed";
 }
 
+const illegalConstructorKey = Symbol("illegalConstructorKey");
+
+/** Mentions the key identifier in its constructor but is public: only the "Illegal constructor" message hides one. */
+export class Keyed {
+  constructor(url: string, options?: { retries?: number }) {
+    if ((url as unknown) === illegalConstructorKey) {
+      return;
+    }
+    void options;
+  }
+}
+
 /** The implementation signature has a parameter only the runtime passes: only the overload is API. */
 export class Endpoint {
   #endpoint: EndpointResource | undefined;
@@ -110,3 +122,7 @@ export class Box<T> {
 export class Unused {
   value = 1;
 }
+
+/** Stands for the runtime's defineEventHandler: the generator reads the call below and declares `onping` on Keyed. */
+function defineEventHandler(_target: object, _name: string): void {}
+defineEventHandler(Keyed.prototype, "ping");

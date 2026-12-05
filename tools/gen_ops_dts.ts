@@ -96,7 +96,16 @@ interface SourceFile {
   text: string;
 }
 
+// A #[derive(WebIDL)] #[webidl(dictionary)] struct: an options bag whose fields are all optional on the JS side
+// when they have a default (or are an Option).
+interface DictDef {
+  name: string;
+  where: string;
+  fields: { js: string; ty: RustType; optional: boolean }[];
+}
+
 interface Collected {
+  dicts: Map<string, DictDef>;
   ops: Map<string, FnDef[]>;
   classes: Map<string, ClassDef>;
   registered: Set<string>;
@@ -502,7 +511,39 @@ function classDef(
 
 // Collects the ops, classes and registered objects of the sources. problems get one line per thing the generator
 // cannot account for.
+function dictDef(src: Source, struct: SyntaxNode): DictDef | null {
+  const list = struct.getChild("FieldDeclarationList");
+  const id = struct.getChild("TypeIdentifier");
+  if (!list || !id) return null;
+  const fields: DictDef["fields"] = [];
+  let pending: Attr[] = [];
+  for (const c of kids(list)) {
+    if (c.name === "Attribute") {
+      pending.push(parseAttr(src, c));
+    } else if (c.name === "FieldDeclaration") {
+      const name = c.getChild("FieldIdentifier");
+      const ty = kids(c).find((k) => TYPE_NODES.has(k.name));
+      if (!name || !ty) return null;
+      const webidl = pending.filter((a) => a.name === "webidl");
+      const rename = webidl
+        .map((a) => /\brename\s*=\s*"([^"]*)"/.exec(a.args || ""))
+        .find((m) => m);
+      const type = rustType(src, ty);
+      fields.push({
+        js: rename ? rename[1]! : camelCase(src.txt(name).replace(/^r#/, "")),
+        ty: type,
+        optional:
+          isOption(type) ||
+          webidl.some((a) => /(^|[\s,])default\s*=/.test(a.args || "")),
+      });
+      pending = [];
+    }
+  }
+  return { name: src.txt(id), where: src.where(struct.from), fields };
+}
+
 function collect(files: SourceFile[]): Collected {
+  const dicts = new Map<string, DictDef>(); // name -> dictionary
   const ops = new Map<string, FnDef[]>(); // name -> [definition]
   const classes = new Map<string, ClassDef>(); // name -> class
   const registered = new Set<string>(); // names in objects = [...]
@@ -540,6 +581,14 @@ function collect(files: SourceFile[]): Collected {
         if (item.name === "ModItem") {
           const body = item.getChild("DeclarationList");
           if (body) visit(body, { fallback });
+        } else if (
+          item.name === "StructItem" &&
+          attrs.some((a) => a.name === "webidl" && a.args === "dictionary")
+        ) {
+          const dict = dictDef(src, item);
+          if (dict) dicts.set(dict.name, dict);
+          else
+            problems.push(src.where(c.from) + ": unparsable WebIDL dictionary");
         } else if (op2 && item.name === "FunctionItem") {
           if (errors.some((e) => e >= c.from && e < c.to)) {
             problems.push(
@@ -660,7 +709,7 @@ function collect(files: SourceFile[]): Collected {
       problems.push("objects = [" + name + "]: no #[op2] impl block for it");
     }
   }
-  return { ops, classes, registered, problems };
+  return { dicts, ops, classes, registered, problems };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -852,14 +901,21 @@ function union(...types: string[]): string {
 const array = (ts: string): string =>
   members(ts).length > 1 ? "(" + ts + ")[]" : ts + "[]";
 
+const propertyName = (s: string): string =>
+  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(s) ? s : JSON.stringify(s);
+
 class Types {
   classes: Map<string, ClassDef>;
+  dicts: Map<string, DictDef>;
+  usedDicts: Set<string>;
   handles: Set<string>;
   externals: boolean;
   opaque: Map<string, number>;
   self: string | null;
-  constructor(classes: Map<string, ClassDef>) {
+  constructor(classes: Map<string, ClassDef>, dicts: Map<string, DictDef>) {
     this.classes = classes;
+    this.dicts = dicts;
+    this.usedDicts = new Set(); // dictionaries that a #[webidl] type refers to
     this.handles = new Set(); // #[cppgc] types that are not a registered class
     this.externals = false;
     this.opaque = new Map(); // named types left as unknown -> count
@@ -936,6 +992,9 @@ class Types {
       ts = "Iterable<" + this.webidl(ty.args[0]!, null) + ">";
     } else if (ty.k === "path" && WEBIDL[last(ty)]) {
       ts = WEBIDL[last(ty)]!;
+    } else if (ty.k === "path" && this.dicts.has(last(ty))) {
+      this.usedDicts.add(last(ty));
+      ts = last(ty);
     } else {
       ts = this.opaqueType(ty);
     }
@@ -1266,11 +1325,11 @@ function renderClass(
 
 // The text of ops.d.ts for the given sources ({ rel, text }) and what was left unknown.
 function generate(files: SourceFile[]): Generated {
-  const { ops, classes, registered, problems } = collect(files);
+  const { dicts, ops, classes, registered, problems } = collect(files);
   const emitted = new Map(
     [...classes].filter(([name]) => registered.has(name)),
   );
-  const types = new Types(emitted);
+  const types = new Types(emitted, dicts);
 
   const functions: string[] = [];
   for (const name of [...ops.keys()].sort(compare)) {
@@ -1291,6 +1350,30 @@ function generate(files: SourceFile[]): Generated {
     .sort(compare)
     .map((name) => renderClass(types, emitted.get(name)!, registered));
 
+  // the dictionaries the signatures use (and the ones those use)
+  const dictDecls = new Map<string, string>();
+  for (let todo = [...types.usedDicts]; todo.length;) {
+    const name = todo.pop()!;
+    if (dictDecls.has(name)) continue;
+    const dict = dicts.get(name)!;
+    const before = new Set(types.usedDicts);
+    const fields = dict.fields.map((f) => {
+      const ts = types.webidl(f.ty, null);
+      return (
+        "  " +
+        propertyName(f.js) +
+        (f.optional ? "?" : "") +
+        ": " +
+        (f.optional ? union(ts, "undefined") : ts) +
+        ";"
+      );
+    });
+    dictDecls.set(
+      name,
+      ["export interface " + name + " {", ...fields, "}"].join("\n"),
+    );
+    todo = [...todo, ...[...types.usedDicts].filter((d) => !before.has(d))];
+  }
   const handles = [...types.handles].sort(compare);
   for (const name of handles) {
     if (
@@ -1333,6 +1416,9 @@ function generate(files: SourceFile[]): Generated {
       );
     }
     out.push("");
+  }
+  for (const name of [...dictDecls.keys()].sort(compare)) {
+    out.push(dictDecls.get(name)!, "");
   }
   out.push(...functions);
   if (classDecls.length)

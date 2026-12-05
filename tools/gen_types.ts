@@ -18,7 +18,7 @@
 //
 //   tools/gen_types.ts [--check]     write the file (--check: fail when the committed one is out of date)
 //   tools/gen_types.ts --selftest [--update]   check the generator on tools/gen_types_fixtures (--update: rewrite expected.d.ts)
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import {
   API,
   NodeBuilderFlags,
@@ -130,14 +130,12 @@ const PICK: Record<string, string> = {
 // (`#[op2]` `objects = [...]`) has to expose them to the JS that mints the instances. The key is the member as
 // printed (`static create`); `constructor` makes the constructor `protected`. An entry that matches nothing is an error.
 const INTERNAL: Record<string, string[]> = {
-  Crypto: ["constructor", "static create", "static registerSymbols"],
-  CryptoKey: [
-    "constructor",
-    "static exportNodeMaterial",
-    "static fromCloneData",
-    "static importSync",
-  ],
-  SubtleCrypto: ["constructor", "static create"],
+  ReadableStreamBYOBRequest: ["constructor"],
+  ReadableByteStreamController: ["constructor"],
+  ReadableStreamDefaultController: ["constructor"],
+  TransformStreamDefaultController: ["constructor"],
+  WritableStreamDefaultController: ["constructor"],
+  FsFile: ["constructor"],
 };
 
 const SUPPLEMENT = `
@@ -150,6 +148,14 @@ declare var onerror: ((this: typeof globalThis, ev: ErrorEvent) => any) | null;
 declare var onload: ((this: typeof globalThis, ev: Event) => any) | null;
 declare var onunload: ((this: typeof globalThis, ev: Event) => any) | null;
 `;
+
+// The event type of the `on<name>` handlers that defineEventHandler installs (default: Event), by "Class.name" or name.
+const EVENT_TYPES: Record<string, string> = {
+  message: "MessageEvent",
+  messageerror: "MessageEvent",
+  close: "CloseEvent",
+  "Worker.error": "ErrorEvent",
+};
 
 const FLAGS =
   NodeBuilderFlags.NoTruncation |
@@ -365,6 +371,22 @@ async function generate(project: Project, printer: Printer): Promise<string> {
       .map((m) => m[1])
       .join("|")})\\b`,
   );
+  // `defineEventHandler(X.prototype, "open")` installs an `onopen` accessor at run time: class -> event names
+  const eventHandlers = new Map<string, string[]>();
+  for (const dir of ["ext", "runtime/js"]) {
+    const base = join(cfg.root, dir);
+    for (const rel of await readdir(base, { recursive: true })) {
+      if (!rel.endsWith(".ts") || rel.endsWith(".d.ts")) continue;
+      const text = await readFile(join(base, rel), "utf8");
+      for (const m of text.matchAll(
+        /\bdefineEventHandler\(\s*(\w+)\.prototype,\s*"(\w+)"/g,
+      )) {
+        const names = eventHandlers.get(m[1]!) ?? [];
+        names.push(m[2]!);
+        eventHandlers.set(m[1]!, names);
+      }
+    }
+  }
   const usedInternal = new Set<string>();
   const isSource = (name: string) =>
     (name.startsWith(join(cfg.root, "ext") + "/") ||
@@ -383,12 +405,21 @@ async function generate(project: Project, printer: Printer): Promise<string> {
     SyntaxKind.EnumDeclaration,
   ]);
   const isNamed = (n: ast.Node): n is NamedDeclaration => NAMED.has(n.kind);
+  const opsDts = join(cfg.root, "libs/core/ops.d.ts");
   for (const name of await program.getSourceFileNames()) {
-    if (!isSource(name)) continue;
+    // the dictionaries of ops.d.ts (WebIDL options bags) are public types; its handles and classes are not
+    const isOps = name === opsDts;
+    if (!isSource(name) && !isOps) continue;
     const sf = await program.getSourceFile(name);
     if (!sf) continue;
     for (const statement of sf.statements) {
       if (!isNamed(statement) || !statement.name) continue;
+      if (
+        isOps &&
+        (!ast.isInterfaceDeclaration(statement) ||
+          /Brand\b/.test(statement.getText()))
+      )
+        continue;
       const symbol = await checker.getSymbolAtLocation(statement.name);
       if (!symbol) continue;
       const list = index.get(statement.name.text) ?? [];
@@ -513,8 +544,10 @@ async function generate(project: Project, printer: Printer): Promise<string> {
 
   function enqueue(symbol: TsSymbol, scope: string) {
     if (declared.has(symbol.id)) return;
-    declared.set(symbol.id, scope);
-    pending.push({ symbol, scope });
+    // a nested scope (`deno.test`) has no list of its own: the type goes to its root scope
+    const root = scope.split(".")[0] as string;
+    declared.set(symbol.id, root);
+    pending.push({ symbol, scope: root });
   }
 
   /** Queues the named types a printed declaration refers to. */
@@ -772,7 +805,7 @@ async function generate(project: Project, printer: Printer): Promise<string> {
       n.members?.some(
         (m) =>
           ast.isConstructorDeclaration(m) &&
-          /illegal\s*constructor/i.test(m.getText()) &&
+          /["'`]illegal\s*constructor["'`]/i.test(m.getText()) &&
           (m.parameters.length === 0 ||
             /illegalConstructorKey|\bkey\b/.test(m.getText())),
       ),
@@ -791,6 +824,11 @@ async function generate(project: Project, printer: Printer): Promise<string> {
     }
     body.push(...(await chainLines(symbol, true, name)));
     body.push(...(await chainLines(symbol, false, name)));
+    for (const event of eventHandlers.get(name) ?? []) {
+      const type =
+        EVENT_TYPES[`${name}.${event}`] ?? EVENT_TYPES[event] ?? "Event";
+      body.push(`on${event}: ((this: ${name}, ev: ${type}) => any) | null;`);
+    }
     const abstract = hasModifier(nodes, SyntaxKind.AbstractKeyword)
       ? "abstract "
       : "";

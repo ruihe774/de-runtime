@@ -361,6 +361,25 @@ impl Point3D {
   }
 }
 
+/// A WebIDL dictionary: fields with a default (or an Option) are optional, a rename wins over camelCase.
+#[derive(WebIDL)]
+#[webidl(dictionary)]
+pub struct PointInit {
+  #[webidl(default = 0.0)]
+  x: f64,
+  #[webidl(default = None)]
+  label_text: Option<String>,
+  #[webidl(rename = "Z-axis", default = None)]
+  z: Option<f64>,
+  origin: OriginInit,
+}
+
+#[derive(WebIDL)]
+#[webidl(dictionary)]
+pub struct OriginInit {
+  r#type: String,
+}
+
 // no constructor: not constructible from JS
 #[op2]
 impl Counter {

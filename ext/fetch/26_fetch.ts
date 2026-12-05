@@ -62,6 +62,7 @@ import {
   Request,
   toInnerRequest,
 } from "ext:deno_fetch/23_request.js";
+import type { RequestInfo, RequestInit } from "ext:deno_fetch/23_request.js";
 import {
   abortedNetworkError,
   fromInnerResponse,
@@ -396,7 +397,8 @@ function inspectResponseBody(
 
   const readable = new ReadableStream({
     type: "bytes",
-    async pull(controller: ByteStreamController) {
+    async pull(controllerArg: unknown) {
+      const controller = controllerArg as ByteStreamController;
       try {
         let value: Uint8Array | null;
         // Byte streams reject empty chunks on enqueue, so skip them and keep
@@ -930,14 +932,17 @@ function httpRedirectFetch(
  * @param {RequestInfo} input
  * @param {RequestInit} init
  */
-function fetch(input: unknown, init: unknown = undefined) {
+function fetch(
+  input: RequestInfo,
+  init: RequestInit | undefined = undefined,
+): Promise<ResponseClass> {
   // There is an async dispatch later that causes a stack trace disconnect.
   // We reconnect it by assigning the result of that dispatch to `opPromise`,
   // awaiting `opPromise` in an inner function also named `fetch()` and
   // returning the result from that.
   let opPromise: Promise<unknown> | undefined = undefined;
   // 1.
-  const result = new Promise((resolve, reject) => {
+  const result = new Promise<ResponseClass>((resolve, reject) => {
     const prefix = "Failed to execute 'fetch'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     // 2.

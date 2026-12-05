@@ -1412,7 +1412,7 @@ function serveHttpOnConnection(
   return serveHttpOn(serverContext, connection.localAddr);
 }
 
-function serveHttpOn(context: CallbackContext, addr: unknown) {
+function serveHttpOn(context: CallbackContext, addr: Addr) {
   let ref = true;
   let currentPromise: Promise<unknown> | null = null;
 

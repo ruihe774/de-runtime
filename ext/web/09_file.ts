@@ -48,6 +48,7 @@ const {
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { brand } from "ext:deno_webidl/00_webidl.js";
 import {
+  type ReadableByteStreamController,
   ReadableStream,
   type WritableStream,
 } from "ext:deno_web/06_streams.js";
@@ -119,11 +120,6 @@ async function* toIterator(parts: BlobPartRef[]) {
 /** @typedef {BufferSource | Blob | string} BlobPart */
 type BlobPart = ArrayBuffer | ArrayBufferView | Blob | string;
 
-interface ByteStreamController {
-  close(): void;
-  enqueue(chunk: Uint8Array): void;
-  byobRequest: { respond(bytesWritten: number): void } | null;
-}
 interface CloneData {
   parts: { uuid: string; size: number }[];
   mimeType: string;
@@ -407,7 +403,7 @@ class Blob {
     const stream = new ReadableStream({
       type: "bytes",
       /** @param {ReadableByteStreamController} controller */
-      async pull(controller: ByteStreamController) {
+      async pull(controller: ReadableByteStreamController) {
         while (true) {
           const { value, done } =
             await AsyncGeneratorPrototypeNext(partIterator);

@@ -243,16 +243,16 @@ interface DirEntry {
   isSymlink: boolean;
 }
 
-function readDirSync(path: PathLike) {
+function readDirSync(path: PathLike): IteratorObject<DirEntry> {
   return ArrayPrototypeValues(
     op_fs_read_dir_sync(pathFromURL(path)) as DirEntry[],
   );
 }
 
-function readDir(path: PathLike) {
+function readDir(path: PathLike): AsyncIterable<DirEntry> {
   const pathString = pathFromURL(path);
   return {
-    [SymbolAsyncIterator]() {
+    [SymbolAsyncIterator as typeof Symbol.asyncIterator]() {
       let rid: number | undefined;
       let ridPromise: Promise<number> | undefined;
       let finished = false;
@@ -266,7 +266,7 @@ function readDir(path: PathLike) {
         return resolved;
       }
       return {
-        async next() {
+        async next(): Promise<IteratorResult<DirEntry>> {
           if (finished) {
             return { value: undefined, done: true };
           }
@@ -282,7 +282,9 @@ function readDir(path: PathLike) {
           pending = true;
           try {
             const currentRid = rid ?? (await getRid());
-            const value = await op_fs_read_dir_async_next(currentRid);
+            const value = (await op_fs_read_dir_async_next(
+              currentRid,
+            )) as DirEntry | null;
             if (value === null) {
               finished = true;
               core.close(currentRid);
@@ -293,7 +295,7 @@ function readDir(path: PathLike) {
             pending = false;
           }
         },
-        async return(value?: unknown) {
+        async return(value?: unknown): Promise<IteratorResult<DirEntry>> {
           if (finished) {
             return { value, done: true };
           }

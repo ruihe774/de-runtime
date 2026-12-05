@@ -106,9 +106,17 @@ type QueuingStrategy<T = unknown> = {
   highWaterMark?: number;
   size?: (chunk: T) => number;
 };
-type UnderlyingSource = {
-  start?: (controller: never) => unknown;
-  pull?: (controller: never) => unknown;
+// eslint-disable-next-line typescript/no-explicit-any -- default stays any, as in lib.dom
+type UnderlyingSource<R = any> = {
+  // Method syntax: bivariant parameters, so a source may declare the controller kind it uses.
+  start?(
+    controller:
+      ReadableStreamDefaultController<R> | ReadableByteStreamController,
+  ): unknown;
+  pull?(
+    controller:
+      ReadableStreamDefaultController<R> | ReadableByteStreamController,
+  ): unknown;
   cancel?: (reason?: unknown) => unknown;
   type?: "bytes";
   autoAllocateChunkSize?: number;
@@ -772,7 +780,7 @@ function createReadableStream<R>(
 ): ReadableStream<R> {
   assert(isNonNegativeNumber(highWaterMark));
   /** @type {ReadableStream} */
-  const stream: ReadableStream = new ReadableStream(_brand);
+  const stream: ReadableStream = new ReadableStream(_brand as never);
   initializeReadableStream(stream);
   const controller = new ReadableStreamDefaultController(_brand);
   setUpReadableStreamDefaultController(
@@ -806,7 +814,7 @@ function createWritableStream<W>(
   sizeAlgorithm: (chunk: W) => number,
 ): WritableStream<W> {
   assert(isNonNegativeNumber(highWaterMark));
-  const stream = new WritableStream(_brand);
+  const stream = new WritableStream(_brand as never);
   initializeWritableStream(stream);
   const controller = new WritableStreamDefaultController(_brand);
   setUpWritableStreamDefaultController(
@@ -931,7 +939,7 @@ function createReadableByteStream(
   pullAlgorithm: () => Promise<void> | undefined,
   cancelAlgorithm: (reason: unknown) => Promise<void>,
 ): ByteStream {
-  const stream = new ReadableStream(_brand);
+  const stream = new ReadableStream(_brand as never);
   initializeReadableStream(stream);
   const controller = new ReadableByteStreamController(_brand);
   setUpReadableByteStreamController(
@@ -1407,7 +1415,9 @@ function readableStreamForRid(
   onError?: (controller: ReadableByteStreamController, error: unknown) => void,
   onClose?: () => void,
 ): ReadableStream<Uint8Array> {
-  const stream = cfn ? cfn(_brand) : new ReadableStream(_brand);
+  const stream = cfn
+    ? cfn(_brand as never)
+    : new ReadableStream(_brand as never);
   const owner = {
     __proto__: null,
     active: autoClose,
@@ -1504,9 +1514,9 @@ const _isUnref: unique symbol = Symbol("isUnref") as never;
  */
 function readableStreamForRidUnrefable(
   rid: number,
-  constructor = ReadableStream,
+  constructor: new (...args: never[]) => ReadableStream = ReadableStream,
 ): ReadableStream<Uint8Array> {
-  const stream = new constructor(_brand);
+  const stream = new constructor(_brand as never);
   stream[promiseSymbol] = undefined;
   stream[_isUnref] = false;
   stream[_resourceBackingUnrefable] = { rid, autoClose: true };
@@ -1746,7 +1756,9 @@ function writableStreamForRid(
     onAbort?: (reason: unknown) => unknown;
   },
 ): WritableStream<Uint8Array> {
-  const stream = cfn ? cfn(_brand) : new WritableStream(_brand);
+  const stream = cfn
+    ? cfn(_brand as never)
+    : new WritableStream(_brand as never);
   const owner = {
     __proto__: null,
     active: autoClose,
@@ -6681,6 +6693,10 @@ class ReadableStream<R = any> {
    * @param {QueuingStrategy<R>=} strategy
    */
   constructor(
+    underlyingSource?: UnderlyingSource<R>,
+    strategy?: QueuingStrategy<R>,
+  );
+  constructor(
     rawUnderlyingSource: unknown = undefined,
     rawStrategy: unknown = undefined,
   ) {
@@ -6737,6 +6753,9 @@ class ReadableStream<R = any> {
     }
   }
 
+  static from<T = unknown>(
+    asyncIterable: Iterable<T> | AsyncIterable<T>,
+  ): ReadableStream<T>;
   static from(rawAsyncIterable: unknown) {
     const prefix = "Failed to execute 'ReadableStream.from'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -7829,6 +7848,11 @@ class TransformStream<I = any, O = any> {
    * @param {QueuingStrategy<O>} readableStrategy
    */
   constructor(
+    transformer?: Transformer<I, O>,
+    writableStrategy?: QueuingStrategy<I>,
+    readableStrategy?: QueuingStrategy<O>,
+  );
+  constructor(
     rawTransformer: unknown = undefined,
     rawWritableStrategy: unknown = undefined,
     rawReadableStrategy: unknown = undefined,
@@ -8067,6 +8091,10 @@ class WritableStream<W = any> {
    * @param {UnderlyingSink<W>=} underlyingSink
    * @param {QueuingStrategy<W>=} strategy
    */
+  constructor(
+    underlyingSink?: UnderlyingSink<W>,
+    strategy?: QueuingStrategy<W>,
+  );
   constructor(
     rawUnderlyingSink: unknown = undefined,
     rawStrategy: unknown = undefined,
@@ -8622,7 +8650,7 @@ function readableStreamTransferSteps(value: ReadableStream, port: MessagePort) {
       "DataCloneError",
     );
   }
-  const writable = new WritableStream(_brand);
+  const writable = new WritableStream(_brand as never);
   setUpCrossRealmTransformWritable(writable, port);
   const promise = readableStreamPipeTo(value, writable, false, false, false);
   setPromiseIsHandledToTrue(promise);
@@ -8635,7 +8663,7 @@ function readableStreamTransferSteps(value: ReadableStream, port: MessagePort) {
 function readableStreamTransferReceivingSteps(
   port: MessagePort,
 ): ReadableStream<unknown> {
-  const stream = new ReadableStream(_brand);
+  const stream = new ReadableStream(_brand as never);
   setUpCrossRealmTransformReadable(stream, port);
   return stream;
 }
@@ -8651,7 +8679,7 @@ function writableStreamTransferSteps(value: WritableStream, port: MessagePort) {
       "DataCloneError",
     );
   }
-  const readable = new ReadableStream(_brand);
+  const readable = new ReadableStream(_brand as never);
   setUpCrossRealmTransformReadable(readable, port);
   const promise = readableStreamPipeTo(readable, value, false, false, false);
   setPromiseIsHandledToTrue(promise);
@@ -8664,7 +8692,7 @@ function writableStreamTransferSteps(value: WritableStream, port: MessagePort) {
 function writableStreamTransferReceivingSteps(
   port: MessagePort,
 ): WritableStream<unknown> {
-  const stream = new WritableStream(_brand);
+  const stream = new WritableStream(_brand as never);
   setUpCrossRealmTransformWritable(stream, port);
   return stream;
 }
@@ -8704,10 +8732,10 @@ function transformStreamTransferReceivingSteps(
   portR: MessagePort,
   portW: MessagePort,
 ): TransformStream<unknown> {
-  const stream = new TransformStream(_brand);
-  stream[_readable] = new ReadableStream(_brand);
+  const stream = new TransformStream(_brand as never);
+  stream[_readable] = new ReadableStream(_brand as never);
   setUpCrossRealmTransformReadable(stream[_readable], portR);
-  stream[_writable] = new WritableStream(_brand);
+  stream[_writable] = new WritableStream(_brand as never);
   setUpCrossRealmTransformWritable(stream[_writable], portW);
   return stream;
 }

@@ -233,11 +233,16 @@ function workerClose() {
   op_worker_close();
 }
 
+function postMessage(message: unknown, transfer: object[]): void;
+function postMessage(
+  message: unknown,
+  options?: messagePort.StructuredSerializeOptions,
+): void;
 function postMessage(
   message: unknown,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted sequence or options bag, narrowed by webidl.type below
   transferOrOptions: any = undefined,
-) {
+): void {
   const prefix =
     "Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope'";
   webidl.requiredArguments(arguments.length, 1, prefix);
@@ -668,6 +673,194 @@ const userVisibleCore = ObjectFreeze(
 );
 ObjectAssign(internals, { core: userVisibleCore });
 const internalSymbol = Symbol("Deno.internal");
+interface PermissionOptionsObject {
+  env?: "inherit" | boolean | string[];
+  ffi?: "inherit" | boolean | Array<string | url.URL>;
+  import?: "inherit" | boolean | Array<string>;
+  net?: "inherit" | boolean | string[];
+  read?: "inherit" | boolean | Array<string | url.URL>;
+  run?: "inherit" | boolean | Array<string | url.URL>;
+  sys?: "inherit" | boolean | string[];
+  write?: "inherit" | boolean | Array<string | url.URL>;
+}
+
+type PermissionOptions = "inherit" | "none" | PermissionOptionsObject;
+
+interface TestSnapshotOptions<T = unknown> {
+  dir?: string;
+  path?: string;
+  name?: string;
+  msg?: string;
+  serializer?: (actual: T) => string;
+}
+
+interface TestContext {
+  name: string;
+  origin: string;
+  parent?: TestContext;
+  step(definition: TestStepDefinition): Promise<boolean>;
+  step(
+    name: string,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): Promise<boolean>;
+  step(fn: (t: TestContext) => void | Promise<void>): Promise<boolean>;
+  assertSnapshot<T>(actual: T, options?: TestSnapshotOptions<T>): Promise<void>;
+  assertSnapshot<T>(actual: T, message?: string): Promise<void>;
+}
+
+interface TestStepDefinition {
+  fn: (t: TestContext) => void | Promise<void>;
+  name: string;
+  ignore?: boolean;
+  sanitizeOps?: boolean;
+  sanitizeResources?: boolean;
+  sanitizeExit?: boolean;
+}
+
+interface TestDefinition {
+  fn: (t: TestContext) => void | Promise<void>;
+  name: string;
+  ignore?: boolean;
+  only?: boolean;
+  sanitizeOps?: boolean;
+  sanitizeResources?: boolean;
+  sanitizeExit?: boolean;
+  permissions?: PermissionOptions;
+  timeout?: number;
+  retry?: number;
+  repeats?: number;
+}
+
+interface DenoTest {
+  (t: TestDefinition): void;
+  (name: string, fn: (t: TestContext) => void | Promise<void>): void;
+  (fn: (t: TestContext) => void | Promise<void>): void;
+  (
+    name: string,
+    options: Omit<TestDefinition, "fn" | "name">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "name">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  each: TestEach;
+  ignore: TestIgnore;
+  only: TestOnly;
+  beforeAll(fn: () => void | Promise<void>): void;
+  beforeEach(fn: () => void | Promise<void>): void;
+  afterEach(fn: () => void | Promise<void>): void;
+  afterAll(fn: () => void | Promise<void>): void;
+  sanitizer(options: { ops?: boolean; resources?: boolean }): void;
+}
+
+interface TestEach {
+  <const T extends readonly unknown[]>(
+    cases: readonly T[],
+  ): {
+    (name: string, fn: (...args: [...T]) => void | Promise<void>): void;
+    (
+      name: string,
+      options: Omit<TestDefinition, "fn" | "name">,
+      fn: (...args: [...T]) => void | Promise<void>,
+    ): void;
+  };
+  <const T>(cases: readonly T[]): {
+    (
+      name: string,
+      fn: (value: T, t: TestContext) => void | Promise<void>,
+    ): void;
+    (
+      name: string,
+      options: Omit<TestDefinition, "fn" | "name">,
+      fn: (value: T, t: TestContext) => void | Promise<void>,
+    ): void;
+  };
+}
+
+interface TestIgnore {
+  (t: Omit<TestDefinition, "ignore">): void;
+  (name: string, fn: (t: TestContext) => void | Promise<void>): void;
+  (fn: (t: TestContext) => void | Promise<void>): void;
+  (
+    name: string,
+    options: Omit<TestDefinition, "fn" | "name" | "ignore">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "name" | "ignore">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "ignore">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  each: TestEach;
+}
+
+interface TestOnly {
+  (t: Omit<TestDefinition, "only">): void;
+  (name: string, fn: (t: TestContext) => void | Promise<void>): void;
+  (fn: (t: TestContext) => void | Promise<void>): void;
+  (
+    name: string,
+    options: Omit<TestDefinition, "fn" | "name" | "only">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "name" | "only">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "only">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  each: TestEach;
+}
+
+interface BenchContext {
+  name: string;
+  origin: string;
+  start(): void;
+  end(): void;
+}
+
+interface BenchDefinition {
+  fn: (b: BenchContext) => void | Promise<void>;
+  name: string;
+  ignore?: boolean;
+  group?: string;
+  baseline?: boolean;
+  only?: boolean;
+  n?: number;
+  warmup?: number;
+  sanitizeExit?: boolean;
+  permissions?: PermissionOptions;
+}
+
+interface DenoBench {
+  (b: BenchDefinition): void;
+  (name: string, fn: (b: BenchContext) => void | Promise<void>): void;
+  (fn: (b: BenchContext) => void | Promise<void>): void;
+  (
+    name: string,
+    options: Omit<BenchDefinition, "fn" | "name">,
+    fn: (b: BenchContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<BenchDefinition, "fn">,
+    fn: (b: BenchContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<BenchDefinition, "fn" | "name">,
+    fn: (b: BenchContext) => void | Promise<void>,
+  ): void;
+}
+
 // `Deno.test` and its sub-methods are no-ops outside of `deno test`, kept for
 // compatibility so they don't error under `deno run`. Mirrors the surface of
 // the real `Deno.test` defined in cli/js/40_test.js.
@@ -693,8 +886,8 @@ const finalDenoNs = ObjectDefineProperties(
     // Deno.test and Deno.bench are noops here, but kept for compatibility;
     // so that they don't cause errors when used outside of
     // `deno test`/`deno bench` contexts.
-    test: noopTest,
-    bench: (..._args: unknown[]): void => {},
+    test: noopTest as unknown as DenoTest,
+    bench: ((..._args: unknown[]): void => {}) as DenoBench,
   },
   getSafeOwnPropertyDescriptors(denoNs),
 );

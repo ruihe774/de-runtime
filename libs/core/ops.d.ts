@@ -16,6 +16,53 @@ export interface TextDecoderResource { readonly [cppgcBrand]: "TextDecoderResour
 export interface TlsKeyLookup { readonly [cppgcBrand]: "TlsKeyLookup" }
 export interface TlsKeysHolder { readonly [cppgcBrand]: "TlsKeysHolder" }
 
+export interface DOMMatrixInit {
+  a?: number | undefined;
+  b?: number | undefined;
+  c?: number | undefined;
+  d?: number | undefined;
+  e?: number | undefined;
+  f?: number | undefined;
+  m11?: number | undefined;
+  m12?: number | undefined;
+  m21?: number | undefined;
+  m22?: number | undefined;
+  m41?: number | undefined;
+  m42?: number | undefined;
+  m13?: number | undefined;
+  m14?: number | undefined;
+  m23?: number | undefined;
+  m24?: number | undefined;
+  m31?: number | undefined;
+  m32?: number | undefined;
+  m33?: number | undefined;
+  m34?: number | undefined;
+  m43?: number | undefined;
+  m44?: number | undefined;
+  is2D?: boolean | undefined;
+}
+
+export interface DOMPointInit {
+  x?: number | undefined;
+  y?: number | undefined;
+  z?: number | undefined;
+  w?: number | undefined;
+}
+
+export interface DOMQuadInit {
+  p1: DOMPointInit;
+  p2: DOMPointInit;
+  p3: DOMPointInit;
+  p4: DOMPointInit;
+}
+
+export interface DOMRectInit {
+  x?: number | undefined;
+  y?: number | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+}
+
 export declare function op_abort_wasm_streaming(rid: number, error: unknown): void;
 export declare function op_add(a: number, b: number): number;
 export declare function op_add_async(a: number, b: number): Promise<number>;
@@ -1060,7 +1107,7 @@ export declare class CryptoKey {
 
 export declare class DOMMatrix extends DOMMatrixReadOnly {
   constructor(value: unknown, arg1: boolean);
-  static fromMatrix(init: unknown): DOMMatrix;
+  static fromMatrix(init: DOMMatrixInit): DOMMatrix;
   static fromFloat32Array(seq: Float32Array): DOMMatrix;
   static fromFloat64Array(seq: Float64Array): DOMMatrix;
   get a(): number;
@@ -1129,7 +1176,7 @@ export declare class DOMMatrix extends DOMMatrixReadOnly {
 
 export declare class DOMMatrixReadOnly {
   constructor(value: unknown);
-  static fromMatrix(init: unknown): DOMMatrixReadOnly;
+  static fromMatrix(init: DOMMatrixInit): DOMMatrixReadOnly;
   static fromFloat32Array(seq: Float32Array): DOMMatrixReadOnly;
   static fromFloat64Array(seq: Float64Array): DOMMatrixReadOnly;
   get a(): number;
@@ -1184,7 +1231,7 @@ export declare class DOMMatrixReadOnly {
 
 export declare class DOMPoint extends DOMPointReadOnly {
   constructor(x?: number, y?: number, z?: number, w?: number);
-  static fromPoint(init: unknown): DOMPoint;
+  static fromPoint(init: DOMPointInit): DOMPoint;
   get w(): number;
   set w(value: number);
   get x(): number;
@@ -1197,19 +1244,19 @@ export declare class DOMPoint extends DOMPointReadOnly {
 
 export declare class DOMPointReadOnly {
   constructor(x?: number, y?: number, z?: number, w?: number);
-  static fromPoint(init: unknown): DOMPointReadOnly;
+  static fromPoint(init: DOMPointInit): DOMPointReadOnly;
   get w(): number;
   get x(): number;
   get y(): number;
   get z(): number;
   toJSON(): object;
-  matrixTransform(value: unknown): DOMPoint;
+  matrixTransform(value: DOMMatrixInit): DOMPoint;
 }
 
 export declare class DOMQuad {
-  constructor(p1: unknown, p2: unknown, p3: unknown, p4: unknown);
-  static fromRect(rect: unknown): DOMQuad;
-  static fromQuad(quad: unknown): DOMQuad;
+  constructor(p1: DOMPointInit, p2: DOMPointInit, p3: DOMPointInit, p4: DOMPointInit);
+  static fromRect(rect: DOMRectInit): DOMQuad;
+  static fromQuad(quad: DOMQuadInit): DOMQuad;
   get p1(): object;
   get p2(): object;
   get p3(): object;
@@ -1220,7 +1267,7 @@ export declare class DOMQuad {
 
 export declare class DOMRect extends DOMRectReadOnly {
   constructor(x?: number, y?: number, width?: number, height?: number);
-  static fromRect(init: unknown): DOMRect;
+  static fromRect(init: DOMRectInit): DOMRect;
   get height(): number;
   set height(value: number);
   get width(): number;
@@ -1233,7 +1280,7 @@ export declare class DOMRect extends DOMRectReadOnly {
 
 export declare class DOMRectReadOnly {
   constructor(x?: number, y?: number, width?: number, height?: number);
-  static fromRect(init: unknown): DOMRectReadOnly;
+  static fromRect(init: DOMRectInit): DOMRectReadOnly;
   get bottom(): number;
   get height(): number;
   get left(): number;

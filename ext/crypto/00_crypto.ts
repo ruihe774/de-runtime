@@ -15,12 +15,13 @@
 
 import { core, primordials } from "ext:core/mod.js";
 import {
-  Crypto,
-  CryptoKey,
+  Crypto as RawCrypto,
+  CryptoKey as RawCryptoKey,
   op_crypto_is_seeded,
   op_crypto_random_uuid_batch,
-  SubtleCrypto,
+  SubtleCrypto as RawSubtleCrypto,
 } from "ext:core/ops";
+import type { BufferSource } from "ext:deno_web/00_infra.js";
 const {
   FunctionPrototypeCall,
   ObjectAssign,
@@ -68,7 +69,7 @@ function applyWebIdlInterfaceShape(interface_: object) {
 // `extractable`, `usages` and `algorithm` getters and the underlying state
 // all live in Rust (`ext/crypto/crypto_key.rs`). The JS shim only attaches
 // the `Deno.privateCustomInspect` symbol to the prototype.
-const CryptoKeyPrototype = CryptoKey.prototype;
+const CryptoKeyPrototype = RawCryptoKey.prototype;
 ObjectDefineProperty(
   CryptoKeyPrototype,
   SymbolFor("Deno.privateCustomInspect"),
@@ -89,8 +90,8 @@ ObjectDefineProperty(
     writable: true,
   },
 );
-webidl.configureInterface(CryptoKey);
-applyWebIdlInterfaceShape(CryptoKey);
+webidl.configureInterface(RawCryptoKey);
+applyWebIdlInterfaceShape(RawCryptoKey);
 
 // Structured-clone resurrection. The host-object brand stamped onto every
 // CryptoKey by `make_crypto_key` (`ext/crypto/make_key.rs`) returns a
@@ -99,7 +100,7 @@ applyWebIdlInterfaceShape(CryptoKey);
 // (`ext/crypto/node_interop.rs::from_clone_data`) parses the snapshot back
 // into a freshly-minted cppgc instance.
 core.registerCloneableResource("CryptoKey", (data: unknown) =>
-  CryptoKey.fromCloneData(data),
+  RawCryptoKey.fromCloneData(data),
 );
 
 // `SubtleCrypto.prototype.deriveBits` is a cppgc method declared with three
@@ -114,7 +115,7 @@ core.registerCloneableResource("CryptoKey", (data: unknown) =>
 // so wrap the cppgc method in a small forwarder whose declared params
 // give it `length === 2` (the `length` default doesn't count) and
 // explicitly pass all three args through.
-const SubtleCryptoPrototype = SubtleCrypto.prototype;
+const SubtleCryptoPrototype = RawSubtleCrypto.prototype;
 const cppgcDeriveBits = SubtleCryptoPrototype.deriveBits;
 const deriveBitsForwarder = {
   async deriveBits(
@@ -223,8 +224,8 @@ ObjectAssign(SubtleCryptoPrototype, {
   },
 });
 
-webidl.configureInterface(SubtleCrypto);
-applyWebIdlInterfaceShape(SubtleCrypto);
+webidl.configureInterface(RawSubtleCrypto);
+applyWebIdlInterfaceShape(RawSubtleCrypto);
 
 // The `SubtleCrypto` singleton (reachable as `globalThis.crypto.subtle`) is
 // minted lazily: `SubtleCrypto.create()` (a static method on the cppgc
@@ -239,13 +240,13 @@ interface WebIdlBranded {
   [webidl.brand]: typeof webidl.brand;
 }
 
-let subtleSingleton: SubtleCrypto | undefined;
+let subtleSingleton: RawSubtleCrypto | undefined;
 function getSubtleSingleton() {
   if (subtleSingleton === undefined) {
-    Crypto.registerSymbols(webidl.brand, kKeyObject);
-    const subtle = SubtleCrypto.create();
+    RawCrypto.registerSymbols(webidl.brand, kKeyObject);
+    const subtle = RawSubtleCrypto.create();
     subtleSingleton = subtle;
-    (subtle as SubtleCrypto & WebIdlBranded)[webidl.brand] = webidl.brand;
+    (subtle as RawSubtleCrypto & WebIdlBranded)[webidl.brand] = webidl.brand;
   }
   return subtleSingleton;
 }
@@ -254,7 +255,7 @@ function getSubtleSingleton() {
 // and the `subtle` getter are implemented natively in `crypto.rs`. The normal
 // `randomUUID` path batches complete UUID strings so calls after a refill stay
 // in JS; seeded runtimes use the native method to preserve exact RNG call order.
-const CryptoPrototype = Crypto.prototype;
+const CryptoPrototype = RawCrypto.prototype;
 const cppgcRandomUUID = CryptoPrototype.randomUUID;
 
 const UUID_STRING_BYTES = 36;
@@ -297,29 +298,29 @@ ObjectDefineProperty(CryptoPrototype, SymbolFor("Deno.privateCustomInspect"), {
   configurable: true,
   writable: true,
 });
-webidl.configureInterface(Crypto);
-applyWebIdlInterfaceShape(Crypto);
+webidl.configureInterface(RawCrypto);
+applyWebIdlInterfaceShape(RawCrypto);
 
-let cryptoSingleton: Crypto | undefined;
+let cryptoSingleton: RawCrypto | undefined;
 let usesSeededRng = false;
 function getCryptoSingleton() {
   if (cryptoSingleton === undefined) {
-    const crypto = Crypto.create(getSubtleSingleton());
+    const crypto = RawCrypto.create(getSubtleSingleton());
     cryptoSingleton = crypto;
     usesSeededRng = op_crypto_is_seeded();
     // Stamp the WebIDL brand so `Reflect.getPrototypeOf(crypto)` and
     // the IDL `Crypto interface: operation randomUUID()` invariants
     // resolve through the same brand-check path as `SubtleCrypto`.
-    (crypto as Crypto & WebIdlBranded)[webidl.brand] = webidl.brand;
+    (crypto as RawCrypto & WebIdlBranded)[webidl.brand] = webidl.brand;
   }
-  return cryptoSingleton;
+  return cryptoSingleton as unknown as Crypto;
 }
 
 // Bridge functions for Node.js KeyObject interop -- thin trampolines onto
 // the cppgc static methods declared on the `CryptoKey` class in
 // `ext/crypto/crypto_key.rs` (which delegate to `node_interop.rs`).
 function cryptoKeyExportNodeKeyMaterial(cryptoKey: unknown) {
-  return CryptoKey.exportNodeMaterial(cryptoKey);
+  return RawCryptoKey.exportNodeMaterial(cryptoKey);
 }
 
 function importCryptoKeySync(
@@ -329,8 +330,319 @@ function importCryptoKeySync(
   extractable: boolean,
   usages: Iterable<string>,
 ) {
-  return CryptoKey.importSync(format, keyData, algorithm, extractable, usages);
+  return RawCryptoKey.importSync(
+    format,
+    keyData,
+    algorithm,
+    extractable,
+    usages,
+  );
 }
+
+// The public types. The Rust classes (`ext:core/ops`) are typed from their op2 signatures, where the
+// WebIDL dictionaries and enums are `unknown`; the globals are exported with these declarations instead
+// (same objects, a cast), shaped as in lib.dom.
+interface Algorithm {
+  name: string;
+}
+interface KeyAlgorithm {
+  name: string;
+}
+type AlgorithmIdentifier = string | Algorithm;
+type HashAlgorithmIdentifier = AlgorithmIdentifier;
+type KeyType = "private" | "public" | "secret";
+type KeyUsage =
+  | "decrypt"
+  | "deriveBits"
+  | "deriveKey"
+  | "encrypt"
+  | "sign"
+  | "unwrapKey"
+  | "verify"
+  | "wrapKey";
+type KeyFormat = "jwk" | "pkcs8" | "raw" | "spki";
+type NamedCurve = string;
+type BigInteger = Uint8Array;
+
+interface RsaOtherPrimesInfo {
+  d?: string;
+  r?: string;
+  t?: string;
+}
+interface JsonWebKey {
+  alg?: string;
+  crv?: string;
+  d?: string;
+  dp?: string;
+  dq?: string;
+  e?: string;
+  ext?: boolean;
+  k?: string;
+  key_ops?: string[];
+  kty?: string;
+  n?: string;
+  oth?: RsaOtherPrimesInfo[];
+  p?: string;
+  q?: string;
+  qi?: string;
+  use?: string;
+  x?: string;
+  y?: string;
+}
+
+interface AesCbcParams extends Algorithm {
+  iv: BufferSource;
+}
+interface AesGcmParams extends Algorithm {
+  iv: BufferSource;
+  additionalData?: BufferSource;
+  tagLength?: number;
+}
+interface AesCtrParams extends Algorithm {
+  counter: BufferSource;
+  length: number;
+}
+interface AesKeyGenParams extends Algorithm {
+  length: number;
+}
+interface AesDerivedKeyParams extends Algorithm {
+  length: number;
+}
+interface HmacKeyGenParams extends Algorithm {
+  hash: HashAlgorithmIdentifier;
+  length?: number;
+}
+interface HmacImportParams extends Algorithm {
+  hash: HashAlgorithmIdentifier;
+  length?: number;
+}
+interface EcKeyGenParams extends Algorithm {
+  namedCurve: NamedCurve;
+}
+interface EcKeyImportParams extends Algorithm {
+  namedCurve: NamedCurve;
+}
+interface EcdsaParams extends Algorithm {
+  hash: HashAlgorithmIdentifier;
+}
+interface RsaKeyGenParams extends Algorithm {
+  modulusLength: number;
+  publicExponent: BigInteger;
+}
+interface RsaHashedKeyGenParams extends RsaKeyGenParams {
+  hash: HashAlgorithmIdentifier;
+}
+interface RsaHashedImportParams extends Algorithm {
+  hash: HashAlgorithmIdentifier;
+}
+interface RsaPssParams extends Algorithm {
+  saltLength: number;
+}
+interface RsaOaepParams extends Algorithm {
+  label?: BufferSource;
+}
+interface HkdfParams extends Algorithm {
+  hash: HashAlgorithmIdentifier;
+  info: BufferSource;
+  salt: BufferSource;
+}
+interface Pbkdf2Params extends Algorithm {
+  hash: HashAlgorithmIdentifier;
+  iterations: number;
+  salt: BufferSource;
+}
+interface EcdhKeyDeriveParams extends Algorithm {
+  public: CryptoKey;
+}
+
+/** A cryptographic key, made by a {@linkcode SubtleCrypto} method. */
+// eslint-disable-next-line no-redeclare -- the interface of the value of the same name, as in lib.dom
+interface CryptoKey {
+  readonly algorithm: KeyAlgorithm;
+  readonly extractable: boolean;
+  readonly type: KeyType;
+  readonly usages: KeyUsage[];
+}
+/** A key pair of an asymmetric algorithm. */
+interface CryptoKeyPair {
+  privateKey: CryptoKey;
+  publicKey: CryptoKey;
+}
+
+type SubtleOperation =
+  | "encrypt"
+  | "decrypt"
+  | "sign"
+  | "verify"
+  | "digest"
+  | "generateKey"
+  | "deriveKey"
+  | "deriveBits"
+  | "importKey"
+  | "exportKey"
+  | "wrapKey"
+  | "unwrapKey"
+  | "encapsulateKey"
+  | "encapsulateBits"
+  | "decapsulateKey"
+  | "decapsulateBits"
+  | "getPublicKey";
+
+// eslint-disable-next-line no-redeclare -- the interface of the value of the same name, as in lib.dom
+interface SubtleCrypto {
+  generateKey(
+    algorithm: RsaHashedKeyGenParams | EcKeyGenParams,
+    extractable: boolean,
+    keyUsages: KeyUsage[],
+  ): Promise<CryptoKeyPair>;
+  generateKey(
+    algorithm: AesKeyGenParams | HmacKeyGenParams,
+    extractable: boolean,
+    keyUsages: KeyUsage[],
+  ): Promise<CryptoKey>;
+  generateKey(
+    algorithm: AlgorithmIdentifier,
+    extractable: boolean,
+    keyUsages: KeyUsage[],
+  ): Promise<CryptoKeyPair | CryptoKey>;
+  importKey(
+    format: "jwk",
+    keyData: JsonWebKey,
+    algorithm:
+      | AlgorithmIdentifier
+      | HmacImportParams
+      | RsaHashedImportParams
+      | EcKeyImportParams,
+    extractable: boolean,
+    keyUsages: KeyUsage[],
+  ): Promise<CryptoKey>;
+  importKey(
+    format: Exclude<KeyFormat, "jwk">,
+    keyData: BufferSource,
+    algorithm:
+      | AlgorithmIdentifier
+      | HmacImportParams
+      | RsaHashedImportParams
+      | EcKeyImportParams,
+    extractable: boolean,
+    keyUsages: KeyUsage[],
+  ): Promise<CryptoKey>;
+  exportKey(format: "jwk", key: CryptoKey): Promise<JsonWebKey>;
+  exportKey(
+    format: Exclude<KeyFormat, "jwk">,
+    key: CryptoKey,
+  ): Promise<ArrayBuffer>;
+  exportKey(
+    format: KeyFormat,
+    key: CryptoKey,
+  ): Promise<ArrayBuffer | JsonWebKey>;
+  digest(
+    algorithm: AlgorithmIdentifier,
+    data: BufferSource,
+  ): Promise<ArrayBuffer>;
+  encrypt(
+    algorithm:
+      | AlgorithmIdentifier
+      | RsaOaepParams
+      | AesCbcParams
+      | AesGcmParams
+      | AesCtrParams,
+    key: CryptoKey,
+    data: BufferSource,
+  ): Promise<ArrayBuffer>;
+  decrypt(
+    algorithm:
+      | AlgorithmIdentifier
+      | RsaOaepParams
+      | AesCbcParams
+      | AesGcmParams
+      | AesCtrParams,
+    key: CryptoKey,
+    data: BufferSource,
+  ): Promise<ArrayBuffer>;
+  sign(
+    algorithm: AlgorithmIdentifier | RsaPssParams | EcdsaParams,
+    key: CryptoKey,
+    data: BufferSource,
+  ): Promise<ArrayBuffer>;
+  verify(
+    algorithm: AlgorithmIdentifier | RsaPssParams | EcdsaParams,
+    key: CryptoKey,
+    signature: BufferSource,
+    data: BufferSource,
+  ): Promise<boolean>;
+  deriveBits(
+    algorithm:
+      AlgorithmIdentifier | HkdfParams | Pbkdf2Params | EcdhKeyDeriveParams,
+    baseKey: CryptoKey,
+    length?: number | null,
+  ): Promise<ArrayBuffer>;
+  deriveKey(
+    algorithm:
+      AlgorithmIdentifier | HkdfParams | Pbkdf2Params | EcdhKeyDeriveParams,
+    baseKey: CryptoKey,
+    derivedKeyType:
+      | AlgorithmIdentifier
+      | AesDerivedKeyParams
+      | HmacImportParams
+      | HkdfParams
+      | Pbkdf2Params,
+    extractable: boolean,
+    keyUsages: KeyUsage[],
+  ): Promise<CryptoKey>;
+  wrapKey(
+    format: KeyFormat,
+    key: CryptoKey,
+    wrappingKey: CryptoKey,
+    wrapAlgorithm:
+      | AlgorithmIdentifier
+      | RsaOaepParams
+      | AesCbcParams
+      | AesCtrParams
+      | AesGcmParams,
+  ): Promise<ArrayBuffer>;
+  unwrapKey(
+    format: KeyFormat,
+    wrappedKey: BufferSource,
+    unwrappingKey: CryptoKey,
+    unwrapAlgorithm:
+      | AlgorithmIdentifier
+      | RsaOaepParams
+      | AesCbcParams
+      | AesCtrParams
+      | AesGcmParams,
+    unwrappedKeyAlgorithm:
+      | AlgorithmIdentifier
+      | HmacImportParams
+      | RsaHashedImportParams
+      | EcKeyImportParams,
+    extractable: boolean,
+    keyUsages: KeyUsage[],
+  ): Promise<CryptoKey>;
+}
+// eslint-disable-next-line no-redeclare -- the interface of the value of the same name, as in lib.dom
+interface Crypto {
+  readonly subtle: SubtleCrypto;
+  getRandomValues<T extends ArrayBufferView>(array: T): T;
+  randomUUID(): `${string}-${string}-${string}-${string}-${string}`;
+}
+const Crypto = RawCrypto as unknown as {
+  readonly prototype: Crypto;
+  new (): never;
+};
+const CryptoKey = RawCryptoKey as unknown as {
+  readonly prototype: CryptoKey;
+  new (): never;
+};
+const SubtleCrypto = RawSubtleCrypto as unknown as {
+  readonly prototype: SubtleCrypto;
+  new (): never;
+  supports(
+    operation: SubtleOperation,
+    algorithm: AlgorithmIdentifier,
+    lengthOrHash?: number | AlgorithmIdentifier | null,
+  ): boolean;
+};
 
 export {
   Crypto,

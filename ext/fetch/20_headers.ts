@@ -69,6 +69,10 @@ const _customInspect: typeof customInspectSym = SymbolFor(
   "Deno.privateCustomInspect",
 ) as unknown as typeof customInspectSym;
 
+/** What `new Headers(init)` and the `headers` option of `fetch` take. */
+type HeadersInit =
+  Headers | Iterable<readonly [string, string]> | Record<string, string>;
+
 type Header = [string, string];
 type HeaderList = Header[];
 type HeadersGuard =
@@ -462,22 +466,22 @@ class Headers {
   }
 
   /** @param {HeadersInit} [init] */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the init argument is converted by webidl.converters.HeadersInit (typed any)
-  constructor(init: any = undefined) {
-    if (init === _brand) {
+  constructor(init: HeadersInit | undefined = undefined) {
+    if ((init as unknown) === _brand) {
       (this as Record<symbol, unknown>)[webidl.brand] = _brand;
       return;
     }
 
     const prefix = "Failed to construct 'Headers'";
+    let converted: string[][] | Record<string, string> | undefined;
     if (init !== undefined) {
-      init = webidl.converters["HeadersInit"](init, prefix, "Argument 1");
+      converted = webidl.converters["HeadersInit"](init, prefix, "Argument 1");
     }
 
     (this as Record<symbol, unknown>)[webidl.brand] = _brand;
     this[_guard] = "none";
-    if (init !== undefined) {
-      fillHeaders(this, init);
+    if (converted !== undefined) {
+      fillHeaders(this, converted);
     }
   }
 
@@ -752,7 +756,7 @@ webidl.converters["Headers"] = webidl.createInterfaceConverter(
  * @returns {Headers}
  */
 function headersFromHeaderList(list: HeaderList, guard: HeadersGuard): Headers {
-  const headers = new Headers(_brand);
+  const headers = new Headers(_brand as never);
   headers[_headerList] = list;
   headers[_lowerNames] = null;
   headers[_guard] = guard;
@@ -764,7 +768,7 @@ function headersFromHeaderListLazy(
   guard: HeadersGuard,
   getHeader: (name: string) => string | null,
 ): Headers {
-  const headers = new Headers(_brand);
+  const headers = new Headers(_brand as never);
   headers[_headerList] = null;
   headers[_lowerNames] = null;
   headers[_headerListGetter] = headerList;
@@ -778,7 +782,7 @@ function headersFromHeaderListLazyTarget(
   target: HeaderTarget,
   guard: HeadersGuard,
 ): Headers {
-  const headers = new Headers(_brand);
+  const headers = new Headers(_brand as never);
   headers[_headerList] = null;
   headers[_lowerNames] = null;
   headers[_headerListGetter] = null;
@@ -834,7 +838,7 @@ function headersEntries(headers: Headers): Header[] {
   return headers[_iterableHeaders];
 }
 
-export type { HeadersGuard };
+export type { HeadersGuard, HeadersInit };
 export {
   ensureLowerNames,
   fillHeaderList,

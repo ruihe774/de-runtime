@@ -34,7 +34,13 @@ const {
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { Deferred, writableStreamClose } from "ext:deno_web/06_streams.js";
-import type { ReadableStreamDefaultController } from "ext:deno_web/06_streams.js";
+import type {
+  ReadableStream as ReadableStreamClass,
+  ReadableStreamDefaultController,
+  WritableStream as WritableStreamClass,
+} from "ext:deno_web/06_streams.js";
+import type { HeadersInit } from "ext:deno_fetch/20_headers.js";
+import type { URL as URLClass } from "ext:deno_web/00_url.js";
 import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 import { add, remove } from "ext:deno_web/03_abort_signal.js";
@@ -44,14 +50,32 @@ import {
   headersFromHeaderList,
 } from "ext:deno_fetch/20_headers.js";
 
-/** The converted `WebSocketStreamOptions` dictionary. */
+/** The options `new WebSocketStream(url, options)` takes. */
 interface WebSocketStreamOptions {
+  /** The sub-protocols to offer. */
+  protocols?: string[];
+  signal?: AbortSignal;
+  headers?: HeadersInit;
+}
+
+/** What `WebSocketStream.opened` resolves with once the connection is up. */
+interface WebSocketOpenInfo {
+  readable: ReadableStreamClass<string | Uint8Array>;
+  writable: WritableStreamClass<string | ArrayBuffer | ArrayBufferView>;
+  /** The extensions the server selected. */
+  extensions: string;
+  /** The sub-protocol the server selected. */
+  protocol: string;
+}
+
+/** The converted `WebSocketStreamOptions` dictionary. */
+interface ConvertedWebSocketStreamOptions {
   protocols: string[];
   signal?: AbortSignal;
   headers?: [string, string][] | Record<string, string>;
 }
 
-/** The converted `WebSocketCloseInfo` dictionary. */
+/** What `WebSocketStream.close` and `new WebSocketError` take, and what `WebSocketStream.closed` resolves with. */
 interface WebSocketCloseInfo {
   closeCode?: number | null | undefined;
   reason?: string | undefined;
@@ -138,12 +162,19 @@ class WebSocketStream {
     return this[_url];
   }
 
-  constructor(url: string, rawOptions?: unknown) {
+  constructor(
+    urlInput: string | URLClass,
+    rawOptions?: WebSocketStreamOptions,
+  ) {
     this[webidl.brand] = webidl.brand;
     const prefix = "Failed to construct 'WebSocketStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    url = webidl.converters.USVString(url, prefix, "Argument 1");
-    const options: WebSocketStreamOptions =
+    const url: string = webidl.converters.USVString(
+      urlInput,
+      prefix,
+      "Argument 1",
+    );
+    const options: ConvertedWebSocketStreamOptions =
       webidl.converters.WebSocketStreamOptions(
         rawOptions,
         prefix,
@@ -248,7 +279,9 @@ class WebSocketStream {
           } else {
             this[_rid] = create.rid;
 
-            const writable = new WritableStream({
+            const writable = new WritableStream<
+              string | ArrayBuffer | ArrayBufferView
+            >({
               write: async (chunk: unknown) => {
                 if (typeof chunk === "string") {
                   await op_ws_send_text_async(this[_rid], chunk);
@@ -446,21 +479,21 @@ class WebSocketStream {
     }
   }
 
-  [_opened] = new Deferred();
+  [_opened] = new Deferred<WebSocketOpenInfo>();
   get opened() {
     webidl.assertBranded(this, WebSocketStreamPrototype);
     return this[_opened].promise;
   }
 
   [_earlyClose] = false;
-  [_closed] = new Deferred();
+  [_closed] = new Deferred<WebSocketCloseInfo>();
   [_closeSent] = new Deferred<number>();
   get closed() {
     webidl.assertBranded(this, WebSocketStreamPrototype);
     return this[_closed].promise;
   }
 
-  close(rawCloseInfo?: unknown) {
+  close(rawCloseInfo?: WebSocketCloseInfo) {
     webidl.assertBranded(this, WebSocketStreamPrototype);
     const closeInfo: WebSocketCloseInfo = webidl.converters.WebSocketCloseInfo(
       rawCloseInfo,
@@ -543,7 +576,10 @@ class WebSocketError extends DOMException {
   #closeCode;
   #reason;
 
-  constructor(message = "", rawInit: unknown = undefined) {
+  constructor(
+    message = "",
+    rawInit: WebSocketCloseInfo | undefined = undefined,
+  ) {
     super(message, "WebSocketError");
     this[webidl.brand] = webidl.brand;
 

@@ -107,7 +107,7 @@ interface LockOptions {
     removeEventListener(type: "abort", listener: () => void): void;
   };
 }
-type LockGrantedCallback = (lock: Lock | null) => unknown;
+type LockGrantedCallback<T = unknown> = (lock: Lock | null) => T;
 
 interface QueryLock {
   name: string;
@@ -122,11 +122,20 @@ class LockManager {
     webidl.illegalConstructor();
   }
 
+  request<T>(
+    name: string,
+    callback: LockGrantedCallback<T>,
+  ): Promise<Awaited<T>>;
+  request<T>(
+    name: string,
+    options: LockOptions,
+    callback: LockGrantedCallback<T>,
+  ): Promise<Awaited<T>>;
   async request(
     name: string,
     optionsOrCallback: LockOptions | LockGrantedCallback,
     callback: LockGrantedCallback | undefined = undefined,
-  ) {
+  ): Promise<unknown> {
     webidl.assertBranded(this, LockManagerPrototype);
 
     const prefix = "Failed to execute 'request'";

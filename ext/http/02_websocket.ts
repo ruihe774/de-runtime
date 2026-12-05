@@ -26,6 +26,8 @@ import {
 import { setEventTargetData } from "ext:deno_web/02_event.js";
 
 import * as webSocketMod from "ext:deno_websocket/01_websocket.js";
+import type { WebSocket } from "ext:deno_websocket/01_websocket.js";
+import type { Response } from "ext:deno_fetch/23_response.js";
 
 const _ws: unique symbol = Symbol("[[associated_ws]]") as never;
 
@@ -40,7 +42,7 @@ interface UpgradeWebSocketOptions {
 function upgradeWebSocket(
   request: Parameters<typeof toInnerRequest>[0],
   options: UpgradeWebSocketOptions = EMPTY_OPTIONS,
-) {
+): { response: Response; socket: WebSocket } {
   // The server (00_serve.ts) installs these on the inner request it creates.
   const inner = toInnerRequest(request) as ReturnType<typeof toInnerRequest> & {
     _wantsUpgrade?: (upgradeType: string) => Promise<number>;

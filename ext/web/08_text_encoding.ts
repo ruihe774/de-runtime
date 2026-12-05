@@ -413,13 +413,16 @@ class TextDecoderStream {
       "Argument 2",
     );
     this.#decoder = new TextDecoder(label, converted);
-    this.#transform = new TransformStream({
+    this.#transform = new TransformStream<BufferSource, string>({
       // The transform and flush functions need access to TextDecoderStream's
       // `this`, so they are defined as functions rather than methods.
       // Synchronous transform: the TransformStream fast path resolves the write
       // without a per-chunk promise or microtask hop when transform() returns
       // undefined. Throws propagate to the stream via transformAlgorithm.
-      transform: (chunk: unknown, controller: StreamController<string>) => {
+      transform: (
+        chunk: BufferSource,
+        controller: StreamController<string>,
+      ) => {
         const buffer = webidl.converters.BufferSource(chunk, prefix, "chunk", {
           allowShared: true,
         }) as Uint8Array;

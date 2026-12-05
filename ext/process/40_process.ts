@@ -129,10 +129,59 @@ interface SpawnSyncOutput {
   stderr: Uint8Array | null;
 }
 
+type Signal =
+  | "SIGABRT"
+  | "SIGALRM"
+  | "SIGBREAK"
+  | "SIGBUS"
+  | "SIGCHLD"
+  | "SIGCONT"
+  | "SIGEMT"
+  | "SIGFPE"
+  | "SIGHUP"
+  | "SIGILL"
+  | "SIGINFO"
+  | "SIGINT"
+  | "SIGIO"
+  | "SIGPOLL"
+  | "SIGUNUSED"
+  | "SIGKILL"
+  | "SIGPIPE"
+  | "SIGPROF"
+  | "SIGPWR"
+  | "SIGQUIT"
+  | "SIGSEGV"
+  | "SIGSTKFLT"
+  | "SIGSTOP"
+  | "SIGSYS"
+  | "SIGTERM"
+  | "SIGTRAP"
+  | "SIGTSTP"
+  | "SIGTTIN"
+  | "SIGTTOU"
+  | "SIGURG"
+  | "SIGUSR1"
+  | "SIGUSR2"
+  | "SIGVTALRM"
+  | "SIGWINCH"
+  | "SIGXCPU"
+  | "SIGXFSZ";
+
 interface ChildStatus {
   success: boolean;
   code: number;
-  signal: string | null;
+  signal: Signal | null;
+}
+
+interface CommandStatus {
+  success: boolean;
+  code: number;
+  signal: Signal | null;
+}
+
+interface CommandOutput extends CommandStatus {
+  readonly stdout: Uint8Array<ArrayBuffer>;
+  readonly stderr: Uint8Array<ArrayBuffer>;
 }
 
 function opKill(pid: number, signo: string, apiName: string) {
@@ -526,8 +575,8 @@ class ChildProcess {
 
 class ReadableStreamWithCollectors extends ReadableStream {
   constructor(
-    underlyingSource: unknown = undefined,
-    strategy: unknown = undefined,
+    underlyingSource?: ConstructorParameters<typeof ReadableStream>[0],
+    strategy?: ConstructorParameters<typeof ReadableStream>[1],
   ) {
     super(underlyingSource, strategy);
   }
@@ -568,7 +617,7 @@ function spawnInner(
     stderr = "piped",
     windowsRawArguments = false,
   }: SpawnOptions = EMPTY_OPTIONS,
-) {
+): Promise<CommandOutput> {
   if (stdin === "piped") {
     throw new TypeError(
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
@@ -644,7 +693,7 @@ function spawnInner(
         },
       };
     },
-  );
+  ) as Promise<CommandOutput>;
 }
 
 function spawnSyncInner(
@@ -664,7 +713,7 @@ function spawnSyncInner(
     [kTimeoutOption]: timeout,
     [kKillSignalOption]: killSignal,
   }: SpawnOptions = EMPTY_OPTIONS,
-) {
+): CommandOutput {
   if (stdin === "piped") {
     throw new TypeError(
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
@@ -710,7 +759,7 @@ function spawnSyncInner(
       return result.stderr;
     },
   };
-  return output;
+  return output as CommandOutput;
 }
 
 class Command {
@@ -722,7 +771,7 @@ class Command {
     this.#options = options;
   }
 
-  output() {
+  output(): Promise<CommandOutput> {
     if (this.#options?.stdin === "piped") {
       throw new TypeError(
         "Piped stdin is not supported for this function, use 'Deno.Command.spawn()' instead",
@@ -731,7 +780,7 @@ class Command {
     return spawnInner(this.#command, this.#options);
   }
 
-  outputSync() {
+  outputSync(): CommandOutput {
     if (this.#options?.stdin === "piped") {
       throw new TypeError(
         "Piped stdin is not supported for this function, use 'Deno.Command.spawn()' instead",
@@ -773,7 +822,7 @@ function spawnAndWait(
   command: string | URL,
   argsOrOptions?: string[] | SpawnOptions,
   maybeOptions?: SpawnOptions,
-) {
+): Promise<CommandOutput> {
   if (ArrayIsArray(argsOrOptions)) {
     const options = maybeOptions ?? {};
     if (options.args !== undefined) {
@@ -790,7 +839,7 @@ function spawnAndWaitSync(
   command: string | URL,
   argsOrOptions?: string[] | SpawnOptions,
   maybeOptions?: SpawnOptions,
-) {
+): CommandOutput {
   if (ArrayIsArray(argsOrOptions)) {
     const options = maybeOptions ?? {};
     if (options.args !== undefined) {

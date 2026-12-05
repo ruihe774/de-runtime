@@ -14,14 +14,48 @@ declare interface AddEventListenerOptions {
   signal?: AbortSignal | undefined;
 }
 
-declare interface BlobLike {
-  readonly type: string;
-  stream(): {
-    getReader(): unknown;
-  };
+declare interface AesCbcParams extends Algorithm {
+  iv: BufferSource;
 }
 
+declare interface AesCtrParams extends Algorithm {
+  counter: BufferSource;
+  length: number;
+}
+
+declare interface AesDerivedKeyParams extends Algorithm {
+  length: number;
+}
+
+declare interface AesGcmParams extends Algorithm {
+  iv: BufferSource;
+  additionalData?: BufferSource | undefined;
+  tagLength?: number | undefined;
+}
+
+declare interface AesKeyGenParams extends Algorithm {
+  length: number;
+}
+
+declare interface Algorithm {
+  name: string;
+}
+
+declare type AlgorithmIdentifier = string | Algorithm;
+
+declare type BigInteger = Uint8Array<ArrayBufferLike>;
+
+/**
+ * The type of `WebSocket.binaryType`.
+ */
+declare type BinaryType = "arraybuffer" | "blob";
+
 declare type BlobPart = string | ArrayBuffer | ArrayBufferView<ArrayBufferLike> | Blob;
+
+/**
+ * What `new Request`, `new Response` and the `body` option of `fetch` take as a body.
+ */
+declare type BodyInit = string | ArrayBuffer | ArrayBufferView<ArrayBufferLike> | Blob | FormData | ReadableStream<Uint8Array<ArrayBufferLike>> | URLSearchParams;
 
 /**
  * The WebIDL `BufferSource`.
@@ -34,18 +68,20 @@ declare interface CloseEventInit extends EventInit {
   reason?: string | undefined;
 }
 
+declare type CompressionFormat = "brotli" | "deflate" | "deflate-raw" | "gzip";
+
 declare interface Console {
   log: (...args: unknown[]) => void;
   debug: (...args: unknown[]) => void;
   info: (...args: unknown[]) => void;
-  dir: (obj?: unknown, options?: any) => void;
+  dir: (obj?: unknown, options?: ConsoleDirOptions) => void;
   dirxml: (...args: unknown[]) => void;
   warn: (...args: unknown[]) => void;
   error: (...args: unknown[]) => void;
   assert: (condition?: unknown, ...args: unknown[]) => void;
   count: (label?: unknown) => void;
   countReset: (label?: unknown) => void;
-  table: (data?: unknown, properties?: unknown) => void;
+  table: (data?: unknown, properties?: string[] | undefined) => void;
   time: (label?: unknown) => void;
   timeLog: (label?: unknown, ...args: unknown[]) => void;
   timeEnd: (label?: unknown) => void;
@@ -59,6 +95,92 @@ declare interface Console {
   timeStamp: (_label?: unknown) => void;
 }
 
+/**
+ * Options for `console.dir()`, the same as `Deno.inspect()` takes.
+ */
+declare interface ConsoleDirOptions {
+  /**
+   * Show non-enumerable properties.
+   */
+  showHidden?: boolean | undefined;
+  /**
+   * How many levels to descend into nested objects (`Infinity` for all).
+   */
+  depth?: number | undefined;
+  /**
+   * Color the output with ANSI escape codes.
+   */
+  colors?: boolean | undefined;
+  /**
+   * Show the target and handler of proxies.
+   */
+  showProxy?: boolean | undefined;
+  /**
+   * The line width at which the output is broken.
+   */
+  breakLength?: number | undefined;
+  /**
+   * Escape control characters in strings.
+   */
+  escapeSequences?: boolean | undefined;
+  /**
+   * How many inner levels are combined on one line, or `false` for none.
+   */
+  compact?: number | boolean | undefined;
+  /**
+   * Sort the keys of objects, or give a comparison function.
+   */
+  sorted?: boolean | ((a: string, b: string) => number) | undefined;
+  /**
+   * Call getters (`"get"` or `"set"` only those of that kind).
+   */
+  getters?: "get" | "set" | boolean | undefined;
+  /**
+   * The most array elements to show.
+   */
+  maxArrayLength?: number | undefined;
+  /**
+   * The longest string to show whole.
+   */
+  maxStringLength?: number | undefined;
+  /**
+   * The most entries of a Set, Map or iterator to show.
+   */
+  iterableLimit?: number | undefined;
+  /**
+   * Add a trailing comma to multi-line output.
+   */
+  trailingComma?: boolean | undefined;
+  /**
+   * Call custom `Symbol.for("Deno.customInspect")` methods.
+   */
+  customInspect?: boolean | undefined;
+}
+
+declare interface Crypto {
+  readonly subtle: SubtleCrypto;
+  getRandomValues<T extends ArrayBufferView>(array: T): T;
+  randomUUID(): `${string}-${string}-${string}-${string}-${string}`;
+}
+
+/**
+ * A cryptographic key, made by a SubtleCrypto method.
+ */
+declare interface CryptoKey {
+  readonly algorithm: KeyAlgorithm;
+  readonly extractable: boolean;
+  readonly type: KeyType;
+  readonly usages: KeyUsage[];
+}
+
+/**
+ * A key pair of an asymmetric algorithm.
+ */
+declare interface CryptoKeyPair {
+  privateKey: CryptoKey;
+  publicKey: CryptoKey;
+}
+
 declare interface CustomEventInit extends EventInit {
   detail?: unknown;
 }
@@ -69,6 +191,69 @@ declare interface DispatchTarget {
   getRootNode?: ((options?: {
     composed: boolean;
   } | undefined) => DispatchTarget | null) | undefined;
+}
+
+declare interface DOMMatrixInit {
+  a?: number | undefined;
+  b?: number | undefined;
+  c?: number | undefined;
+  d?: number | undefined;
+  e?: number | undefined;
+  f?: number | undefined;
+  m11?: number | undefined;
+  m12?: number | undefined;
+  m21?: number | undefined;
+  m22?: number | undefined;
+  m41?: number | undefined;
+  m42?: number | undefined;
+  m13?: number | undefined;
+  m14?: number | undefined;
+  m23?: number | undefined;
+  m24?: number | undefined;
+  m31?: number | undefined;
+  m32?: number | undefined;
+  m33?: number | undefined;
+  m34?: number | undefined;
+  m43?: number | undefined;
+  m44?: number | undefined;
+  is2D?: boolean | undefined;
+}
+
+declare interface DOMPointInit {
+  x?: number | undefined;
+  y?: number | undefined;
+  z?: number | undefined;
+  w?: number | undefined;
+}
+
+declare interface DOMQuadInit {
+  p1: DOMPointInit;
+  p2: DOMPointInit;
+  p3: DOMPointInit;
+  p4: DOMPointInit;
+}
+
+declare interface DOMRectInit {
+  x?: number | undefined;
+  y?: number | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+}
+
+declare interface EcdhKeyDeriveParams extends Algorithm {
+  public: CryptoKey;
+}
+
+declare interface EcdsaParams extends Algorithm {
+  hash: AlgorithmIdentifier;
+}
+
+declare interface EcKeyGenParams extends Algorithm {
+  namedCurve: string;
+}
+
+declare interface EcKeyImportParams extends Algorithm {
+  namedCurve: string;
 }
 
 declare interface ErrorEventInit extends EventInit {
@@ -95,9 +280,83 @@ declare interface EventListenerObject {
   handleEvent(event: Event): unknown;
 }
 
+/**
+ * The options `new EventSource(url, init)` takes.
+ */
+declare interface EventSourceInit {
+  /**
+   * Send credentials (cookies) with cross-origin requests.
+   */
+  withCredentials?: boolean | undefined;
+  /**
+   * Extra request headers (a non-standard extension).
+   */
+  headers?: HeadersInit | undefined;
+}
+
+/**
+ * The type of the `onload`-style event handler properties of a `FileReader`.
+ */
+declare type FileReaderEventHandler = ((this: FileReader, ev: ProgressEvent) => unknown) | null;
+
 declare type FormDataEntryValue = string | File;
 
-declare type LockGrantedCallback = (lock: Lock | null) => unknown;
+/**
+ * What `new Headers(init)` and the `headers` option of `fetch` take.
+ */
+declare type HeadersInit = Headers | Iterable<readonly [
+  string,
+  string
+]> | Record<string, string>;
+
+declare interface HkdfParams extends Algorithm {
+  hash: AlgorithmIdentifier;
+  info: BufferSource;
+  salt: BufferSource;
+}
+
+declare interface HmacImportParams extends Algorithm {
+  hash: AlgorithmIdentifier;
+  length?: number | undefined;
+}
+
+declare interface HmacKeyGenParams extends Algorithm {
+  hash: AlgorithmIdentifier;
+  length?: number | undefined;
+}
+
+declare interface JsonWebKey {
+  alg?: string | undefined;
+  crv?: string | undefined;
+  d?: string | undefined;
+  dp?: string | undefined;
+  dq?: string | undefined;
+  e?: string | undefined;
+  ext?: boolean | undefined;
+  k?: string | undefined;
+  key_ops?: string[] | undefined;
+  kty?: string | undefined;
+  n?: string | undefined;
+  oth?: RsaOtherPrimesInfo[] | undefined;
+  p?: string | undefined;
+  q?: string | undefined;
+  qi?: string | undefined;
+  use?: string | undefined;
+  x?: string | undefined;
+  y?: string | undefined;
+}
+
+declare interface KeyAlgorithm {
+  name: string;
+}
+
+declare type KeyFormat = "jwk" | "pkcs8" | "raw" | "spki";
+
+declare type KeyType = "private" | "public" | "secret";
+
+declare type KeyUsage = "decrypt" | "deriveBits" | "deriveKey" | "encrypt" | "sign" | "unwrapKey" | "verify" | "wrapKey";
+
+declare type LockGrantedCallback<T = unknown> = (lock: Lock | null) => T;
 
 declare type LockMode = "exclusive" | "shared";
 
@@ -121,14 +380,92 @@ declare interface MatchResult {
 }
 
 declare interface MessageEventInit extends EventInit {
+  /**
+   * The message.
+   */
   data?: unknown;
-  ports?: unknown;
-  origin?: unknown;
-  lastEventId?: unknown;
-  source?: unknown;
+  /**
+   * The ports transferred with the message.
+   */
+  ports?: Iterable<MessagePort> | null | undefined;
+  /**
+   * The origin of the sender.
+   */
+  origin?: string | undefined;
+  /**
+   * The last event id, for server-sent events.
+   */
+  lastEventId?: string | undefined;
+  /**
+   * The sender.
+   */
+  source?: MessageEventSource | null | undefined;
+}
+
+/**
+ * The sender of a `MessageEvent`.
+ */
+declare type MessageEventSource = MessagePort | {
+  postMessage(message: unknown): void;
+};
+
+declare interface NavigatorUABrandVersion {
+  readonly brand: string;
+  readonly version: string;
+}
+
+declare interface Pbkdf2Params extends Algorithm {
+  hash: AlgorithmIdentifier;
+  iterations: number;
+  salt: BufferSource;
+}
+
+declare interface PerformanceMarkOptions {
+  /**
+   * Metadata to attach to the mark.
+   */
+  detail?: unknown;
+  /**
+   * The mark's time in milliseconds (default: now).
+   */
+  startTime?: number | undefined;
+}
+
+declare interface PerformanceMeasureOptions {
+  /**
+   * Metadata to attach to the measure.
+   */
+  detail?: unknown;
+  /**
+   * The start: a time in milliseconds or the name of a mark.
+   */
+  start?: string | number | undefined;
+  /**
+   * The duration in milliseconds (with `start` or `end`, not both).
+   */
+  duration?: number | undefined;
+  /**
+   * The end: a time in milliseconds or the name of a mark.
+   */
+  end?: string | number | undefined;
 }
 
 declare type PerformanceObserverCallback = (entries: PerformanceObserverEntryList, observer: PerformanceObserver) => void;
+
+declare interface PerformanceObserverInit {
+  /**
+   * The entry types to observe (not with `type`).
+   */
+  entryTypes?: string[] | undefined;
+  /**
+   * The one entry type to observe (not with `entryTypes`).
+   */
+  type?: string | undefined;
+  /**
+   * Also deliver the entries buffered before `observe()`; only with `type`.
+   */
+  buffered?: boolean | undefined;
+}
 
 declare type PipeOptions = {
   preventClose: boolean;
@@ -153,6 +490,11 @@ declare interface QueryLock {
   mode: LockMode;
   clientId: string;
 }
+
+declare type QueuingStrategy<T = unknown> = {
+  highWaterMark?: number;
+  size?: (chunk: T) => number;
+};
 
 declare type ReadableStreamBYOBReaderReadOptions = {
   min: number;
@@ -182,6 +524,111 @@ declare type ReadableStreamReadResult<R> = {
   value: undefined;
 };
 
+/**
+ * What `fetch` and `new Request` take as their first argument.
+ */
+declare type RequestInfo = string | Request | URL;
+
+/**
+ * The options `new Request(input, init)` and `fetch(input, init)` take.
+ */
+declare interface RequestInit {
+  /**
+   * The HTTP method (case-insensitive for the standard ones).
+   */
+  method?: string | undefined;
+  headers?: HeadersInit | undefined;
+  body?: BodyInit | null | undefined;
+  referrer?: string | undefined;
+  referrerPolicy?: string | undefined;
+  mode?: "cors" | "navigate" | "no-cors" | "same-origin" | undefined;
+  credentials?: "include" | "omit" | "same-origin" | undefined;
+  cache?: "default" | "force-cache" | "no-cache" | "no-store" | "only-if-cached" | "reload" | undefined;
+  redirect?: "error" | "follow" | "manual" | undefined;
+  integrity?: string | undefined;
+  keepalive?: boolean | undefined;
+  priority?: "auto" | "high" | "low" | undefined;
+  signal?: AbortSignal | null | undefined;
+  /**
+   * A custom `Deno.HttpClient` to send the request with.
+   */
+  client?: Deno.HttpClient | null | undefined;
+}
+
+/**
+ * The options `new Response(body, init)` takes.
+ */
+declare interface ResponseInit {
+  /**
+   * The status code (200 by default).
+   */
+  status?: number | undefined;
+  /**
+   * The status message (empty by default).
+   */
+  statusText?: string | undefined;
+  headers?: HeadersInit | undefined;
+}
+
+declare interface RsaHashedImportParams extends Algorithm {
+  hash: AlgorithmIdentifier;
+}
+
+declare interface RsaHashedKeyGenParams extends RsaKeyGenParams {
+  hash: AlgorithmIdentifier;
+}
+
+declare interface RsaKeyGenParams extends Algorithm {
+  modulusLength: number;
+  publicExponent: BigInteger;
+}
+
+declare interface RsaOaepParams extends Algorithm {
+  label?: BufferSource | undefined;
+}
+
+declare interface RsaOtherPrimesInfo {
+  d?: string | undefined;
+  r?: string | undefined;
+  t?: string | undefined;
+}
+
+declare interface RsaPssParams extends Algorithm {
+  saltLength: number;
+}
+
+/**
+ * Options for `structuredClone()` and `postMessage()`.
+ */
+declare interface StructuredSerializeOptions {
+  /**
+   * Objects to transfer rather than copy; they become unusable in the sender.
+   */
+  transfer?: object[] | undefined;
+}
+
+declare interface SubtleCrypto {
+  generateKey(algorithm: EcKeyGenParams | RsaHashedKeyGenParams, extractable: boolean, keyUsages: KeyUsage[]): Promise<CryptoKeyPair>;
+  generateKey(algorithm: AesKeyGenParams | HmacKeyGenParams, extractable: boolean, keyUsages: KeyUsage[]): Promise<CryptoKey>;
+  generateKey(algorithm: AlgorithmIdentifier, extractable: boolean, keyUsages: KeyUsage[]): Promise<CryptoKey | CryptoKeyPair>;
+  importKey(format: "jwk", keyData: JsonWebKey, algorithm: EcKeyImportParams | HmacImportParams | RsaHashedImportParams | AlgorithmIdentifier, extractable: boolean, keyUsages: KeyUsage[]): Promise<CryptoKey>;
+  importKey(format: "pkcs8" | "raw" | "spki", keyData: BufferSource, algorithm: EcKeyImportParams | HmacImportParams | RsaHashedImportParams | AlgorithmIdentifier, extractable: boolean, keyUsages: KeyUsage[]): Promise<CryptoKey>;
+  exportKey(format: "jwk", key: CryptoKey): Promise<JsonWebKey>;
+  exportKey(format: "pkcs8" | "raw" | "spki", key: CryptoKey): Promise<ArrayBuffer>;
+  exportKey(format: KeyFormat, key: CryptoKey): Promise<ArrayBuffer | JsonWebKey>;
+  digest(algorithm: AlgorithmIdentifier, data: BufferSource): Promise<ArrayBuffer>;
+  encrypt(algorithm: AesCbcParams | AesCtrParams | AesGcmParams | RsaOaepParams | AlgorithmIdentifier, key: CryptoKey, data: BufferSource): Promise<ArrayBuffer>;
+  decrypt(algorithm: AesCbcParams | AesCtrParams | AesGcmParams | RsaOaepParams | AlgorithmIdentifier, key: CryptoKey, data: BufferSource): Promise<ArrayBuffer>;
+  sign(algorithm: EcdsaParams | RsaPssParams | AlgorithmIdentifier, key: CryptoKey, data: BufferSource): Promise<ArrayBuffer>;
+  verify(algorithm: EcdsaParams | RsaPssParams | AlgorithmIdentifier, key: CryptoKey, signature: BufferSource, data: BufferSource): Promise<boolean>;
+  deriveBits(algorithm: EcdhKeyDeriveParams | HkdfParams | Pbkdf2Params | AlgorithmIdentifier, baseKey: CryptoKey, length?: number | null | undefined): Promise<ArrayBuffer>;
+  deriveKey(algorithm: EcdhKeyDeriveParams | HkdfParams | Pbkdf2Params | AlgorithmIdentifier, baseKey: CryptoKey, derivedKeyType: AesDerivedKeyParams | HkdfParams | HmacImportParams | Pbkdf2Params | AlgorithmIdentifier, extractable: boolean, keyUsages: KeyUsage[]): Promise<CryptoKey>;
+  wrapKey(format: KeyFormat, key: CryptoKey, wrappingKey: CryptoKey, wrapAlgorithm: AesCbcParams | AesCtrParams | AesGcmParams | RsaOaepParams | AlgorithmIdentifier): Promise<ArrayBuffer>;
+  unwrapKey(format: KeyFormat, wrappedKey: BufferSource, unwrappingKey: CryptoKey, unwrapAlgorithm: AesCbcParams | AesCtrParams | AesGcmParams | RsaOaepParams | AlgorithmIdentifier, unwrappedKeyAlgorithm: EcKeyImportParams | HmacImportParams | RsaHashedImportParams | AlgorithmIdentifier, extractable: boolean, keyUsages: KeyUsage[]): Promise<CryptoKey>;
+}
+
+declare type SubtleOperation = "decapsulateBits" | "decapsulateKey" | "decrypt" | "deriveBits" | "deriveKey" | "digest" | "encapsulateBits" | "encapsulateKey" | "encrypt" | "exportKey" | "generateKey" | "getPublicKey" | "importKey" | "sign" | "unwrapKey" | "verify" | "wrapKey";
+
 declare interface TextDecodeOptions {
   stream?: boolean | undefined;
 }
@@ -190,6 +637,62 @@ declare interface TextDecoderOptions {
   fatal?: boolean | undefined;
   ignoreBOM?: boolean | undefined;
 }
+
+/**
+ * A function to call, or a string of source code to evaluate.
+ */
+declare type TimerHandler = string | ((...args: any[]) => unknown);
+
+declare type Transformer<I = unknown, O = unknown> = {
+  start?: (controller: TransformStreamDefaultController<O>) => unknown;
+  transform?: (chunk: I, controller: TransformStreamDefaultController<O>) => unknown;
+  flush?: (controller: TransformStreamDefaultController<O>) => unknown;
+  cancel?: (reason?: unknown) => unknown;
+  readableType?: undefined;
+  writableType?: undefined;
+};
+
+/**
+ * The values returned by `getHighEntropyValues()`.
+ */
+declare interface UADataValues {
+  readonly brands?: NavigatorUABrandVersion[] | undefined;
+  readonly mobile?: boolean | undefined;
+  readonly platform?: string | undefined;
+  readonly architecture?: string | undefined;
+  readonly bitness?: string | undefined;
+  readonly formFactors?: string[] | undefined;
+  readonly fullVersionList?: NavigatorUABrandVersion[] | undefined;
+  readonly model?: string | undefined;
+  readonly platformVersion?: string | undefined;
+  readonly uaFullVersion?: string | undefined;
+  readonly wow64?: boolean | undefined;
+}
+
+/**
+ * The low-entropy values returned by `toJSON()`.
+ */
+declare interface UALowEntropyJSON {
+  readonly brands: NavigatorUABrandVersion[];
+  readonly mobile: boolean;
+  readonly platform: string;
+}
+
+declare type UnderlyingSink<W = unknown> = {
+  start?: (controller: WritableStreamDefaultController<W>) => unknown;
+  write?: (chunk: W, controller: WritableStreamDefaultController<W>) => unknown;
+  close?: () => unknown;
+  abort?: (reason?: unknown) => unknown;
+  type?: undefined;
+};
+
+declare type UnderlyingSource<R = any> = {
+  start?(controller: ReadableByteStreamController | ReadableStreamDefaultController<R>): unknown;
+  pull?(controller: ReadableByteStreamController | ReadableStreamDefaultController<R>): unknown;
+  cancel?: (reason?: unknown) => unknown;
+  type?: "bytes";
+  autoAllocateChunkSize?: number;
+};
 
 /**
  * This implements a least-recently-used cache that has a pseudo-"young
@@ -215,8 +718,153 @@ declare interface TextDecoderOptions {
  */
 declare type URLPatternInput = string | Record<string, string | undefined>;
 
+/**
+ * The options `new URLPattern(input, options)` takes.
+ */
+declare interface URLPatternOptions {
+  /**
+   * Match case-insensitively (false by default).
+   */
+  ignoreCase?: boolean | undefined;
+}
+
+/**
+ * What `new URLSearchParams(init)` takes: a query string, pairs or a record.
+ */
+declare type URLSearchParamsInit = string | Iterable<readonly [
+  string,
+  string
+]> | Record<string, string>;
+
+/**
+ * What `WebSocketStream.close` and `new WebSocketError` take, and what `WebSocketStream.closed` resolves with.
+ */
+declare interface WebSocketCloseInfo {
+  closeCode?: number | null | undefined;
+  reason?: string | undefined;
+}
+
+/**
+ * A message that `send` accepts.
+ */
+declare type WebSocketData = string | ArrayBuffer | ArrayBufferView<ArrayBufferLike> | Blob;
+
+/**
+ * What `WebSocketStream.opened` resolves with once the connection is up.
+ */
+declare interface WebSocketOpenInfo {
+  readable: ReadableStream<string | Uint8Array<ArrayBufferLike>>;
+  writable: WritableStream<string | ArrayBuffer | ArrayBufferView<ArrayBufferLike>>;
+  /**
+   * The extensions the server selected.
+   */
+  extensions: string;
+  /**
+   * The sub-protocol the server selected.
+   */
+  protocol: string;
+}
+
+/**
+ * The options `new WebSocket(url, options)` takes.
+ */
+declare interface WebSocketOptions {
+  /**
+   * The sub-protocols to offer.
+   */
+  protocols?: string[] | undefined;
+  /**
+   * Extra headers of the handshake request (a non-standard extension).
+   */
+  headers?: HeadersInit | undefined;
+  /**
+   * A custom `Deno.HttpClient` to connect with (a non-standard extension).
+   */
+  client?: Deno.HttpClient | null | undefined;
+}
+
+/**
+ * The options `new WebSocketStream(url, options)` takes.
+ */
+declare interface WebSocketStreamOptions {
+  /**
+   * The sub-protocols to offer.
+   */
+  protocols?: string[] | undefined;
+  signal?: AbortSignal | undefined;
+  headers?: HeadersInit | undefined;
+}
+
+/**
+ * The code and reason of a closed session, or what `WebTransport.close` takes.
+ */
+declare interface WebTransportCloseInfo {
+  closeCode?: number | undefined;
+  reason?: string | undefined;
+}
+
+declare type WebTransportCongestionControl = "default" | "low-latency" | "throughput";
+
+/**
+ * The options `new WebTransportError(message, options)` takes.
+ */
+declare interface WebTransportErrorOptions {
+  source?: "session" | "stream" | undefined;
+  streamErrorCode?: number | null | undefined;
+}
+
+declare interface WebTransportHash {
+  algorithm: string;
+  value: ArrayBuffer | ArrayBufferView<ArrayBufferLike>;
+}
+
+/**
+ * The options `new WebTransport(url, options)` takes.
+ */
+declare interface WebTransportOptions {
+  allowPooling?: boolean | undefined;
+  requireUnreliable?: boolean | undefined;
+  serverCertificateHashes?: WebTransportHash[] | undefined;
+  congestionControl?: WebTransportCongestionControl | undefined;
+  anticipatedConcurrentIncomingUnidirectionalStreams?: number | null | undefined;
+  anticipatedConcurrentIncomingBidirectionalStreams?: number | null | undefined;
+  protocols?: string[] | undefined;
+}
+
+/**
+ * The options of `createBidirectionalStream` and `createUnidirectionalStream`.
+ */
+declare interface WebTransportSendStreamOptions {
+  sendGroup?: WebTransportSendGroup | null | undefined;
+  sendOrder?: number | undefined;
+  waitUntilAvailable?: boolean | undefined;
+}
+
+declare interface WebTransportSession {
+  conn: Deno.QuicConn;
+  sessionId: number | bigint;
+  sessionIdBuf: Uint8Array<ArrayBufferLike>;
+}
+
 declare interface WebTransportWriter extends WritableStreamDefaultWriter {
 
+}
+
+declare interface WorkerOptions {
+  /**
+   * The kind of script: a classic script or an ES module.
+   */
+  type?: "classic" | "module" | undefined;
+  /**
+   * A name for the worker, for debugging.
+   */
+  name?: string | undefined;
+  /**
+   * Deno-specific options.
+   */
+  deno?: {
+    permissions?: "inherit" | "none" | Record<string, unknown>;
+  } | undefined;
 }
 
 declare class AbortController {
@@ -235,6 +883,7 @@ declare class AbortSignal extends EventTarget {
   throwIfAborted(): void;
   addEventListener(type: string, callback: EventListenerLike | null, options?: boolean | AddEventListenerOptions | undefined): void;
   removeEventListener(type: string, callback: EventListenerLike | null, options?: boolean | AddEventListenerOptions | undefined): void;
+  onabort: ((this: AbortSignal, ev: Event) => any) | null;
 }
 
 declare function queueMicrotask(callback: () => void): void;
@@ -301,6 +950,8 @@ declare class BroadcastChannel extends EventTarget {
   readonly name: string;
   postMessage(message: unknown): void;
   close(): void;
+  onmessage: ((this: BroadcastChannel, ev: MessageEvent) => any) | null;
+  onmessageerror: ((this: BroadcastChannel, ev: MessageEvent) => any) | null;
 }
 
 /**
@@ -326,12 +977,12 @@ declare class ByteLengthQueuingStrategy {
 /**
  * Clear a timeout or interval.
  */
-declare function clearInterval(this: unknown, id?: number): void;
+declare function clearInterval(this: void | typeof globalThis | null, id?: number): void;
 
 /**
  * Clear a timeout or interval.
  */
-declare function clearTimeout(this: unknown, id?: number): void;
+declare function clearTimeout(this: void | typeof globalThis | null, id?: number): void;
 
 declare function close(): void;
 
@@ -345,7 +996,7 @@ declare class CloseEvent extends Event {
 }
 
 declare class CompressionStream {
-  constructor(format: unknown);
+  constructor(format: CompressionFormat);
   readonly readable: ReadableStream<Uint8Array<ArrayBufferLike>>;
   readonly writable: WritableStream<BufferSource>;
 }
@@ -370,20 +1021,18 @@ declare class CountQueuingStrategy {
 
 declare const crypto: Crypto;
 
-declare class Crypto {
-  protected constructor();
-  readonly subtle: unknown;
-  getRandomValues(typed_array: unknown): unknown;
-  randomUUID(): string;
-}
+declare var Crypto: {
+  new (): never;
+  readonly prototype: Crypto;
+};
 
-declare class CryptoKey {
-  protected constructor();
-  readonly algorithm: unknown;
-  readonly extractable: boolean;
-  readonly type: string;
-  readonly usages: unknown;
-}
+/**
+ * A cryptographic key, made by a SubtleCrypto method.
+ */
+declare var CryptoKey: {
+  new (): never;
+  readonly prototype: CryptoKey;
+};
 
 /**
  * @experimental Requires `--unstable-rawImports`.
@@ -409,7 +1058,7 @@ declare class CustomEvent extends Event {
 }
 
 declare class DecompressionStream {
-  constructor(format: unknown);
+  constructor(format: CompressionFormat);
   readonly readable: ReadableStream<Uint8Array<ArrayBufferLike>>;
   readonly writable: WritableStream<BufferSource>;
 }
@@ -420,14 +1069,14 @@ declare class DOMException {
     cause?: unknown;
   } | null);
   stack: string | undefined;
-  readonly message: unknown;
-  readonly name: unknown;
-  readonly code: unknown;
+  readonly message: string;
+  readonly name: string;
+  readonly code: number;
 }
 
 declare class DOMMatrix extends DOMMatrixReadOnly {
   constructor(value: unknown, arg1: boolean);
-  static fromMatrix(init: unknown): DOMMatrix;
+  static fromMatrix(init: DOMMatrixInit): DOMMatrix;
   static fromFloat32Array(seq: Float32Array<ArrayBufferLike>): DOMMatrix;
   static fromFloat64Array(seq: Float64Array<ArrayBufferLike>): DOMMatrix;
   a: number;
@@ -467,7 +1116,7 @@ declare class DOMMatrix extends DOMMatrixReadOnly {
 
 declare class DOMMatrixReadOnly {
   constructor(value: unknown);
-  static fromMatrix(init: unknown): DOMMatrixReadOnly;
+  static fromMatrix(init: DOMMatrixInit): DOMMatrixReadOnly;
   static fromFloat32Array(seq: Float32Array<ArrayBufferLike>): DOMMatrixReadOnly;
   static fromFloat64Array(seq: Float64Array<ArrayBufferLike>): DOMMatrixReadOnly;
   readonly a: number;
@@ -515,7 +1164,7 @@ declare class DOMMatrixReadOnly {
 
 declare class DOMPoint extends DOMPointReadOnly {
   constructor(x?: number | undefined, y?: number | undefined, z?: number | undefined, w?: number | undefined);
-  static fromPoint(init: unknown): DOMPoint;
+  static fromPoint(init: DOMPointInit): DOMPoint;
   w: number;
   x: number;
   y: number;
@@ -524,19 +1173,19 @@ declare class DOMPoint extends DOMPointReadOnly {
 
 declare class DOMPointReadOnly {
   constructor(x?: number | undefined, y?: number | undefined, z?: number | undefined, w?: number | undefined);
-  static fromPoint(init: unknown): DOMPointReadOnly;
+  static fromPoint(init: DOMPointInit): DOMPointReadOnly;
   readonly w: number;
   readonly x: number;
   readonly y: number;
   readonly z: number;
   toJSON(): object;
-  matrixTransform(value: unknown): DOMPoint;
+  matrixTransform(value: DOMMatrixInit): DOMPoint;
 }
 
 declare class DOMQuad {
-  constructor(p1: unknown, p2: unknown, p3: unknown, p4: unknown);
-  static fromRect(rect: unknown): DOMQuad;
-  static fromQuad(quad: unknown): DOMQuad;
+  constructor(p1: DOMPointInit, p2: DOMPointInit, p3: DOMPointInit, p4: DOMPointInit);
+  static fromRect(rect: DOMRectInit): DOMQuad;
+  static fromQuad(quad: DOMQuadInit): DOMQuad;
   readonly p1: object;
   readonly p2: object;
   readonly p3: object;
@@ -547,7 +1196,7 @@ declare class DOMQuad {
 
 declare class DOMRect extends DOMRectReadOnly {
   constructor(x?: number | undefined, y?: number | undefined, width?: number | undefined, height?: number | undefined);
-  static fromRect(init: unknown): DOMRect;
+  static fromRect(init: DOMRectInit): DOMRect;
   height: number;
   width: number;
   x: number;
@@ -556,7 +1205,7 @@ declare class DOMRect extends DOMRectReadOnly {
 
 declare class DOMRectReadOnly {
   constructor(x?: number | undefined, y?: number | undefined, width?: number | undefined, height?: number | undefined);
-  static fromRect(init: unknown): DOMRectReadOnly;
+  static fromRect(init: DOMRectInit): DOMRectReadOnly;
   readonly bottom: number;
   readonly height: number;
   readonly left: number;
@@ -587,7 +1236,7 @@ declare class Event {
   readonly target: DispatchTarget | null;
   srcElement: null;
   readonly currentTarget: DispatchTarget | null;
-  composedPath(): unknown[];
+  composedPath(): EventTarget[];
   readonly NONE: number;
   readonly CAPTURING_PHASE: number;
   readonly AT_TARGET: number;
@@ -607,7 +1256,7 @@ declare class Event {
 }
 
 declare class EventSource extends EventTarget {
-  constructor(url: string, eventSourceInitDict?: unknown);
+  constructor(urlInput: string | URL, eventSourceInitDict?: EventSourceInit | undefined);
   readonly readyState: number;
   readonly CONNECTING: number;
   readonly OPEN: number;
@@ -615,6 +1264,9 @@ declare class EventSource extends EventTarget {
   readonly url: string;
   readonly withCredentials: boolean;
   close(): void;
+  onopen: ((this: EventSource, ev: Event) => any) | null;
+  onmessage: ((this: EventSource, ev: MessageEvent) => any) | null;
+  onerror: ((this: EventSource, ev: Event) => any) | null;
 }
 
 declare class EventTarget {
@@ -629,7 +1281,7 @@ declare class EventTarget {
  * @param input
  * @param init
  */
-declare function fetch(input: unknown, init?: unknown): Promise<unknown>;
+declare function fetch(input: RequestInfo, init?: RequestInit | undefined): Promise<Response>;
 
 declare class File extends Blob {
   constructor(fileBits: BlobPart[], fileName: string, options?: {
@@ -655,19 +1307,19 @@ declare class FileReader extends EventTarget {
    * @returns
    */
   readonly readyState: number;
-  readonly result: unknown;
-  readonly error: unknown;
+  readonly result: string | ArrayBuffer | null;
+  readonly error: DOMException | null;
   abort(): void;
-  readAsArrayBuffer(blob: BlobLike): void;
-  readAsBinaryString(blob: BlobLike): void;
-  readAsDataURL(blob: BlobLike): void;
-  readAsText(blob: BlobLike, encoding?: string | undefined): void;
-  onerror: unknown;
-  onloadstart: unknown;
-  onload: unknown;
-  onloadend: unknown;
-  onprogress: unknown;
-  onabort: unknown;
+  readAsArrayBuffer(blob: Blob): void;
+  readAsBinaryString(blob: Blob): void;
+  readAsDataURL(blob: Blob): void;
+  readAsText(blob: Blob, encoding?: string | undefined): void;
+  onerror: FileReaderEventHandler;
+  onloadstart: FileReaderEventHandler;
+  onload: FileReaderEventHandler;
+  onloadend: FileReaderEventHandler;
+  onprogress: FileReaderEventHandler;
+  onabort: FileReaderEventHandler;
 }
 
 declare class FormData {
@@ -709,7 +1361,7 @@ declare class FormData {
 }
 
 declare class Headers {
-  constructor(init?: any);
+  constructor(init?: HeadersInit | undefined);
   /**
    * @param name
    * @param value
@@ -752,14 +1404,15 @@ declare class Location {
 }
 
 declare class Lock {
-  protected constructor();
+  constructor();
   readonly name: string | symbol | undefined;
   readonly mode: string | symbol | undefined;
 }
 
 declare class LockManager {
-  protected constructor();
-  request(name: string, optionsOrCallback: LockGrantedCallback | LockOptions, callback?: LockGrantedCallback | undefined): Promise<unknown>;
+  constructor();
+  request<T>(name: string, callback: LockGrantedCallback<T>): Promise<Awaited<T>>;
+  request<T>(name: string, options: LockOptions, callback: LockGrantedCallback<T>): Promise<Awaited<T>>;
   query(): Promise<{
     held: QueryLock[];
     pending: QueryLock[];
@@ -778,19 +1431,22 @@ declare class MessageEvent extends Event {
   ports: readonly object[];
   origin: string;
   lastEventId: string;
-  readonly source: unknown;
+  readonly source: MessageEventSource | null;
 }
 
 declare class MessagePort {
-  protected constructor();
+  constructor();
   removeEventListener(type: string, callback: EventListenerLike | null, options?: boolean | AddEventListenerOptions | undefined): void;
   addEventListener(type: string, callback: EventListenerLike | null, options?: boolean | AddEventListenerOptions | undefined): void;
-  postMessage(message: unknown, transferOrOptions?: any): void;
+  postMessage(message: unknown, transfer: object[]): void;
+  postMessage(message: unknown, options?: StructuredSerializeOptions | undefined): void;
   start(): void;
   ref(): void;
   unref(): void;
   hasRef(): boolean;
   close(cb?: (() => void) | undefined): void;
+  onmessage: ((this: MessagePort, ev: MessageEvent) => any) | null;
+  onmessageerror: ((this: MessagePort, ev: MessageEvent) => any) | null;
 }
 
 declare var name: string;
@@ -798,26 +1454,22 @@ declare var name: string;
 declare const navigator: Navigator;
 
 declare class Navigator {
-  protected constructor();
+  constructor();
 }
 
 declare class NavigatorUAData {
-  protected constructor();
-  readonly brands: unknown[];
+  constructor();
+  readonly brands: NavigatorUABrandVersion[];
   readonly mobile: boolean;
   readonly platform: "AIX" | "Android" | "FreeBSD" | "Linux" | "NetBSD" | "OpenBSD" | "SunOS" | "Unknown" | "Windows" | "macOS";
-  getHighEntropyValues(hints: unknown): Promise<Record<string, unknown>>;
-  toJSON(): {
-    brands: unknown[];
-    mobile: boolean;
-    platform: string;
-  };
+  getHighEntropyValues(hints: string[]): Promise<UADataValues>;
+  toJSON(): UALowEntropyJSON;
 }
 
 declare var performance: Performance;
 
 declare class Performance extends EventTarget {
-  protected constructor();
+  constructor(key?: symbol | null);
   readonly timeOrigin: number;
   clearMarks(markName?: string | undefined): void;
   clearMeasures(measureName?: string | undefined): void;
@@ -826,8 +1478,8 @@ declare class Performance extends EventTarget {
   getEntries(): PerformanceEntry[];
   getEntriesByName(name: string, type?: string | undefined): PerformanceEntry[];
   getEntriesByType(type: string): PerformanceEntry[];
-  mark(markName: string, rawMarkOptions?: unknown): PerformanceMark;
-  measure(measureName: string, rawStartOrMeasureOptions?: unknown, endMark?: string | undefined): PerformanceMeasure;
+  mark(markName: string, rawMarkOptions?: PerformanceMarkOptions | undefined): PerformanceMark;
+  measure(measureName: string, rawStartOrMeasureOptions?: string | PerformanceMeasureOptions, endMark?: string | undefined): PerformanceMeasure;
   now(): number;
   toJSON(): {
     timeOrigin: number;
@@ -835,7 +1487,7 @@ declare class Performance extends EventTarget {
 }
 
 declare class PerformanceEntry {
-  protected constructor();
+  constructor(name?: string | null, entryType?: string | null, startTime?: number | null, duration?: number | null, key?: symbol | undefined);
   readonly name: string;
   readonly entryType: string;
   readonly startTime: number;
@@ -849,7 +1501,7 @@ declare class PerformanceEntry {
 }
 
 declare class PerformanceMark extends PerformanceEntry {
-  protected constructor();
+  constructor(name: string, rawOptions?: unknown);
   readonly detail: unknown;
   readonly entryType: string;
   toJSON(): {
@@ -862,7 +1514,7 @@ declare class PerformanceMark extends PerformanceEntry {
 }
 
 declare class PerformanceMeasure extends PerformanceEntry {
-  protected constructor();
+  constructor(name?: string | null, startTime?: number | null, duration?: number | null, detail?: unknown, key?: symbol | undefined);
   readonly detail: unknown;
   readonly entryType: string;
   toJSON(): {
@@ -877,13 +1529,13 @@ declare class PerformanceMeasure extends PerformanceEntry {
 declare class PerformanceObserver {
   constructor(callback: PerformanceObserverCallback);
   static readonly supportedEntryTypes: string[];
-  observe(options?: unknown): void;
+  observe(options?: PerformanceObserverInit): void;
   disconnect(): void;
   takeRecords(): PerformanceEntry[];
 }
 
 declare class PerformanceObserverEntryList {
-  protected constructor();
+  constructor(entries: PerformanceEntry[], key?: symbol | undefined);
   getEntries(): PerformanceEntry[];
   getEntriesByType(type: string): PerformanceEntry[];
   getEntriesByName(name: string, type?: string | undefined): PerformanceEntry[];
@@ -902,7 +1554,7 @@ declare class PromiseRejectionEvent extends Event {
   readonly reason: unknown;
 }
 
-declare function prompt(message?: string, defaultValue?: unknown): string | null;
+declare function prompt(message?: string, defaultValue?: string | undefined): string | null;
 
 declare class QuotaExceededError extends DOMException {
   constructor(message?: string, options?: {
@@ -914,7 +1566,7 @@ declare class QuotaExceededError extends DOMException {
 }
 
 declare class ReadableByteStreamController {
-  constructor(brand?: unknown);
+  protected constructor();
   /**
    * @returns
    */
@@ -943,8 +1595,8 @@ declare class ReadableByteStreamController {
  * @template R
  */
 declare class ReadableStream<R = any> {
-  constructor(rawUnderlyingSource?: unknown, rawStrategy?: unknown);
-  static from(rawAsyncIterable: unknown): ReadableStream<unknown>;
+  constructor(underlyingSource?: UnderlyingSource<R> | undefined, strategy?: QueuingStrategy<R> | undefined);
+  static from<T = unknown>(asyncIterable: AsyncIterable<T> | Iterable<T>): ReadableStream<T>;
   /**
    * @returns
    */
@@ -1013,7 +1665,7 @@ declare class ReadableStreamBYOBReader {
 }
 
 declare class ReadableStreamBYOBRequest {
-  constructor(brand?: unknown);
+  protected constructor();
   /**
    * @returns
    */
@@ -1026,7 +1678,7 @@ declare class ReadableStreamBYOBRequest {
  * @template R
  */
 declare class ReadableStreamDefaultController<R = any> {
-  constructor(brand?: unknown);
+  protected constructor();
   /**
    * @returns
    */
@@ -1068,10 +1720,10 @@ declare class ReadableStreamDefaultReader<R = any> {
   cancel(reason?: unknown): Promise<void>;
 }
 
-declare function reportError(this: unknown, error: unknown): void;
+declare function reportError(this: void | typeof globalThis | null, error: unknown): void;
 
 declare class Request {
-  constructor(rawInput: unknown, rawInit?: unknown);
+  constructor(rawInput: RequestInfo, rawInit?: RequestInit | undefined);
   readonly method: string;
   readonly url: string;
   readonly headers: Headers;
@@ -1088,7 +1740,7 @@ declare class Request {
 }
 
 declare class Response {
-  constructor(rawBody?: unknown, rawInit?: unknown);
+  constructor(rawBody?: BodyInit | null, rawInit?: ResponseInit | undefined);
   /**
    * @returns
    */
@@ -1104,7 +1756,7 @@ declare class Response {
    * @param init
    * @returns
    */
-  static json(data?: unknown, rawInit?: unknown): Response;
+  static json(data?: unknown, rawInit?: ResponseInit | undefined): Response;
   /**
    * @returns
    */
@@ -1144,31 +1796,20 @@ declare const self: typeof globalThis;
 /**
  * Call a callback function repeatedly at a given interval.
  */
-declare function setInterval(this: unknown, callback: unknown, timeout?: number, ...args: unknown[]): any;
+declare function setInterval(this: void | typeof globalThis | null, callback: TimerHandler, timeout?: number, ...args: any[]): number;
 
 /**
  * Call a callback function after a delay.
  */
-declare function setTimeout(this: unknown, callback: unknown, timeout?: number, ...args: unknown[]): number;
+declare function setTimeout(this: void | typeof globalThis | null, callback: TimerHandler, timeout?: number, ...args: any[]): number;
 
-declare function structuredClone(value: unknown, rawOptions?: unknown): unknown;
+declare function structuredClone<T = any>(value: T, rawOptions?: StructuredSerializeOptions | undefined): T;
 
-declare class SubtleCrypto {
-  protected constructor();
-  static supports(operation: string, algorithm: unknown, length_or_hash?: unknown): boolean;
-  digest(algorithm: unknown, data: ArrayBuffer | ArrayBufferView<ArrayBufferLike>): Promise<ArrayBuffer>;
-  encrypt(algorithm: unknown, key: unknown, data: ArrayBuffer | ArrayBufferView<ArrayBufferLike>): Promise<ArrayBuffer>;
-  decrypt(algorithm: unknown, key: unknown, data: ArrayBuffer | ArrayBufferView<ArrayBufferLike>): Promise<ArrayBuffer>;
-  sign(algorithm: unknown, key: unknown, data: ArrayBuffer | ArrayBufferView<ArrayBufferLike>): Promise<ArrayBuffer>;
-  verify(algorithm: unknown, key: unknown, signature: ArrayBuffer | ArrayBufferView<ArrayBufferLike>, data: ArrayBuffer | ArrayBufferView<ArrayBufferLike>): Promise<boolean>;
-  deriveBits(algorithm: unknown, base_key: unknown, length?: number | null | undefined): Promise<ArrayBuffer>;
-  deriveKey(algorithm: unknown, base_key: unknown, derived_key_type: unknown, extractable: boolean, usages: Iterable<string>): Promise<unknown>;
-  importKey(format: unknown, key_data: unknown, algorithm: unknown, extractable: boolean, usages: Iterable<string>): object;
-  exportKey(format: unknown, key: unknown): Promise<unknown>;
-  generateKey(algorithm: unknown, extractable: boolean, usages: Iterable<string>): Promise<unknown>;
-  wrapKey(format: unknown, key: unknown, wrapping_key: unknown, wrap_algorithm: unknown): Promise<ArrayBuffer>;
-  unwrapKey(format: unknown, wrapped_key: ArrayBuffer | ArrayBufferView<ArrayBufferLike>, unwrapping_key: unknown, unwrap_algorithm: unknown, unwrapped_key_algorithm: unknown, extractable: boolean, usages: Iterable<string>): object;
-}
+declare var SubtleCrypto: {
+  new (): never;
+  readonly prototype: SubtleCrypto;
+  supports(operation: SubtleOperation, algorithm: AlgorithmIdentifier, lengthOrHash?: number | AlgorithmIdentifier | null | undefined): boolean;
+};
 
 declare class TextDecoder {
   constructor(label?: string, options?: TextDecoderOptions | undefined);
@@ -1258,7 +1899,7 @@ declare class TextEncoderStream {
  * @template O
  */
 declare class TransformStream<I = any, O = any> {
-  constructor(rawTransformer?: unknown, rawWritableStrategy?: unknown, rawReadableStrategy?: unknown);
+  constructor(transformer?: Transformer<I, O> | undefined, writableStrategy?: QueuingStrategy<I> | undefined, readableStrategy?: QueuingStrategy<O> | undefined);
   /**
    * @returns
    */
@@ -1273,7 +1914,7 @@ declare class TransformStream<I = any, O = any> {
  * @template O
  */
 declare class TransformStreamDefaultController<O = any> {
-  constructor(brand?: unknown);
+  protected constructor();
   /**
    * @returns
    */
@@ -1375,7 +2016,7 @@ declare class URL {
 }
 
 declare class URLPattern {
-  constructor(input: URLPatternInput | undefined, baseURLOrOptions?: string | Record<string, unknown> | undefined, maybeOptions?: Record<string, unknown> | undefined);
+  constructor(input: URLPatternInput | undefined, baseURLOrOptions?: string | URLPatternOptions | undefined, maybeOptions?: URLPatternOptions | undefined);
   readonly protocol: string;
   readonly username: string;
   readonly password: string;
@@ -1400,7 +2041,7 @@ declare class URLPattern {
 }
 
 declare class URLSearchParams {
-  constructor(init?: any);
+  constructor(initArg?: URLSearchParamsInit | undefined);
   /**
    * @param name
    * @param value
@@ -1441,7 +2082,7 @@ declare class URLSearchParams {
 }
 
 declare class WebSocket extends EventTarget {
-  constructor(url: string, rawInitOrProtocols?: unknown);
+  constructor(urlInput: string | URL, rawInitOrProtocols?: string | string[] | WebSocketOptions | undefined);
   readonly readyState: number;
   readonly CONNECTING: number;
   readonly OPEN: number;
@@ -1450,17 +2091,21 @@ declare class WebSocket extends EventTarget {
   readonly extensions: string;
   readonly protocol: string | null;
   readonly url: string;
-  binaryType: string;
+  binaryType: BinaryType;
   readonly bufferedAmount: number;
-  send(rawData: unknown): void;
+  send(rawData: WebSocketData): void;
   close(code?: number | undefined, reason?: string | undefined): void;
+  onmessage: ((this: WebSocket, ev: MessageEvent) => any) | null;
+  onerror: ((this: WebSocket, ev: Event) => any) | null;
+  onclose: ((this: WebSocket, ev: CloseEvent) => any) | null;
+  onopen: ((this: WebSocket, ev: Event) => any) | null;
 }
 
 /**
  * @experimental Requires `--unstable-net`.
  */
 declare class WebSocketError extends DOMException {
-  constructor(message?: string, rawInit?: unknown);
+  constructor(message?: string, rawInit?: WebSocketCloseInfo | undefined);
   readonly closeCode: number | null | undefined;
   readonly reason: string | undefined;
 }
@@ -1469,18 +2114,18 @@ declare class WebSocketError extends DOMException {
  * @experimental Requires `--unstable-net`.
  */
 declare class WebSocketStream {
-  constructor(url: string, rawOptions?: unknown);
+  constructor(urlInput: string | URL, rawOptions?: WebSocketStreamOptions | undefined);
   readonly url: string;
-  readonly opened: Promise<unknown>;
-  readonly closed: Promise<unknown>;
-  close(rawCloseInfo?: unknown): void;
+  readonly opened: Promise<WebSocketOpenInfo>;
+  readonly closed: Promise<WebSocketCloseInfo>;
+  close(rawCloseInfo?: WebSocketCloseInfo | undefined): void;
 }
 
 /**
  * @experimental Requires `--unstable-net`.
  */
 declare class WebTransport {
-  protected constructor();
+  constructor(url: string | URL, rawOptions?: WebTransportOptions | undefined);
   static readonly supportsReliableOnly: boolean;
   getStats(): Promise<{
     bytesSent: number;
@@ -1500,12 +2145,12 @@ declare class WebTransport {
   readonly congestionControl: string;
   readonly anticipatedConcurrentIncomingUnidirectionalStreams: number | null;
   readonly anticipatedConcurrentIncomingBidirectionalStreams: number | null;
-  readonly closed: Promise<unknown>;
-  close(rawCloseInfo?: unknown): void;
+  readonly closed: Promise<WebTransportCloseInfo | undefined>;
+  close(rawCloseInfo?: WebTransportCloseInfo | undefined): void;
   readonly datagrams: WebTransportDatagramDuplexStream;
-  createBidirectionalStream(rawOptions?: unknown): Promise<WebTransportBidirectionalStream>;
+  createBidirectionalStream(rawOptions?: WebTransportSendStreamOptions | undefined): Promise<WebTransportBidirectionalStream>;
   readonly incomingBidirectionalStreams: ReadableStream<WebTransportBidirectionalStream>;
-  createUnidirectionalStream(rawOptions?: unknown): Promise<WebTransportSendStream>;
+  createUnidirectionalStream(rawOptions?: WebTransportSendStreamOptions | undefined): Promise<WebTransportSendStream>;
   readonly incomingUnidirectionalStreams: ReadableStream<WebTransportReceiveStream>;
   createSendGroup(): WebTransportSendGroup;
 }
@@ -1514,7 +2159,7 @@ declare class WebTransport {
  * @experimental Requires `--unstable-net`.
  */
 declare class WebTransportBidirectionalStream {
-  protected constructor();
+  constructor(key: unknown, inner: Deno.QuicBidirectionalStream);
   readonly readable: WebTransportReceiveStream;
   readonly writable: WebTransportSendStream;
 }
@@ -1523,21 +2168,21 @@ declare class WebTransportBidirectionalStream {
  * @experimental Requires `--unstable-net`.
  */
 declare class WebTransportDatagramDuplexStream {
-  protected constructor();
-  incomingMaxAge: unknown;
-  outgoingMaxAge: unknown;
-  incomingHighWaterMark: unknown;
-  outgoingHighWaterMark: unknown;
+  constructor(key: unknown, promise: Promise<WebTransportSession>);
+  incomingMaxAge: number | null;
+  outgoingMaxAge: number | null;
+  incomingHighWaterMark: number;
+  outgoingHighWaterMark: number;
   readonly maxDatagramSize: number;
   readonly readable: ReadableStream<Uint8Array<ArrayBufferLike>>;
-  readonly writable: WritableStream<any>;
+  readonly writable: WritableStream<ArrayBuffer | ArrayBufferView<ArrayBufferLike>>;
 }
 
 /**
  * @experimental Requires `--unstable-net`.
  */
 declare class WebTransportError extends DOMException {
-  constructor(message?: string, rawInit?: unknown);
+  constructor(message?: string, rawInit?: WebTransportErrorOptions | undefined);
   readonly source: string;
   readonly streamErrorCode: number | null;
 }
@@ -1546,7 +2191,7 @@ declare class WebTransportError extends DOMException {
  * @experimental Requires `--unstable-net`.
  */
 declare class WebTransportReceiveStream extends ReadableStream {
-  protected constructor();
+  constructor(brand: UnderlyingSource<unknown> | undefined, key: unknown, inner: Deno.QuicReceiveStream);
   getStats(): Promise<{
     bytesReceived: number;
     bytesRead: number;
@@ -1557,7 +2202,7 @@ declare class WebTransportReceiveStream extends ReadableStream {
  * @experimental Requires `--unstable-net`.
  */
 declare class WebTransportSendGroup {
-  protected constructor();
+  constructor(key: unknown);
   getStats(): Promise<{
     bytesWritten: number;
     bytesSent: number;
@@ -1569,8 +2214,8 @@ declare class WebTransportSendGroup {
  * @experimental Requires `--unstable-net`.
  */
 declare class WebTransportSendStream extends WritableStream {
-  protected constructor();
-  sendGroup: unknown;
+  constructor(brand: UnderlyingSink<unknown> | undefined, key: unknown, inner: Deno.QuicSendStream);
+  sendGroup: WebTransportSendGroup | null;
   sendOrder: number;
   getStats(): Promise<{
     bytesWritten: number;
@@ -1585,16 +2230,20 @@ declare class Window extends EventTarget {
 }
 
 declare class Worker extends EventTarget {
-  constructor(rawSpecifier: unknown, options?: any);
-  postMessage(message: unknown, transferOrOptions?: any): void;
+  constructor(rawSpecifier: string | URL, options?: WorkerOptions);
+  postMessage(message: unknown, transfer: object[]): void;
+  postMessage(message: unknown, options?: StructuredSerializeOptions | undefined): void;
   terminate(): void;
+  onerror: ((this: Worker, ev: ErrorEvent) => any) | null;
+  onmessage: ((this: Worker, ev: MessageEvent) => any) | null;
+  onmessageerror: ((this: Worker, ev: MessageEvent) => any) | null;
 }
 
 /**
  * @template W
  */
 declare class WritableStream<W = any> {
-  constructor(rawUnderlyingSink?: unknown, rawStrategy?: unknown);
+  constructor(underlyingSink?: UnderlyingSink<W> | undefined, strategy?: QueuingStrategy<W> | undefined);
   /**
    * @returns
    */
@@ -1618,7 +2267,7 @@ declare class WritableStream<W = any> {
  * @template W
  */
 declare class WritableStreamDefaultController<W = any> {
-  constructor(brand?: unknown);
+  protected constructor();
   readonly signal: AbortSignal;
   /**
    * @param e
@@ -1677,10 +2326,41 @@ declare namespace Deno {
     cid?: number | undefined;
   }
 
+  interface BenchContext {
+    name: string;
+    origin: string;
+    start(): void;
+    end(): void;
+  }
+
+  interface BenchDefinition {
+    fn: (b: BenchContext) => void | Promise<void>;
+    name: string;
+    ignore?: boolean | undefined;
+    group?: string | undefined;
+    baseline?: boolean | undefined;
+    only?: boolean | undefined;
+    n?: number | undefined;
+    warmup?: number | undefined;
+    sanitizeExit?: boolean | undefined;
+    permissions?: PermissionOptions | undefined;
+  }
+
   interface ChildStatus {
     success: boolean;
     code: number;
-    signal: string | null;
+    signal: Signal | null;
+  }
+
+  interface CommandOutput extends CommandStatus {
+    readonly stdout: Uint8Array<ArrayBuffer>;
+    readonly stderr: Uint8Array<ArrayBuffer>;
+  }
+
+  interface CommandStatus {
+    success: boolean;
+    code: number;
+    signal: Signal | null;
   }
 
   interface DatagramConn {
@@ -1704,6 +2384,13 @@ declare namespace Deno {
     close(): void;
     ref(): void;
     unref(): void;
+  }
+
+  interface DirEntry {
+    name: string;
+    isFile: boolean;
+    isDirectory: boolean;
+    isSymlink: boolean;
   }
 
   /**
@@ -1781,7 +2468,7 @@ declare namespace Deno {
      */
     nextRequest(): Promise<{
       request: Request;
-      respondWith: (respPromise: unknown) => Promise<void>;
+      respondWith: (respPromise: PromiseLike<Response> | Response) => Promise<void>;
     } | null>;
     /**
      * @returns
@@ -1839,6 +2526,16 @@ declare namespace Deno {
     autoSelectFamilyAttemptDelay?: number | undefined;
   }
 
+  interface NetworkInterfaceInfo {
+    name: string;
+    family: "IPv4" | "IPv6";
+    address: string;
+    netmask: string;
+    scopeid: number | null;
+    cidr: string;
+    mac: string;
+  }
+
   interface OpenOptions {
     read?: boolean | undefined;
     write?: boolean | undefined;
@@ -1847,6 +2544,19 @@ declare namespace Deno {
     create?: boolean | undefined;
     createNew?: boolean | undefined;
     mode?: number | undefined;
+  }
+
+  type PermissionOptions = "inherit" | "none" | PermissionOptionsObject;
+
+  interface PermissionOptionsObject {
+    env?: "inherit" | boolean | string[] | undefined;
+    ffi?: "inherit" | boolean | (string | URL)[] | undefined;
+    import?: "inherit" | boolean | string[] | undefined;
+    net?: "inherit" | boolean | string[] | undefined;
+    read?: "inherit" | boolean | (string | URL)[] | undefined;
+    run?: "inherit" | boolean | (string | URL)[] | undefined;
+    sys?: "inherit" | boolean | string[] | undefined;
+    write?: "inherit" | boolean | (string | URL)[] | undefined;
   }
 
   type PermissionState = "denied" | "granted" | "prompt";
@@ -1859,8 +2569,13 @@ declare namespace Deno {
     stderrRid?: number | null | undefined;
   }
 
-  interface QuicAcceptOptions extends QuicTransportOptions {
-    zeroRtt?: boolean | undefined;
+  interface QuicAcceptOptions<ZRTT extends boolean = boolean> extends QuicTransportOptions {
+    zeroRtt?: ZRTT | undefined;
+  }
+
+  interface QuicCertificateHash {
+    algorithm?: string | undefined;
+    value?: ArrayBuffer | ArrayBufferView<ArrayBufferLike> | undefined;
   }
 
   interface QuicCloseInfo {
@@ -1868,7 +2583,7 @@ declare namespace Deno {
     reason?: string | undefined;
   }
 
-  interface QuicConnectOptions extends QuicTransportOptions {
+  interface QuicConnectOptions<ZRTT extends boolean = boolean> extends QuicTransportOptions {
     endpoint?: QuicEndpoint | undefined;
     hostname: string;
     port: number;
@@ -1877,8 +2592,8 @@ declare namespace Deno {
     caCerts?: string[] | undefined;
     alpnProtocols: string[];
     serverName?: string | undefined;
-    serverCertificateHashes?: unknown;
-    zeroRtt?: boolean | undefined;
+    serverCertificateHashes?: QuicCertificateHash[] | undefined;
+    zeroRtt?: ZRTT | undefined;
   }
 
   interface QuicListenOptions extends QuicTransportOptions {
@@ -1899,13 +2614,13 @@ declare namespace Deno {
   }
 
   interface QuicTransportOptions {
-    keepAliveInterval?: unknown;
-    maxIdleTimeout?: unknown;
-    maxConcurrentBidirectionalStreams?: unknown;
-    maxConcurrentUnidirectionalStreams?: unknown;
-    preferredAddressV4?: unknown;
-    preferredAddressV6?: unknown;
-    congestionControl?: unknown;
+    keepAliveInterval?: number | undefined;
+    maxIdleTimeout?: number | undefined;
+    maxConcurrentBidirectionalStreams?: number | undefined;
+    maxConcurrentUnidirectionalStreams?: number | undefined;
+    preferredAddressV4?: string | undefined;
+    preferredAddressV6?: string | undefined;
+    congestionControl?: "default" | "low-latency" | "throughput" | undefined;
   }
 
   type RawHandler = (request: Request, info: ServeHandlerInfo) => Promise<Response> | Response;
@@ -1969,6 +2684,8 @@ declare namespace Deno {
     readonly completed: Promise<void>;
   }
 
+  type Signal = "SIGABRT" | "SIGALRM" | "SIGBREAK" | "SIGBUS" | "SIGCHLD" | "SIGCONT" | "SIGEMT" | "SIGFPE" | "SIGHUP" | "SIGILL" | "SIGINFO" | "SIGINT" | "SIGIO" | "SIGKILL" | "SIGPIPE" | "SIGPOLL" | "SIGPROF" | "SIGPWR" | "SIGQUIT" | "SIGSEGV" | "SIGSTKFLT" | "SIGSTOP" | "SIGSYS" | "SIGTERM" | "SIGTRAP" | "SIGTSTP" | "SIGTTIN" | "SIGTTOU" | "SIGUNUSED" | "SIGURG" | "SIGUSR1" | "SIGUSR2" | "SIGVTALRM" | "SIGWINCH" | "SIGXCPU" | "SIGXFSZ";
+
   interface SpawnOptions {
     args?: string[] | undefined;
     cwd?: string | URL | undefined;
@@ -2018,6 +2735,16 @@ declare namespace Deno {
     type?: string | undefined;
   }
 
+  interface SystemMemoryInfo {
+    total: number;
+    free: number;
+    available: number;
+    buffers: number;
+    cached: number;
+    swapTotal: number;
+    swapFree: number;
+  }
+
   interface TcpConn {
     readonly remoteAddr: Addr;
     readonly localAddr: Addr;
@@ -2031,6 +2758,48 @@ declare namespace Deno {
     unref(): void;
     setNoDelay(noDelay?: boolean): void;
     setKeepAlive(keepAlive?: boolean): void;
+  }
+
+  interface TestContext {
+    name: string;
+    origin: string;
+    parent?: TestContext | undefined;
+    step(definition: TestStepDefinition): Promise<boolean>;
+    step(name: string, fn: (t: TestContext) => void | Promise<void>): Promise<boolean>;
+    step(fn: (t: TestContext) => void | Promise<void>): Promise<boolean>;
+    assertSnapshot<T>(actual: T, options?: TestSnapshotOptions<T> | undefined): Promise<void>;
+    assertSnapshot<T>(actual: T, message?: string | undefined): Promise<void>;
+  }
+
+  interface TestDefinition {
+    fn: (t: TestContext) => void | Promise<void>;
+    name: string;
+    ignore?: boolean | undefined;
+    only?: boolean | undefined;
+    sanitizeOps?: boolean | undefined;
+    sanitizeResources?: boolean | undefined;
+    sanitizeExit?: boolean | undefined;
+    permissions?: PermissionOptions | undefined;
+    timeout?: number | undefined;
+    retry?: number | undefined;
+    repeats?: number | undefined;
+  }
+
+  interface TestSnapshotOptions<T = unknown> {
+    dir?: string | undefined;
+    path?: string | undefined;
+    name?: string | undefined;
+    msg?: string | undefined;
+    serializer?: ((actual: T) => string) | undefined;
+  }
+
+  interface TestStepDefinition {
+    fn: (t: TestContext) => void | Promise<void>;
+    name: string;
+    ignore?: boolean | undefined;
+    sanitizeOps?: boolean | undefined;
+    sanitizeResources?: boolean | undefined;
+    sanitizeExit?: boolean | undefined;
   }
 
   type Time = number | Date;
@@ -2052,7 +2821,14 @@ declare namespace Deno {
     readonly writable: WritableStream<Uint8Array<ArrayBufferLike>>;
     ref(): void;
     unref(): void;
-    handshake(): Promise<unknown>;
+    handshake(): Promise<TlsHandshakeInfo>;
+  }
+
+  interface TlsHandshakeInfo {
+    /**
+     * The ALPN protocol selected during negotiation, or `null` if none.
+     */
+    alpnProtocol: string | null;
   }
 
   /**
@@ -2131,7 +2907,12 @@ declare namespace Deno {
 
   const args: string[];
 
-  function bench(..._args: unknown[]): void;
+  function bench(b: BenchDefinition): void;
+  function bench(name: string, fn: (b: BenchContext) => void | Promise<void>): void;
+  function bench(fn: (b: BenchContext) => void | Promise<void>): void;
+  function bench(name: string, options: Omit<BenchDefinition, "fn" | "name">, fn: (b: BenchContext) => void | Promise<void>): void;
+  function bench(options: Omit<BenchDefinition, "fn">, fn: (b: BenchContext) => void | Promise<void>): void;
+  function bench(options: Omit<BenchDefinition, "fn" | "name">, fn: (b: BenchContext) => void | Promise<void>): void;
 
   const build: {
     target: string;
@@ -2153,7 +2934,7 @@ declare namespace Deno {
     output(): Promise<{
       success: boolean;
       code: number;
-      signal: string | null;
+      signal: Signal | null;
       readonly stdout: Uint8Array<ArrayBufferLike>;
       readonly stderr: Uint8Array<ArrayBufferLike>;
     }>;
@@ -2172,14 +2953,8 @@ declare namespace Deno {
 
   class Command {
     constructor(command: string | URL, options?: SpawnOptions | undefined);
-    output(): Promise<unknown>;
-    outputSync(): {
-      success: boolean;
-      code: number;
-      signal: string | null;
-      readonly stdout: Uint8Array<ArrayBufferLike>;
-      readonly stderr: Uint8Array<ArrayBufferLike>;
-    };
+    output(): Promise<CommandOutput>;
+    outputSync(): CommandOutput;
     spawn(): ChildProcess;
   }
 
@@ -2188,7 +2963,7 @@ declare namespace Deno {
   /**
    * @experimental Requires `--unstable-net`.
    */
-  function connectQuic(options: QuicConnectOptions): Promise<unknown> | QuicConn;
+  function connectQuic<ZRTT extends boolean>(options: QuicConnectOptions<ZRTT>): ZRTT extends true ? Promise<QuicConn> | QuicConn : Promise<QuicConn>;
 
   function connectTls(options: TlsKeyOptions & TlsClientOptions & {
     port: number;
@@ -2344,7 +3119,7 @@ declare namespace Deno {
   let exitCode: number;
 
   class FsFile {
-    constructor(rid: number, symbol: unknown);
+    protected constructor();
     write(p: Uint8Array<ArrayBufferLike>): Promise<number>;
     writeSync(p: Uint8Array<ArrayBufferLike>): number;
     truncate(len?: number | null | undefined): Promise<void>;
@@ -2439,7 +3214,7 @@ declare namespace Deno {
 
   function mkdirSync(path: string | FileURL, options?: MkdirOptions | undefined): void;
 
-  function networkInterfaces(): unknown[];
+  function networkInterfaces(): NetworkInterfaceInfo[];
 
   const noColor: boolean;
 
@@ -2513,7 +3288,7 @@ declare namespace Deno {
     protected constructor();
     readonly endpoint: QuicEndpoint;
     readonly protocol: string | null;
-    readonly remoteAddr: unknown;
+    readonly remoteAddr: Addr;
     readonly serverName: string | null;
     createBidirectionalStream(options?: QuicStreamOptions): Promise<QuicBidirectionalStream>;
     createUnidirectionalStream(options?: QuicStreamOptions): Promise<QuicSendStream>;
@@ -2522,8 +3297,8 @@ declare namespace Deno {
     readonly maxDatagramSize: number;
     readDatagram(): Promise<Uint8Array<ArrayBufferLike>>;
     sendDatagram(data: ArrayBufferView<ArrayBufferLike>): Promise<void>;
-    readonly handshake: Promise<unknown>;
-    readonly closed: Promise<unknown>;
+    readonly handshake: Promise<void>;
+    readonly closed: Promise<QuicCloseInfo>;
     close(options?: QuicCloseInfo): void;
   }
 
@@ -2535,7 +3310,7 @@ declare namespace Deno {
       hostname?: string;
       port?: number;
     } | undefined);
-    readonly addr: unknown;
+    readonly addr: Addr;
     listen(options: QuicListenOptions): QuicListener;
     close(options?: QuicCloseInfo): void;
   }
@@ -2546,9 +3321,9 @@ declare namespace Deno {
   class QuicIncoming {
     protected constructor();
     readonly localIp: string | null;
-    readonly remoteAddr: unknown;
+    readonly remoteAddr: Addr;
     readonly remoteAddressValidated: boolean;
-    accept(options?: QuicAcceptOptions | undefined): Promise<unknown> | QuicConn;
+    accept<ZRTT extends boolean>(options?: QuicAcceptOptions<ZRTT> | undefined): ZRTT extends true ? QuicConn : Promise<QuicConn>;
     refuse(): void;
     ignore(): void;
   }
@@ -2560,7 +3335,7 @@ declare namespace Deno {
     protected constructor();
     readonly endpoint: QuicEndpoint;
     incoming(): Promise<QuicIncoming>;
-    accept(): Promise<unknown>;
+    accept(): Promise<QuicConn>;
     next(): Promise<{
       value: QuicIncoming;
       done: boolean;
@@ -2575,7 +3350,7 @@ declare namespace Deno {
    * @experimental Requires `--unstable-net`.
    */
   class QuicReceiveStream extends ReadableStream {
-    constructor(rawUnderlyingSource?: unknown, rawStrategy?: unknown);
+    constructor(underlyingSource?: UnderlyingSource<any> | undefined, strategy?: QueuingStrategy<any> | undefined);
     readonly id: bigint;
   }
 
@@ -2583,26 +3358,14 @@ declare namespace Deno {
    * @experimental Requires `--unstable-net`.
    */
   class QuicSendStream extends WritableStream {
-    constructor(rawUnderlyingSink?: unknown, rawStrategy?: unknown);
+    constructor(underlyingSink?: UnderlyingSink<any> | undefined, strategy?: QueuingStrategy<any> | undefined);
     sendOrder: number;
     readonly id: bigint;
   }
 
-  function readDir(path: string | FileURL): {
-    [x: symbol]: () => {
-      [x: symbol]: () => any;
-      next(): Promise<{
-        value: {} | undefined;
-        done: boolean;
-      }>;
-      return(value?: unknown): Promise<{
-        value: unknown;
-        done: boolean;
-      }>;
-    };
-  };
+  function readDir(path: string | FileURL): AsyncIterable<DirEntry>;
 
-  function readDirSync(path: string | FileURL): ArrayIterator<any>;
+  function readDirSync(path: string | FileURL): IteratorObject<DirEntry, unknown, unknown>;
 
   function readFile(path: string | FileURL, options?: ReadFileOptions | undefined): Promise<Uint8Array<ArrayBufferLike>>;
 
@@ -2657,7 +3420,7 @@ declare namespace Deno {
       void,
       void
     ]>;
-    addr: unknown;
+    addr: Addr;
     finished: Promise<[
       void,
       void
@@ -2670,7 +3433,7 @@ declare namespace Deno {
     unref(): void;
   } | {
     [x: symbol]: () => Promise<void>;
-    addr: unknown;
+    addr: Addr;
     finished: Promise<void>;
     shutdown(): Promise<void>;
     ref(): void;
@@ -2681,15 +3444,9 @@ declare namespace Deno {
 
   function spawn(command: string | URL, argsOrOptions?: string[] | SpawnOptions | undefined, maybeOptions?: SpawnOptions | undefined): ChildProcess;
 
-  function spawnAndWait(command: string | URL, argsOrOptions?: string[] | SpawnOptions | undefined, maybeOptions?: SpawnOptions | undefined): Promise<unknown>;
+  function spawnAndWait(command: string | URL, argsOrOptions?: string[] | SpawnOptions | undefined, maybeOptions?: SpawnOptions | undefined): Promise<CommandOutput>;
 
-  function spawnAndWaitSync(command: string | URL, argsOrOptions?: string[] | SpawnOptions | undefined, maybeOptions?: SpawnOptions | undefined): {
-    success: boolean;
-    code: number;
-    signal: string | null;
-    readonly stdout: Uint8Array<ArrayBufferLike>;
-    readonly stderr: Uint8Array<ArrayBufferLike>;
-  };
+  function spawnAndWaitSync(command: string | URL, argsOrOptions?: string[] | SpawnOptions | undefined, maybeOptions?: SpawnOptions | undefined): CommandOutput;
 
   function startTls(conn: Record<symbol, number>, options?: TlsClientOptions & {
     hostname?: string;
@@ -2709,25 +3466,70 @@ declare namespace Deno {
 
   function symlinkSync(oldpath: string | FileURL, newpath: string | FileURL, options?: SymlinkOptions | undefined): void;
 
-  function systemMemoryInfo(): unknown;
+  function systemMemoryInfo(): SystemMemoryInfo;
 
-  function test(..._args: unknown[]): void;
+  function test(t: TestDefinition): void;
+  function test(name: string, fn: (t: TestContext) => void | Promise<void>): void;
+  function test(fn: (t: TestContext) => void | Promise<void>): void;
+  function test(name: string, options: Omit<TestDefinition, "fn" | "name">, fn: (t: TestContext) => void | Promise<void>): void;
+  function test(options: Omit<TestDefinition, "fn" | "name">, fn: (t: TestContext) => void | Promise<void>): void;
+  function test(options: Omit<TestDefinition, "fn">, fn: (t: TestContext) => void | Promise<void>): void;
   namespace test {
-    function ignore(..._args: unknown[]): void;
+    function each<const T extends readonly unknown[]>(cases: readonly T[]): {
+      (name: string, fn: (...args: T) => void | Promise<void>): void;
+      (name: string, options: Omit<TestDefinition, "fn" | "name">, fn: (...args: T) => void | Promise<void>): void;
+    };
+    function each<const T>(cases: readonly T[]): {
+      (name: string, fn: (value: T, t: TestContext) => void | Promise<void>): void;
+      (name: string, options: Omit<TestDefinition, "fn" | "name">, fn: (value: T, t: TestContext) => void | Promise<void>): void;
+    };
 
-    function only(..._args: unknown[]): void;
+    function ignore(t: Omit<TestDefinition, "ignore">): void;
+    function ignore(name: string, fn: (t: TestContext) => void | Promise<void>): void;
+    function ignore(fn: (t: TestContext) => void | Promise<void>): void;
+    function ignore(name: string, options: Omit<TestDefinition, "fn" | "ignore" | "name">, fn: (t: TestContext) => void | Promise<void>): void;
+    function ignore(options: Omit<TestDefinition, "fn" | "ignore" | "name">, fn: (t: TestContext) => void | Promise<void>): void;
+    function ignore(options: Omit<TestDefinition, "fn" | "ignore">, fn: (t: TestContext) => void | Promise<void>): void;
+    namespace ignore {
+      function each<const T extends readonly unknown[]>(cases: readonly T[]): {
+        (name: string, fn: (...args: T) => void | Promise<void>): void;
+        (name: string, options: Omit<TestDefinition, "fn" | "name">, fn: (...args: T) => void | Promise<void>): void;
+      };
+      function each<const T>(cases: readonly T[]): {
+        (name: string, fn: (value: T, t: TestContext) => void | Promise<void>): void;
+        (name: string, options: Omit<TestDefinition, "fn" | "name">, fn: (value: T, t: TestContext) => void | Promise<void>): void;
+      };
+    }
 
-    function beforeAll(..._args: unknown[]): void;
+    function only(t: Omit<TestDefinition, "only">): void;
+    function only(name: string, fn: (t: TestContext) => void | Promise<void>): void;
+    function only(fn: (t: TestContext) => void | Promise<void>): void;
+    function only(name: string, options: Omit<TestDefinition, "fn" | "name" | "only">, fn: (t: TestContext) => void | Promise<void>): void;
+    function only(options: Omit<TestDefinition, "fn" | "name" | "only">, fn: (t: TestContext) => void | Promise<void>): void;
+    function only(options: Omit<TestDefinition, "fn" | "only">, fn: (t: TestContext) => void | Promise<void>): void;
+    namespace only {
+      function each<const T extends readonly unknown[]>(cases: readonly T[]): {
+        (name: string, fn: (...args: T) => void | Promise<void>): void;
+        (name: string, options: Omit<TestDefinition, "fn" | "name">, fn: (...args: T) => void | Promise<void>): void;
+      };
+      function each<const T>(cases: readonly T[]): {
+        (name: string, fn: (value: T, t: TestContext) => void | Promise<void>): void;
+        (name: string, options: Omit<TestDefinition, "fn" | "name">, fn: (value: T, t: TestContext) => void | Promise<void>): void;
+      };
+    }
 
-    function beforeEach(..._args: unknown[]): void;
+    function beforeAll(fn: () => void | Promise<void>): void;
 
-    function afterEach(..._args: unknown[]): void;
+    function beforeEach(fn: () => void | Promise<void>): void;
 
-    function afterAll(..._args: unknown[]): void;
+    function afterEach(fn: () => void | Promise<void>): void;
 
-    function sanitizer(..._args: unknown[]): void;
+    function afterAll(fn: () => void | Promise<void>): void;
 
-    function each(): () => void;
+    function sanitizer(options: {
+      ops?: boolean;
+      resources?: boolean;
+    }): void;
   }
 
   function truncate(path: string, len?: number | null | undefined): Promise<void>;
@@ -2747,7 +3549,7 @@ declare namespace Deno {
 
   function upgradeWebSocket(request: Request, options?: UpgradeWebSocketOptions): {
     response: Response;
-    socket: any;
+    socket: WebSocket;
   };
 
   /**

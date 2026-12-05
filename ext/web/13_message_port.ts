@@ -76,6 +76,12 @@ let refedMessagePortsCount = 0;
 
 type Inspect = (value: unknown, options?: unknown) => string;
 
+/** Options for `structuredClone()` and `postMessage()`. */
+interface StructuredSerializeOptions {
+  /** Objects to transfer rather than copy; they become unusable in the sender. */
+  transfer?: object[];
+}
+
 class MessageChannel {
   declare [webidl.brand]: typeof webidl.brand;
   #port1: MessagePort;
@@ -305,11 +311,13 @@ class MessagePort extends _MessagePortBase {
     webidl.illegalConstructor();
   }
 
+  postMessage(message: unknown, transfer: object[]): void;
+  postMessage(message: unknown, options?: StructuredSerializeOptions): void;
   postMessage(
     message: unknown,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted sequence or options bag, narrowed by webidl.type below
     transferOrOptions: any = undefined,
-  ) {
+  ): void {
     webidl.assertBranded(this, MessagePortPrototype);
     const prefix = "Failed to execute 'postMessage' on 'MessagePort'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -1097,7 +1105,11 @@ markNotSerializable(ReadableStream.prototype);
 markNotSerializable(WritableStream.prototype);
 markNotSerializable(TransformStream.prototype);
 
-function structuredClone(value: unknown, rawOptions?: unknown) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the lib.dom signature: the default for callers that give no type
+function structuredClone<T = any>(
+  value: T,
+  rawOptions?: StructuredSerializeOptions,
+): T {
   // Fast path for primitives that StructuredSerialize returns by reference:
   // null, undefined, boolean, number, string, bigint. These don't need the
   // StructuredSerializeOptions dictionary conversion, the not-serializable
@@ -1146,7 +1158,7 @@ function structuredClone(value: unknown, rawOptions?: unknown) {
   // Fast-path, avoiding round-trip serialization and deserialization
   if (options.transfer.length === 0) {
     try {
-      return core.structuredClone(value);
+      return core.structuredClone(value) as T;
     } catch (e) {
       if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e as object)) {
         throw new DOMException((e as Error).message, "DataCloneError");
@@ -1156,7 +1168,7 @@ function structuredClone(value: unknown, rawOptions?: unknown) {
   }
 
   const messageData = serializeJsMessageData(value, options.transfer);
-  return deserializeJsMessageData(messageData)[0];
+  return deserializeJsMessageData(messageData)[0] as T;
 }
 
 // `refedMessagePortsCount` is a mutable module-level counter and the exports
@@ -1166,6 +1178,7 @@ function getRefedMessagePortsCount() {
   return refedMessagePortsCount;
 }
 
+export type { StructuredSerializeOptions };
 export {
   deserializeJsMessageData,
   deserializeMessageData,

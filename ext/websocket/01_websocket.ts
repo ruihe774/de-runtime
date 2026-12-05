@@ -75,6 +75,8 @@ import {
   headersFromHeaderList,
 } from "ext:deno_fetch/20_headers.js";
 import { HttpClientPrototype } from "ext:deno_fetch/22_http_client.js";
+import type { HttpClient } from "ext:deno_fetch/22_http_client.js";
+import type { HeadersInit } from "ext:deno_fetch/20_headers.js";
 
 const kNodeUndiciDispatcherOptions = SymbolFor(
   "Deno.internal.node.undici.dispatcherOptions",
@@ -250,6 +252,19 @@ function emitWebSocketFrameError(ws: WebSocket, errorMessage: string) {
   }
 }
 
+/** The options `new WebSocket(url, options)` takes. */
+interface WebSocketOptions {
+  /** The sub-protocols to offer. */
+  protocols?: string[];
+  /** Extra headers of the handshake request (a non-standard extension). */
+  headers?: HeadersInit;
+  /** A custom `Deno.HttpClient` to connect with (a non-standard extension). */
+  client?: HttpClient | null;
+}
+
+/** The type of `WebSocket.binaryType`. */
+type BinaryType = "arraybuffer" | "blob";
+
 /** The converted `WebSocketInit` dictionary. */
 interface WebSocketInit {
   protocols?: string[];
@@ -258,7 +273,7 @@ interface WebSocketInit {
   dispatcher?: unknown;
 }
 
-/** A message that `send` accepts, after conversion. */
+/** A message that `send` accepts. */
 type WebSocketData = string | BlobClass | ArrayBufferView | ArrayBuffer;
 
 class WebSocket extends EventTarget {
@@ -268,14 +283,17 @@ class WebSocket extends EventTarget {
   declare [_extensions]: string;
   declare [_protocol]: string | null;
   declare [_url]: string;
-  declare [_binaryType]: string;
+  declare [_binaryType]: BinaryType;
   declare [_idleTimeoutDuration]: number;
   declare [_idleTimeoutTimeout]: number | null | undefined;
   declare [_sendQueue]: unknown[];
   declare [_cancelHandle]: number | undefined;
   declare [_inspectorRequestId]: string | undefined;
 
-  constructor(url: string, rawInitOrProtocols?: unknown) {
+  constructor(
+    urlInput: string | URL,
+    rawInitOrProtocols?: string | string[] | WebSocketOptions,
+  ) {
     super();
     this[webidl.brand] = webidl.brand;
     this[_rid] = undefined;
@@ -292,7 +310,11 @@ class WebSocket extends EventTarget {
 
     const prefix = "Failed to construct 'WebSocket'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    url = webidl.converters.USVString(url, prefix, "Argument 1");
+    const url: string = webidl.converters.USVString(
+      urlInput,
+      prefix,
+      "Argument 1",
+    );
     const initOrProtocols: string | string[] | WebSocketInit =
       webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"](
         rawInitOrProtocols,
@@ -642,12 +664,12 @@ class WebSocket extends EventTarget {
   }
   set binaryType(value) {
     webidl.assertBranded(this, WebSocketPrototype);
-    value = webidl.converters.DOMString(
+    const converted: string = webidl.converters.DOMString(
       value,
       "Failed to set 'binaryType' on 'WebSocket'",
     );
-    if (value === "blob" || value === "arraybuffer") {
-      this[_binaryType] = value;
+    if (converted === "blob" || converted === "arraybuffer") {
+      this[_binaryType] = converted;
     }
   }
 
@@ -660,7 +682,7 @@ class WebSocket extends EventTarget {
     }
   }
 
-  send(rawData: unknown) {
+  send(rawData: WebSocketData) {
     webidl.assertBranded(this, WebSocketPrototype);
     const prefix = "Failed to execute 'send' on 'WebSocket'";
 

@@ -189,7 +189,9 @@ function createRespondWith(
   readStreamRid: number,
   writeStreamRid: number,
 ) {
-  return async function respondWith(respPromise: unknown) {
+  return async function respondWith(
+    respPromise: Response | PromiseLike<Response>,
+  ) {
     try {
       const resp = (await respPromise) as Response;
       if (!ObjectPrototypeIsPrototypeOf(ResponsePrototype, resp)) {

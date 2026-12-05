@@ -26,6 +26,8 @@ import {
   type WritableStream,
 } from "ext:deno_web/06_streams.js";
 
+type CompressionFormat = "deflate" | "deflate-raw" | "gzip" | "brotli";
+
 webidl.converters.CompressionFormat = webidl.createEnumConverter(
   "CompressionFormat",
   ["deflate", "deflate-raw", "gzip", "brotli"],
@@ -57,7 +59,7 @@ function convertChunk(chunk: unknown, prefix: string) {
 class CompressionStream {
   #transform: TransformStream<BufferSource, Uint8Array>;
 
-  constructor(format: unknown) {
+  constructor(format: CompressionFormat) {
     const prefix = "Failed to construct 'CompressionStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     const formatName = webidl.converters.CompressionFormat(
@@ -68,8 +70,11 @@ class CompressionStream {
 
     const rid = op_compression_new(formatName, false);
 
-    this.#transform = new TransformStream({
-      transform(chunk: unknown, controller: TransformStreamDefaultController) {
+    this.#transform = new TransformStream<BufferSource, Uint8Array>({
+      transform(
+        chunk: BufferSource,
+        controller: TransformStreamDefaultController,
+      ) {
         const output = op_compression_write(rid, convertChunk(chunk, prefix));
         maybeEnqueue(controller, output);
       },
@@ -119,7 +124,7 @@ const CompressionStreamPrototype = CompressionStream.prototype;
 class DecompressionStream {
   #transform: TransformStream<BufferSource, Uint8Array>;
 
-  constructor(format: unknown) {
+  constructor(format: CompressionFormat) {
     const prefix = "Failed to construct 'DecompressionStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     const formatName = webidl.converters.CompressionFormat(
@@ -130,8 +135,11 @@ class DecompressionStream {
 
     const rid = op_compression_new(formatName, true);
 
-    this.#transform = new TransformStream({
-      transform(chunk: unknown, controller: TransformStreamDefaultController) {
+    this.#transform = new TransformStream<BufferSource, Uint8Array>({
+      transform(
+        chunk: BufferSource,
+        controller: TransformStreamDefaultController,
+      ) {
         const output = op_compression_write(rid, convertChunk(chunk, prefix));
         maybeEnqueue(controller, output);
       },

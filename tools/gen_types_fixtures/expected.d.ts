@@ -54,6 +54,13 @@ declare namespace Deno {
 
   const exitCode: 0;
 
+  class Keyed {
+    constructor(url: string, options?: {
+      retries?: number | undefined;
+    } | undefined);
+    onping: ((this: Keyed, ev: Event) => any) | null;
+  }
+
   function open(path: string | Uint8Array<ArrayBufferLike>, options?: OpenOptions | undefined): Promise<Widget>;
 
   function read(options?: ReadOptions | undefined): number;

@@ -162,19 +162,19 @@ class DOMException {
     return error as unknown as DOMException;
   }
 
-  get message() {
+  get message(): string {
     webidl.assertBranded(this, DOMExceptionPrototype);
-    return this[_message];
+    return this[_message] as string;
   }
 
-  get name() {
+  get name(): string {
     webidl.assertBranded(this, DOMExceptionPrototype);
-    return this[_name];
+    return this[_name] as string;
   }
 
-  get code() {
+  get code(): number {
     webidl.assertBranded(this, DOMExceptionPrototype);
-    return this[_code];
+    return this[_code] as number;
   }
 
   [SymbolFor("Deno.privateCustomInspect")](

@@ -22,6 +22,7 @@ import {
 } from "ext:deno_web/00_infra.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 import { URLPrototype } from "ext:deno_web/00_url.js";
+import type { URL as URLClass } from "ext:deno_web/00_url.js";
 import {
   getReadableStreamResourceBacking,
   getWritableStreamResourceBacking,
@@ -84,7 +85,19 @@ interface WebTransportHash {
   value: ArrayBuffer | ArrayBufferView;
 }
 
+/** The options `new WebTransport(url, options)` takes. */
 interface WebTransportOptions {
+  allowPooling?: boolean;
+  requireUnreliable?: boolean;
+  serverCertificateHashes?: WebTransportHash[];
+  congestionControl?: WebTransportCongestionControl;
+  anticipatedConcurrentIncomingUnidirectionalStreams?: number | null;
+  anticipatedConcurrentIncomingBidirectionalStreams?: number | null;
+  protocols?: string[];
+}
+
+/** The converted `WebTransportOptions` dictionary. */
+interface ConvertedWebTransportOptions {
   allowPooling: boolean;
   requireUnreliable: boolean;
   serverCertificateHashes?: WebTransportHash[];
@@ -94,18 +107,40 @@ interface WebTransportOptions {
   protocols: string[];
 }
 
+/** The code and reason of a closed session, or what `WebTransport.close` takes. */
 interface WebTransportCloseInfo {
+  closeCode?: number;
+  reason?: string;
+}
+
+/** The converted `WebTransportCloseInfo` dictionary. */
+interface ConvertedWebTransportCloseInfo {
   closeCode: number;
   reason: string;
 }
 
+/** The options of `createBidirectionalStream` and `createUnidirectionalStream`. */
 interface WebTransportSendStreamOptions {
+  sendGroup?: WebTransportSendGroup | null;
+  sendOrder?: number;
+  waitUntilAvailable?: boolean;
+}
+
+/** The converted `WebTransportSendStreamOptions` dictionary. */
+interface ConvertedWebTransportSendStreamOptions {
   sendGroup?: WebTransportSendGroup | undefined;
   sendOrder: number;
   waitUntilAvailable: boolean;
 }
 
+/** The options `new WebTransportError(message, options)` takes. */
 interface WebTransportErrorOptions {
+  source?: "stream" | "session";
+  streamErrorCode?: number | null;
+}
+
+/** The converted `WebTransportErrorOptions` dictionary. */
+interface ConvertedWebTransportErrorOptions {
   source: "stream" | "session";
   streamErrorCode: number | null;
 }
@@ -225,7 +260,7 @@ class WebTransport {
   #conn: QuicConn | undefined;
   #promise: Promise<WebTransportSession>;
   #ready: Promise<undefined>;
-  #closed = PromiseWithResolvers<unknown>();
+  #closed = PromiseWithResolvers<WebTransportCloseInfo | undefined>();
   // Resources that must stay reachable for the lifetime of the session
   // (the settings streams, the CONNECT stream and, if the endpoint opens them,
   // the qpack streams), so they are not closed, even though we never use them.
@@ -242,16 +277,16 @@ class WebTransport {
     ReadableStream<WebTransportReceiveStream> | undefined;
   #datagrams: WebTransportDatagramDuplexStream;
 
-  constructor(url: unknown, rawOptions?: unknown) {
+  constructor(url: string | URLClass, rawOptions?: WebTransportOptions) {
     let connected: Promise<WebTransportConnected>;
 
-    if (url === illegalConstructorKey) {
+    if ((url as unknown) === illegalConstructorKey) {
       connected = PromiseResolve(rawOptions as WebTransportConnected);
     } else {
       const prefix = "Failed to construct 'WebTransport'";
       webidl.requiredArguments(arguments.length, 1, prefix);
       const urlString = webidl.converters.USVString(url, prefix, "Argument 1");
-      const options: WebTransportOptions =
+      const options: ConvertedWebTransportOptions =
         webidl.converters.WebTransportOptions(rawOptions, prefix, "Argument 2");
 
       let parsedURL;
@@ -384,9 +419,9 @@ class WebTransport {
     return this.#closed.promise;
   }
 
-  close(rawCloseInfo?: unknown) {
+  close(rawCloseInfo?: WebTransportCloseInfo) {
     webidl.assertBranded(this, WebTransportPrototype);
-    const closeInfo: WebTransportCloseInfo =
+    const closeInfo: ConvertedWebTransportCloseInfo =
       webidl.converters.WebTransportCloseInfo(
         rawCloseInfo,
         "Failed to execute 'close' on 'WebTransport'",
@@ -408,9 +443,9 @@ class WebTransport {
     return this.#datagrams;
   }
 
-  async createBidirectionalStream(rawOptions?: unknown) {
+  async createBidirectionalStream(rawOptions?: WebTransportSendStreamOptions) {
     webidl.assertBranded(this, WebTransportPrototype);
-    const options: WebTransportSendStreamOptions =
+    const options: ConvertedWebTransportSendStreamOptions =
       webidl.converters.WebTransportSendStreamOptions(
         rawOptions,
         "Failed to execute 'createBidirectionalStream' on 'WebTransport'",
@@ -485,9 +520,9 @@ class WebTransport {
     return this.#incomingBidirectionalStreams;
   }
 
-  async createUnidirectionalStream(rawOptions?: unknown) {
+  async createUnidirectionalStream(rawOptions?: WebTransportSendStreamOptions) {
     webidl.assertBranded(this, WebTransportPrototype);
-    const options: WebTransportSendStreamOptions =
+    const options: ConvertedWebTransportSendStreamOptions =
       webidl.converters.WebTransportSendStreamOptions(
         rawOptions,
         "Failed to execute 'createUnidirectionalStream' on 'WebTransport'",
@@ -585,12 +620,15 @@ const WebTransportPrototype = WebTransport.prototype;
 async function upgradeWebTransport(conn: QuicConn) {
   const { url, connect, settingsTx, settingsRx } =
     await webtransportAccept(conn);
-  const wt = new WebTransport(illegalConstructorKey, {
-    conn,
-    connect,
-    settingsTx,
-    settingsRx,
-  });
+  const wt = new WebTransport(
+    illegalConstructorKey as never,
+    {
+      conn,
+      connect,
+      settingsTx,
+      settingsRx,
+    } as never,
+  );
   (wt as WebTransport & { url: string }).url = url;
   return wt;
 }
@@ -720,7 +758,7 @@ class WebTransportSendStream extends WritableStream {
     return this.#sendGroup;
   }
 
-  set sendGroup(value: unknown) {
+  set sendGroup(value: WebTransportSendGroup | null) {
     webidl.assertBranded(this, WebTransportSendStreamPrototype);
     this.#sendGroup = webidl.converters.WebTransportSendGroup(
       value,
@@ -800,7 +838,7 @@ class WebTransportDatagramDuplexStream {
   #sessionIdBuf: Uint8Array | undefined;
   #readable: ReadableStream<Uint8Array> | undefined;
   #readableController: ReadableByteStreamController | undefined;
-  #writable: WritableStream | undefined;
+  #writable: WritableStream<ArrayBuffer | ArrayBufferView> | undefined;
   #incomingMaxAge: number | null = Infinity;
   #outgoingMaxAge: number | null = Infinity;
   #incomingHighWaterMark = 1;
@@ -944,7 +982,7 @@ class WebTransportDatagramDuplexStream {
     return this.#incomingMaxAge;
   }
 
-  set incomingMaxAge(rawValue: unknown) {
+  set incomingMaxAge(rawValue: number | null) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     let value = webidl.converters["unrestricted double?"](
       rawValue,
@@ -962,7 +1000,7 @@ class WebTransportDatagramDuplexStream {
     return this.#outgoingMaxAge;
   }
 
-  set outgoingMaxAge(rawValue: unknown) {
+  set outgoingMaxAge(rawValue: number | null) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     let value = webidl.converters["unrestricted double?"](
       rawValue,
@@ -980,7 +1018,7 @@ class WebTransportDatagramDuplexStream {
     return this.#incomingHighWaterMark;
   }
 
-  set incomingHighWaterMark(rawValue: unknown) {
+  set incomingHighWaterMark(rawValue: number) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     let value = webidl.converters["unrestricted double"](
       rawValue,
@@ -998,7 +1036,7 @@ class WebTransportDatagramDuplexStream {
     return this.#outgoingHighWaterMark;
   }
 
-  set outgoingHighWaterMark(rawValue: unknown) {
+  set outgoingHighWaterMark(rawValue: number) {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     let value = webidl.converters["unrestricted double"](
       rawValue,
@@ -1090,7 +1128,7 @@ class WebTransportDatagramDuplexStream {
   get writable() {
     webidl.assertBranded(this, WebTransportDatagramDuplexStreamPrototype);
     if (!this.#writable) {
-      this.#writable = new WritableStream({
+      this.#writable = new WritableStream<ArrayBuffer | ArrayBufferView>({
         // https://w3c.github.io/webtransport/#writedatagrams
         write: (chunk: unknown) => {
           let data: ArrayBuffer | ArrayBufferView;
@@ -1160,11 +1198,14 @@ class WebTransportError extends DOMException {
   #source: string;
   #streamErrorCode: number | null;
 
-  constructor(message = "", rawInit: unknown = undefined) {
+  constructor(
+    message = "",
+    rawInit: WebTransportErrorOptions | undefined = undefined,
+  ) {
     super(message, "WebTransportError");
     this[webidl.brand] = webidl.brand;
 
-    const init: WebTransportErrorOptions = webidl.converters[
+    const init: ConvertedWebTransportErrorOptions = webidl.converters[
       "WebTransportErrorOptions"
     ](rawInit, "Failed to construct 'WebTransportError'", "Argument 2");
 
@@ -1316,6 +1357,10 @@ webidl.converters.WebTransportErrorOptions = webidl.createDictionaryConverter(
 internals.webTransportVarint = { encodeVarint, decodeVarint };
 
 export type {
+  ConvertedWebTransportCloseInfo,
+  ConvertedWebTransportErrorOptions,
+  ConvertedWebTransportOptions,
+  ConvertedWebTransportSendStreamOptions,
   WebTransportCloseInfo,
   WebTransportCongestionControl,
   WebTransportErrorOptions,

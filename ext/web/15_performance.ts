@@ -55,15 +55,30 @@ function now() {
 }
 
 interface PerformanceMarkOptions {
+  /** Metadata to attach to the mark. */
   detail?: unknown;
-  startTime?: number;
+  /** The mark's time in milliseconds (default: now). */
+  startTime?: number | undefined;
 }
 
 interface PerformanceMeasureOptions {
+  /** Metadata to attach to the measure. */
   detail?: unknown;
-  start?: string | number;
-  duration?: number;
-  end?: string | number;
+  /** The start: a time in milliseconds or the name of a mark. */
+  start?: string | number | undefined;
+  /** The duration in milliseconds (with `start` or `end`, not both). */
+  duration?: number | undefined;
+  /** The end: a time in milliseconds or the name of a mark. */
+  end?: string | number | undefined;
+}
+
+interface PerformanceObserverInit {
+  /** The entry types to observe (not with `type`). */
+  entryTypes?: string[] | undefined;
+  /** The one entry type to observe (not with `entryTypes`). */
+  type?: string | undefined;
+  /** Also deliver the entries buffered before `observe()`; only with `type`. */
+  buffered?: boolean | undefined;
 }
 
 webidl.converters["PerformanceMarkOptions"] =
@@ -521,7 +536,7 @@ class PerformanceObserver {
     this[_callback] = callback;
   }
 
-  observe(options: unknown = EMPTY_OPTIONS) {
+  observe(options: PerformanceObserverInit = EMPTY_OPTIONS): void {
     webidl.assertBranded(this, PerformanceObserverPrototype);
     const prefix = "Failed to execute 'observe' on 'PerformanceObserver'";
 
@@ -531,11 +546,7 @@ class PerformanceObserver {
       );
     }
 
-    const observeOptions = options as {
-      entryTypes?: unknown;
-      type?: string;
-      buffered?: boolean;
-    };
+    const observeOptions: PerformanceObserverInit = options;
     const { entryTypes, type } = observeOptions;
 
     if (entryTypes !== undefined && type !== undefined) {
@@ -725,7 +736,10 @@ class Performance extends EventTarget {
     return filterByNameType(undefined, type);
   }
 
-  mark(markName: string, rawMarkOptions: unknown = undefined) {
+  mark(
+    markName: string,
+    rawMarkOptions: PerformanceMarkOptions | undefined = undefined,
+  ): PerformanceMark {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'mark' on 'Performance'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -750,9 +764,10 @@ class Performance extends EventTarget {
 
   measure(
     measureName: string,
-    rawStartOrMeasureOptions: unknown = EMPTY_OPTIONS,
+    rawStartOrMeasureOptions:
+      string | PerformanceMeasureOptions = EMPTY_OPTIONS,
     endMark: string | undefined = undefined,
-  ) {
+  ): PerformanceMeasure {
     webidl.assertBranded(this, PerformancePrototype);
     const prefix = "Failed to execute 'measure' on 'Performance'";
     webidl.requiredArguments(arguments.length, 1, prefix);

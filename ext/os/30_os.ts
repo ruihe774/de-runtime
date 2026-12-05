@@ -51,12 +51,32 @@ function osUptime() {
   return op_os_uptime();
 }
 
-function systemMemoryInfo() {
-  return op_system_memory_info();
+interface SystemMemoryInfo {
+  total: number;
+  free: number;
+  available: number;
+  buffers: number;
+  cached: number;
+  swapTotal: number;
+  swapFree: number;
 }
 
-function networkInterfaces() {
-  return op_network_interfaces();
+interface NetworkInterfaceInfo {
+  name: string;
+  family: "IPv4" | "IPv6";
+  address: string;
+  netmask: string;
+  scopeid: number | null;
+  cidr: string;
+  mac: string;
+}
+
+function systemMemoryInfo(): SystemMemoryInfo {
+  return op_system_memory_info() as SystemMemoryInfo;
+}
+
+function networkInterfaces(): NetworkInterfaceInfo[] {
+  return op_network_interfaces() as NetworkInterfaceInfo[];
 }
 
 function gid() {
