@@ -97,6 +97,8 @@ function lintJS() {
       ":!:tests/wpt/suite/**",
       // violates the rules on purpose (tools/check_primordials.js --selftest)
       ":!:tools/bun_lint/fixtures/**",
+      // the expected output of the ops.d.ts generator (tools/gen_ops_dts.js --selftest) is declaration text, like libs/
+      ":!:tools/gen_ops_dts_fixtures/**",
     ],
   });
 }
