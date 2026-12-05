@@ -818,7 +818,7 @@ jobs:
           name: de-runtime-debug-x86_64-unknown-linux-gnu
           path: target/debug
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Create WPT venv
         run: |
