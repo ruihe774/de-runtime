@@ -4,6 +4,41 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## 2.9.8+post.7 - 2026-12-05
+
+V8 15.8, JS coverage of the runtime's own modules, `BufferSource` arguments for the read APIs, and a faster-to-build
+optimized profile.
+
+### Added
+
+- `--coverage` can report the runtime's own JS/TS: build with `--features no-snapshot` and the `ext:` modules are evaluated
+  when each runtime (main and Web Workers) is created, after the collector attached. `tools/js_coverage_report.js` maps the
+  V8 coverage back to the `.ts` sources as lcov (lines follow the c8 rule), and the `js-coverage` CI job uploads it to
+  Codecov with the `js` flag.
+- A `release-lite` build profile (thin LTO, 256 codegen units) for local builds that need an optimized binary.
+- A type-aware `prefer-primordials` lint pass (TypeScript 7 API), run by `tools/lint.js` and in CI; the findings in the tree
+  now use primordials.
+
+### Changed
+
+- Upgraded V8 to 15.8 (upstream #37269). `--inspector-live-edit` is removed, as V8 removed it.
+- `Conn.read`, `Stdin.read`, `FsFile.read` and `FsFile.readSync` accept any `BufferSource` (typed array, `DataView` or
+  `ArrayBuffer`) instead of a `Uint8Array` only, so part of a buffer can be filled without a copy. The `Reader` and
+  `ReaderSync` interfaces still take `Uint8Array`.
+- The runtime reserves no embedder data slots beyond the module map (upstream's two for `node:vm` are gone).
+- The dev scripts in `tools/` run with Bun, and CI no longer installs Deno. `bun lint` is disabled until Bun 1.4.6.
+- All remaining dependencies are inherited from `[workspace.dependencies]`. The cached V8 invalidation in CI handles cargo's
+  new build-dir layout.
+
+### Fixed
+
+- The WebTransport `datagrams.writable` follows the WebTransport algorithm: a chunk that is not a `BufferSource` rejects with
+  a `TypeError`, the size limit is compared to the byte length, and the represented bytes are copied. `ArrayBuffer` and
+  `DataView` chunks used to send an empty datagram or throw, and a `Uint16Array` was truncated element by element.
+- `TextDecoder` streaming skips an empty `DataView` or `ArrayBuffer` chunk like an empty typed array.
+- Tests: the two `ctrl_c` signal tests no longer race on the process-wide SIGINT, and the WPT
+  `timer-nesting-not-inherited-in-microtask` test is marked flaky.
+
 ## 2.9.8+post.6 - 2026-12-04
 
 Fast-call paths for ops in the snapshot and for accessors, more built-ins that no longer depend on patchable globals, a source
