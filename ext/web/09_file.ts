@@ -170,7 +170,7 @@ function processBlobParts(
       size += DataViewPrototypeGetByteLength(/** @type {DataView} */ element);
       ArrayPrototypePush(processedParts, BlobReference.fromUint8Array(chunk));
     } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, element)) {
-      ArrayPrototypePush(processedParts, element as Blob);
+      ArrayPrototypePush(processedParts, element);
       size += (element as Blob).size;
     } else if (typeof element === "string") {
       const chunk = core.encode(
@@ -482,7 +482,7 @@ class Blob {
    */
   async bytes() {
     webidl.assertBranded(this, BlobPrototype);
-    return await this.#u8Array(this.size);
+    return this.#u8Array(this.size);
   }
 
   [customInspect](
@@ -708,6 +708,7 @@ class BlobReference {
    * Read the entire contents of the reference blob.
    * @returns {AsyncGenerator<Uint8Array>}
    */
+  // eslint-disable-next-line @typescript-eslint/require-await -- an async generator is what the stream() contract needs
   async *stream() {
     yield op_blob_read_part(this._id);
 
@@ -735,7 +736,7 @@ function getPartRefs(blob: Blob, bag: BlobReference[] = []): BlobReference[] {
     if (ObjectPrototypeIsPrototypeOf(BlobPrototype, part)) {
       getPartRefs(part as Blob, bag);
     } else {
-      ArrayPrototypePush(bag, part as BlobReference);
+      ArrayPrototypePush(bag, part);
     }
   }
   return bag;

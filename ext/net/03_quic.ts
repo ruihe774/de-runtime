@@ -95,7 +95,7 @@ class QuicStreamResourceTracker {
   constructor(closed: Promise<unknown>) {
     // A connection owns all of its active stream resources. Keeping one
     // connection-close handler lets completed streams release that ownership.
-    promiseFinallyWithoutUnhandled(closed, () => {
+    void promiseFinallyWithoutUnhandled(closed, () => {
       this.#closed = true;
       SetPrototypeForEach(this.#resources, (rid: number) => core.tryClose(rid));
       SetPrototypeClear(this.#resources);

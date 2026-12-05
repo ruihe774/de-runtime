@@ -122,7 +122,7 @@ function upgradeWebSocket(
     const wsPromise = inner._wantsUpgrade("upgradeWebSocket");
 
     // Start the upgrade in the background.
-    (async () => {
+    void (async () => {
       try {
         const wsRid = await wsPromise;
 

@@ -318,7 +318,7 @@ function rethrowAssertionErrorRejection(e: unknown) {
 
 /** @param {Promise<unknown>} promise */
 function setPromiseIsHandledToTrue(promise: Promise<unknown>) {
-  PromisePrototypeThen(promise, undefined, rethrowAssertionErrorRejection);
+  void PromisePrototypeThen(promise, undefined, rethrowAssertionErrorRejection);
 }
 
 /**
@@ -392,7 +392,7 @@ function uponPromise<T, TResult1, TResult2>(
   //     undefined, rethrowAssertionErrorRejection);
   // This created 2 promises per call. We collapse it into 1 by wrapping
   // the handlers with try/catch to catch assertion errors thrown by them.
-  PromisePrototypeThen(
+  void PromisePrototypeThen(
     promise,
     onFulfilled &&
       ((v) => {
@@ -524,9 +524,9 @@ function cloneAsUint8Array(O: ArrayBufferView): Uint8Array {
   if (isTypedArray(O)) {
     return TypedArrayPrototypeSlice(
       new Uint8Array(
-        TypedArrayPrototypeGetBuffer(O as Uint8Array),
-        TypedArrayPrototypeGetByteOffset(O as Uint8Array),
-        TypedArrayPrototypeGetByteLength(O as Uint8Array),
+        TypedArrayPrototypeGetBuffer(O),
+        TypedArrayPrototypeGetByteOffset(O),
+        TypedArrayPrototypeGetByteLength(O),
       ),
     );
   } else {
@@ -551,9 +551,9 @@ function cloneAsUint8Array(O: ArrayBufferView): Uint8Array {
 function bufferSourceAsUint8Array(O: unknown): Uint8Array {
   if (isTypedArray(O)) {
     return new Uint8Array(
-      TypedArrayPrototypeGetBuffer(O as Uint8Array),
-      TypedArrayPrototypeGetByteOffset(O as Uint8Array),
-      TypedArrayPrototypeGetByteLength(O as Uint8Array),
+      TypedArrayPrototypeGetBuffer(O),
+      TypedArrayPrototypeGetByteOffset(O),
+      TypedArrayPrototypeGetByteLength(O),
     );
   }
   if (ArrayBufferIsView(O)) {
@@ -578,7 +578,7 @@ function bufferSourceAsUint8Array(O: unknown): Uint8Array {
  */
 function bufferSourceByteLength(O: unknown): number {
   if (isTypedArray(O)) {
-    return TypedArrayPrototypeGetByteLength(O as Uint8Array);
+    return TypedArrayPrototypeGetByteLength(O);
   }
   if (ArrayBufferIsView(O)) {
     return DataViewPrototypeGetByteLength(O as DataView);
@@ -1206,8 +1206,8 @@ async function readableStreamReadFn(
   // `hasChunk`, `gotChunk`, and `promise` slots, which is safe because
   // exactly one read is in flight per iteration.
   let reentrant = true;
-  let hasChunk = false;
-  let gotChunk: Uint8Array | undefined = undefined;
+  let hasChunk: boolean;
+  let gotChunk: Uint8Array | undefined;
   /** @type {Deferred<boolean>} */
   let promise: Deferred<boolean>;
 
@@ -1222,7 +1222,7 @@ async function readableStreamReadFn(
         hasChunk = true;
         gotChunk = chunk;
       } else {
-        PromisePrototypeThen(
+        void PromisePrototypeThen(
           readableStreamWriteChunkFn(reader, sink, chunk),
           onWriteFulfilled,
           onWriteRejected,
@@ -1251,7 +1251,7 @@ async function readableStreamReadFn(
       // We don't cancel the reader if there was an error reading. We'll let the downstream
       // consumer close the resource after it receives the error.
       if (!success) {
-        PromisePrototypeThen(
+        void PromisePrototypeThen(
           reader.cancel("resource closed"),
           () => {
             sink.close();
@@ -1276,7 +1276,7 @@ async function readableStreamReadFn(
     readableStreamDefaultReaderRead(reader, readRequest);
     reentrant = false;
     if (hasChunk) {
-      PromisePrototypeThen(
+      void PromisePrototypeThen(
         readableStreamWriteChunkFn(reader, sink, gotChunk!),
         onWriteFulfilled,
         onWriteRejected,
@@ -1301,8 +1301,8 @@ async function readableStreamReadFn(
  */
 function resourceForReadableStream(
   stream: ReadableStream<Uint8Array>,
-  length?: number | null | undefined,
-  onError?: ((error: unknown) => void) | undefined,
+  length?: number | null,
+  onError?: (error: unknown) => void,
 ): number {
   const reader = acquireReadableStreamDefaultReader(stream);
 
@@ -1313,9 +1313,9 @@ function resourceForReadableStream(
       : op_readable_stream_resource_allocate();
 
   // Close the Reader we get from the ReadableStream when the resource is closed, ignoring any errors
-  PromisePrototypeCatch(
+  void PromisePrototypeCatch(
     PromisePrototypeThen(op_readable_stream_resource_await_close(rid), () => {
-      PromisePrototypeCatch(reader.cancel("resource closed"), () => {});
+      void PromisePrototypeCatch(reader.cancel("resource closed"), () => {});
     }),
     () => {},
   );
@@ -1327,19 +1327,22 @@ function resourceForReadableStream(
   );
 
   // Trigger the first read
-  PromisePrototypeCatch(readableStreamReadFn(reader, sink, onError), (err) => {
-    if (sink.rid !== undefined) {
-      op_readable_stream_resource_write_error(
-        sink.rid,
-        extractStringErrorFromError(err),
-      );
-      sink.close();
-    }
-    PromisePrototypeCatch(reader.cancel(err), () => {});
-    if (onError !== undefined) {
-      onError(err);
-    }
-  });
+  void PromisePrototypeCatch(
+    readableStreamReadFn(reader, sink, onError),
+    (err) => {
+      if (sink.rid !== undefined) {
+        op_readable_stream_resource_write_error(
+          sink.rid,
+          extractStringErrorFromError(err),
+        );
+        sink.close();
+      }
+      void PromisePrototypeCatch(reader.cancel(err), () => {});
+      if (onError !== undefined) {
+        onError(err);
+      }
+    },
+  );
 
   return rid;
 }
@@ -1980,7 +1983,7 @@ function readableByteStreamControllerCallPullIfNeeded(
       }
     };
   }
-  PromisePrototypeThen(
+  void PromisePrototypeThen(
     pullPromise,
     controller[_onPullFulfilled],
     controller[_onPullRejected],
@@ -2079,9 +2082,9 @@ function readableByteStreamControllerEnqueue(
 
   let buffer, byteLength, byteOffset;
   if (isTypedArray(chunk)) {
-    buffer = TypedArrayPrototypeGetBuffer(chunk as Uint8Array);
-    byteLength = TypedArrayPrototypeGetByteLength(chunk as Uint8Array);
-    byteOffset = TypedArrayPrototypeGetByteOffset(chunk as Uint8Array);
+    buffer = TypedArrayPrototypeGetBuffer(chunk);
+    byteLength = TypedArrayPrototypeGetByteLength(chunk);
+    byteOffset = TypedArrayPrototypeGetByteOffset(chunk);
   } else {
     buffer = DataViewPrototypeGetBuffer(chunk as DataView);
     byteLength = DataViewPrototypeGetByteLength(chunk as DataView);
@@ -2288,7 +2291,7 @@ function readableByteStreamControllerGetDesiredSize(
  * @returns {void}
  */
 function resetQueue(container: {
-  [_queue]: Queue<unknown>;
+  [_queue]: Queue;
   [_queueTotalSize]: number;
 }): void {
   container[_queue] = new Queue();
@@ -2496,7 +2499,7 @@ function readableStreamDefaultControllerCallPullIfNeeded<R>(
       }
     };
   }
-  PromisePrototypeThen(
+  void PromisePrototypeThen(
     pullPromise,
     controller[_onPullFulfilled],
     controller[_onPullRejected],
@@ -3111,9 +3114,9 @@ function readableByteStreamControllerRespondWithNewView(
 
   let buffer, byteLength, byteOffset;
   if (isTypedArray(view)) {
-    buffer = TypedArrayPrototypeGetBuffer(view as Uint8Array);
-    byteLength = TypedArrayPrototypeGetByteLength(view as Uint8Array);
-    byteOffset = TypedArrayPrototypeGetByteOffset(view as Uint8Array);
+    buffer = TypedArrayPrototypeGetBuffer(view);
+    byteLength = TypedArrayPrototypeGetByteLength(view);
+    byteOffset = TypedArrayPrototypeGetByteOffset(view);
   } else {
     buffer = DataViewPrototypeGetBuffer(view as DataView);
     byteLength = DataViewPrototypeGetByteLength(view as DataView);
@@ -3549,8 +3552,8 @@ async function fastPipeTo(
     readableStreamDefaultReaderRelease(reader);
     throw error;
   } finally {
-    if (signal !== undefined) {
-      signal[remove](abortHandler!);
+    if (signal !== undefined && abortHandler !== undefined) {
+      signal[remove](abortHandler);
       // `op_pipe` consumes the handle, but close defensively in case it errored
       // out before reaching that point. `tryClose` is a no-op if already gone.
       core.tryClose(cancelRid!);
@@ -3576,6 +3579,7 @@ async function fastPipeTo(
   await readableStreamCancel(source, undefined);
   readableStreamDefaultReaderRelease(reader);
   if (closeError !== undefined) {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows a caught value or an abort reason, which can be anything
     throw closeError;
   }
 }
@@ -4309,7 +4313,7 @@ function readableByteStreamTee<R>(
    * @param {ReadableStreamBYOBReader} thisReader
    */
   function forwardReaderError(thisReader: ReadableStreamBYOBReader) {
-    PromisePrototypeThen(
+    void PromisePrototypeThen(
       thisReader[_closedPromise].promise,
       () => {
         // The source closed. If the in-flight source read was a BYOB read, its
@@ -4537,7 +4541,7 @@ function readableByteStreamTee<R>(
       if (chunk !== undefined) {
         let byteLength;
         if (isTypedArray(chunk)) {
-          byteLength = TypedArrayPrototypeGetByteLength(chunk as Uint8Array);
+          byteLength = TypedArrayPrototypeGetByteLength(chunk);
         } else {
           byteLength = DataViewPrototypeGetByteLength(chunk as DataView);
         }
@@ -5437,13 +5441,13 @@ function transformStreamDefaultSinkAbortAlgorithm<I, O>(
 ): Promise<void> {
   const controller = stream[_controller];
   if (controller[_finishPromise] !== undefined) {
-    return controller[_finishPromise]!.promise;
+    return controller[_finishPromise].promise;
   }
   const readable = stream[_readable];
   controller[_finishPromise] = new Deferred();
   const cancelPromise = controller[_cancelAlgorithm](reason);
   transformStreamDefaultControllerClearAlgorithms(controller);
-  transformPromiseWith(
+  void transformPromiseWith(
     cancelPromise,
     () => {
       if (readable[_state] === "errored") {
@@ -5464,7 +5468,7 @@ function transformStreamDefaultSinkAbortAlgorithm<I, O>(
       controller[_finishPromise]!.reject(r);
     },
   );
-  return controller[_finishPromise]!.promise;
+  return controller[_finishPromise].promise;
 }
 
 /**
@@ -5478,13 +5482,13 @@ function transformStreamDefaultSinkCloseAlgorithm<I, O>(
 ): Promise<void> {
   const controller = stream[_controller];
   if (controller[_finishPromise] !== undefined) {
-    return controller[_finishPromise]!.promise;
+    return controller[_finishPromise].promise;
   }
   const readable = stream[_readable];
   controller[_finishPromise] = new Deferred();
   const flushPromise = controller[_flushAlgorithm](controller);
   transformStreamDefaultControllerClearAlgorithms(controller);
-  transformPromiseWith(
+  void transformPromiseWith(
     flushPromise,
     () => {
       if (readable[_state] === "errored") {
@@ -5504,7 +5508,7 @@ function transformStreamDefaultSinkCloseAlgorithm<I, O>(
       controller[_finishPromise]!.reject(r);
     },
   );
-  return controller[_finishPromise]!.promise;
+  return controller[_finishPromise].promise;
 }
 
 /**
@@ -5552,13 +5556,13 @@ function transformStreamDefaultSourceCancelAlgorithm<I, O>(
 ): Promise<void> {
   const controller = stream[_controller];
   if (controller[_finishPromise] !== undefined) {
-    return controller[_finishPromise]!.promise;
+    return controller[_finishPromise].promise;
   }
   const writable = stream[_writable];
   controller[_finishPromise] = new Deferred();
   const cancelPromise = controller[_cancelAlgorithm](reason);
   transformStreamDefaultControllerClearAlgorithms(controller);
-  transformPromiseWith(
+  void transformPromiseWith(
     cancelPromise,
     () => {
       if (writable[_state] === "errored") {
@@ -5578,7 +5582,7 @@ function transformStreamDefaultSourceCancelAlgorithm<I, O>(
       controller[_finishPromise]!.reject(r);
     },
   );
-  return controller[_finishPromise]!.promise;
+  return controller[_finishPromise].promise;
 }
 
 /**
@@ -5946,7 +5950,7 @@ function writableStreamDefaultControllerProcessWrite<W>(
       }
     };
   }
-  PromisePrototypeThen(
+  void PromisePrototypeThen(
     sinkWritePromise,
     controller[_onSinkWriteFulfilled],
     controller[_onSinkWriteRejected],
@@ -7241,8 +7245,8 @@ class ReadableStreamBYOBReader {
 
     let buffer, byteLength;
     if (isTypedArray(view)) {
-      buffer = TypedArrayPrototypeGetBuffer(view as Uint8Array);
-      byteLength = TypedArrayPrototypeGetByteLength(view as Uint8Array);
+      buffer = TypedArrayPrototypeGetBuffer(view);
+      byteLength = TypedArrayPrototypeGetByteLength(view);
     } else {
       buffer = DataViewPrototypeGetBuffer(view as DataView);
       byteLength = DataViewPrototypeGetByteLength(view as DataView);
@@ -7265,7 +7269,7 @@ class ReadableStreamBYOBReader {
       return PromiseReject(new TypeError("options.min must be non-zero"));
     }
     if (isTypedArray(view)) {
-      if (options.min > TypedArrayPrototypeGetLength(view as Uint8Array)) {
+      if (options.min > TypedArrayPrototypeGetLength(view)) {
         return PromiseReject(
           new RangeError("options.min must be smaller or equal to view's size"),
         );
@@ -7391,8 +7395,8 @@ class ReadableStreamBYOBRequest {
     let buffer, byteLength;
     const view = this[_view] as ArrayBufferView;
     if (isTypedArray(view)) {
-      buffer = TypedArrayPrototypeGetBuffer(view as Uint8Array);
-      byteLength = TypedArrayPrototypeGetByteLength(view as Uint8Array);
+      buffer = TypedArrayPrototypeGetBuffer(view);
+      byteLength = TypedArrayPrototypeGetByteLength(view);
     } else {
       buffer = DataViewPrototypeGetBuffer(view as DataView);
       byteLength = DataViewPrototypeGetByteLength(view as DataView);
@@ -7404,10 +7408,7 @@ class ReadableStreamBYOBRequest {
     }
     assert(byteLength > 0);
     assert(getArrayBufferByteLength(buffer) > 0);
-    readableByteStreamControllerRespond(
-      this[_controller] as ReadableByteStreamController,
-      bytesWritten,
-    );
+    readableByteStreamControllerRespond(this[_controller], bytesWritten);
   }
 
   respondWithNewView(view: ArrayBufferView) {
@@ -7423,7 +7424,7 @@ class ReadableStreamBYOBRequest {
 
     let buffer;
     if (isTypedArray(view)) {
-      buffer = TypedArrayPrototypeGetBuffer(view as Uint8Array);
+      buffer = TypedArrayPrototypeGetBuffer(view);
     } else {
       buffer = DataViewPrototypeGetBuffer(view as DataView);
     }
@@ -7432,10 +7433,7 @@ class ReadableStreamBYOBRequest {
         "The given view's buffer has been detached and so cannot be used as a response",
       );
     }
-    readableByteStreamControllerRespondWithNewView(
-      this[_controller] as ReadableByteStreamController,
-      view,
-    );
+    readableByteStreamControllerRespondWithNewView(this[_controller], view);
   }
 }
 
@@ -7525,8 +7523,8 @@ class ReadableByteStreamController {
     chunk = webidl.converters.ArrayBufferView(chunk, prefix, arg1);
     let buffer, byteLength;
     if (isTypedArray(chunk)) {
-      buffer = TypedArrayPrototypeGetBuffer(chunk as Uint8Array);
-      byteLength = TypedArrayPrototypeGetByteLength(chunk as Uint8Array);
+      buffer = TypedArrayPrototypeGetBuffer(chunk);
+      byteLength = TypedArrayPrototypeGetByteLength(chunk);
     } else {
       buffer = DataViewPrototypeGetBuffer(chunk as DataView);
       byteLength = DataViewPrototypeGetByteLength(chunk as DataView);
@@ -7840,11 +7838,7 @@ class TransformStream<I = any, O = any> {
     const prefix = "Failed to construct 'TransformStream'";
     let transformer = rawTransformer as Transformer<I, O> | null | undefined;
     if (transformer !== undefined) {
-      transformer = webidl.converters.object(
-        transformer,
-        prefix,
-        "Argument 1",
-      ) as Transformer<I, O>;
+      transformer = webidl.converters.object(transformer, prefix, "Argument 1");
     }
     const writableStrategy: QueuingStrategy<I> =
       webidl.converters.QueuingStrategy(
@@ -7903,7 +7897,7 @@ class TransformStream<I = any, O = any> {
     if (transformerDict.start) {
       startPromise.resolve(
         webidl.invokeCallbackFunction(
-          transformerDict.start!,
+          transformerDict.start,
           [this[_controller]],
           transformer,
           webidl.converters.any,
@@ -8083,7 +8077,7 @@ class WritableStream<W = any> {
         underlyingSink,
         prefix,
         "Argument 1",
-      ) as UnderlyingSink<W>;
+      );
     }
     const strategy: QueuingStrategy<W> =
       rawStrategy !== undefined

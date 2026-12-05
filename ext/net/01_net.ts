@@ -106,7 +106,7 @@ interface NetArgs {
 }
 
 async function write(rid: number, data: Uint8Array) {
-  return await core.write(rid, data);
+  return core.write(rid, data);
 }
 
 async function resolveDns(
@@ -208,8 +208,6 @@ class Conn {
     let nread: number;
     try {
       nread = await promise;
-    } catch (e) {
-      throw e;
     } finally {
       SetPrototypeDelete(this.#pendingReadPromises, promise);
     }

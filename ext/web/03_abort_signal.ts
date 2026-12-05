@@ -234,7 +234,7 @@ class AbortSignal extends EventTarget {
 
     if (algos !== null) {
       for (const algorithm of new SafeSetIterator(algos)) {
-        (algorithm as () => void)();
+        algorithm();
       }
     }
 
@@ -279,6 +279,7 @@ class AbortSignal extends EventTarget {
   throwIfAborted() {
     webidl.assertBranded(this, AbortSignalPrototype);
     if (this[abortReason] !== undefined) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows a caught value or an abort reason, which can be anything
       throw this[abortReason];
     }
   }
@@ -458,8 +459,8 @@ function createDependentAbortSignal(rawSignals: unknown, prefix: string) {
       signal[dependentSignals] ??= new SafeSet();
       const signalRef = new SafeWeakRef(signal);
       const resultRef = new SafeWeakRef(resultSignal);
-      SetPrototypeAdd(resultSignal[sourceSignals]!, signalRef);
-      SetPrototypeAdd(signal[dependentSignals]!, resultRef);
+      SetPrototypeAdd(resultSignal[sourceSignals], signalRef);
+      SetPrototypeAdd(signal[dependentSignals], resultRef);
       // When resultSignal is GC'd, remove its WeakRef from signal's dependentSignals
       dependentSignalCleanupRegistry.register(resultSignal, {
         ref: signalRef,
@@ -489,8 +490,8 @@ function createDependentAbortSignal(rawSignals: unknown, prefix: string) {
         sourceSignal[dependentSignals] ??= new SafeSet();
         const newSourceRef = new SafeWeakRef(sourceSignal);
         const resultRef = new SafeWeakRef(resultSignal);
-        SetPrototypeAdd(resultSignal[sourceSignals]!, newSourceRef);
-        SetPrototypeAdd(sourceSignal[dependentSignals]!, resultRef);
+        SetPrototypeAdd(resultSignal[sourceSignals], newSourceRef);
+        SetPrototypeAdd(sourceSignal[dependentSignals], resultRef);
         dependentSignalCleanupRegistry.register(resultSignal, {
           ref: newSourceRef,
           weak: resultRef,

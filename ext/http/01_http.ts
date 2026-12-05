@@ -107,6 +107,7 @@ class HttpConn {
       // Work-around for servers (deno_std/http in particular) that call
       // `nextRequest()` before upgrading a previous request which has a
       // `connection: upgrade` header.
+      // eslint-disable-next-line @typescript-eslint/await-thenable -- yields to the microtask queue on purpose
       await null;
 
       this.close();

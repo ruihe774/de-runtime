@@ -947,6 +947,7 @@ function fetch(input: unknown, init: unknown = undefined) {
     const request = toInnerRequest(requestObject);
     // 4.
     if (requestObject.signal.aborted) {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the rejection reason is an abort reason or a caught value, which can be anything
       reject(abortFetch(request, null, requestObject.signal.reason));
       return;
     }
@@ -957,6 +958,7 @@ function fetch(input: unknown, init: unknown = undefined) {
     // 10.
     function onabort() {
       locallyAborted = true;
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the rejection reason is an abort reason or a caught value, which can be anything
       reject(abortFetch(request, responseObject, requestObject.signal.reason));
     }
     requestObject.signal[abortSignal.add](onabort);
@@ -978,6 +980,7 @@ function fetch(input: unknown, init: unknown = undefined) {
           if (locallyAborted) return;
           // 12.2.
           if (response.aborted) {
+            // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the rejection reason is an abort reason or a caught value, which can be anything
             reject(
               abortFetch(request, responseObject, requestObject.signal.reason),
             );
@@ -1000,6 +1003,7 @@ function fetch(input: unknown, init: unknown = undefined) {
         },
       ),
       (err) => {
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the rejection reason is an abort reason or a caught value, which can be anything
         reject(err);
         requestObject.signal[abortSignal.remove](onabort);
       },
@@ -1009,8 +1013,9 @@ function fetch(input: unknown, init: unknown = undefined) {
   if (opPromise) {
     // `result` can reject before `opPromise` settles (an abort): mark it as
     // handled, the wrapper below reports it to the caller.
-    PromisePrototypeCatch(result, () => {});
+    void PromisePrototypeCatch(result, () => {});
     return (async function fetch() {
+      // eslint-disable-next-line @typescript-eslint/await-thenable -- yields to the microtask queue on purpose
       await opPromise;
       return result;
     })();
@@ -1117,7 +1122,7 @@ function handleWasmStreaming(source: unknown, rid: number) {
       // streaming resource. This is wrapped in an async IIFE (rather than a
       // `.then`/`.catch` pair) so that nothing thrown while handling the
       // result can escape as an unhandled rejection.
-      PromisePrototypeThen(
+      void PromisePrototypeThen(
         (async () => {
           let feedError;
           try {

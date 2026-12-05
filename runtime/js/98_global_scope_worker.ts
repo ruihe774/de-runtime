@@ -69,7 +69,7 @@ function memoizeLazy<T>(f: () => T): () => T {
     if (v_ === null) {
       v_ = f();
     }
-    return v_ as T;
+    return v_;
   };
 }
 

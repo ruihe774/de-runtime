@@ -61,7 +61,7 @@ function addSignalListener(signo: string, listener: () => void) {
     // If signal resource doesn't exist, create it.
     // The program starts listening to the signal
     sigData.rid = bindSignal(signo);
-    loop(sigData);
+    void loop(sigData);
   }
 }
 

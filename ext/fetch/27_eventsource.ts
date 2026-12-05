@@ -239,7 +239,7 @@ class EventSource extends EventTarget {
     this.#withCredentials = init.withCredentials;
     this.#headers = init.headers;
 
-    this.#loop();
+    void this.#loop();
   }
 
   close() {
@@ -396,7 +396,7 @@ class EventSource extends EventTarget {
         }
       } catch (e) {
         // Like leaving a `for await` loop early: release the stream.
-        PromisePrototypeThen(
+        void PromisePrototypeThen(
           FunctionPrototypeCall(readerCancel, reader, e),
           undefined,
           () => {},
@@ -421,7 +421,7 @@ class EventSource extends EventTarget {
         if (this.#readyState !== CONNECTING) {
           return;
         }
-        this.#loop();
+        void this.#loop();
       },
       this.#reconnectionTime,
       true,
