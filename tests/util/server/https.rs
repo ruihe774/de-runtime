@@ -67,16 +67,15 @@ pub enum SupportedHttpVersions {
 
 pub fn get_tls_listener_stream_from_tcp(
   tls_config: Arc<rustls::ServerConfig>,
-  mut tcp: impl Stream<Item = Result<TcpStream, std::io::Error>> + Unpin + 'static,
+  tcp: impl Stream<Item = Result<TcpStream, std::io::Error>> + Unpin + 'static,
 ) -> impl Stream<Item = Result<TlsStream<TcpStream>, std::io::Error>> + Unpin {
-  async_stream::stream! {
-    while let Some(result) = tcp.next().await {
-      match result {
-        Ok(tcp) => yield Ok(TlsStream::new_server_side(tcp, tls_config.clone(), TLS_BUFFER_SIZE)),
-        Err(e) => yield Err(e),
-      };
-    }
-  }.boxed_local()
+  tcp
+    .map(move |result| {
+      result.map(|tcp| {
+        TlsStream::new_server_side(tcp, tls_config.clone(), TLS_BUFFER_SIZE)
+      })
+    })
+    .boxed_local()
 }
 
 pub async fn get_tls_listener_stream(

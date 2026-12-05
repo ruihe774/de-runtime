@@ -69,3 +69,7 @@ rustflags = [
   "--cfg",
   "tokio_unstable",
 ]
+
+# Hold 3 days for dep updates
+[registry]
+global-min-publish-age = "9 hours"

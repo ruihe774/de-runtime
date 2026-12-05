@@ -15,9 +15,6 @@ use std::task::Poll;
 use std::time::Duration;
 use std::time::Instant;
 
-use cooked_waker::IntoWaker;
-use cooked_waker::Wake;
-use cooked_waker::WakeRef;
 use deno_error::JsErrorBox;
 use parking_lot::Mutex;
 use rstest::rstest;
@@ -67,14 +64,12 @@ struct LoggingWaker {
   woken: AtomicBool,
 }
 
-impl Wake for LoggingWaker {
-  fn wake(self) {
+impl std::task::Wake for LoggingWaker {
+  fn wake(self: Arc<Self>) {
     self.woken.store(true, Ordering::SeqCst);
   }
-}
 
-impl WakeRef for LoggingWaker {
-  fn wake_by_ref(&self) {
+  fn wake_by_ref(self: &Arc<Self>) {
     self.woken.store(true, Ordering::SeqCst);
   }
 }
@@ -100,7 +95,7 @@ async fn test_wakers_for_async_ops() {
   STATE.store(0, Ordering::SeqCst);
 
   let logging_waker = Arc::new(LoggingWaker::default());
-  let waker = logging_waker.clone().into_waker();
+  let waker = std::task::Waker::from(logging_waker.clone());
 
   deno_core::extension!(test_ext, ops = [op_async_sleep]);
   let mut runtime = JsRuntime::new(RuntimeOptions {

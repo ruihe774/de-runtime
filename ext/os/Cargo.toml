@@ -20,14 +20,18 @@ deno_path_util.workspace = true
 deno_permissions.workspace = true
 deno_signals.workspace = true
 libc.workspace = true
-netif.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["net"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
   "Wdk_System_SystemServices",
   "Win32_Foundation",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
   "Win32_Networking_WinSock",
   "Win32_System_ProcessStatus",
   "Win32_System_SystemInformation",

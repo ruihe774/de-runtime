@@ -26,8 +26,8 @@ pub enum WebSocketError {
   ReservedBitsNotZero,
   #[error("Control frame must not be fragmented")]
   ControlFrameFragmented,
-  #[error("Ping frame too large")]
-  PingFrameTooLarge,
+  #[error("Control frame payload must be at most 125 bytes")]
+  ControlFrameTooLarge,
   #[error("Frame too large")]
   FrameTooLarge,
   #[error("Sec-Websocket-Version must be 13")]
@@ -36,12 +36,22 @@ pub enum WebSocketError {
   InvalidValue,
   #[error("Sec-WebSocket-Key header is missing")]
   MissingSecWebSocketKey,
+  #[error("Sec-WebSocket-Key must be a base64-encoded 16-byte value")]
+  InvalidSecWebSocketKey,
+  #[error("Sec-WebSocket-Accept is missing or does not match the key")]
+  InvalidSecWebSocketAccept,
+  #[error("WebSocket upgrade request must use the GET method")]
+  InvalidMethod,
+  #[error("WebSocket upgrade request must use HTTP/1.1 or later")]
+  InvalidHttpVersion,
+  #[error("Client frames must be masked")]
+  UnmaskedClientFrame,
+  #[error("Server frames must not be masked")]
+  MaskedServerFrame,
   #[error(transparent)]
   IoError(#[from] std::io::Error),
-  #[cfg(feature = "upgrade")]
   #[error(transparent)]
   HTTPError(#[from] hyper::Error),
-  #[cfg(feature = "unstable-split")]
   #[error("Failed to send frame")]
   SendError(#[from] Box<dyn std::error::Error + Send + Sync + 'static>),
 }
