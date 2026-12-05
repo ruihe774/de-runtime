@@ -439,7 +439,7 @@ jobs:
 
       - name: List old deps
         run: |
-          docs/old-deps.py --kinds normal,build | { grep -E 'workspace|vendor' || true; } | { grep -vwf docs/old-deps-allowed.txt || true; } | tee '${{ runner.temp }}/old-deps.txt'
+          docs/old-deps.py --kinds normal,build | { grep -E '[[:space:]]workspace(\+vendor)?$' || true; } | awk 'NR==FNR { allowed[$1]; next } !($1 in allowed)' docs/old-deps-allowed.txt - | tee '${{ runner.temp }}/old-deps.txt'
           [[ `wc -l '${{ runner.temp }}/old-deps.txt' | cut -f 1 -d' '` = 0 ]]
         continue-on-error: true
 
