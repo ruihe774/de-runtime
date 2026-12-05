@@ -90,7 +90,6 @@ chrono = { version = "0.4", default-features = false, features = [
   "serde",
 ] }
 color-print = "0.3.5"
-cooked-waker = "5"
 dashmap = "6"
 data-url = "0.3.2"
 der = { version = "0.8.3", features = ["alloc", "derive", "oid", "std"] }
@@ -131,7 +130,6 @@ libc = "0.2.172"
 log = { version = "0.4.28", features = ["kv"] }
 memchr = "2.7.4"
 mime = "0.3.16"
-netif = "0.1.6"
 notify = "8.2.0"
 num-bigint = "0.5"
 once_cell = "1.17.1"
