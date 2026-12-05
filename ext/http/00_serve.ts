@@ -809,7 +809,7 @@ function mapToCallback(
     if (
       nativeResponse !== null &&
       nativeResponse !== undefined &&
-      op_http_set_response_native(req, nativeResponse as External)
+      op_http_set_response_native(req, nativeResponse)
     ) {
       dropServeNativeResponse(response);
       response[serveFastConsumedKey] = true;
@@ -908,7 +908,7 @@ function mapToNativeResponseCallback(
     if (
       nativeResponse !== null &&
       nativeResponse !== undefined &&
-      op_http_set_response_native(req, nativeResponse as External)
+      op_http_set_response_native(req, nativeResponse)
     ) {
       dropServeNativeResponse(response);
       response[serveFastConsumedKey] = true;

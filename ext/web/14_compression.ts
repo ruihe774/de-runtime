@@ -45,8 +45,7 @@ function convertChunk(chunk: unknown, prefix: string) {
     throw err;
   }
   try {
-    return webidl.converters.BufferSource(chunk, prefix, "chunk") as
-      ArrayBuffer | ArrayBufferView;
+    return webidl.converters.BufferSource(chunk, prefix, "chunk");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` or catches an arbitrary error
   } catch (err: any) {
     if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, err)) {

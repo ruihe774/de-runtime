@@ -114,7 +114,7 @@ function exit(code?: number) {
   }
 
   if (exitHandler) {
-    exitHandler(code as number);
+    exitHandler(code);
     return;
   }
 

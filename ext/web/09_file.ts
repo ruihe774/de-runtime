@@ -704,7 +704,6 @@ class BlobReference {
    * Read the entire contents of the reference blob.
    * @returns {AsyncGenerator<Uint8Array>}
    */
-  // eslint-disable-next-line @typescript-eslint/require-await -- an async generator is what the stream() contract needs
   async *stream() {
     yield op_blob_read_part(this._id);
 
