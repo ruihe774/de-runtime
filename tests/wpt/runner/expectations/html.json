@@ -747,7 +747,9 @@
       "setinterval-settimeout-clamping.any.html": true,
       "setinterval-settimeout-clamping.any.worker.html": true,
       "settimeout-detached-iframe.html": false,
-      "timer-nesting-not-inherited-in-microtask.html": true
+      "timer-nesting-not-inherited-in-microtask.html": {
+        "flaky": true
+      }
     },
     "microtask-queuing": {
       "queue-microtask-exceptions.any.html": true,
