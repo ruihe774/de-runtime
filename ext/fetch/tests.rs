@@ -14,8 +14,7 @@ use deno_permissions::PermissionsContainer;
 use deno_permissions::PermissionsOptions;
 use deno_permissions::RuntimePermissionDescriptorParser;
 use deno_tls::rustls::pki_types::PrivateKeyDer;
-use fast_socks5::server::Config as Socks5Config;
-use fast_socks5::server::Socks5Socket;
+use fast_socks5::server::Socks5ServerProtocol;
 use http::header::ACCEPT_ENCODING;
 use http::header::CONTENT_ENCODING;
 use http::header::CONTENT_LENGTH;
@@ -882,11 +881,13 @@ async fn create_socks_proxy(src_addr: SocketAddr) -> SocketAddr {
 
   tokio::spawn(async move {
     while let Ok((sock, _)) = prx_tcp.accept().await {
-      let cfg: Socks5Config = Default::default();
-      let mut socks_conn = Socks5Socket::new(sock, cfg.into())
-        .upgrade_to_socks5()
+      let (proto, _cmd, _target) = Socks5ServerProtocol::accept_no_auth(sock)
+        .await
+        .unwrap()
+        .read_command()
         .await
         .unwrap();
+      let mut socks_conn = proto.reply_success(src_addr).await.unwrap();
 
       let fut = async move {
         let mut dst_tcp =
