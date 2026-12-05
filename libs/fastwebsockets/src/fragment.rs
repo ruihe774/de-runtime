@@ -220,7 +220,7 @@ impl Fragments {
         if message.data.len().saturating_add(frame.payload.len())
           >= MAX_MESSAGE_SIZE
         {
-          return Err(WebSocketError::FrameTooLarge);
+          return Err(WebSocketError::MessageTooLarge);
         }
         message.data.extend_from_slice(&frame.payload);
         message.validate()?;
@@ -357,7 +357,7 @@ mod tests {
       );
       // ... and reaching it is not.
       let res = fragments.accumulate(frame(true, C, b"aa"));
-      assert!(matches!(res, Err(WebSocketError::FrameTooLarge)));
+      assert!(matches!(res, Err(WebSocketError::MessageTooLarge)));
     }
   }
 

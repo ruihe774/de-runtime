@@ -30,6 +30,8 @@ pub enum WebSocketError {
   ControlFrameTooLarge,
   #[error("Frame too large")]
   FrameTooLarge,
+  #[error("Message too large")]
+  MessageTooLarge,
   #[error("Sec-Websocket-Version must be 13")]
   InvalidSecWebsocketVersion,
   #[error("Invalid value")]
