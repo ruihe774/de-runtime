@@ -872,7 +872,16 @@ class Types {
   // The type of a value that is not an Option, a reference to a virtual type, ... (op2's Arg::from_parsed)
   plain(ty, attr, pos) {
     const name = attr && attr.name;
-    if (name === "smi" || name === "number") return "number";
+    if (name === "smi") return "number";
+    if (name === "number") {
+      // A 64-bit #[number] argument is read as an f64 that also accepts a BigInt
+      // (to_f64_option, libs/core/runtime/ops.rs); only a return is always a number.
+      let inner = ty;
+      while (inner.k === "ref") inner = inner.inner;
+      return pos === "arg" && inner.k === "path" && BIG_NUMBERS.has(last(inner))
+        ? "number | bigint"
+        : "number";
+    }
     if (name === "bigint") return pos === "arg" ? "number | bigint" : "bigint";
     switch (ty.k) {
       case "ref":
