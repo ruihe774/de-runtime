@@ -193,7 +193,7 @@ class WebSocketStream {
       "WebSocketStream.abort()",
       this[_url],
       true,
-    );
+    )!; // non-null: a cancel handle was requested
 
     if (options.signal?.aborted) {
       core.close(cancelRid);
@@ -212,6 +212,8 @@ class WebSocketStream {
           options.protocols ? ArrayPrototypeJoin(options.protocols, ", ") : "",
           cancelRid,
           headerListFromHeaders(headers),
+          undefined,
+          false,
         ),
         (create) => {
           options.signal?.[remove](abort);
@@ -254,7 +256,10 @@ class WebSocketStream {
                   TypedArrayPrototypeGetSymbolToStringTag(chunk) ===
                   "Uint8Array"
                 ) {
-                  await op_ws_send_binary_async(this[_rid], chunk);
+                  await op_ws_send_binary_async(
+                    this[_rid],
+                    chunk as Uint8Array,
+                  );
                 } else {
                   throw new TypeError(
                     "A chunk may only be either a string or an Uint8Array",
@@ -298,11 +303,11 @@ class WebSocketStream {
               switch (kind) {
                 case 0:
                   /* string */
-                  controller.enqueue(op_ws_get_buffer_as_string(this[_rid]));
+                  controller.enqueue(op_ws_get_buffer_as_string(this[_rid])!);
                   break;
                 case 1: {
                   /* binary */
-                  controller.enqueue(op_ws_get_buffer(this[_rid]));
+                  controller.enqueue(op_ws_get_buffer(this[_rid])!);
                   break;
                 }
                 case 2: {

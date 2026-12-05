@@ -5,6 +5,7 @@ import {
   op_http_drop_response_native as opHttpDropResponseNative,
   op_http_new_response_native_headers as opHttpNewResponseNativeHeaders,
 } from "ext:core/ops";
+import type { External } from "ext:core/ops";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import {
@@ -337,7 +338,10 @@ function dropServeNativeResponse(response: Response): void {
   opHttpDropResponseNative(native);
 }
 
-function setServeNativeResponse(response: Response, native: unknown): void {
+function setServeNativeResponse(
+  response: Response,
+  native: External | null | undefined,
+): void {
   dropServeNativeResponse(response);
   if (native === null || native === undefined) return;
   response[_serveNativeResponse] = native;
@@ -690,7 +694,7 @@ class Response {
   declare [_serveFastHeaderKind]: number;
   declare [_serveFastContentType]: string | null;
   declare [_serveFastConsumed]: boolean;
-  declare [_serveNativeResponse]: unknown;
+  declare [_serveNativeResponse]: External | null;
   declare [_lazyStaticBody]: string | Uint8Array | null;
   declare [_lazyStaticContentType]: string | null;
   declare [_brand]: typeof webidl.brand;

@@ -73,15 +73,15 @@ const permissionNames: readonly string[] = [
 ];
 
 function opQuery(desc: PermissionDescriptor): RawStatus {
-  return op_query_permission(desc);
+  return op_query_permission(desc) as RawStatus;
 }
 
 function opRevoke(desc: PermissionDescriptor): RawStatus {
-  return op_revoke_permission(desc);
+  return op_revoke_permission(desc) as RawStatus;
 }
 
 function opRequest(desc: PermissionDescriptor): RawStatus {
-  return op_request_permission(desc);
+  return op_request_permission(desc) as RawStatus;
 }
 
 class PermissionStatus extends EventTarget {
