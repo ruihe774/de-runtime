@@ -108,7 +108,7 @@ fqdn = "0.5"
 futures = "0.3.31"
 h2 = "0.4.6"
 hickory-proto = "0.25.2"
-hickory-resolver = { version = "0.25.2", features = ["tokio", "serde"] }
+hickory-resolver = { version = "0.26.4", features = ["tokio", "serde"] }
 http = "1.0"
 http-body-util = "0.1.2"
 httparse = "1.8.0"
