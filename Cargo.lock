@@ -596,12 +596,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
-name = "cooked-waker"
-version = "5.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "147be55d677052dabc6b22252d5dd0fd4c29c8c27aa4f2fbef0f94aa003b406f"
-
-[[package]]
 name = "core-foundation"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -862,7 +856,6 @@ dependencies = [
  "bit-vec",
  "boxed_error",
  "bytes",
- "cooked-waker",
  "deno_error",
  "deno_ops",
  "deno_path_util",
@@ -1177,7 +1170,7 @@ dependencies = [
  "deno_permissions",
  "deno_signals",
  "libc",
- "netif",
+ "nix",
  "thiserror 2.0.21",
  "tokio",
  "windows-sys 0.59.0",
@@ -2738,16 +2731,6 @@ name = "ndk-context"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b"
-
-[[package]]
-name = "netif"
-version = "0.1.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d29a01b9f018d6b7b277fef6c79fdbd9bf17bb2d1e298238055cafab49baa5ee"
-dependencies = [
- "libc",
- "winapi",
-]
 
 [[package]]
 name = "new_debug_unreachable"
