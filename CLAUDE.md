@@ -87,6 +87,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
 ```bash
 cargo check -p de-runtime       # fast compile check
 cargo build -p de-runtime       # debug binary: target/debug/de-runtime
+cargo build -p de-runtime --profile release-lite  # optimized binary: target/release-lite/de-runtime (only when a release build is needed)
 tests/smoke/run.sh              # smoke tests against the debug binary
 cargo build -p test_server      # needed by the harness (not a default workspace member)
 tests/harness/run.sh [--filter=x] [files]   # upstream unit tests
@@ -107,6 +108,9 @@ cargo clippy -p de-runtime
   arguments). Also update the lazily-initialised `args` list in `worker.rs` (same relative order as the `lazy_init`
   entries), the `deps` list in `runtime/shared.rs`, and the JS globals in `runtime/js/90_deno_ns.ts` and `98_global_scope_*.ts`.
 - Extension JS is baked into the snapshot; rebuild after changing it.
+- Build profiles (`Cargo.toml`): `dev` is the default for local work. When a release-like binary is needed locally, use
+  `release-lite` (inherits `release`, thin LTO, 256 codegen units: a much faster build, slightly larger binary) rather than
+  `release` (fat LTO, one codegen unit, which is slow to build). CI builds it with `--release` (`.github/workflows/CI.yml`).
 - No Node compat and one crypto provider, AWS-LC: do not
   reintroduce `node:`-dependent code or RustCrypto implementation crates.
 - `deno_*` crate names are kept as they are.

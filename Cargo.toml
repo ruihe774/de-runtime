@@ -280,6 +280,12 @@ split-debuginfo = "packed"
 debug = "line-tables-only"
 panic = "abort"
 
+# Faster build but slight larger binary
+[profile.release-lite]
+inherits = "release"
+codegen-units = 256
+lto = "thin"
+
 # rusty-v8 needs at least -O1 to not miscompile
 [profile.dev.package.v8]
 opt-level = 1
