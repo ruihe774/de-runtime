@@ -7,7 +7,11 @@ Usage: docs/old-deps.py [--days N] [--cache FILE] [--kinds normal,build,dev] [--
 Reads `cargo metadata --locked` (every workspace member, all target platforms) and
 follows only normal (runtime) dependencies by default: dev-dependencies and
 build-dependencies, and packages reachable only through them, are left out
-(--kinds normal,build,dev to include them). Packages without a `source`
+(--kinds normal,build,dev to include them). --kinds filters the edges leaving
+workspace members only for dev; normal edges are always followed below a
+package that is reached, and build edges are too when "build" is given, so
+--kinds build lists the crates the build scripts need (cc, cmake, ...) and their
+normal dependencies. Packages without a `source`
 (workspace members and the `vendor/` path patches) are inside this repo and are
 skipped. The kind column says who depends on a package:
   workspace         only workspace members (directly)
@@ -101,25 +105,33 @@ def load_graph(root, kinds):
             return "external"
         return "vendor" if p["manifest_path"].startswith(vendor_dir) else "workspace"
 
-    def wanted(dep):
+    def wanted(dep, kinds):
         # dep_kinds: [{"kind": null | "dev" | "build", "target": ...}]; null is a normal dependency
         return any((k["kind"] or "normal") in kinds for k in dep["dep_kinds"])
 
-    seen = set(meta["workspace_members"])
-    stack = list(seen)
+    # Dev-dependencies exist only for workspace members (only their tests build
+    # them), so `kinds` filters the members' own edges alone. Every package in the
+    # graph runs its build script, so build edges are followed at every level when
+    # "build" is requested; what a package needs to compile is a normal dependency
+    # of it. A member reached through an edge (a build-dependency on another
+    # member) is visited a second time, as a dependency rather than a root.
+    below = {"normal"} | ({"build"} & kinds)
+    visited = {(m, True) for m in meta["workspace_members"]}
+    stack = list(visited)
     dependents = {}
     while stack:
-        pid = stack.pop()
+        pid, is_root = stack.pop()
         who = who_is(pkgs[pid])
         for dep in nodes[pid]["deps"]:
-            if not wanted(dep):
+            if not wanted(dep, kinds if is_root else below):
                 continue
             d = pkgs[dep["pkg"]]
             if d["source"]:
                 dependents.setdefault((d["name"], d["version"]), set()).add(who)
-            if dep["pkg"] not in seen:
-                seen.add(dep["pkg"])
-                stack.append(dep["pkg"])
+            if (dep["pkg"], False) not in visited:
+                visited.add((dep["pkg"], False))
+                stack.append((dep["pkg"], False))
+    seen = {p for p, _ in visited}
     ext = {(pkgs[i]["name"], pkgs[i]["version"]): pkgs[i]["source"] for i in seen if pkgs[i]["source"]}
     return ext, dependents
 
