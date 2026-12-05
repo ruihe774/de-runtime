@@ -187,8 +187,8 @@ class Worker extends EventTarget {
       false,
     );
     this.#id = id;
-    this.#pollControl();
-    this.#pollMessages();
+    void this.#pollControl();
+    void this.#pollMessages();
   }
 
   [privateWorkerRef](ref: boolean) {

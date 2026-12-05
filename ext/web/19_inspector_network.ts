@@ -24,7 +24,7 @@ function encodeNetworkData(data: unknown): string | undefined {
   const view =
     typeof data === "string"
       ? core.encode(data)
-      : bufferSourceAsUint8Array(data as ArrayBufferView | ArrayBuffer);
+      : bufferSourceAsUint8Array(data);
   return op_base64_encode_from_buffer(
     view,
     0,

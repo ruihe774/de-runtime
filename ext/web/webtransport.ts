@@ -285,7 +285,7 @@ class WebTransport {
           congestionControl: options.congestionControl,
           alpnProtocols: ["h3"],
           serverCertificateHashes: options.serverCertificateHashes,
-        }) as Promise<QuicConn>,
+        }),
         async (conn: QuicConn) => {
           const { connect, settingsTx, settingsRx } = await webtransportConnect(
             conn,
@@ -302,7 +302,9 @@ class WebTransport {
       ) as Promise<WebTransportConnected>;
     }
 
-    PromisePrototypeCatch(connected, () => this.#closed.resolve(undefined));
+    void PromisePrototypeCatch(connected, () =>
+      this.#closed.resolve(undefined),
+    );
 
     const promise: Promise<WebTransportSession> = PromisePrototypeThen(
       connected,
@@ -823,7 +825,7 @@ class WebTransportDatagramDuplexStream {
     }
 
     this.#promise = promise;
-    PromisePrototypeThen(
+    void PromisePrototypeThen(
       promise,
       ({ conn, sessionIdBuf }: WebTransportSession) => {
         this.#conn = conn;
@@ -832,7 +834,7 @@ class WebTransportDatagramDuplexStream {
       () => {},
     );
 
-    this.#receiveDatagrams();
+    void this.#receiveDatagrams();
   }
 
   async #receiveDatagrams() {
@@ -1029,7 +1031,7 @@ class WebTransportDatagramDuplexStream {
         {
           type: "bytes",
           start: (controller: ReadableByteStreamController) => {
-            PromisePrototypeThen(
+            void PromisePrototypeThen(
               PromisePrototypeThen(this.#promise, ({ conn }) => conn.closed),
               () => {
                 try {
@@ -1121,7 +1123,7 @@ class WebTransportDatagramDuplexStream {
             ) {
               resolve(undefined);
             }
-            this.#sendDatagrams();
+            void this.#sendDatagrams();
           });
         },
       });

@@ -419,7 +419,7 @@ function bufferSourceByteLength(
   source: ArrayBufferView | ArrayBufferLike,
 ): number {
   if (isTypedArray(source)) {
-    return TypedArrayPrototypeGetByteLength(source as Uint8Array);
+    return TypedArrayPrototypeGetByteLength(source);
   }
   if (isDataView(source)) return DataViewPrototypeGetByteLength(source);
   if (isSharedArrayBuffer(source)) {
@@ -434,9 +434,9 @@ function bufferSourceByteLength(
 function bufferSourceBytes(source: ArrayBufferView | ArrayBufferLike) {
   if (isTypedArray(source)) {
     return new Uint8Array(
-      TypedArrayPrototypeGetBuffer(source as Uint8Array),
-      TypedArrayPrototypeGetByteOffset(source as Uint8Array),
-      TypedArrayPrototypeGetByteLength(source as Uint8Array),
+      TypedArrayPrototypeGetBuffer(source),
+      TypedArrayPrototypeGetByteOffset(source),
+      TypedArrayPrototypeGetByteLength(source),
     );
   }
   if (isDataView(source)) {
@@ -455,8 +455,7 @@ function bufferSourceAsUint8Array(
   source: ArrayBufferView | ArrayBufferLike,
 ): Uint8Array {
   return isTypedArray(source) &&
-    TypedArrayPrototypeGetSymbolToStringTag(source as Uint8Array) ===
-      "Uint8Array"
+    TypedArrayPrototypeGetSymbolToStringTag(source) === "Uint8Array"
     ? (source as Uint8Array)
     : bufferSourceBytes(source);
 }

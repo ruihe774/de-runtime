@@ -6,6 +6,10 @@ everything, and the `runtime/` + `ext/` bootstraps that also get `prefer-primord
 (`deno lint` took about 0.5 s). Tested with Bun 1.4.6-canary.
 
 - `tools/lint.js --rules` prints the enabled rules with their options.
+- Beyond Deno's set: ESLint `recommended` and typescript-eslint `recommended` (`EXTRA_RULES`), and for the `.ts` files of
+  `tsconfig.json` (`ext/`, `runtime/js/`) the type-aware rules of `recommended-type-checked` plus a few of `strict-type-checked`
+  (`TYPE_AWARE_RULES`; run with `--type-aware --tsconfig=tsconfig.json`). The comments in `rules.js` list what was left out and why
+  (check a rule with `bun lint --explain=<rule>`); in particular the `no-unsafe-*` family, which needs a typed `libs/core/ops.d.ts` first.
 - `rules.js`: the Deno rule name to Bun rule name mapping, and `bunConfig()`, the generated config
   (oxlint JSON format).
 - `deno_internal_plugin.ts`: the ESLint-API port of Deno's internal plugin (`prefer-primordials`, `require-disable-reason`, `no-file-wide-any`), plus `ban-untagged-todo` (no Bun

@@ -8,7 +8,8 @@ for (const name of ["incomingMaxAge", "outgoingMaxAge"] as const) {
     (wt.datagrams as any)[name] = NaN;
     throw new Error(`${name} = NaN did not throw`);
   } catch (e) {
-    if (!(e instanceof RangeError)) throw new Error(`${name}: ${e}`);
+    if (!(e instanceof RangeError))
+      throw new Error(`${name}: ${e}`, { cause: e });
   }
 }
 console.log("ok");

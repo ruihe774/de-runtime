@@ -202,16 +202,14 @@ for (const kind of Object.keys(hooks) as (keyof typeof hooks)[]) {
 class TestContext {
   name: string;
   origin: string;
-  #parent: TestContext | null;
   #pending = 0;
   failedSteps = 0;
   stepErrors: unknown[] = [];
   stepsRun = 0;
 
-  constructor(name: string, origin: string, parent: TestContext | null) {
+  constructor(name: string, origin: string) {
     this.name = name;
     this.origin = origin;
-    this.#parent = parent;
   }
 
   get pending() {
@@ -221,7 +219,7 @@ class TestContext {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- step() forwards the Deno.test step arguments unchanged
   async step(...args: any[]): Promise<boolean> {
     const def = parseArgs(args);
-    const child = new TestContext(def.name, this.origin, this);
+    const child = new TestContext(def.name, this.origin);
     this.stepsRun++;
     if (def.ignore) return true;
     this.#pending++;
@@ -284,7 +282,7 @@ async function runOne(def: TestDef, origin: string) {
   const start = performance.now();
   const errors: unknown[] = [];
   currentErrors = errors;
-  const ctx = new TestContext(def.name, origin, null);
+  const ctx = new TestContext(def.name, origin);
   try {
     for (const hook of hooks.beforeEach) await hook();
     await withPermissions(def.permissions, () =>

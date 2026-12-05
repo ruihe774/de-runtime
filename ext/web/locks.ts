@@ -195,9 +195,11 @@ class LockManager {
       // synchronously right after request() returns must still abort the
       // request before the callback runs. Yield a microtask, then re-check.
       if (options.signal) {
+        // eslint-disable-next-line @typescript-eslint/await-thenable -- yields to the microtask queue on purpose
         await null;
         if (options.signal.aborted) {
           op_lock_manager_release(heldRid);
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows a caught value or an abort reason, which can be anything
           throw (
             options.signal.reason ??
             new DOMException("The lock request was aborted", "AbortError")
@@ -215,6 +217,7 @@ class LockManager {
           options.signal.removeEventListener("abort", onAbort);
         }
         if (heldRid == null) {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows a caught value or an abort reason, which can be anything
           throw (
             options.signal.reason ??
             new DOMException("The lock request was aborted", "AbortError")
