@@ -89,6 +89,16 @@ check_absent() {
 
 check "hello"                    0 "hi"            -- run hello.js
 check "web apis"                 0 "ok"            -- run -A web_apis.ts
+# `types` prints cli/dts/lib.de-runtime.d.ts (tools/gen_types.js generates it from the sources).
+check "types: prints the declarations" 0 "declare namespace Deno {" -- types
+check "types: takes no arguments" 1 "unexpected argument \`x.ts\` for \`types\`" -- types x.ts
+if "$BIN" types | cmp -s - ../../cli/dts/lib.de-runtime.d.ts; then
+  echo "ok   types: the output is the committed file"; pass=$((pass + 1))
+else
+  echo "FAIL types: the output differs from cli/dts/lib.de-runtime.d.ts"; fail=$((fail + 1))
+fi
+check "types: declares what the runtime has" 0 "types match:" \
+  -- run -A --unstable-net --unstable-raw-imports types_match.js
 # C is available on every Unix host; Windows gets its locale from the OS.
 LC_ALL=C LANG=C unix_only check "web apis: locale propagation" 0 "ok" \
   -- run -A web_apis.ts en-US-u-va-posix

@@ -12,7 +12,13 @@ Commands:
 ```
 de-runtime run [OPTIONS] <FILE|URL|-> [ARGS...]
 de-runtime eval [-p] [OPTIONS] <CODE> [ARGS...]
+de-runtime types
 ```
+
+`de-runtime types` prints the TypeScript declarations of the `Deno` namespace and the global scope
+(like `deno types`): `de-runtime types > lib.de-runtime.d.ts`, then add the file to your `tsconfig.json` with
+`"lib": ["esnext"]` and `"types": []`. They are generated from the runtime's own TypeScript, so a few
+signatures are looser than Deno's (`any`/`unknown` where the source has no annotation).
 
 Your code:
 ```ts

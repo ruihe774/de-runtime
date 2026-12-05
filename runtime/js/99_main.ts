@@ -671,14 +671,14 @@ const internalSymbol = Symbol("Deno.internal");
 // `Deno.test` and its sub-methods are no-ops outside of `deno test`, kept for
 // compatibility so they don't error under `deno run`. Mirrors the surface of
 // the real `Deno.test` defined in cli/js/40_test.js.
-function noopTest() {}
-noopTest.ignore = () => {};
-noopTest.only = () => {};
-noopTest.beforeAll = () => {};
-noopTest.beforeEach = () => {};
-noopTest.afterEach = () => {};
-noopTest.afterAll = () => {};
-noopTest.sanitizer = () => {};
+function noopTest(..._args: unknown[]): void {}
+noopTest.ignore = (..._args: unknown[]): void => {};
+noopTest.only = (..._args: unknown[]): void => {};
+noopTest.beforeAll = (..._args: unknown[]): void => {};
+noopTest.beforeEach = (..._args: unknown[]): void => {};
+noopTest.afterEach = (..._args: unknown[]): void => {};
+noopTest.afterAll = (..._args: unknown[]): void => {};
+noopTest.sanitizer = (..._args: unknown[]): void => {};
 const noopTestEach = () => () => {};
 noopTest.each = noopTestEach;
 (noopTest.only as unknown as { each: unknown }).each = noopTestEach;
@@ -694,7 +694,7 @@ const finalDenoNs = ObjectDefineProperties(
     // so that they don't cause errors when used outside of
     // `deno test`/`deno bench` contexts.
     test: noopTest,
-    bench: () => {},
+    bench: (..._args: unknown[]): void => {},
   },
   getSafeOwnPropertyDescriptors(denoNs),
 );
