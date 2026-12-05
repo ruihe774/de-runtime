@@ -77,7 +77,7 @@ jobs:
       # Run in triage job because the parallel lint job takes long.
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: canary
           no-cache: true
 
       - name: Format JS/TS
@@ -85,7 +85,6 @@ jobs:
 
       - name: Lint JS/TS
         run: tools/lint.ts
-        if: false # only supported by Bun canary
 
       # TypeScript 7 over `ext/` and `runtime/js/` (tsconfig.json), and the
       # generated libs/core/ops.d.ts being up to date.
