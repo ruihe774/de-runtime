@@ -415,9 +415,16 @@ jobs:
           retention-days: 7
 
   lint:
-    name: Rust lint
-    runs-on: ubuntu-26.04
+    name: Rust lint (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+          - runner: macos-15
+          - runner: windows-2025-vs2026
     steps:
       - uses: actions/checkout@v7
 
