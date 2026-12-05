@@ -21,8 +21,8 @@
 // be a no-op.
 
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 use fastwebsockets::{Frame, Role, WebSocket};
@@ -127,6 +127,7 @@ async fn test_is_closed_after_close_frame() {
 
   let mut ws = WebSocket::after_handshake(stream, Role::Server);
   ws.set_writev(false);
+  let (_read, mut ws) = ws.split(tokio::io::split);
 
   assert!(!ws.is_closed(), "Should not be closed initially");
 

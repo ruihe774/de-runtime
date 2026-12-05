@@ -12,14 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use hyper::body::Incoming;
-use hyper::upgrade::Upgraded;
 use hyper::Request;
 use hyper::Response;
 use hyper::StatusCode;
+use hyper::body::Incoming;
+use hyper::upgrade::Upgraded;
 
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 
 use hyper_util::rt::TokioIo;
 use tokio::io::AsyncRead;
@@ -36,52 +36,6 @@ use crate::WebSocketError;
 ///
 /// This function is used to perform the client handshake. It takes a hyper
 /// executor, a `hyper::Request` and a stream.
-///
-/// # Example
-///
-/// ```
-/// use fastwebsockets::handshake;
-/// use fastwebsockets::WebSocket;
-/// use hyper::{Request, body::Bytes, upgrade::Upgraded, header::{UPGRADE, CONNECTION}};
-/// use hyper_util::rt::TokioIo;
-/// use http_body_util::Empty;
-/// use tokio::net::TcpStream;
-/// use std::future::Future;
-/// use anyhow::Result;
-///
-/// async fn connect() -> Result<WebSocket<TokioIo<Upgraded>>> {
-///   let stream = TcpStream::connect("localhost:9001").await?;
-///
-///   let req = Request::builder()
-///     .method("GET")
-///     .uri("http://localhost:9001/")
-///     .header("Host", "localhost:9001")
-///     .header(UPGRADE, "websocket")
-///     .header(CONNECTION, "upgrade")
-///     .header(
-///       "Sec-WebSocket-Key",
-///       fastwebsockets::handshake::generate_key(),
-///     )
-///     .header("Sec-WebSocket-Version", "13")
-///     .body(Empty::<Bytes>::new())?;
-///
-///   let (ws, _) = handshake::client(&SpawnExecutor, req, stream).await?;
-///   Ok(ws)
-/// }
-///
-/// // Tie hyper's executor to tokio runtime
-/// struct SpawnExecutor;
-///
-/// impl<Fut> hyper::rt::Executor<Fut> for SpawnExecutor
-/// where
-///   Fut: Future + Send + 'static,
-///   Fut::Output: Send + 'static,
-/// {
-///   fn execute(&self, fut: Fut) {
-///     tokio::task::spawn(fut);
-///   }
-/// }
-/// ```
 pub async fn client<S, E, B>(
   executor: &E,
   request: Request<B>,
@@ -98,7 +52,7 @@ where
     hyper::client::conn::http1::handshake(TokioIo::new(socket)).await?;
   let fut = Box::pin(async move {
     if let Err(e) = conn.with_upgrades().await {
-      eprintln!("Error polling connection: {}", e);
+      log::debug!("Error polling connection: {e}");
     }
   });
   executor.execute(fut);
