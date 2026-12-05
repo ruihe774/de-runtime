@@ -6,11 +6,13 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
 
 ## Layout
 
-- `cli/` — the `de-runtime` binary (`run` and `eval` only): `flags.rs` (argument parsing), `loader.rs` (module loader +
+- `cli/` — the `de-runtime` binary (`run`, `eval` and `types`): `flags.rs` (argument parsing), `loader.rs` (module loader +
   TS transpile), `worker.rs` (worker construction, event-loop driver), `remote.rs` (remote module fetch + on-disk cache),
   `import_permissions.rs` (`--allow-import` and dynamic-import read checks), `certs.rs` (root cert store from
   `--cert`), `wording.rs` (upstream's module-load error messages), `logger.rs`, `version.rs` (+ `build.rs`, `version.txt`),
-  `test_ops.rs` (ops for the conformance harness, behind `--enable-testing-features-do-not-use`).
+  `test_ops.rs` (ops for the conformance harness, behind `--enable-testing-features-do-not-use`),
+  `dts/lib.de-runtime.d.ts` (what `de-runtime types` prints: **generated** by `tools/gen_types.js`, committed, `include_str!`d by
+  `main.rs`; `dts/tsconfig.json` + `dts/usage_test.ts` type check it as a user would).
 - `snapshot/` — build script producing the V8 startup snapshot.
 - `runtime/` — `deno_runtime`: worker assembly, bootstrap TS (`runtime/js/*.ts`), permissions.
 - `ext/` — extensions (Rust ops + JS). `ext/telemetry` is an inert stub kept for the crate/extension names.
@@ -88,6 +90,17 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
   `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
   `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
+  `tools/gen_types.js [--check]` generates `cli/dts/lib.de-runtime.d.ts` with the TypeScript 7 API (`typescript@7.0.2/unstable/async`, as
+  `check_primordials.js`). `Deno` and the web globals are assembled at bootstrap from descriptor objects, so the generator reads those
+  object literals from the AST (`ROOTS` in the script: `denoNs`, `windowOrWorkerGlobalScope`, `core.defineGlobalProperties(...)`, ...), asks the
+  checker for the type of each value and prints `declare class/function/var`, `namespace Deno` and the named types they reach (declared in
+  `ext/` and `runtime/js/`). Classes that are not a value (`Deno.Conn`) become interfaces; symbol-keyed, `#private`, `private` and
+  `protected` members are left out, as are the constructors of classes that throw "Illegal constructor". The output is only as good as the
+  source annotations: an `any`/`unknown` in a public signature comes from the source (an op typed `any`, a WebIDL-validated parameter);
+  the stderr summary counts them. A new public member needs nothing but the usual registration in `denoNs`/the global scope; run the script
+  and commit the result (`tools/typecheck.js` runs `--check`, so CI fails on a stale file). A name declared twice in the sources that a
+  public type reaches is an error until `PICK` names the one meant; what the bootstrap sets up imperatively (`addEventListener`, `onload`,
+  `queueMicrotask`) is the `SUPPLEMENT` string. `tests/smoke/types_match.js` checks that what is declared exists at run time and the other way round.
   `tools/check_primordials.js` is the type-aware half of `prefer-primordials` (TypeScript 7 API: globals, built-in prototype
   members and iteration the checker resolves to the lib, unless the receiver is a `Safe*` type from `libs/core/core.d.ts`);
   `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). `tools/lint.js` runs the full pass.
@@ -115,6 +128,7 @@ tools/check_import_cycles.js  # the runtime modules import each other acyclicall
 tools/check_primordials.js [--selftest]  # type-aware prefer-primordials pass (TS 7 API)
 tools/gen_ops_dts.js  # regenerate libs/core/ops.d.ts after adding/removing/changing an #[op2] signature
 tools/gen_ops_dts.js --selftest  # check the generator on tools/gen_ops_dts_fixtures (--update rewrites expected.d.ts)
+tools/gen_types.js    # regenerate cli/dts/lib.de-runtime.d.ts (`de-runtime types`) after changing a public API
 cargo clippy -p de-runtime
 cargo build -p de-runtime --features no-snapshot  # no V8 snapshot: --coverage also reports the runtime's own JS
 tools/js_coverage_report.js <dir> [out.lcov]      # V8 coverage of the runtime's JS (from that build) -> lcov

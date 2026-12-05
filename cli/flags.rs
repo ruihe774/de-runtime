@@ -15,6 +15,8 @@ de-runtime: a minimal JavaScript/TypeScript runtime
 USAGE:
     de-runtime run [OPTIONS] <FILE|URL|-> [ARGS...]     (`-` reads the script from stdin)
     de-runtime eval [-p] [OPTIONS] <CODE> [ARGS...]    (all permissions allowed)
+    de-runtime types                                   (print the TypeScript declarations of the
+                                                        `Deno` namespace and the global scope)
 
 OPTIONS:
     -A, --allow-all              Allow all permissions
@@ -175,6 +177,8 @@ impl RunFlags {
 )]
 pub enum Command {
   Run(RunFlags),
+  /// `de-runtime types`: print the type definitions.
+  Types,
   Help,
   Version,
 }
@@ -183,6 +187,15 @@ pub enum Command {
 /// variables that stand in for flags from the process environment.
 pub fn parse(args: Vec<String>) -> Result<Command, String> {
   parse_with_env(args, |name| std::env::var(name).ok())
+}
+
+/// `de-runtime types` takes no arguments (`--help` shows the usage, as it does for the other subcommands).
+fn parse_types(args: &[String]) -> Result<Command, String> {
+  match args {
+    [] => Ok(Command::Types),
+    [flag] if flag == "-h" || flag == "--help" => Ok(Command::Help),
+    [other, ..] => Err(format!("unexpected argument `{other}` for `types`")),
+  }
 }
 
 /// [`parse`] with the environment variables looked up by `env`.
@@ -200,6 +213,7 @@ fn parse_with_env(
     "-V" | "-v" | "--version" | "version" => return Ok(Command::Version),
     "run" => {}
     "eval" => is_eval = true,
+    "types" => return parse_types(&args),
     other => return Err(format!("unknown subcommand `{other}`")),
   }
 
@@ -742,6 +756,19 @@ mod tests {
 
   fn list(values: &[&str]) -> Option<Vec<String>> {
     Some(values.iter().map(|v| v.to_string()).collect())
+  }
+
+  #[test]
+  fn types_subcommand() {
+    let parse = |args: &[&str]| {
+      parse_with_env(args.iter().map(|a| a.to_string()).collect(), |_| None)
+    };
+    assert!(matches!(parse(&["types"]), Ok(Command::Types)));
+    assert!(matches!(parse(&["types", "--help"]), Ok(Command::Help)));
+    assert!(matches!(parse(&["types", "-h"]), Ok(Command::Help)));
+    let error = parse(&["types", "--unstable"]).err().unwrap();
+    assert_eq!(error, "unexpected argument `--unstable` for `types`");
+    assert!(parse(&["types", "x.ts"]).is_err());
   }
 
   #[test]
