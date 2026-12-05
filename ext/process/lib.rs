@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::collections::HashSet;
 #[cfg(unix)]
 use std::ffi::CStr;
 #[cfg(unix)]
@@ -334,6 +335,51 @@ struct ChildResource {
   child: RefCell<AsyncChild>,
   pid: u32,
   kill_on_drop: Cell<bool>,
+  _live: LiveChild,
+}
+
+/// The pids of the live children of one worker (the ones its resource table
+/// still holds). `Deno.kill()` tells a permission broker whether its target
+/// is one of them. A pid leaves the set when its resource is dropped, which
+/// is when `op_spawn_wait` has reaped the child, so a reused pid is never
+/// taken for a child.
+#[derive(Clone, Default)]
+struct LiveChildren(Rc<RefCell<HashSet<u32>>>);
+
+impl LiveChildren {
+  /// The set of this worker, created on first use.
+  fn of(state: &mut OpState) -> Self {
+    if let Some(children) = state.try_borrow::<Self>() {
+      return children.clone();
+    }
+    let children = Self::default();
+    state.put(children.clone());
+    children
+  }
+
+  fn register(&self, pid: u32) -> LiveChild {
+    self.0.borrow_mut().insert(pid);
+    LiveChild {
+      children: self.clone(),
+      pid,
+    }
+  }
+
+  fn contains(&self, pid: i32) -> bool {
+    u32::try_from(pid).is_ok_and(|pid| self.0.borrow().contains(&pid))
+  }
+}
+
+/// A pid in [`LiveChildren`] for as long as this value lives.
+struct LiveChild {
+  children: LiveChildren,
+  pid: u32,
+}
+
+impl Drop for LiveChild {
+  fn drop(&mut self) {
+    self.children.0.borrow_mut().remove(&self.pid);
+  }
 }
 
 impl Resource for ChildResource {
@@ -994,10 +1040,12 @@ fn spawn_child(
     .collect::<Result<Vec<_>, std::io::Error>>()
     .map_err(ProcessError::Io)?;
 
+  let live = LiveChildren::of(state).register(pid);
   let child_rid = state.resource_table.add(ChildResource {
     child: RefCell::new(child),
     pid,
     kill_on_drop: Cell::new(!detached),
+    _live: live,
   });
 
   Ok(Child {
@@ -1655,6 +1703,24 @@ enum SignalArg {
   Int(i32),
 }
 
+/// The signal as a permission broker sees it: the canonical name, which is
+/// the same on every platform (the numbers are not), or the decimal number
+/// when it has no name here (`0`, or invalid: the kill fails after the
+/// check).
+fn signal_name(signal: &SignalArg) -> String {
+  let signo = match signal {
+    SignalArg::Int(n) => Ok(*n),
+    SignalArg::String(s) => {
+      deno_signals::signal_str_to_int(s).map_err(|_| s.clone())
+    }
+  };
+  match signo {
+    Ok(n) => deno_signals::signal_int_to_str(n)
+      .map_or_else(|_| n.to_string(), str::to_string),
+    Err(raw) => raw,
+  }
+}
+
 #[op2(stack_trace)]
 fn op_spawn_kill(
   state: &mut OpState,
@@ -1716,6 +1782,7 @@ mod deprecated {
 
   struct ChildResource {
     child: AsyncRefCell<Child>,
+    _live: Option<LiveChild>,
   }
 
   impl Resource for ChildResource {
@@ -1832,8 +1899,10 @@ mod deprecated {
       None => None,
     };
 
+    let live = pid.map(|pid| LiveChildren::of(state).register(pid));
     let child_resource = ChildResource {
       child: AsyncRefCell::new(child),
+      _live: live,
     };
     let child_rid = state.resource_table.add(child_resource);
 
@@ -2028,9 +2097,16 @@ mod deprecated {
     #[string] api_name: String,
   ) -> Result<(), ProcessError> {
     if pid != std::process::id() as i32 {
-      state
-        .borrow_mut::<PermissionsContainer>()
-        .check_run_all(&api_name)?;
+      let child = LiveChildren::of(state).contains(pid);
+      let signal_name = signal_name(&signal);
+      state.borrow_mut::<PermissionsContainer>().check_run_kill(
+        &deno_permissions::BrokerKill {
+          target_pid: pid,
+          signal: &signal_name,
+          child,
+        },
+        &api_name,
+      )?;
     }
     kill(pid, &signal)
   }

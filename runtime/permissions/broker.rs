@@ -37,6 +37,24 @@ struct PermissionBrokerRequest<'a> {
   datetime: String,
   permission: &'a str,
   value: Option<String>,
+  /// Present only on the `run` request of a signal sent by `Deno.kill()`
+  /// (and `Deno.Process.kill()`). Brokers written for upstream Deno ignore
+  /// unknown keys, so they see the usual `run` request with a null value.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  kill: Option<&'a BrokerKill<'a>>,
+}
+
+/// What a signal request tells the broker about its target.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerKill<'a> {
+  /// The pid the signal is sent to (negative: a process group).
+  pub target_pid: i32,
+  /// Canonical signal name (`SIGTERM`), or the decimal number when this
+  /// platform has no name for it (`"0"`).
+  pub signal: &'a str,
+  /// Whether the target is a live child of the requesting worker.
+  pub child: bool,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -72,6 +90,7 @@ impl PermissionBroker {
     &self,
     permission: &str,
     stringified_value: Option<String>,
+    kill: Option<&BrokerKill<'_>>,
   ) -> std::io::Result<BrokerResponse> {
     let mut stream = self.stream.lock();
     let id = self
@@ -85,6 +104,7 @@ impl PermissionBroker {
       datetime: chrono::Utc::now().to_rfc3339(),
       permission,
       value: stringified_value,
+      kill,
     };
 
     let msg = format!("{}\n", serde_json::to_string(&request).unwrap());
@@ -130,7 +150,24 @@ pub fn maybe_check_with_broker(
 ) -> Option<BrokerResponse> {
   let broker = PERMISSION_BROKER.get()?;
 
-  let resp = match broker.check(name, stringified_value_fn()) {
+  let resp = match broker.check(name, stringified_value_fn(), None) {
+    Ok(resp) => resp,
+    Err(err) => {
+      log::error!("{:?}", err);
+      std::process::exit(BROKER_EXIT_CODE);
+    }
+  };
+  Some(resp)
+}
+
+/// Asks the broker whether a signal may be sent: a `run` request with a null
+/// value and the `kill` details.
+pub fn maybe_check_kill_with_broker(
+  kill: &BrokerKill<'_>,
+) -> Option<BrokerResponse> {
+  let broker = PERMISSION_BROKER.get()?;
+
+  let resp = match broker.check("run", None, Some(kill)) {
     Ok(resp) => resp,
     Err(err) => {
       log::error!("{:?}", err);
