@@ -23,15 +23,7 @@ deno_runtime.workspace = true
 deno_snapshots.workspace = true
 import_map.workspace = true
 log.workspace = true
-# `rustls-tls` implies reqwest's `__rustls-ring`, which enables ring's crypto
-# provider in rustls/hyper-rustls/tokio-rustls. Use the no-provider variant and
-# rely on the aws-lc-rs default installed in `main.rs`.
-reqwest = { version = "0.12", default-features = false, features = [
-  "rustls-tls-webpki-roots-no-provider",
-  "gzip",
-  "brotli",
-  "deflate",
-] }
+reqwest.workspace = true
 rustls.workspace = true
 sys_traits = { workspace = true, features = ["real"] }
 tokio.workspace = true
