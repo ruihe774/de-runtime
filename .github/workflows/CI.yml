@@ -56,6 +56,7 @@ jobs:
     outputs:
       full_build: ${{ steps.step1.outputs.full_build }}
       matrix_config: ${{ steps.step2.outputs.matrix_config }}
+      lint_matrix_config: ${{ steps.step2.outputs.lint_matrix_config }}
     steps:
       - id: step1
         run: |
@@ -64,8 +65,12 @@ jobs:
       - id: step2
         run: |
           if [[ ${{ steps.step1.outputs.full_build }} = 1 ]]
-          then echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}, {"target": "aarch64-unknown-linux-gnu", "runner": "ubuntu-26.04-arm"}]' >> "$GITHUB_OUTPUT"
-          else echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]' >> "$GITHUB_OUTPUT"
+          then
+            echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}, {"target": "aarch64-unknown-linux-gnu", "runner": "ubuntu-26.04-arm"}]' >> "$GITHUB_OUTPUT"
+            echo 'lint_matrix_config=[{"runner": "ubuntu-26.04"}, {"runner": "macos-15"}, {"runner": "windows-2025-vs2026"}]' >> "$GITHUB_OUTPUT"
+          else 
+            echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]' >> "$GITHUB_OUTPUT"
+            echo 'lint_matrix_config=[{"runner": "ubuntu-26.04"}]' >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v7
@@ -421,10 +426,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-26.04
-          - runner: macos-15
-          - runner: windows-2025-vs2026
+        include: ${{ fromJSON(needs.triage.outputs.lint_matrix_config) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -439,7 +441,7 @@ jobs:
           key: lint
           cache-on-failure: true
           cache-bin: false
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.runner == 'ubuntu-26.04' }}
 
       - name: Invalidate cached V8 build if its archive is missing
         run: .github/scripts/invalidate-cached-v8.sh target
