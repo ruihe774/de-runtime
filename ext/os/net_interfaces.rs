@@ -77,7 +77,6 @@ pub fn up() -> io::Result<Vec<Interface>> {
   use std::net::Ipv4Addr;
   use std::net::Ipv6Addr;
   use std::ptr::null;
-  use std::ptr::null_mut;
 
   use windows_sys::Win32::NetworkManagement::IpHelper::GAA_FLAG_SKIP_ANYCAST;
   use windows_sys::Win32::NetworkManagement::IpHelper::GAA_FLAG_SKIP_DNS_SERVER;
