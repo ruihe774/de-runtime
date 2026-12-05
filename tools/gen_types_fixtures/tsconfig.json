@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "esnext",
+    "lib": [
+      "esnext"
+    ],
+    "types": [],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "verbatimModuleSyntax": true,
+    "paths": {
+      "ext:core/ops": [
+        "./libs/core/ops.d.ts"
+      ],
+      "ext:fx/*": [
+        "./ext/*"
+      ]
+    }
+  },
+  "include": [
+    "ext/**/*.ts",
+    "runtime/js/**/*.ts",
+    "libs/core/*.d.ts"
+  ]
+}

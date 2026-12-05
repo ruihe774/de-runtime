@@ -17,6 +17,7 @@
 // `unknown`, an op that returns a serde value is `any`. The summary on stderr lists where they are.
 //
 //   tools/gen_types.js [--check]     write the file (--check: fail when the committed one is out of date)
+//   tools/gen_types.js --selftest [--update]   check the generator on tools/gen_types_fixtures (--update: rewrite expected.d.ts)
 import { readFile, writeFile } from "node:fs/promises";
 import {
   API,
@@ -90,6 +91,20 @@ const PICK = {
   Listener: "ext/net/01_net.ts",
 };
 
+// Members that are the runtime's own plumbing, not API: the statics and constructor of classes whose Rust side
+// (`#[op2]` `objects = [...]`) has to expose them to the JS that mints the instances. The key is the member as
+// printed (`static create`); `constructor` makes the constructor `protected`. An entry that matches nothing is an error.
+const INTERNAL = {
+  Crypto: ["constructor", "static create", "static registerSymbols"],
+  CryptoKey: [
+    "constructor",
+    "static exportNodeMaterial",
+    "static fromCloneData",
+    "static importSync",
+  ],
+  SubtleCrypto: ["constructor", "static create"],
+};
+
 const SUPPLEMENT = `
 declare function queueMicrotask(callback: () => void): void;
 declare var addEventListener: EventTarget["addEventListener"];
@@ -106,23 +121,41 @@ const FLAGS =
   NodeBuilderFlags.UseAliasDefinedOutsideCurrentScope |
   NodeBuilderFlags.WriteTypeArgumentsOfSignature;
 
-const api = new API({ cwd: ROOT_PATH });
+// What the generator reads: the production tree, or the tree of tools/gen_types_fixtures (--selftest).
+const PRODUCTION = {
+  root: ROOT_PATH,
+  output: OUTPUT,
+  tsconfig: TSCONFIG,
+  roots: ROOTS,
+  skip: SKIP,
+  pick: PICK,
+  internal: INTERNAL,
+  supplement: SUPPLEMENT,
+  quiet: false,
+};
+let cfg = PRODUCTION;
 const warnings = [];
 const warn = (message) => warnings.push(message);
 
-try {
-  const snapshot = await api.updateSnapshot({ openProject: TSCONFIG });
-  const project = snapshot.getProjects()[0];
-  if (!project) throw new Error(`no project opened for ${TSCONFIG}`);
-  const text = await generate(project);
-  await finish(text);
-} finally {
-  await api.close();
+/** Generates the declarations of the tree `config` describes. */
+async function run(config) {
+  cfg = config;
+  warnings.length = 0;
+  const api = new API({ cwd: cfg.root });
+  try {
+    const snapshot = await api.updateSnapshot({ openProject: cfg.tsconfig });
+    const project = snapshot.getProjects()[0];
+    if (!project) throw new Error(`no project opened for ${cfg.tsconfig}`);
+    return await generate(project);
+  } finally {
+    await api.close();
+  }
 }
 
-async function finish(text) {
+async function main(check) {
+  const text = await run(PRODUCTION);
   for (const w of warnings) console.error(`warning: ${w}`);
-  if (Bun.argv.slice(2).includes("--check")) {
+  if (check) {
     const current = await readFile(OUTPUT, "utf8").catch(() => "");
     if (current !== text) {
       console.error(
@@ -137,11 +170,92 @@ async function finish(text) {
   }
 }
 
+// The generator on a small tree (tools/gen_types_fixtures: a Deno root, a global root, internal members, handle
+// constructors, hidden overload implementations, PICK, private members, unreachable classes), against its
+// expected.d.ts, and the errors it has to raise.
+async function selftest(update) {
+  const root = join(ROOT_PATH, "tools/gen_types_fixtures");
+  const expectedPath = join(root, "expected.d.ts");
+  const fixture = {
+    root,
+    output: expectedPath,
+    tsconfig: join(root, "tsconfig.json"),
+    roots: {
+      deno: [{ file: "runtime/js/90_deno_ns.ts", variable: "denoNs" }],
+      global: [
+        {
+          file: "runtime/js/98_global_scope.ts",
+          variable: "windowOrWorkerGlobalScope",
+        },
+      ],
+    },
+    skip: { deno: new Set(["internal"]), global: new Set() },
+    pick: {},
+    internal: { Widget: ["constructor", "static create"] },
+    supplement: "declare var fixtureSupplement: number;",
+    quiet: true,
+  };
+  const failures = [];
+  const text = await run(fixture);
+  if (warnings.length) failures.push(`warnings: ${warnings.join("; ")}`);
+  if (update) {
+    await writeFile(expectedPath, text);
+    console.log(`wrote ${expectedPath}`);
+  } else {
+    const expected = await readFile(expectedPath, "utf8").catch(() => "");
+    if (text !== expected) {
+      const a = text.split("\n");
+      const b = expected.split("\n");
+      const i = a.findIndex((line, n) => line !== b[n]);
+      failures.push(
+        `expected.d.ts line ${i + 1}\n    generated: ${a[i]}\n    expected:  ${b[i]}`,
+      );
+    }
+  }
+  const REJECTED = [
+    [
+      "an INTERNAL member that does not exist",
+      { ...fixture, internal: { Widget: ["static missing"] } },
+      /INTERNAL: Widget has no member "static missing"/,
+    ],
+  ];
+  for (const [what, config, pattern] of REJECTED) {
+    try {
+      await run(config);
+      failures.push(`accepted ${what}`);
+    } catch (e) {
+      if (!pattern.test(String(e?.message))) {
+        failures.push(`wrong error for ${what}: ${e?.message}`);
+      }
+    }
+  }
+  if (failures.length) {
+    console.error(`gen_types selftest failed:\n  ${failures.join("\n  ")}`);
+    process.exit(1);
+  }
+  console.log("gen_types selftest ok");
+}
+
+const args = Bun.argv.slice(2);
+if (args.includes("--selftest")) await selftest(args.includes("--update"));
+else await main(args.includes("--check"));
+
 async function generate(project) {
   const { checker, program, emitter } = project;
+  // the handles of the Rust side: `export interface XResource { readonly [cppgcBrand]: "XResource" }`
+  const resourceBrands = new RegExp(
+    `\\b(${[
+      ...(
+        await readFile(join(cfg.root, "libs/core/ops.d.ts"), "utf8")
+      ).matchAll(/^export interface (\w+) \{ readonly \[cppgcBrand\]/gm),
+    ]
+      .map((m) => m[1])
+      .join("|")})\\b`,
+  );
+  const usedInternal = new Set();
   const isSource = (name) =>
-    (name.startsWith(join(ROOT_PATH, "ext") + "/") ||
-      name.startsWith(join(ROOT_PATH, "runtime/js") + "/")) &&
+    (name.startsWith(join(cfg.root, "ext") + "/") ||
+      name.startsWith(join(cfg.root, "runtime/js") + "/")) &&
     name.endsWith(".ts") &&
     !name.endsWith(".d.ts");
 
@@ -292,10 +406,10 @@ async function generate(project) {
         const roots = candidates.filter((s) => declared.has(s.id));
         if (roots.length === 1) chosen = roots[0];
       }
-      if (!chosen && PICK[m[0]]) {
+      if (!chosen && cfg.pick[m[0]]) {
         for (const s of candidates) {
           const files = await Promise.all(s.declarations.map((h) => h.path));
-          if (files.some((f) => f.endsWith(PICK[m[0]]))) chosen = s;
+          if (files.some((f) => f.endsWith(cfg.pick[m[0]]))) chosen = s;
         }
       }
       if (!chosen) {
@@ -468,9 +582,11 @@ async function generate(project) {
     for (const e of await memberEntries(table, isStatic)) entries.set(e.key, e);
     return entries;
   }
-  async function chainLines(symbol, isStatic) {
-    return [...(await chainMap(symbol, isStatic)).values()].flatMap(
-      (e) => e.lines,
+  async function chainLines(symbol, isStatic, name) {
+    const hidden = new Set(cfg.internal[name]);
+    return [...(await chainMap(symbol, isStatic)).entries()].flatMap(
+      ([key, e]) =>
+        hidden.has(key) ? (usedInternal.add(`${name} ${key}`), []) : e.lines,
     );
   }
 
@@ -479,6 +595,20 @@ async function generate(project) {
   async function classDeclaration(symbol, name, nodes, scope) {
     const statics = await checker.getTypeOfSymbol(symbol);
     const body = [];
+    const hidden = new Set(cfg.internal[name]);
+    // a constructor that takes a resource of the Rust side (`libs/core/ops.d.ts`) can only be called by the runtime
+    const takesResource = async () => {
+      for (const s of await checker.getSignaturesOfType(
+        statics,
+        SignatureKind.Construct,
+      )) {
+        if (
+          resourceBrands.test(await printSignature(s, SyntaxKind.Constructor))
+        )
+          return true;
+      }
+      return false;
+    };
     // a constructor that throws "Illegal constructor" unless it is given the runtime's key
     const illegal = nodes.some((n) =>
       n.members?.some(
@@ -489,7 +619,8 @@ async function generate(project) {
             /illegalConstructorKey|\bkey\b/.test(m.getText())),
       ),
     );
-    if (illegal) {
+    if (illegal || hidden.has("constructor") || (await takesResource())) {
+      if (hidden.has("constructor")) usedInternal.add(`${name} constructor`);
       body.push("protected constructor();");
     } else {
       for (const s of await checker.getSignaturesOfType(
@@ -500,8 +631,8 @@ async function generate(project) {
         body.push(printed.replace(/^constructor\s*/, "constructor") + ";");
       }
     }
-    body.push(...(await chainLines(symbol, true)));
-    body.push(...(await chainLines(symbol, false)));
+    body.push(...(await chainLines(symbol, true, name)));
+    body.push(...(await chainLines(symbol, false, name)));
     const abstract = hasModifier(nodes, SyntaxKind.AbstractKeyword)
       ? "abstract "
       : "";
@@ -629,7 +760,7 @@ async function generate(project) {
 
   /** The property lists of one root description (see ROOTS). */
   async function rootProperties(root) {
-    const sf = await program.getSourceFile(join(ROOT_PATH, root.file));
+    const sf = await program.getSourceFile(join(cfg.root, root.file));
     if (!sf) throw new Error(`no source file ${root.file}`);
     const literals = [];
     if (root.variable) {
@@ -896,9 +1027,9 @@ async function generate(project) {
   const sections = {};
   const members = { deno: new Map(), global: new Map() };
   for (const scope of ["global", "deno"]) {
-    for (const root of ROOTS[scope]) {
+    for (const root of cfg.roots[scope]) {
       for (const entry of await rootProperties(root)) {
-        if (SKIP[scope].has(entry.name)) continue;
+        if (cfg.skip[scope].has(entry.name)) continue;
         const described = await describe(scope, entry.name, entry);
         if (described) members[scope].set(entry.name, described);
       }
@@ -956,7 +1087,7 @@ async function generate(project) {
   // Window.prototype)`, `defineEventHandler(globalThis, ...)`).
   printed.global.push({
     name: "addEventListener",
-    text: SUPPLEMENT.trim(),
+    text: cfg.supplement.trim(),
   });
   const globalNamed = printed.global.filter((p) => p.named).sort(byName);
   const globalMembers = printed.global.filter((p) => !p.named).sort(byName);
@@ -988,13 +1119,20 @@ async function generate(project) {
     }
   }
   perMember.sort((x, y) => y[1] + y[2] - (x[1] + x[2]));
-  console.error(
-    `gen_types: ${out.split("\n").length} lines, ${anys} \`any\`, ${unknowns} \`unknown\`; most: ` +
-      perMember
-        .slice(0, 8)
-        .map(([n, a, u]) => `${n} (${a}/${u})`)
-        .join(", "),
-  );
+  if (!cfg.quiet)
+    console.error(
+      `gen_types: ${out.split("\n").length} lines, ${anys} \`any\`, ${unknowns} \`unknown\`; most: ` +
+        perMember
+          .slice(0, 8)
+          .map(([n, a, u]) => `${n} (${a}/${u})`)
+          .join(", "),
+    );
+  for (const [name, keys] of Object.entries(cfg.internal)) {
+    for (const key of keys) {
+      if (!usedInternal.has(`${name} ${key}`))
+        throw new Error(`INTERNAL: ${name} has no member "${key}"`);
+    }
+  }
   void sections;
   return out;
 }

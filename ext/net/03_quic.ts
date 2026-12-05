@@ -193,10 +193,21 @@ function transportOptions({
 
 const kRid = Symbol("rid");
 
+type QuicEndpointInit = {
+  hostname?: string;
+  port?: number;
+  [kRid]?: EndpointResource;
+};
+
 class QuicEndpoint {
   #endpoint: EndpointResource;
 
-  constructor({ hostname = "::", port = 0, [kRid]: rid } = EMPTY_OPTIONS) {
+  constructor(options?: { hostname?: string; port?: number });
+  constructor({
+    hostname = "::",
+    port = 0,
+    [kRid]: rid,
+  }: QuicEndpointInit = EMPTY_OPTIONS) {
     this.#endpoint = rid ?? op_quic_endpoint_create({ hostname, port }, true);
   }
 
