@@ -422,7 +422,7 @@ class MessagePort extends _MessagePortBase {
             typeof this[nodeWorkerThreadCloseCb] === "function" &&
             !this[_refed]
           ) {
-            core.unrefOpPromise(this[_dataPromise]!);
+            core.unrefOpPromise(this[_dataPromise]);
           }
           data = await this[_dataPromise];
           this[_dataPromise] = undefined;

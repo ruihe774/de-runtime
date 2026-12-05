@@ -19,7 +19,7 @@ function logLevel(): number {
   if (logLevel_ === null) {
     logLevel_ = op_bootstrap_log_level() || 3;
   }
-  return logLevel_ as number;
+  return logLevel_;
 }
 
 function log(...args: unknown[]) {

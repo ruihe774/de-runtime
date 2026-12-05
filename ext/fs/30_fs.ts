@@ -236,17 +236,8 @@ async function mkdir(path: PathLike, options?: MkdirOptions) {
   );
 }
 
-interface DirEntry {
-  name: string;
-  isFile: boolean;
-  isDirectory: boolean;
-  isSymlink: boolean;
-}
-
 function readDirSync(path: PathLike) {
-  return ArrayPrototypeValues(
-    op_fs_read_dir_sync(pathFromURL(path)) as DirEntry[],
-  );
+  return ArrayPrototypeValues(op_fs_read_dir_sync(pathFromURL(path)));
 }
 
 function readDir(path: PathLike) {
@@ -259,7 +250,7 @@ function readDir(path: PathLike) {
       let pending = false;
       async function getRid() {
         if (ridPromise === undefined) {
-          ridPromise = op_fs_read_dir_async(pathString) as Promise<number>;
+          ridPromise = op_fs_read_dir_async(pathString);
         }
         const resolved = await ridPromise;
         rid = resolved;
@@ -824,7 +815,7 @@ class FsFile {
   }
 
   async tryLock(exclusive: boolean = false) {
-    return await op_fs_flock_try_async(this.#rid, exclusive);
+    return op_fs_flock_try_async(this.#rid, exclusive);
   }
 
   unlockSync() {

@@ -498,7 +498,7 @@ class DatagramConn {
   }
 
   [_setBroadcast](broadcast: boolean) {
-    op_net_set_broadcast_udp(this.#rid, broadcast);
+    void op_net_set_broadcast_udp(this.#rid, broadcast);
   }
 
   [_dropMembership](
@@ -575,13 +575,13 @@ class DatagramConn {
   ) {
     switch (this.addr.transport) {
       case "udp":
-        return await op_net_send_udp(
+        return op_net_send_udp(
           this.#rid,
           { hostname: opts.hostname ?? "127.0.0.1", port: opts.port },
           p,
         );
       case "unixpacket":
-        return await op_net_send_unixpacket(this.#rid, opts.path!, p);
+        return op_net_send_unixpacket(this.#rid, opts.path!, p);
       default:
         throw new Error(`Unsupported transport: ${this.addr.transport}`);
     }
