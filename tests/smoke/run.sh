@@ -139,6 +139,7 @@ check "npm: is rejected"         1 "not supported" -- run "data:text/javascript,
 check "eval"                     0 "3"            -- eval -p "1 + 2"
 check "eval args"                0 "x y"          -- eval "console.log(Deno.args.join(' '))" x y
 check "websocket: abort closes cleanly" 0 "ok"       -- run -A websocket_abort.ts
+check "websocket: RFC 6455 framing and handshake checks" 0 "ok" -- run -A websocket_protocol.ts
 check "built-ins ignore patched globals (WebTransport, WebSocket)" 0 "ok" -- run -A --unstable-net primordials_patched.ts
 check "http: raw HTTP/1 serving"  0 "ok"            -- run -A http_raw.ts
 check "crypto: key import/export" 0 "ok"            -- run -A crypto_keys.ts
