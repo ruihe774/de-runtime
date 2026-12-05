@@ -2,12 +2,14 @@
 """List external (crates.io) dependencies, direct or transitive, whose locked
 version was released more than a given age ago (default: 1 year).
 
-Usage: tools/old-deps.py [--days N] [--cache FILE] [--lock Cargo.lock] [--all]
+Usage: tools/old-deps.py [--days N] [--cache FILE] [--kinds normal,build,dev] [--all]
 
-Reads Cargo.lock, so it covers every workspace member (including ones that are
-not default members). Packages without a `source` (workspace members and the
-`vendor/` path patches) are inside this repo and are skipped. The kind column says
-who depends on a package:
+Reads `cargo metadata --locked` (every workspace member, all target platforms) and
+follows only normal (runtime) dependencies by default: dev-dependencies and
+build-dependencies, and packages reachable only through them, are left out
+(--kinds normal,build,dev to include them). Packages without a `source`
+(workspace members and the `vendor/` path patches) are inside this repo and are
+skipped. The kind column says who depends on a package:
   workspace         only workspace members (directly)
   vendor            only crates under vendor/
   workspace+vendor  both, and no external package
@@ -21,7 +23,7 @@ versions missing there, the crates.io API is queried (`created_at`), one
 request per crate at <= 1 req/s as crates.io requires, and the answers are
 kept in a JSON file (default: target/old-deps-cache.json). Python 3 stdlib only.
 """
-import argparse, glob, json, os, sys, time, tomllib, urllib.request, urllib.error
+import argparse, glob, json, os, subprocess, sys, time, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone
 
 UA = "de-runtime-old-deps-script (https://github.com/denoland/deno fork)"
@@ -79,19 +81,47 @@ def fetch_date(name, version):
     raise RuntimeError(f"failed to fetch {name} {version}")
 
 
-def vendor_crate_names(vendor_dir):
-    """Names of the packages under vendor/ (they have no `source` in Cargo.lock,
-    like workspace members)."""
-    names = set()
-    for dirpath, dirnames, filenames in os.walk(vendor_dir):
-        if "Cargo.toml" in filenames:
-            try:
-                with open(os.path.join(dirpath, "Cargo.toml"), "rb") as f:
-                    names.add(tomllib.load(f)["package"]["name"])
-            except (OSError, KeyError, ValueError):
-                pass
-            dirnames[:] = []  # crates do not nest
-    return names
+def load_graph(root, kinds):
+    """External packages reachable from the workspace members through edges of
+    the given kinds, with the set of who depends on each.
+
+    Returns ({(name, version): source}, {(name, version): {"workspace"|"vendor"|"external"}}).
+    `cargo metadata` lists every target-specific dependency (no platform filter)."""
+    out = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked"],
+        cwd=root, check=True, capture_output=True, text=True,
+    ).stdout
+    meta = json.loads(out)
+    pkgs = {p["id"]: p for p in meta["packages"]}
+    nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+    vendor_dir = os.path.join(root, "vendor") + os.sep
+
+    def who_is(p):
+        if p["source"]:
+            return "external"
+        return "vendor" if p["manifest_path"].startswith(vendor_dir) else "workspace"
+
+    def wanted(dep):
+        # dep_kinds: [{"kind": null | "dev" | "build", "target": ...}]; null is a normal dependency
+        return any((k["kind"] or "normal") in kinds for k in dep["dep_kinds"])
+
+    seen = set(meta["workspace_members"])
+    stack = list(seen)
+    dependents = {}
+    while stack:
+        pid = stack.pop()
+        who = who_is(pkgs[pid])
+        for dep in nodes[pid]["deps"]:
+            if not wanted(dep):
+                continue
+            d = pkgs[dep["pkg"]]
+            if d["source"]:
+                dependents.setdefault((d["name"], d["version"]), set()).add(who)
+            if dep["pkg"] not in seen:
+                seen.add(dep["pkg"])
+                stack.append(dep["pkg"])
+    ext = {(pkgs[i]["name"], pkgs[i]["version"]): pkgs[i]["source"] for i in seen if pkgs[i]["source"]}
+    return ext, dependents
 
 
 def kind_of(who):
@@ -105,44 +135,15 @@ def kind_of(who):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--days", type=int, default=365, help="minimum age in days")
-    ap.add_argument("--lock", default=None)
+    ap.add_argument("--kinds", default="normal", help="comma-separated dependency kinds to follow: normal, build, dev")
     ap.add_argument("--cache", default=None)
     ap.add_argument("--all", action="store_true", help="list every dependency, not only old ones")
     a = ap.parse_args()
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    lock = a.lock or os.path.join(root, "Cargo.lock")
     cache_path = a.cache or os.path.join(root, "target", "old-deps-cache.json")
 
-    with open(lock, "rb") as f:
-        pkgs = tomllib.load(f)["package"]
-
-    vendor_names = vendor_crate_names(os.path.join(root, "vendor"))
-    ext = {}  # (name, version) -> source
-    dependents = {}  # (name, version) -> set of "workspace" | "vendor" | "external"
-    for p in pkgs:
-        if "source" in p:
-            ext[(p["name"], p["version"])] = p["source"]
-    by_name = {}
-    for n, v in ext:
-        by_name.setdefault(n, []).append(v)
-    for p in pkgs:
-        if "source" in p:
-            who = "external"
-        elif p["name"] in vendor_names:
-            who = "vendor"
-        else:
-            who = "workspace"
-        for d in p.get("dependencies", []):
-            parts = d.split(" ")  # "name", "name version" or "name version (source)"
-            if len(parts) > 1:
-                key = (parts[0], parts[1])
-            elif len(by_name.get(parts[0], [])) == 1:
-                key = (parts[0], by_name[parts[0]][0])
-            else:
-                continue
-            if key in ext:
-                dependents.setdefault(key, set()).add(who)
+    ext, dependents = load_graph(root, set(a.kinds.split(",")))
 
     cache = {}
     if os.path.exists(cache_path):
