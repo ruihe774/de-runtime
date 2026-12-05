@@ -108,7 +108,7 @@ pub fn upgrade<B>(
   if request
     .headers()
     .get("Sec-WebSocket-Version")
-    .map(|v| v.as_bytes())
+    .map(|v| v.as_bytes().trim_ascii())
     != Some(b"13")
   {
     return Err(WebSocketError::InvalidSecWebsocketVersion);
@@ -223,6 +223,15 @@ mod tests {
       ),
       InvalidSecWebsocketVersion
     ));
+  }
+
+  #[tokio::test]
+  async fn version_ignores_surrounding_whitespace() {
+    let mut req = valid_request().body(()).unwrap();
+    req
+      .headers_mut()
+      .insert("Sec-WebSocket-Version", " 13\t".parse().unwrap());
+    assert!(upgrade(&mut req).is_ok());
   }
 
   #[test]
