@@ -23,6 +23,19 @@
 //! [`FragmentCollector`] (or [`FragmentCollectorRead`] for a split socket)
 //! joins the fragments of a message and returns it as a single frame.
 //!
+//! # Protocol errors
+//!
+//! When a received frame violates the protocol (unmasked client frame, masked
+//! server frame, reserved bits, unknown opcode, fragmented or oversized control
+//! frame, interleaved or orphaned fragments, invalid UTF-8, a frame or message
+//! of 64 MiB or more, a malformed Close frame), `read_frame`
+//! returns an error and sends no Close frame: the caller is expected to drop the
+//! connection. RFC 6455 section 7.1.7 only says an endpoint SHOULD send a Close
+//! frame when failing the connection, and section 5.1 makes the 1002 frame
+//! optional (MAY) for masking violations. The one exception is a Close frame
+//! with a status code that must not be sent on the wire, which is answered with
+//! 1002.
+//!
 //! _permessage-deflate is not supported._
 
 mod close;
