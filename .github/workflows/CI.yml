@@ -430,6 +430,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install LLD
+        run: |
+          brew install lld
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+        if: matrix.runner == 'macos-15'
+
       - uses: Swatinem/rust-cache@v2
         with:
           key: lint
