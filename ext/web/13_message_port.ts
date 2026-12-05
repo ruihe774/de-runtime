@@ -208,7 +208,7 @@ const _dataPromise: unique symbol = Symbol("dataPromise") as never;
  */
 function dispatchPortMessageData(
   target: { dispatchEvent(event: unknown): unknown },
-  data: unknown,
+  data: RecvMessageData,
 ): boolean {
   let message, transferables;
   try {
@@ -288,7 +288,7 @@ class MessagePort extends _MessagePortBase {
   [_enabled] = false;
   override [_refed] = false;
   /** @type {Promise<unknown> | undefined} */
-  [_dataPromise]: Promise<unknown> | undefined = undefined;
+  [_dataPromise]: Promise<RecvMessageData | null> | undefined = undefined;
   override [_messageEventListenerCount] = 0;
 
   constructor() {
@@ -425,7 +425,9 @@ class MessagePort extends _MessagePortBase {
         if (portId === null) break;
         let data;
         try {
-          this[_dataPromise] = op_message_port_recv_message(portId);
+          this[_dataPromise] = op_message_port_recv_message(
+            portId,
+          ) as Promise<RecvMessageData | null>;
           if (
             typeof this[nodeWorkerThreadCloseCb] === "function" &&
             !this[_refed]
@@ -523,7 +525,9 @@ class MessagePort extends _MessagePortBase {
       // close() would be silently dropped.
       try {
         while (getMessagePortId(this) === portId) {
-          const data = op_message_port_recv_message_sync(portId);
+          const data = op_message_port_recv_message_sync(
+            portId,
+          ) as JsMessageData | null;
           if (data === null) break;
           if (!dispatchPortMessageData(this, data)) break;
         }
@@ -621,13 +625,20 @@ type TransferableData =
 /** What the receive op hands over: the serialized buffer plus its transferables. */
 interface JsMessageData {
   data: Uint8Array;
-  transferables: TransferableData[];
+  transferables: readonly TransferableData[];
 }
 
+/**
+ * What the receive ops (`op_message_port_recv_message`, `op_host_recv_message`,
+ * `op_worker_recv_message`, ...) resolve with: the serialized buffer alone when
+ * the message carried no transferables (`RecvMessageData::Raw`), else the
+ * envelope (`RecvMessageData::Full`).
+ */
+type RecvMessageData = JsMessageData | Uint8Array;
+
 function deserializeJsMessageData(
-  rawMessageData: unknown,
+  messageData: RecvMessageData,
 ): [unknown, readonly object[]] {
-  const messageData = rawMessageData as JsMessageData | Uint8Array;
   // Raw fast path: the receive op handed us the serialized buffer directly
   // (a typed array) instead of a `{ data, transferables }` object, because the
   // message carried no transferables. This is the hot path and avoids a
@@ -1168,7 +1179,7 @@ function structuredClone<T = any>(
   }
 
   const messageData = serializeJsMessageData(value, options.transfer);
-  return deserializeJsMessageData(messageData)[0] as T;
+  return deserializeJsMessageData(messageData as RecvMessageData)[0] as T;
 }
 
 // `refedMessagePortsCount` is a mutable module-level counter and the exports
@@ -1178,7 +1189,7 @@ function getRefedMessagePortsCount() {
   return refedMessagePortsCount;
 }
 
-export type { StructuredSerializeOptions };
+export type { JsMessageData, RecvMessageData, StructuredSerializeOptions };
 export {
   deserializeJsMessageData,
   deserializeMessageData,

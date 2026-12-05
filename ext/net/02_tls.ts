@@ -31,7 +31,7 @@ import {
   validatePort,
   withTransport,
 } from "ext:deno_net/01_net.js";
-import type { Addr } from "ext:deno_net/01_net.js";
+import type { Addr, IpAddr } from "ext:deno_net/01_net.js";
 import type { TlsKeyLookup, TlsKeysHolder } from "ext:core/ops";
 
 /** The key material options of `connectTls`, `listenTls` and a certificate resolver's result. */
@@ -106,12 +106,12 @@ async function connectTls({
     0: rid,
     1: localAddr,
     2: remoteAddr,
-  } = await op_net_connect_tls(
+  } = (await op_net_connect_tls(
     { hostname, port },
     { caCerts, alpnProtocols, serverName, unsafelyDisableHostnameVerification },
     keyPair,
     { autoSelectFamily, autoSelectFamilyAttemptDelay },
-  );
+  )) as [number, IpAddr, IpAddr];
   return new TlsConn(
     rid,
     withTransport(remoteAddr, "tcp"),
@@ -137,7 +137,7 @@ class TlsListener extends Listener {
       0: rid,
       1: localAddr,
       2: remoteAddr,
-    } = await op_net_accept_tls(this.#rid);
+    } = (await op_net_accept_tls(this.#rid)) as [number, IpAddr, IpAddr];
     return new TlsConn(
       rid,
       withTransport(remoteAddr, "tcp"),
@@ -226,7 +226,7 @@ function listenTls({
     { hostname, port },
     { alpnProtocols, reusePort, tcpBacklog },
     keyPair,
-  );
+  ) as [number, IpAddr];
   return new TlsListener(rid, withTransport(localAddr, transport));
 }
 

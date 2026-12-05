@@ -471,16 +471,27 @@ function inspect(
   return op_console_inspect(intrinsics, value, inspectOptions);
 }
 
-function cssToAnsi(css: string, prevCss: unknown = null) {
+type CssRgb = [number, number, number];
+
+interface Css {
+  backgroundColor: CssRgb | string | null;
+  color: CssRgb | string | null;
+  fontWeight: string | null;
+  fontStyle: string | null;
+  textDecorationColor: CssRgb | null;
+  textDecorationLine: string[];
+}
+
+function cssToAnsi(css: Css, prevCss: Css | null = null): string {
   return op_console_css_to_ansi(css, prevCss);
 }
 
-function parseCss(cssString: string) {
-  return op_console_parse_css(cssString);
+function parseCss(cssString: string): Css {
+  return op_console_parse_css(cssString) as Css;
 }
 
-function parseCssColor(colorString: string) {
-  return op_console_parse_css_color(colorString);
+function parseCssColor(colorString: string): CssRgb | null {
+  return op_console_parse_css_color(colorString) as CssRgb | null;
 }
 
 function getConsoleInspectOptions(noColor: boolean) {

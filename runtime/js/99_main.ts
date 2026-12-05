@@ -299,7 +299,7 @@ function hasMessageEventListener() {
   );
 }
 
-function dispatchWorkerMessage(data: unknown) {
+function dispatchWorkerMessage(data: messagePort.RecvMessageData) {
   let message, transferables;
   try {
     const v = messagePort.deserializeJsMessageData(data);
@@ -365,7 +365,8 @@ async function pollForMessages() {
     );
   }
   while (!isClosing) {
-    const recvMessage = op_worker_recv_message();
+    const recvMessage =
+      op_worker_recv_message() as Promise<messagePort.RecvMessageData | null>;
     // In a Node.js worker, unref() the op promise to prevent it from
     // keeping the event loop alive. This avoids the need to explicitly
     // call self.close() or worker.terminate().
@@ -381,7 +382,8 @@ async function pollForMessages() {
     // this event-loop turn; the batch limit prevents starving the event loop
     // under a sustained flood.
     for (let i = 0; i < 1000 && !isClosing; i++) {
-      const syncData = op_worker_recv_message_sync();
+      const syncData =
+        op_worker_recv_message_sync() as messagePort.JsMessageData | null;
       if (syncData === null) break;
       // Each message dispatch is its own task. Yield a microtask before
       // delivering this already-dequeued message so a handler that re-armed
@@ -401,7 +403,7 @@ async function pollForMessages() {
 let loadedMainWorkerScript = false;
 
 function importScripts(...urls: string[]) {
-  if (op_worker_get_type() !== "classic") {
+  if ((op_worker_get_type() as "classic" | "module") !== "classic") {
     throw new TypeError("Cannot import scripts in a module worker");
   }
 

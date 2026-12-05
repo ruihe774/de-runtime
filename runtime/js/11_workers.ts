@@ -65,6 +65,8 @@ import {
 } from "ext:deno_web/02_event.js";
 import {
   deserializeJsMessageData,
+  type JsMessageData,
+  type RecvMessageData,
   type StructuredSerializeOptions,
   MessagePortPrototype,
   serializeJsMessageData,
@@ -101,19 +103,24 @@ function hostPostMessage(id: number, data: unknown) {
   op_host_post_message(id, data);
 }
 
-function hostRecvCtrl(id: number) {
-  return op_host_recv_ctrl(id);
-}
-
-function hostRecvMessage(id: number) {
-  return op_host_recv_message(id);
-}
-
 interface WorkerError {
   message: string;
   lineNumber?: number;
   columnNumber?: number;
   fileName?: string;
+}
+
+// `WorkerControlEvent` of runtime/web_worker.rs, serialized as `(type_id, value)`:
+// 1 is `TerminalError` (the error), 3 is `Close` (the exit code). 2 (a
+// non-terminal error) is handled but the host never sends it.
+type WorkerControlEvent = [1, WorkerError] | [2, WorkerError] | [3, number];
+
+function hostRecvCtrl(id: number) {
+  return op_host_recv_ctrl(id) as Promise<WorkerControlEvent>;
+}
+
+function hostRecvMessage(id: number) {
+  return op_host_recv_message(id) as Promise<RecvMessageData | null>;
 }
 
 declare const privateWorkerRefSym: unique symbol;
@@ -140,8 +147,8 @@ class Worker extends EventTarget {
   #id = 0;
   #name: string | undefined = "";
   #refCount = 1;
-  #messagePromise: Promise<unknown> | undefined = undefined;
-  #controlPromise: Promise<unknown> | undefined = undefined;
+  #messagePromise: Promise<RecvMessageData | null> | undefined = undefined;
+  #controlPromise: Promise<WorkerControlEvent> | undefined = undefined;
 
   // "RUNNING" | "CLOSED" | "TERMINATED"
   // "TERMINATED" means that any controls or messages received will be
@@ -262,10 +269,7 @@ class Worker extends EventTarget {
       if (this.#refCount < 1) {
         core.unrefOpPromise(controlPromise);
       }
-      const { 0: type, 1: data } = (await controlPromise) as [
-        number,
-        WorkerError,
-      ];
+      const { 0: type, 1: data } = await controlPromise;
 
       // If terminate was called then we ignore all messages
       if ((this.#status as string) === "TERMINATED") {
@@ -301,7 +305,7 @@ class Worker extends EventTarget {
     }
   };
 
-  #dispatchWorkerMessage(data: unknown): boolean {
+  #dispatchWorkerMessage(data: RecvMessageData): boolean {
     let message: unknown, transferables: readonly unknown[];
     try {
       const v = deserializeJsMessageData(data);
@@ -353,7 +357,9 @@ class Worker extends EventTarget {
       // processed within this event-loop turn; the batch limit prevents
       // starving the event loop under a sustained flood.
       for (let i = 0; i < 1000 && this.#status !== "TERMINATED"; i++) {
-        const syncData = op_host_recv_message_sync(this.#id);
+        const syncData = op_host_recv_message_sync(
+          this.#id,
+        ) as JsMessageData | null;
         if (syncData === null) break;
         // Each message dispatch is its own task. Yield a microtask before
         // delivering this already-dequeued message so a handler that re-armed

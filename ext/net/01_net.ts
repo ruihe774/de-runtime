@@ -80,8 +80,44 @@ interface Addr {
   cid?: number;
 }
 
-/** Marks an address the ops returned as plain data (an untyped serde boundary) with its transport. */
-function withTransport(addr: unknown, transport: string): Addr {
+/** `IpAddr` of ext/net/ops.rs: what the ops return for a TCP/TLS socket address. */
+interface IpAddr {
+  hostname: string;
+  port: number;
+}
+
+/** One answer of `op_dns_resolve` (`DnsRecordWithTtl` in ext/net/ops.rs); `data` is untagged, its shape depends on the record type. */
+interface DnsRecordWithTtl {
+  data:
+    | string
+    | string[]
+    | { critical: boolean; tag: string; value: string }
+    | { preference: number; exchange: string }
+    | {
+        order: number;
+        preference: number;
+        flags: string;
+        services: string;
+        regexp: string;
+        replacement: string;
+      }
+    | {
+        mname: string;
+        rname: string;
+        serial: number;
+        refresh: number;
+        retry: number;
+        expire: number;
+        minimum: number;
+      }
+    | { priority: number; weight: number; port: number; target: string };
+  /** Only set for ANY queries. */
+  recordType: string | null;
+  ttl: number;
+}
+
+/** Marks an address the ops returned as plain data with its transport. */
+function withTransport(addr: IpAddr, transport: string): Addr {
   const typed = addr as Addr;
   typed.transport = transport;
   return typed;
@@ -138,7 +174,10 @@ async function resolveDns(
       },
       /* useEdns0 */ true,
     );
-    return ArrayPrototypeMap(res, (recordWithTtl) => recordWithTtl.data);
+    return ArrayPrototypeMap(
+      res as DnsRecordWithTtl[],
+      (recordWithTtl) => recordWithTtl.data,
+    );
   } finally {
     if (cancelRid !== undefined) {
       // The op consumes this on its normal path. Close it here as well in case
@@ -352,7 +391,12 @@ class Listener {
           1: localAddr,
           2: remoteAddr,
           3: fd,
-        } = await this.#track(op_net_accept_tcp(this.#rid));
+        } = (await this.#track(op_net_accept_tcp(this.#rid))) as [
+          number,
+          IpAddr,
+          IpAddr,
+          number | null,
+        ];
         this.#promise = null;
         return new TcpConn(
           rid,
@@ -555,7 +599,7 @@ class DatagramConn {
         if (this.#unref) core.unrefOpPromise(promise);
         const received = await promise;
         nread = Number(received[0]);
-        remoteAddr = withTransport(received[1], "udp");
+        remoteAddr = withTransport(received[1] as IpAddr, "udp");
         break;
       }
       case "unixpacket": {
@@ -638,7 +682,7 @@ function listen(args: NetArgs) {
         args.reusePort ?? false,
         args.loadBalanced ?? false,
         args.tcpBacklog ?? 511,
-      );
+      ) as [number, IpAddr];
       return new Listener(rid, withTransport(tcpAddr, "tcp"), "tcp");
     }
     case "unix": {
@@ -715,7 +759,7 @@ function createListenDatagram(
           args.reuseAddress ?? false,
           args.loopback ?? false,
         );
-        return new DatagramConn(rid, withTransport(udpAddr, "udp"));
+        return new DatagramConn(rid, withTransport(udpAddr as IpAddr, "udp"));
       }
       case "unixpacket": {
         const { 0: rid, 1: path } = unixOpFn(args.path);
@@ -754,7 +798,7 @@ async function connect(args: NetArgs) {
           0: rid,
           1: localAddr,
           2: remoteAddr,
-        } = await op_net_connect_tcp(
+        } = (await op_net_connect_tcp(
           {
             hostname: args.hostname ?? "127.0.0.1",
             port,
@@ -766,7 +810,7 @@ async function connect(args: NetArgs) {
             autoSelectFamilyAttemptDelay:
               args.autoSelectFamilyAttemptDelay ?? 250,
           },
-        );
+        )) as [number, IpAddr, IpAddr];
         return new TcpConn(
           rid,
           withTransport(remoteAddr, "tcp"),
@@ -815,7 +859,7 @@ async function connect(args: NetArgs) {
   }
 }
 
-export type { Addr, NetArgs };
+export type { Addr, IpAddr, NetArgs };
 export { withTransport };
 export {
   Conn,

@@ -127,7 +127,48 @@ interface SpawnSyncOutput {
   status: ChildStatus;
   stdout: Uint8Array | null;
   stderr: Uint8Array | null;
+  killedByTimeout: boolean;
+  killedByMaxBuffer: boolean;
 }
+
+// `StdioOrFd` of lib.rs: "inherit" | "piped" | "null" or a file descriptor.
+type StdioArg = string | number;
+
+// `SpawnArgs` of lib.rs (serde, camelCase); `windowsHide`, `maxBuffer` and
+// the unix-only fields are optional there.
+interface SpawnArgs {
+  cmd: string;
+  args: string[];
+  cwd: string | undefined;
+  clearEnv: boolean;
+  env: [string, string][];
+  uid?: number | undefined;
+  gid?: number | undefined;
+  windowsRawArguments?: boolean;
+  windowsHide?: boolean;
+  stdin: StdioArg;
+  stdout: StdioArg;
+  stderr: StdioArg;
+  input?: Uint8Array | undefined;
+  extraStdio: StdioArg[];
+  detached: boolean;
+  timeout?: number;
+  killSignal?: SignalArg;
+  maxBuffer?: number;
+}
+
+// `RunArgs` of lib.rs.
+interface RunArgs {
+  cmd: string[];
+  cwd: string | undefined;
+  env: [string, string][];
+  stdin: StdioArg;
+  stdout: StdioArg;
+  stderr: StdioArg;
+}
+
+// `SignalArg` of lib.rs (untagged): a signal name or number.
+type SignalArg = string | number;
 
 type Signal =
   | "SIGABRT"
@@ -184,7 +225,7 @@ interface CommandOutput extends CommandStatus {
   readonly stderr: Uint8Array<ArrayBuffer>;
 }
 
-function opKill(pid: number, signo: string, apiName: string) {
+function opKill(pid: number, signo: SignalArg, apiName: string) {
   op_kill(pid, signo, apiName);
 }
 
@@ -198,7 +239,7 @@ function opRunStatus(rid: number) {
   return op_run_status(rid) as Promise<RunStatus>;
 }
 
-function opRun(request: { cmd: unknown[]; [key: string]: unknown }) {
+function opRun(request: RunArgs) {
   assert(request.cmd.length > 0);
   return op_run(request) as ProcessResource;
 }
@@ -292,7 +333,7 @@ function run({
     ];
   }
   const res = opRun({
-    cmd: ArrayPrototypeMap(cmd, String),
+    cmd: ArrayPrototypeMap(cmd, String) as string[],
     cwd,
     env: ObjectEntries(env),
     stdin,
@@ -719,9 +760,9 @@ function spawnSyncInner(
       "Piped stdin is not supported for this function, use 'Deno.Command().spawn()' instead",
     );
   }
-  const spawnArgs: Record<string, unknown> = {
+  const spawnArgs: SpawnArgs = {
     cmd: pathFromURL(command),
-    args: ArrayPrototypeMap(args, String),
+    args: ArrayPrototypeMap(args, String) as string[],
     cwd: cwd === undefined ? undefined : pathFromURL(cwd),
     clearEnv,
     env: ObjectEntries(env),

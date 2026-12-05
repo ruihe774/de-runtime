@@ -276,7 +276,10 @@ class InnerRequest {
     if (this.#external === null) {
       throw new TypeError("Request closed");
     }
-    const remoteAddr = op_http_get_request_remote_addr(this.#external);
+    const remoteAddr = op_http_get_request_remote_addr(this.#external) as [
+      string,
+      number | undefined,
+    ];
     const transport = this.#context.listener?.addr.transport;
     if (remoteAddr[0] === "unix") {
       return {
@@ -376,7 +379,8 @@ class InnerRequest {
       throw new TypeError("Request closed");
     }
     const headers: HeaderList = [];
-    const reqHeaders = op_http_get_request_headers(this.#external);
+    // Flat list: name, value, name, value, ...
+    const reqHeaders = op_http_get_request_headers(this.#external) as string[];
     for (let i = 0; i < reqHeaders.length; i += 2) {
       ArrayPrototypePush(headers, [reqHeaders[i], reqHeaders[i + 1]]);
     }
@@ -387,7 +391,7 @@ class InnerRequest {
     if (this.#external === null) {
       throw new TypeError("Request closed");
     }
-    return op_http_get_request_header(this.#external, name);
+    return op_http_get_request_header(this.#external, name) as string | null;
   }
 
   consumeTextBody() {

@@ -2426,6 +2426,12 @@ declare namespace Deno {
     protocol: string;
   }
 
+  interface FsEvent {
+    kind: "access" | "any" | "create" | "modify" | "other" | "remove" | "rename";
+    paths: string[];
+    flag: "rescan" | null | undefined;
+  }
+
   interface FsWatcher {
     unref(): void;
     ref(): void;
@@ -2433,7 +2439,7 @@ declare namespace Deno {
       value: undefined;
       done: boolean;
     } | {
-      value: {};
+      value: FsEvent;
       done: boolean;
     }>;
     return(value: unknown): Promise<{
@@ -2672,14 +2678,14 @@ declare namespace Deno {
       path?: never;
       transport: string | undefined;
       cid: number;
-      port: unknown;
+      port: number | undefined;
       hostname?: never;
     } | {
       path?: never;
       cid?: never;
       transport: string;
-      hostname: unknown;
-      port: unknown;
+      hostname: string;
+      port: number | undefined;
     };
     readonly completed: Promise<void>;
   }
