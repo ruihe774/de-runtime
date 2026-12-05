@@ -23,19 +23,17 @@ use deno_core::ResourceId;
 use deno_core::ToV8;
 use deno_core::op2;
 use deno_permissions::PermissionsContainer;
-use hickory_proto::ProtoError;
-use hickory_proto::ProtoErrorKind;
 use hickory_proto::op::ResponseCode;
 use hickory_proto::rr::Name;
+use hickory_proto::rr::RData;
 use hickory_proto::rr::Record;
-use hickory_proto::rr::record_data::RData;
-use hickory_proto::rr::record_type::RecordType;
-use hickory_resolver::ResolveError;
-use hickory_resolver::ResolveErrorKind;
-use hickory_resolver::config::NameServerConfigGroup;
+use hickory_proto::rr::RecordType;
+use hickory_resolver::config::NameServerConfig;
 use hickory_resolver::config::ResolverConfig;
 use hickory_resolver::config::ResolverOpts;
-use hickory_resolver::name_server::TokioConnectionProvider;
+use hickory_resolver::net::DnsError;
+use hickory_resolver::net::NetError as ResolveError;
+use hickory_resolver::net::runtime::TokioRuntimeProvider;
 use hickory_resolver::system_conf;
 use quinn::rustls;
 use serde::Deserialize;
@@ -211,21 +209,18 @@ impl NetError {
       _ => return "",
     };
 
-    match resolve_err.kind() {
+    match resolve_err {
       // No records found: distinguish between a non-existent domain
       // (`NXDOMAIN` -> `ENOTFOUND`) and an existing domain that simply has no
       // records of the requested type (`NoError` -> `ENODATA`), matching
       // c-ares/Node.js.
-      ResolveErrorKind::Proto(ProtoError { kind, .. }) => match &**kind {
-        ProtoErrorKind::NoRecordsFound { response_code, .. } => {
-          if *response_code == ResponseCode::NXDomain {
-            "ENOTFOUND"
-          } else {
-            "ENODATA"
-          }
+      ResolveError::Dns(DnsError::NoRecordsFound(no_records)) => {
+        if no_records.response_code == ResponseCode::NXDomain {
+          "ENOTFOUND"
+        } else {
+          "ENODATA"
         }
-        _ => "",
-      },
+      }
       _ => "",
     }
   }
@@ -1086,23 +1081,32 @@ pub async fn op_dns_resolve(
   let name = Name::from_utf8(&query)
     .map_err(|_| NetError::DnsInvalidName(query.clone()))?;
 
+  // The error type of `read_system_conf` differs per platform (ProtoError on
+  // Windows/macOS/Android, NetError on other unix); both convert into
+  // hickory's NetError.
+  #[allow(clippy::useless_conversion, clippy::needless_question_mark)]
+  fn read_system_conf() -> Result<(ResolverConfig, ResolverOpts), ResolveError>
+  {
+    Ok(system_conf::read_system_conf()?)
+  }
+
   let (config, mut opts) = if let Some(name_server) =
     options.as_ref().and_then(|o| o.name_server.as_ref())
   {
-    let group = NameServerConfigGroup::from_ips_clear(
-      &[name_server.ip_addr.parse()?],
-      name_server.port,
-      true,
-    );
-    (ResolverConfig::from_parts(None, vec![], group), {
+    let mut server =
+      NameServerConfig::udp_and_tcp(name_server.ip_addr.parse()?);
+    server.trust_negative_responses = true;
+    for connection in &mut server.connections {
+      connection.port = name_server.port;
+    }
+    (ResolverConfig::from_parts(None, vec![], vec![server]), {
       let mut opts = ResolverOpts::default();
-      if use_edns {
-        opts.edns0 = true;
-      }
+      // hickory 0.26 enables EDNS by default; honour the caller's choice.
+      opts.edns0 = use_edns;
       opts
     })
   } else {
-    system_conf::read_system_conf()?
+    read_system_conf()?
   };
 
   // When a cancel handle is provided, use a short resolver timeout so
@@ -1119,18 +1123,19 @@ pub async fn op_dns_resolve(
 
     // Checks permission against the name servers which will be actually queried.
     for ns in config.name_servers() {
-      let socker_addr = &ns.socket_addr;
-      let ip = socker_addr.ip().to_string();
-      let port = socker_addr.port();
-      perm.check_net(&(&ip, Some(port)), "Deno.resolveDns()")?;
+      let ip = ns.ip.to_string();
+      for connection in &ns.connections {
+        perm.check_net(&(&ip, Some(connection.port)), "Deno.resolveDns()")?;
+      }
     }
   }
 
-  let provider = TokioConnectionProvider::default();
+  let provider = TokioRuntimeProvider::default();
   let resolver =
     hickory_resolver::Resolver::builder_with_config(config, provider)
       .with_options(opts)
-      .build();
+      .build()
+      .map_err(NetError::Dns)?;
 
   let lookup_fut = resolver.lookup(name, record_type);
 
@@ -1156,26 +1161,14 @@ pub async fn op_dns_resolve(
     lookup_fut.await
   };
 
-  let lookup = lookup.map_err(|e| match e.kind() {
-    ResolveErrorKind::Proto(ProtoError { kind, .. })
-      if matches!(**kind, ProtoErrorKind::NoRecordsFound { .. }) =>
-    {
-      NetError::DnsNotFound(e)
-    }
-    ResolveErrorKind::Proto(ProtoError { kind, .. })
-      if matches!(**kind, ProtoErrorKind::NoConnections) =>
-    {
-      NetError::DnsNotConnected(e)
-    }
-    ResolveErrorKind::Proto(ProtoError { kind, .. })
-      if matches!(**kind, ProtoErrorKind::Timeout) =>
-    {
-      NetError::DnsTimedOut(e)
-    }
+  let lookup = lookup.map_err(|e| match &e {
+    ResolveError::Dns(DnsError::NoRecordsFound(_)) => NetError::DnsNotFound(e),
+    ResolveError::NoConnections => NetError::DnsNotConnected(e),
+    ResolveError::Timeout => NetError::DnsTimedOut(e),
     _ => NetError::Dns(e),
   })?;
 
-  format_dns_records(lookup.records(), record_type)
+  format_dns_records(lookup.answers(), record_type)
 }
 
 fn format_dns_records<'a>(
@@ -1192,7 +1185,7 @@ fn format_dns_records<'a>(
       } else {
         record_type
       };
-      let r = match format_rdata(effective_type)(rec.data()) {
+      let r = match format_rdata(effective_type)(&rec.data) {
         Err(NetError::UnsupportedRecordType) if is_any => None,
         result => result.transpose(),
       };
@@ -1204,36 +1197,11 @@ fn format_dns_records<'a>(
           } else {
             None
           },
-          ttl: rec.ttl(),
+          ttl: rec.ttl,
         })
       })
     })
     .collect::<Result<Vec<DnsRecordWithTtl>, NetError>>()
-}
-
-#[op2]
-#[serde]
-pub fn op_net_get_system_dns_servers(
-  state: &mut OpState,
-) -> Result<Vec<(String, u16)>, NetError> {
-  // Reading the host resolver configuration (the system nameservers, e.g.
-  // from /etc/resolv.conf) exposes host network configuration, so gate it
-  // behind the same `sys` permission as Deno.networkInterfaces(). Reachable
-  // from JS via node:dns.getServers().
-  state
-    .borrow_mut::<PermissionsContainer>()
-    .check_sys("networkInterfaces", "node:dns.getServers()")?;
-  let (config, _opts) = system_conf::read_system_conf()
-    .unwrap_or_else(|_| (ResolverConfig::default(), ResolverOpts::default()));
-  let servers = config
-    .name_servers()
-    .iter()
-    .map(|ns| {
-      let addr = ns.socket_addr;
-      (addr.ip().to_string(), addr.port())
-    })
-    .collect();
-  Ok(servers)
 }
 
 #[op2(fast)]
@@ -1282,63 +1250,91 @@ fn format_rdata(
   use RecordType::*;
   move |r: &RData| -> Result<Option<DnsRecordData>, NetError> {
     let record = match ty {
-      A => r.as_a().map(ToString::to_string).map(DnsRecordData::A),
-      AAAA => r
-        .as_aaaa()
-        .map(ToString::to_string)
-        .map(DnsRecordData::Aaaa),
-      ANAME => r
-        .as_aname()
-        .map(ToString::to_string)
-        .map(DnsRecordData::Aname),
-      CAA => r.as_caa().map(|caa| DnsRecordData::Caa {
-        critical: caa.issuer_critical(),
-        tag: caa.tag().to_string(),
-        value: String::from_utf8_lossy(caa.raw_value()).into_owned(),
-      }),
-      CNAME => r
-        .as_cname()
-        .map(ToString::to_string)
-        .map(DnsRecordData::Cname),
-      MX => r.as_mx().map(|mx| DnsRecordData::Mx {
-        preference: mx.preference(),
-        exchange: mx.exchange().to_string(),
-      }),
-      NAPTR => r.as_naptr().map(|naptr| DnsRecordData::Naptr {
-        order: naptr.order(),
-        preference: naptr.preference(),
-        flags: String::from_utf8_lossy(naptr.flags()).into_owned(),
-        services: String::from_utf8_lossy(naptr.services()).into_owned(),
-        regexp: String::from_utf8_lossy(naptr.regexp()).into_owned(),
-        replacement: naptr.replacement().to_string(),
-      }),
-      NS => r.as_ns().map(ToString::to_string).map(DnsRecordData::Ns),
-      PTR => r.as_ptr().map(ToString::to_string).map(DnsRecordData::Ptr),
-      SOA => r.as_soa().map(|soa| DnsRecordData::Soa {
-        mname: soa.mname().to_string(),
-        rname: soa.rname().to_string(),
-        serial: soa.serial(),
-        refresh: soa.refresh(),
-        retry: soa.retry(),
-        expire: soa.expire(),
-        minimum: soa.minimum(),
-      }),
-      SRV => r.as_srv().map(|srv| DnsRecordData::Srv {
-        priority: srv.priority(),
-        weight: srv.weight(),
-        port: srv.port(),
-        target: srv.target().to_string(),
-      }),
-      TXT => r.as_txt().map(|txt| {
-        let texts: Vec<String> = txt
-          .iter()
-          .map(|bytes| {
-            // Tries to parse these bytes as Latin-1
-            bytes.iter().map(|&b| b as char).collect::<String>()
-          })
-          .collect();
-        DnsRecordData::Txt(texts)
-      }),
+      A => match r {
+        RData::A(a) => Some(DnsRecordData::A(a.to_string())),
+        _ => None,
+      },
+      AAAA => match r {
+        RData::AAAA(a) => Some(DnsRecordData::Aaaa(a.to_string())),
+        _ => None,
+      },
+      ANAME => match r {
+        RData::ANAME(a) => Some(DnsRecordData::Aname(a.to_string())),
+        _ => None,
+      },
+      CAA => match r {
+        RData::CAA(caa) => Some(DnsRecordData::Caa {
+          critical: caa.issuer_critical,
+          tag: caa.tag.to_string(),
+          value: String::from_utf8_lossy(&caa.value).into_owned(),
+        }),
+        _ => None,
+      },
+      CNAME => match r {
+        RData::CNAME(c) => Some(DnsRecordData::Cname(c.to_string())),
+        _ => None,
+      },
+      MX => match r {
+        RData::MX(mx) => Some(DnsRecordData::Mx {
+          preference: mx.preference,
+          exchange: mx.exchange.to_string(),
+        }),
+        _ => None,
+      },
+      NAPTR => match r {
+        RData::NAPTR(naptr) => Some(DnsRecordData::Naptr {
+          order: naptr.order,
+          preference: naptr.preference,
+          flags: String::from_utf8_lossy(&naptr.flags).into_owned(),
+          services: String::from_utf8_lossy(&naptr.services).into_owned(),
+          regexp: String::from_utf8_lossy(&naptr.regexp).into_owned(),
+          replacement: naptr.replacement.to_string(),
+        }),
+        _ => None,
+      },
+      NS => match r {
+        RData::NS(n) => Some(DnsRecordData::Ns(n.to_string())),
+        _ => None,
+      },
+      PTR => match r {
+        RData::PTR(p) => Some(DnsRecordData::Ptr(p.to_string())),
+        _ => None,
+      },
+      SOA => match r {
+        RData::SOA(soa) => Some(DnsRecordData::Soa {
+          mname: soa.mname.to_string(),
+          rname: soa.rname.to_string(),
+          serial: soa.serial,
+          refresh: soa.refresh,
+          retry: soa.retry,
+          expire: soa.expire,
+          minimum: soa.minimum,
+        }),
+        _ => None,
+      },
+      SRV => match r {
+        RData::SRV(srv) => Some(DnsRecordData::Srv {
+          priority: srv.priority,
+          weight: srv.weight,
+          port: srv.port,
+          target: srv.target.to_string(),
+        }),
+        _ => None,
+      },
+      TXT => match r {
+        RData::TXT(txt) => {
+          let texts: Vec<String> = txt
+            .txt_data
+            .iter()
+            .map(|bytes| {
+              // Tries to parse these bytes as Latin-1
+              bytes.iter().map(|&b| b as char).collect::<String>()
+            })
+            .collect();
+          Some(DnsRecordData::Txt(texts))
+        }
+        _ => None,
+      },
       _ => return Err(NetError::UnsupportedRecordType),
     };
     Ok(record)
@@ -1356,6 +1352,7 @@ mod tests {
   use deno_core::RuntimeOptions;
   use deno_core::futures::FutureExt;
   use hickory_proto::rr::Name;
+  use hickory_proto::rr::RData;
   use hickory_proto::rr::rdata::NULL;
   use hickory_proto::rr::rdata::SOA;
   use hickory_proto::rr::rdata::a::A;
@@ -1370,7 +1367,6 @@ mod tests {
   use hickory_proto::rr::rdata::naptr::NAPTR;
   use hickory_proto::rr::rdata::srv::SRV;
   use hickory_proto::rr::rdata::txt::TXT;
-  use hickory_proto::rr::record_data::RData;
   use hickory_proto::serialize::binary::BinDecoder;
   use hickory_proto::serialize::binary::Restrict;
   use socket2::SockRef;
@@ -1633,12 +1629,18 @@ mod tests {
   #[test]
   fn rdata_to_return_record_txt() {
     let func = format_rdata(RecordType::TXT);
-    let rdata = RData::TXT(TXT::from_bytes(vec![
-      "foo".as_bytes(),
-      "bar".as_bytes(),
-      &[0xa3],             // "£" in Latin-1
-      &[0xe3, 0x81, 0x82], // "あ" in UTF-8
-    ]));
+    let rdata = RData::TXT(
+      TXT::try_new(
+        [
+          "foo".as_bytes(),
+          "bar".as_bytes(),
+          &[0xa3],             // "£" in Latin-1
+          &[0xe3, 0x81, 0x82], // "あ" in UTF-8
+        ]
+        .into_iter(),
+      )
+      .unwrap(),
+    );
     assert_eq!(
       func(&rdata).unwrap(),
       Some(DnsRecordData::Txt(vec![
@@ -1819,14 +1821,9 @@ mod tests {
     use hickory_proto::op::Query;
 
     fn no_records(response_code: ResponseCode) -> ResolveError {
-      ResolveError::from(ProtoError::nx_error(
-        Box::new(Query::new()),
-        None,
-        None,
-        None,
+      ResolveError::from(hickory_resolver::net::NoRecords::new(
+        Query::new(),
         response_code,
-        true,
-        None,
       ))
     }
 
@@ -1849,11 +1846,7 @@ mod tests {
     );
 
     // Non-proto resolver errors and unrelated variants have no mapping.
-    assert_eq!(
-      NetError::Dns(ResolveError::from(ResolveErrorKind::Message("boom")))
-        .ares_code(),
-      ""
-    );
+    assert_eq!(NetError::Dns(ResolveError::Message("boom")).ares_code(), "");
     assert_eq!(NetError::NoResolvedAddress.ares_code(), "");
     assert_eq!(NetError::VsockUnsupported.ares_code(), "");
   }
