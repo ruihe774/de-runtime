@@ -126,6 +126,7 @@ import { workerRuntimeGlobalProperties } from "ext:runtime/98_global_scope_worke
 import { SymbolMetadata } from "ext:deno_web/00_infra.js";
 // eslint-disable-next-line deno-internal/prefer-primordials -- feature-detects Symbol.metadata, which primordials do not capture
 if (Symbol.metadata) {
+  // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows a caught value or an abort reason, which can be anything
   throw "V8 supports Symbol.metadata now, no need to shim it";
 }
 
@@ -211,7 +212,7 @@ function windowClose() {
     windowIsClosing = true;
     // Push a macrotask to exit after a promise resolve.
     // This is not perfect, but should be fine for first pass.
-    PromisePrototypeThen(PromiseResolve(), () =>
+    void PromisePrototypeThen(PromiseResolve(), () =>
       core.createSystemTimer(
         () => {
           // This should be fine, since only Window/MainWorker has .close()
@@ -352,6 +353,7 @@ function dispatchWorkerMessage(data: messagePort.RecvMessageData) {
     event.setIsTrusted(errorEvent, true);
     globalDispatchEvent(errorEvent);
     if (!errorEvent.defaultPrevented) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows a caught value or an abort reason, which can be anything
       throw e;
     }
   }

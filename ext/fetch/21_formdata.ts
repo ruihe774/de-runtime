@@ -74,7 +74,7 @@ function createEntry(
     ObjectPrototypeIsPrototypeOf(FilePrototype, value) &&
     filename !== undefined
   ) {
-    value = new File([value as File], filename, {
+    value = new File([value], filename, {
       type: (value as File).type,
       lastModified: (value as File).lastModified,
     });
@@ -386,7 +386,7 @@ function parseContentDisposition(value: string): Map<string, string> {
   // Forced to do so for some Map constructor param mismatch
   const values = ArrayPrototypeSlice(StringPrototypeSplit(value, ";"), 1);
   for (let i = 0; i < values.length; i++) {
-    const entries = StringPrototypeSplit(StringPrototypeTrim(values[i]!), "=");
+    const entries = StringPrototypeSplit(StringPrototypeTrim(values[i]), "=");
     if (entries.length > 1) {
       MapPrototypeSet(
         params,

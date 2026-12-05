@@ -418,7 +418,7 @@ class MessagePort extends _MessagePortBase {
   start() {
     webidl.assertBranded(this, MessagePortPrototype);
     if (this[_enabled]) return;
-    (async () => {
+    void (async () => {
       this[_enabled] = true;
       while (true) {
         const portId = getMessagePortId(this);
@@ -572,7 +572,7 @@ class MessagePort extends _MessagePortBase {
 
 defineEventHandler(MessagePort.prototype, "message", function (self) {
   if (self[nodeWorkerThreadCloseCb]) {
-    (async () => {
+    void (async () => {
       // delay `start()` until he end of this event loop turn, to give `receiveMessageOnPort`
       // a chance to receive a message first. this is primarily to resolve an issue with
       // a pattern used in `npm:piscina` that results in an indefinite hang

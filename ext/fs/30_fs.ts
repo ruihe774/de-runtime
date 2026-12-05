@@ -452,6 +452,7 @@ function createByteStruct(
   str += "};";
   // ...so you don't like eval huh? don't worry, it only executes during snapshot :)
   return [
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs at snapshot build time only
     new Function("view", str) as (view: Uint32Array) => FileInfo,
     new Uint32Array(offset),
   ];

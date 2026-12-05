@@ -107,7 +107,7 @@ class FileReader extends EventTarget {
     let isFirstChunk = true;
 
     // 10 in parallel while true
-    (async () => {
+    void (async () => {
       while (!abortedState.aborted) {
         // 1. Wait for chunkPromise to be fulfilled or rejected.
         try {

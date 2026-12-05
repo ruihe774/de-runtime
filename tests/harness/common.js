@@ -164,7 +164,7 @@ export async function probeVsock() {
       stderr: "piped",
     }).output();
   } catch (e) {
-    throw new Error(`could not run python3 to probe vsock: ${e}`);
+    throw new Error(`could not run python3 to probe vsock: ${e}`, { cause: e });
   }
   const text = (b) => new TextDecoder().decode(b).trim();
   if (out.code === 0) return { available: true };

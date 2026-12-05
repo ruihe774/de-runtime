@@ -196,7 +196,7 @@ class URLSearchParams {
             err.code = "ERR_INVALID_TUPLE";
             throw err;
           }
-          ArrayPrototypePush(pairs, entry as [string, string]);
+          ArrayPrototypePush(pairs, entry);
         }
         this[_list] = pairs;
         return;
@@ -756,7 +756,7 @@ class URL {
     }
     const prefix = "Failed to construct 'URL'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    url = webidl.converters.DOMString(url, prefix, "Argument 1") as string;
+    url = webidl.converters.DOMString(url, prefix, "Argument 1");
     if (base !== undefined) {
       base = webidl.converters.DOMString(base, prefix, "Argument 2");
     }

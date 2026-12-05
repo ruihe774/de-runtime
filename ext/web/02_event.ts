@@ -1088,10 +1088,7 @@ function getMode(target: DispatchTarget | null | undefined) {
 }
 
 function listenerCount(target: object | null | undefined, type: string) {
-  return (
-    getListeners(target as DispatchTarget | null | undefined)?.[type]?.length ??
-    0
-  );
+  return getListeners(target)?.[type]?.length ?? 0;
 }
 
 function getDefaultTargetData(): EventTargetData {
@@ -1851,10 +1848,7 @@ function makeWrappedHandler(
     ) {
       const errorEvent = evt as ErrorEvent;
       const ret = FunctionPrototypeCall(
-        wrappedHandler.handler as (
-          this: unknown,
-          ...args: unknown[]
-        ) => unknown,
+        wrappedHandler.handler,
         this,
         errorEvent.message,
         errorEvent.filename,
@@ -1868,11 +1862,7 @@ function makeWrappedHandler(
       return;
     }
 
-    return FunctionPrototypeCall(
-      wrappedHandler.handler as (this: unknown, ...args: unknown[]) => unknown,
-      this,
-      evt,
-    );
+    return FunctionPrototypeCall(wrappedHandler.handler, this, evt);
   }
   wrappedHandler.handler = handler;
   return wrappedHandler;
@@ -1921,7 +1911,7 @@ function defineEventHandler<T extends object>(
         this.addEventListener(name, handlerWrapper);
         init?.(this as unknown as T);
       }
-      MapPrototypeSet(this[_eventHandlers], name, handlerWrapper!);
+      MapPrototypeSet(this[_eventHandlers], name, handlerWrapper);
     },
     configurable: true,
     enumerable: true,
@@ -1933,7 +1923,7 @@ let reportExceptionStackedCalls = 0;
 // https://html.spec.whatwg.org/#report-the-exception
 function reportException(error: unknown) {
   reportExceptionStackedCalls++;
-  const jsError = core.destructureError(error as Error);
+  const jsError = core.destructureError(error);
   const message = jsError.exceptionMessage;
   let filename = "";
   let lineno = 0;

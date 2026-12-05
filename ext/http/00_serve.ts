@@ -232,7 +232,9 @@ class InnerRequest {
       const external = this.#external;
 
       this.url();
+      // eslint-disable-next-line @typescript-eslint/no-unused-expressions -- the getter call fills the cache
       this.headerList;
+      // eslint-disable-next-line @typescript-eslint/no-unused-expressions -- the getter call fills the cache
       this.remoteAddr;
       this.close();
 
@@ -421,7 +423,7 @@ class InnerRequest {
       return;
     }
 
-    PromisePrototypeThen(
+    void PromisePrototypeThen(
       op_http_request_on_cancel(this.#external),
       (r: unknown) => {
         return !this.#context.legacyAbort ? r && callback() : callback();
@@ -561,7 +563,7 @@ function reportResponseStreamError(onError: ServeError, error: unknown) {
     return;
   }
   if (ObjectPrototypeIsPrototypeOf(PromisePrototype, result)) {
-    PromisePrototypeThen(result, undefined, (e: unknown) => {
+    void PromisePrototypeThen(result, undefined, (e: unknown) => {
       internals.log(
         "error",
         "Exception in onError while handling exception",
@@ -670,7 +672,7 @@ function fastSyncResponseOrStream(
     rid = resourceForReadableStream(stream, undefined, onError);
     autoClose = true;
   }
-  PromisePrototypeThen(
+  void PromisePrototypeThen(
     op_http_set_response_body_resource(req, rid, autoClose, status),
     (success: boolean) => {
       releaseReadableStreamResourceBacking(stream, resourceBacking);
@@ -778,7 +780,6 @@ function mapToCallback(
           error,
         );
         response = internalServerError();
-        inner = toInnerResponse(response);
       }
     }
 
@@ -1334,7 +1335,7 @@ function serveHttpOnListener(
     serverContext?.close();
   };
   const dispatch = (req: External) => {
-    PromisePrototypeCatch(callback!(req), promiseErrorHandler);
+    void PromisePrototypeCatch(callback!(req), promiseErrorHandler);
   };
   const nativeDispatch = (req: External) => nativeCallback!(req);
   const rawNoRequest = handler.length === 0;
@@ -1386,7 +1387,7 @@ function serveHttpOnConnection(
     serverContext?.close();
   };
   const dispatch = (req: External) => {
-    PromisePrototypeCatch(callback!(req), promiseErrorHandler);
+    void PromisePrototypeCatch(callback!(req), promiseErrorHandler);
   };
   const nativeDispatch = (req: External) => nativeCallback!(req);
   const rawNoRequest = handler.length === 0;
@@ -1606,7 +1607,7 @@ function registerDeclarativeServer(exports: {
       Deno.removeSignalListener("SIGINT", shutdownHandler);
       // `shutdown()` already swallows the errors from an interrupted server,
       // but guard against any rejection becoming unhandled.
-      PromisePrototypeCatch(server.shutdown(), () => {});
+      void PromisePrototypeCatch(server.shutdown(), () => {});
     };
     try {
       Deno.addSignalListener("SIGTERM", shutdownHandler);

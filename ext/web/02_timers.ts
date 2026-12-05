@@ -183,7 +183,7 @@ function refTimer(id: number | { ref?(): void }) {
 // for that reason: it lets promises make forward progress but can
 // still starve other parts of the event loop.
 function defer(go: () => void) {
-  PromisePrototypeThen(op_defer(), () => go());
+  void PromisePrototypeThen(op_defer(), () => go());
 }
 
 export {

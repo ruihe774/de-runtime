@@ -527,7 +527,7 @@ class WebSocket extends EventTarget {
       }
     }
 
-    PromisePrototypeThen(
+    void PromisePrototypeThen(
       op_ws_create(
         "new WebSocket()",
         wsURL.href,
@@ -580,7 +580,7 @@ class WebSocket extends EventTarget {
         }
 
         if (this[_readyState] === CLOSING) {
-          PromisePrototypeThen(op_ws_close(this[_rid]!), () => {
+          void PromisePrototypeThen(op_ws_close(this[_rid]!), () => {
             this[_readyState] = CLOSED;
 
             const errEvent = new ErrorEvent("error");
@@ -596,7 +596,7 @@ class WebSocket extends EventTarget {
           const event = new Event("open");
           this.dispatchEvent(event);
 
-          this[_eventLoop]();
+          void this[_eventLoop]();
         }
       },
       (err) => {
@@ -711,7 +711,7 @@ class WebSocket extends EventTarget {
         op_ws_send_binary_ab(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, data)) {
-        this[_queueSend](data);
+        void this[_queueSend](data);
       } else {
         const string = String(data);
         op_ws_send_text(this[_rid]!, string);
@@ -720,7 +720,7 @@ class WebSocket extends EventTarget {
     } else {
       // Slower path if the send queue is not empty, for example when sending
       // asynchronous data like a Blob.
-      this[_queueSend](data);
+      void this[_queueSend](data);
     }
   }
 
@@ -775,20 +775,23 @@ class WebSocket extends EventTarget {
     } else if (this[_readyState] === OPEN) {
       this[_readyState] = CLOSING;
 
-      PromisePrototypeCatch(op_ws_close(this[_rid]!, code, reason), (err) => {
-        this[_readyState] = CLOSED;
+      void PromisePrototypeCatch(
+        op_ws_close(this[_rid]!, code, reason),
+        (err) => {
+          this[_readyState] = CLOSED;
 
-        const errorEv = new ErrorEvent("error", {
-          error: err,
-          message: ErrorPrototypeToString(err),
-        });
-        this.dispatchEvent(errorEv);
+          const errorEv = new ErrorEvent("error", {
+            error: err,
+            message: ErrorPrototypeToString(err),
+          });
+          this.dispatchEvent(errorEv);
 
-        emitWebSocketClosed(this);
-        const closeEv = new CloseEvent("close");
-        this.dispatchEvent(closeEv);
-        core.tryClose(this[_rid]!);
-      });
+          emitWebSocketClosed(this);
+          const closeEv = new CloseEvent("close");
+          this.dispatchEvent(closeEv);
+          core.tryClose(this[_rid]!);
+        },
+      );
     }
   }
 

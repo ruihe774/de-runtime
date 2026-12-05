@@ -291,13 +291,13 @@ function createTlsKeyResolver(
     TlsKeysHolder,
     TlsKeyLookup,
   ];
-  (async () => {
+  void (async () => {
     while (true) {
       const sni = await op_tls_cert_resolver_poll(lookup);
       if (typeof sni !== "string") {
         break;
       }
-      (async () => {
+      void (async () => {
         try {
           const key = (await callback(sni)) as TlsKeyOptions;
           if (!hasTlsKeyPairOptions(key)) {

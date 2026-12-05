@@ -332,7 +332,7 @@ function createLongLongConversion(
 
 /** The converters of the IDL types, by IDL name. Other extensions register theirs here. */
 interface Converters extends RegisteredConverters {
-  any: Converter<unknown>;
+  any: Converter;
   boolean: Converter<boolean>;
   byte: Converter<number>;
   octet: Converter<number>;
@@ -625,10 +625,7 @@ converters.DataView = (
     throw makeException(TypeError, "is not a DataView", prefix, context);
   }
 
-  if (
-    !opts.allowShared &&
-    isSharedArrayBuffer(DataViewPrototypeGetBuffer(V as DataView))
-  ) {
+  if (!opts.allowShared && isSharedArrayBuffer(DataViewPrototypeGetBuffer(V))) {
     throw makeException(
       TypeError,
       "is backed by a SharedArrayBuffer, which is not allowed",
@@ -710,7 +707,7 @@ converters.ArrayBufferView = (
   }
   let buffer: ArrayBufferLike;
   if (isTypedArray(V)) {
-    buffer = TypedArrayPrototypeGetBuffer(V as Uint8Array);
+    buffer = TypedArrayPrototypeGetBuffer(V);
   } else {
     buffer = DataViewPrototypeGetBuffer(V as DataView);
   }
@@ -735,7 +732,7 @@ converters.BufferSource = (
   if (ArrayBufferIsView(V)) {
     let buffer: ArrayBufferLike;
     if (isTypedArray(V)) {
-      buffer = TypedArrayPrototypeGetBuffer(V as Uint8Array);
+      buffer = TypedArrayPrototypeGetBuffer(V);
     } else {
       buffer = DataViewPrototypeGetBuffer(V as DataView);
     }
@@ -748,7 +745,7 @@ converters.BufferSource = (
       );
     }
 
-    return V as ArrayBufferView;
+    return V;
   }
 
   if (!opts.allowShared && !isArrayBuffer(V)) {
@@ -1682,10 +1679,7 @@ function mixinPairIterable(
       // should pass through the caller-provided `this`, not default to
       // `globalThis`, and Node's test suite asserts the callback's `this`
       // is `undefined` when no `thisArg` is given.
-      const callback = FunctionPrototypeBind(
-        idlCallback as (...args: unknown[]) => unknown,
-        thisArg,
-      );
+      const callback = FunctionPrototypeBind(idlCallback, thisArg);
       const pairs = this[dataSymbol]!;
       for (let i = 0; i < pairs.length; i++) {
         const entry = pairs[i]!;

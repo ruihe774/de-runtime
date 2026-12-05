@@ -22,7 +22,7 @@ if (Bun.argv.slice(2).includes("--rules")) {
   process.exit(0);
 }
 
-const promises = [lintJS(), lintBootstraps(), lintTypedPrimordials()];
+const promises = [lintJS(), ...lintBootstraps(), lintTypedPrimordials()];
 
 const results = await Promise.allSettled(promises);
 for (const result of results) {
@@ -54,6 +54,11 @@ function printRules() {
   print(
     "Local plugin rules added for runtime/ and ext/ (the bootstraps)",
     boot.filter((l) => !base.includes(l)),
+  );
+  const typed = describeRules({ ...options, bootstrap: true, typeAware: true });
+  print(
+    "Type-aware rules (`bun lint --type-aware`), only the .ts files of tsconfig.json: ext/ and runtime/",
+    typed.filter((l) => !boot.includes(l) && !l.startsWith("deno-internal/")),
   );
   console.log(
     "\nDeno rules dropped, no Bun counterpart (see docs/bun-lint.md):\n  " +
@@ -110,23 +115,34 @@ function lintJS() {
 // Bootstrap files need a separate lint run because prefer-primordials applies
 // only to them. It is an internal ESLint plugin (not a public rule), see
 // tools/bun_lint/deno_internal_plugin.ts.
+// The .ts files are the ones of tsconfig.json (the one tools/typecheck.js checks), so they also get the type-aware rules;
+// the few .js files (scripts for Deno, not part of the snapshot) have no types.
 function lintBootstraps() {
-  return lint("bun lint bootstraps", {
-    bootstrap: true,
-    patterns: [
-      "runtime/**/*.js",
-      "runtime/**/*.ts",
-      "ext/**/*.js",
-      "ext/**/*.ts",
-      ":!:ext/**/*.d.ts",
-      ":!:runtime/cpu_profiler/flamegraph.js",
-    ],
-  });
+  return [
+    lint("bun lint bootstraps", {
+      bootstrap: true,
+      typeAware: true,
+      patterns: ["runtime/**/*.ts", "ext/**/*.ts", ":!:ext/**/*.d.ts"],
+    }),
+    lint("bun lint bootstraps (js)", {
+      bootstrap: true,
+      typeAware: false,
+      patterns: [
+        "runtime/**/*.js",
+        "ext/**/*.js",
+        ":!:runtime/cpu_profiler/flamegraph.js",
+      ],
+    }),
+  ];
 }
 
 async function lint(
   name: string,
-  { bootstrap, patterns }: { bootstrap: boolean; patterns: string[] },
+  {
+    bootstrap,
+    typeAware = false,
+    patterns,
+  }: { bootstrap: boolean; typeAware?: boolean; patterns: string[] },
 ): Promise<void> {
   const sourceFiles = await getSources(ROOT_PATH, patterns);
   if (!sourceFiles.length) {
@@ -138,7 +154,9 @@ async function lint(
   try {
     await writeFile(
       configPath,
-      JSON.stringify(bunConfig({ bootstrap, pluginPath: PLUGIN_PATH })),
+      JSON.stringify(
+        bunConfig({ bootstrap, typeAware, pluginPath: PLUGIN_PATH }),
+      ),
     );
     const args = [
       "lint",
@@ -147,6 +165,9 @@ async function lint(
       "--max-warnings=0",
       "--report-unused-disable-directives-severity=error",
       "--config=" + configPath,
+      ...(typeAware
+        ? ["--type-aware", "--tsconfig=" + join(ROOT_PATH, "tsconfig.json")]
+        : ["--no-type-aware"]),
     ];
     const chunks = splitToChunks(sourceFiles, `bun ${args.join(" ")}`.length);
     const pending: Promise<void>[] = [];

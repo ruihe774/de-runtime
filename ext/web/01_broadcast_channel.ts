@@ -146,7 +146,7 @@ class BroadcastChannel extends EventTarget {
       // Create the rid immediately, otherwise there is a time window (and a
       // race condition) where messages can get lost, because recv() is async.
       rid = op_broadcast_subscribe();
-      recv();
+      void recv();
     }
   }
 
