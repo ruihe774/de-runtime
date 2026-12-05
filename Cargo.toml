@@ -73,7 +73,6 @@ serde_v8 = { version = "0.322.0", path = "./libs/serde_v8", default-features = f
 anyhow = "1.0.57"
 approx = "0.7.0"
 async-compression = "0.4"
-async-stream = "0.3"
 async-trait = "0.1.73"
 aws-lc-rs = { version = "1.18.2" }
 aws-lc-sys = { version = "0.47.0", features = ["prebuilt-nasm"] }
