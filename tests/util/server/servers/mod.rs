@@ -1026,21 +1026,27 @@ async fn wrap_http_h2_only_server(port: u16) {
 }
 
 async fn wrap_client_auth_https_server(port: u16) {
-  let mut tls =
+  let tls =
     get_tls_listener_stream("https_client_auth", port, Default::default())
       .await;
 
-  let tls = async_stream::stream! {
-    while let Some(Ok(mut tls)) = tls.next().await {
-      let handshake = tls.handshake().await?;
+  // The stream ends at the first listener error; a failed handshake only
+  // drops that connection.
+  let tls = futures::stream::unfold(tls, |mut tls| async move {
+    loop {
+      let mut conn = tls.next().await?.ok()?;
+      let Ok(handshake) = conn.handshake().await else {
+        eprintln!("https_client_auth: handshake failed");
+        continue;
+      };
       // We only need to check for the presence of client certificates
       // here. Rusttls ensures that they are valid and signed by the CA.
-      match handshake.has_peer_certificates {
-        true => { yield Ok(tls); },
-        false => { eprintln!("https_client_auth: no valid client certificate"); },
-      };
+      if handshake.has_peer_certificates {
+        return Some((Ok(conn), tls));
+      }
+      eprintln!("https_client_auth: no valid client certificate");
     }
-  };
+  });
 
   run_server_with_acceptor(
     tls.boxed_local(),

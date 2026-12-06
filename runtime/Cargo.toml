@@ -74,7 +74,7 @@ windows-sys = { workspace = true, features = [
 ] }
 
 [target.'cfg(unix)'.dependencies]
-nix.workspace = true
+nix = { workspace = true, features = ["term"] }
 
 [package.metadata.docs.rs]
 features = ["docsrs"]
