@@ -8,6 +8,9 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 
 ### Added
 
+- `Deno.x.serialize(value)` (returns a `Uint8Array`) and `Deno.x.deserialize(buffer)`: V8's structured serialization
+  (`core.serialize`/`core.deserialize`).
+
 - `Deno.x.symbols.v8BreakIterator`: `Intl[Deno.x.symbols.v8BreakIterator]` is the non-standard `Intl.v8BreakIterator`, which is
   otherwise removed.
 

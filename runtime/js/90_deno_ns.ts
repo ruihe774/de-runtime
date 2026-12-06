@@ -33,8 +33,32 @@ const {
   ObjectDefineProperty,
   ObjectFreeze,
   Float64Array,
+  ArrayBufferIsView,
   Symbol,
+  TypedArrayPrototypeGetBuffer,
+  TypedArrayPrototypeGetByteLength,
+  TypedArrayPrototypeGetByteOffset,
+  Uint8Array,
 } = primordials;
+
+// V8 ValueSerializer wire format.
+function serialize(value: unknown): Uint8Array<ArrayBuffer> {
+  return core.serialize(value) as Uint8Array<ArrayBuffer>;
+}
+
+function deserialize(value: ArrayBufferLike | ArrayBufferView): unknown {
+  let bytes: Uint8Array;
+  if (ArrayBufferIsView(value)) {
+    bytes = new Uint8Array(
+      TypedArrayPrototypeGetBuffer(value as Uint8Array),
+      TypedArrayPrototypeGetByteOffset(value as Uint8Array),
+      TypedArrayPrototypeGetByteLength(value as Uint8Array),
+    );
+  } else {
+    bytes = new Uint8Array(value);
+  }
+  return core.deserialize(bytes);
+}
 
 // `Intl.v8BreakIterator` is non-standard, so 99_main.ts deletes it. This module is
 // evaluated before that, so keep it reachable as `Intl[Deno.x.symbols.v8BreakIterator]`.
@@ -185,6 +209,8 @@ const denoNs = {
       chownSync: fs.xSymbols.chownSync,
       v8BreakIterator: v8BreakIteratorSymbol,
     }),
+    serialize,
+    deserialize,
   }),
 };
 
