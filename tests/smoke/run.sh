@@ -374,7 +374,7 @@ test_cov="$DE_RUNTIME_DIR/cov-test"
 check "coverage: test with several files" 1 "FAILED" \
   -- test --coverage="$test_cov" test_cmd/pass_test.ts test_cmd/fail_test.ts test_cmd/exit_test.ts
 check "coverage: test reports each file and nothing else" 0 '["exit_test.ts","fail_test.ts","pass_test.ts"]' -- eval -A \
-  "const urls = new Set(); for (const f of Deno.readDirSync('$test_cov')) urls.add(JSON.parse(Deno.readTextFileSync('$test_cov/' + f.name)).url.split('/').pop()); console.log(JSON.stringify([...urls].sort()))"
+  "const urls = new Set(); for (const f of Deno.readDirSync('$test_cov')) if (f.isFile) urls.add(JSON.parse(Deno.readTextFileSync('$test_cov/' + f.name)).url.split('/').pop()); console.log(JSON.stringify([...urls].sort()))"
 # DENO_COVERAGE_DIR is the environment variable (NODE_V8_COVERAGE is not read:
 # Node tools set it for their child processes).
 env_cov="$DE_RUNTIME_DIR/cov-env"
