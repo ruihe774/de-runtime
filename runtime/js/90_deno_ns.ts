@@ -34,7 +34,11 @@ const {
   ObjectFreeze,
   Float64Array,
   ArrayBufferIsView,
+  DataViewPrototypeGetBuffer,
+  DataViewPrototypeGetByteLength,
+  DataViewPrototypeGetByteOffset,
   Symbol,
+  TypeError,
   TypedArrayPrototypeGetBuffer,
   TypedArrayPrototypeGetByteLength,
   TypedArrayPrototypeGetByteOffset,
@@ -48,14 +52,25 @@ function serialize(value: unknown): Uint8Array<ArrayBuffer> {
 
 function deserialize(value: ArrayBufferLike | ArrayBufferView): unknown {
   let bytes: Uint8Array;
-  if (ArrayBufferIsView(value)) {
+  if (core.isTypedArray(value)) {
     bytes = new Uint8Array(
       TypedArrayPrototypeGetBuffer(value as Uint8Array),
       TypedArrayPrototypeGetByteOffset(value as Uint8Array),
       TypedArrayPrototypeGetByteLength(value as Uint8Array),
     );
-  } else {
+  } else if (ArrayBufferIsView(value)) {
+    // The only other view is a DataView.
+    bytes = new Uint8Array(
+      DataViewPrototypeGetBuffer(value as DataView),
+      DataViewPrototypeGetByteOffset(value as DataView),
+      DataViewPrototypeGetByteLength(value as DataView),
+    );
+  } else if (core.isAnyArrayBuffer(value)) {
     bytes = new Uint8Array(value);
+  } else {
+    throw new TypeError(
+      "Deno.x.deserialize: argument must be an ArrayBuffer, SharedArrayBuffer, or ArrayBufferView",
+    );
   }
   return core.deserialize(bytes);
 }

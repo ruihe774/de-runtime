@@ -28,4 +28,24 @@ check(deserialize(new Uint8Array(shared)));
 const padded = new Uint8Array(bytes.length + 4);
 padded.set(bytes, 2);
 check(deserialize(new Uint8Array(padded.buffer, 2, bytes.length)));
+check(deserialize(new DataView(padded.buffer, 2, bytes.length)));
+check(deserialize(new DataView(shared)));
+
+function throws(name, fn, ctor) {
+  try {
+    fn();
+  } catch (e) {
+    if (!(e instanceof ctor)) throw new Error(`${name}: wrong error ${e}`);
+    return;
+  }
+  throw new Error(`${name}: did not throw`);
+}
+for (const bad of [5, "3", null, undefined, {}, [0xff, 0x0f], new Map()]) {
+  throws(`deserialize(${String(bad)})`, () => deserialize(bad), TypeError);
+}
+throws("serialize(function)", () => serialize(() => {}), TypeError);
+throws("serialize(symbol)", () => serialize(Symbol("x")), TypeError);
+throws("truncated", () => deserialize(bytes.subarray(0, 4)), Error);
+throws("garbage", () => deserialize(new Uint8Array([1, 2, 3, 4])), Error);
+throws("empty", () => deserialize(new ArrayBuffer(0)), Error);
 console.log("ok");
