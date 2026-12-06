@@ -316,8 +316,27 @@ check "import permissions"       0 "ok"            -- run -A import_permissions.
 check "module cache: records, refetch, redirects re-checked" 0 "ok" -- run -A module_cache.ts
 check "loader security: importer, attributes, import map, defaults" 0 "ok" -- run -A loader_security.ts
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
-check "loader: decorators (TC39)" 0 "decorator class Greeter
-hello" -- run decorators.ts
+# oxc pioneer branch: TC39 decorators are rejected until oxc can lower them
+# (oxc-project/oxc#9170). Restore the expectation below before merging:
+#   check "loader: decorators (TC39)" 0 "decorator class Greeter
+#   hello" -- run decorators.ts
+check "loader: auto-accessors rejected for now" 1 "Auto-accessors (\`accessor\` fields of the TC39 decorators proposal) are not supported by this build (waiting for their lowering in oxc, oxc-project/oxc#9170) at $HERE_URL/accessor.ts:5:3" -- run accessor.ts
+check "loader: decorators (TC39) rejected for now" 1 "TC39 decorators are not supported by this build (waiting for standard-decorator lowering in oxc, oxc-project/oxc#9170) at $HERE_URL/decorators.ts:13:1" -- run decorators.ts
+# Transpile behaviour corpus (tests/smoke/transpile): type stripping, enums, JSX, source maps. Output must not depend on the transpiler.
+check "transpile: type annotations, overloads, declare, !:, satisfies" 0 "ok types" -- run transpile/types.ts
+check "transpile: type-only imports/exports elided, side-effect imports kept" 0 "ok imports" -- run transpile/imports.ts
+check "transpile: enums, namespaces, merging" 0 "ok enums" -- run transpile/enums.ts
+check "transpile: constructor parameter properties and initialization order" 0 "default z | Base ctor | field a | field b | Derived body x=1 y=yy z=3 a=1" -- run transpile/param_props.ts
+check "transpile: class fields use define semantics" 0 "[] true
+ok class_fields" -- run transpile/class_fields.ts
+check "transpile: classic JSX and fragments" 0 "ok jsx_classic" -- run transpile/jsx_classic.tsx
+check "transpile: JSX @jsx/@jsxFrag pragmas" 0 "h(FRAGMENT,null,h(span,null,))" -- run transpile/jsx_pragma.tsx
+check "transpile: JSX @jsxImportSource via import map" 0 "ok jsx_automatic" -- run --import-map transpile/import_map.json transpile/jsx_automatic.tsx
+check "transpile: .mts and .cts modules" 0 "ok mts" -- run transpile/ext_mts.mts
+check "transpile: dynamic import of TS modules" 0 "ok dyn" -- run transpile/dyn.ts
+check "transpile: source map maps stack frames to original TS lines" 0 "at boom sourcemap.ts:12:9
+    at sourcemap.ts:15:3" -- run transpile/sourcemap.ts
+check "transpile: syntax error names the file and fails" 1 "syntax_error.ts" -- run transpile/syntax_error.ts
 check "loader: .d.ts is an empty module" 0 "declaration imported" -- run import_dts.ts
 check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for allow-run" -- run --allow-run=no-such-bin hello.js
 check_absent "log: -q silences info" "Failed to resolve" -- run -q --allow-run=no-such-bin hello.js

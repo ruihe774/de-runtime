@@ -14,6 +14,7 @@
     "run/cts/import_export_equals::mts": "CommonJS/.cts interop removed",
     "run/cts/main": "CommonJS/.cts interop removed",
     "run/desktop_error_report_no_escape": "removed: desktop error report op (op_desktop_send_error_report)",
+    "run/duplicate_parse_error": "wording: oxc reports `Cannot assign to this expression` (same position, printed once); upstream's swc says `The left-hand side of an assignment expression must be a variable or a property access.` (oxc pioneer branch, docs/swc-oxc-spike.md)",
     "run/dynamic_already_prepared::skips_prepare_module_load": "expects upstream's module-graph debug log (`Prepared module load.` / `Skipping prepare module load.` from cli/module_loader.rs); cli/loader.rs has no module graph to prepare and logs neither line",
     "run/env_file_precedence": "--env-file / --env are not implemented in cli/flags.rs",
     "run/error_014_catch_dynamic_import_error": "a dynamic import error has no specifier position (expected `at ...:3:18`); libs/core does not expose it",
