@@ -12,7 +12,7 @@ Commands:
 ```
 de-runtime run [OPTIONS] <FILE|URL|-> [ARGS...]
 de-runtime eval [-p] [OPTIONS] <CODE> [ARGS...]
-de-runtime test [OPTIONS] <FILE> [ARGS...]
+de-runtime test [OPTIONS] <FILE|DIR>...
 ```
 
 Your code:
@@ -67,7 +67,8 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 - WebGPU, canvas, FFI and N-API.
 - CPU profiling: `--cpu-prof` and the runtime's built-in profiler.
 - Everything but `run`, `eval` and `test`: no lsp, lint, fmt, bundler, REPL, type checker or `upgrade`. `test` runs the
-  `Deno.test` cases of one file (no globs, no `--parallel`, no `--inspect*`, no `Deno.bench`).
+  `Deno.test` cases of files and directories, one after another, each in a fresh runtime (no globs of its own, no `--parallel`,
+  `--fail-fast`, `--inspect*` or `Deno.bench`).
 - `jsr:` imports, lockfiles and `deno.json` / `package.json` configuration.
 - Test sanitizers: `sanitizeOps` / `sanitizeResources` are accepted by `test` and by the unit-test harness but not
   enforced (`sanitizeExit` is).
@@ -83,7 +84,7 @@ CLI features:
 | Feature | Supported |
 | --- | :---: |
 | `run`, `eval` | ✅ |
-| `test` (one file, serial; `--filter`) | ✅ |
+| `test` (files and directories, serial; `--filter`) | ✅ |
 | Permission flags (`-A`, `--allow-*`, `--deny-*`) | ✅ |
 | `--cert` / `DENO_CERT` | ✅ |
 | `--import-map`, `--location`, `--seed`, `--v8-flags`, `--coverage` | ✅ |

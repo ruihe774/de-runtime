@@ -201,6 +201,11 @@ async function withPermissions<T>(
 
 // ---- exit sanitizer --------------------------------------------------------
 
+// `Deno.exit()` was called by a test with `sanitizeExit: false`. The driver ends
+// the isolate, but how soon the termination takes effect is up to V8: nothing
+// that runs meanwhile may be reported or started.
+let exitCalled = false;
+
 async function withExitSanitizer<T>(
   sanitizeExit: boolean,
   fn: () => Promise<T>,
@@ -209,6 +214,7 @@ async function withExitSanitizer<T>(
   ns.exit = (code?: number) => {
     if (!sanitizeExit) {
       // Opted out of failing the test, but never exit silently.
+      exitCalled = true;
       report({ type: "exit", code: code ?? 0 });
       exit(code ?? 0);
     }
@@ -370,9 +376,11 @@ async function runOne(def: TestDef, origin: string) {
   } catch (e) {
     ArrayPrototypePush(errors, e);
   }
+  if (exitCalled) return;
   // Let what the test started finish before the next test runs, and let
   // uncaught errors from the test's tail surface so they fail this test.
   await new Promise((resolve) => setTimeout(resolve, 0));
+  if (exitCalled) return;
   currentErrors = null;
   report({
     type: "test",
@@ -418,7 +426,7 @@ async function run(filter: string | null): Promise<void> {
       break;
     }
   }
-  for (let i = 0; !beforeAllFailed && i < selected.length; i++) {
+  for (let i = 0; !beforeAllFailed && !exitCalled && i < selected.length; i++) {
     const def = selected[i]!;
     if (def.ignore || (hasOnly && !def.only)) {
       report({ type: "test", name: def.name, status: "ignored", ms: 0 });
@@ -426,7 +434,11 @@ async function run(filter: string | null): Promise<void> {
     }
     await runOne(def, origin);
   }
-  for (let i = 0; !beforeAllFailed && i < hooks.afterAll.length; i++) {
+  for (
+    let i = 0;
+    !beforeAllFailed && !exitCalled && i < hooks.afterAll.length;
+    i++
+  ) {
     try {
       await hooks.afterAll[i]!();
     } catch (e) {

@@ -161,7 +161,18 @@ check "test: no permissions, no prompt" 1 "Requires read access" -- test test_cm
 check "test: --allow-read"       0 "ok | 1 passed" -- test --allow-read test_cmd/perm_test.ts
 check "test: hooks; only fails the run" 1 "afterAll beforeAll,beforeEach,afterEach" -- test test_cmd/hooks_test.ts
 check "test: only fails the run" 1 'Test failed because the "only" option was used' -- test test_cmd/hooks_test.ts
-check "test: sanitizeExit: false exits with the code" 7 "sanitizeExit: false" -- test test_cmd/exit_test.ts
+check "test: Deno.exit() ends the file, not the run" 1 "Deno.exit(7) was called" -- test test_cmd/exit_test.ts
+check "test: nothing runs on after Deno.exit()" 1 "Deno.exit(5) was called" -- test test_cmd/exit_nested_test.ts
+check_absent "test: nothing is reported after Deno.exit()" "ran on after" -- test test_cmd/exit_nested_test.ts
+check "test: Deno.exit() at the top level" 1 "Deno.exit(4) was called" -- test test_cmd/exit_top_test.ts
+check "test: the files after one that exits still run" 1 "| 2 passed |" -- test test_cmd/exit_test.ts test_cmd/exit_top_test.ts test_cmd/pass_test.ts
+check "test: several files, one summary" 1 "FAILED | 3 passed | 3 failed | 1 ignored" -- test test_cmd/pass_test.ts test_cmd/fail_test.ts
+check "test: each file is announced" 1 "running 5 tests from $HERE_URL/test_cmd/fail_test.ts" -- test test_cmd/pass_test.ts test_cmd/fail_test.ts
+check "test: files do not share state or permission changes" 0 "ok | 2 passed" -- test --allow-read test_cmd/iso1_test.ts test_cmd/iso2_test.ts
+check "test: a directory is searched for test modules" 0 "ok | 2 passed" -- test test_cmd/dir
+check "test: a directory without test modules" 1 "No test modules found in test_cmd/notests" -- test test_cmd/notests
+check "test: a file named twice runs once" 0 "ok | 2 passed" -- test test_cmd/pass_test.ts test_cmd/pass_test.ts
+check "test: flags go before the files" 1 "flags go before the test files" -- test test_cmd/pass_test.ts --filter=a
 check "test: a file that does not load" 1 "loading the test file" -- test test_cmd/load_error_test.ts
 check "test: missing file"       1 "Module not found" -- test test_cmd/missing_test.ts
 check "test: no file argument"   1 "missing test file" -- test

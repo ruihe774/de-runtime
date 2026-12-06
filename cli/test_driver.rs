@@ -1,6 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-//! `de-runtime test`: runs the `Deno.test` cases of a file.
+//! `de-runtime test`: runs the `Deno.test` cases of files, one fresh worker each.
 //!
 //! The runner is JavaScript (`runtime/js/40_test.ts`, in the snapshot). The driver
 //! asks it to install `Deno.test` before the test file is loaded and to run the
@@ -8,20 +8,24 @@
 //! `op_test_report`; the [`Reporter`] here prints them and decides the exit code.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::io::Write;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Instant;
 
 use deno_core::ModuleSpecifier;
 use deno_core::PollEventLoopOptions;
 use deno_core::serde_json;
+use deno_runtime::deno_os::WatcherExitHandle;
+use deno_runtime::deno_os::WatcherExited;
 use deno_runtime::ops::runtime::TestReport;
 use deno_runtime::worker::MainWorker;
 use serde::Deserialize;
 
 use crate::worker::format_error;
 
-/// An event of the runner (see `test_runner.ts`).
+/// An event of the runner (see `runtime/js/40_test.ts`).
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 enum Event {
@@ -59,7 +63,16 @@ enum Status {
   Ignored,
 }
 
-struct Reporter {
+/// A failure, with the file it happened in.
+struct Failure {
+  file: String,
+  /// The test, or what failed outside a test (a hook, loading the file).
+  name: String,
+  error: String,
+}
+
+/// Prints the results of all the files and decides the exit code.
+pub struct Reporter {
   file: String,
   started: Instant,
   only: bool,
@@ -68,11 +81,13 @@ struct Reporter {
   ignored: usize,
   /// The test whose name is printed, waiting for its result.
   running: Option<String>,
-  /// Failed tests with their errors.
-  failures: Vec<(String, String)>,
+  /// `Deno.exit()` ended the current file.
+  exited: bool,
+  /// Failed tests.
+  failures: Vec<Failure>,
   /// Errors that belong to no test (a failing hook, an uncaught error between
-  /// tests) and failures to load the file.
-  outside: Vec<(String, String)>,
+  /// tests), failures to load a file and files ended by `Deno.exit()`.
+  outside: Vec<Failure>,
 }
 
 fn out(text: &str) {
@@ -86,24 +101,32 @@ fn plural(n: usize) -> &'static str {
 }
 
 impl Reporter {
-  fn new(file: &ModuleSpecifier) -> Self {
+  pub fn new() -> Self {
     Self {
-      file: file.to_string(),
+      file: String::new(),
       started: Instant::now(),
       only: false,
       passed: 0,
       failed: 0,
       ignored: 0,
       running: None,
+      exited: false,
       failures: Vec::new(),
       outside: Vec::new(),
     }
   }
 
+  /// The results that follow are those of `file`.
+  fn begin_file(&mut self, file: &ModuleSpecifier) {
+    self.file = file.to_string();
+    self.running = None;
+    self.exited = false;
+  }
+
   fn event(&mut self, event: Event) {
     match event {
       Event::Plan { count, only } => {
-        self.only = only;
+        self.only |= only;
         out(&format!(
           "running {count} test{} from {}\n",
           plural(count),
@@ -131,7 +154,9 @@ impl Reporter {
           Status::Failed => {
             self.failed += 1;
             out(&format!(" FAILED ({ms}ms)\n"));
-            self.failures.push((name, error.unwrap_or_default()));
+            let file = self.file.clone();
+            let error = error.unwrap_or_default();
+            self.failures.push(Failure { file, name, error });
           }
           Status::Ignored => {
             self.ignored += 1;
@@ -142,50 +167,60 @@ impl Reporter {
       Event::Error { location, error } => {
         self.finish_line();
         out(&format!("error: {location}\n"));
-        self.outside.push((location, error));
+        self.fail_outside(location, error);
       }
       Event::Warning { message } => {
         self.finish_line();
         out(&format!("warning: {message}\n"));
       }
-      Event::Exit { code } => {
-        self.finish_line();
-        out(&format!(
-          "\nerror: Deno.exit({code}) was called by a test with sanitizeExit: false; the process exits and the remaining tests do not run\n"
-        ));
-      }
+      Event::Exit { code } => self.exited(code),
     }
   }
 
   /// A test is running and its name is printed: end the line.
   fn finish_line(&mut self) {
-    if self.running.is_some() {
+    if self.running.take().is_some() {
       out("\n");
     }
   }
 
-  fn file_failed(&mut self, error: String) {
-    self
-      .outside
-      .push(("loading the test file".to_string(), error));
+  fn fail_outside(&mut self, name: String, error: String) {
+    let file = self.file.clone();
+    self.outside.push(Failure { file, name, error });
+  }
+
+  fn file_failed(&mut self, stage: &str, error: String) {
+    self.fail_outside(stage.to_string(), error);
+  }
+
+  /// `Deno.exit(code)` ended the current file, so its remaining tests did not
+  /// run. Reported once, whether the runner or the driver notices first.
+  fn exited(&mut self, code: i32) {
+    if self.exited {
+      return;
+    }
+    self.exited = true;
+    self.finish_line();
+    let message = format!(
+      "Deno.exit({code}) was called: the process would have exited, so the rest of the file did not run"
+    );
+    out(&format!("error: {message}\n"));
+    self.fail_outside("Deno.exit()".to_string(), message);
   }
 
   /// Prints the failures and the summary; the exit code.
-  fn summary(&self) -> i32 {
+  pub fn summary(&self) -> i32 {
     let mut text = String::new();
     if !self.failures.is_empty() || !self.outside.is_empty() {
       text.push_str("\n ERRORS \n");
-      for (name, error) in &self.failures {
-        text.push_str(&format!("\n{name} => {}\n{error}\n", self.file));
-      }
-      for (location, error) in &self.outside {
-        text.push_str(&format!("\n{location} => {}\n{error}\n", self.file));
+      for f in self.failures.iter().chain(&self.outside) {
+        text.push_str(&format!("\n{} => {}\n{}\n", f.name, f.file, f.error));
       }
     }
     if !self.failures.is_empty() {
       text.push_str("\n FAILURES \n\n");
-      for (name, _) in &self.failures {
-        text.push_str(&format!("{name} => {}\n", self.file));
+      for f in &self.failures {
+        text.push_str(&format!("{} => {}\n", f.name, f.file));
       }
     }
     let failed = !self.failures.is_empty() || !self.outside.is_empty();
@@ -207,36 +242,141 @@ impl Reporter {
   }
 }
 
-/// Runs the tests of `main_module` in `worker` and returns the exit code.
+/// Whether a file name is a test module's: `test.ts`, `foo_test.ts` or
+/// `foo.test.ts` (also `.tsx`, `.mts`, `.js`, `.jsx`, `.mjs`).
+fn is_test_file(name: &str) -> bool {
+  let Some((stem, ext)) = name.rsplit_once('.') else {
+    return false;
+  };
+  matches!(ext, "ts" | "tsx" | "mts" | "js" | "jsx" | "mjs")
+    && (stem == "test" || stem.ends_with("_test") || stem.ends_with(".test"))
+}
+
+/// The test modules in `dir`, recursively, sorted. Hidden directories and
+/// `node_modules` are skipped.
+fn collect_dir(
+  dir: &Path,
+  out: &mut Vec<std::path::PathBuf>,
+) -> Result<(), String> {
+  let mut entries = std::fs::read_dir(dir)
+    .map_err(|e| format!("reading {}: {e}", dir.display()))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|e| format!("reading {}: {e}", dir.display()))?;
+  entries.sort_by_key(|e| e.file_name());
+  for entry in entries {
+    let path = entry.path();
+    let name = entry.file_name().to_string_lossy().into_owned();
+    // Follows symlinks, as the file system API of the runtime does.
+    let Ok(meta) = std::fs::metadata(&path) else {
+      continue;
+    };
+    if meta.is_dir() {
+      if !name.starts_with('.') && name != "node_modules" {
+        collect_dir(&path, out)?;
+      }
+    } else if is_test_file(&name) {
+      out.push(path);
+    }
+  }
+  Ok(())
+}
+
+/// The modules to test: a file or URL is taken as it is (a missing file is
+/// reported when it is loaded), a directory is searched for test modules.
+pub fn collect_modules(
+  args: &[String],
+) -> Result<Vec<ModuleSpecifier>, String> {
+  let mut modules = Vec::new();
+  let mut seen = HashSet::new();
+  for arg in args {
+    let url = crate::worker::resolve_url_or_path(arg)?;
+    let dir = url.to_file_path().ok().filter(|path| path.is_dir());
+    let found = match dir {
+      Some(dir) => {
+        let mut files = Vec::new();
+        collect_dir(&dir, &mut files)?;
+        if files.is_empty() {
+          return Err(format!("No test modules found in {arg}"));
+        }
+        files
+          .iter()
+          .map(|f| {
+            ModuleSpecifier::from_file_path(f)
+              .map_err(|_| format!("bad path {}", f.display()))
+          })
+          .collect::<Result<Vec<_>, _>>()?
+      }
+      None => vec![url],
+    };
+    for module in found {
+      if seen.insert(module.clone()) {
+        modules.push(module);
+      }
+    }
+  }
+  Ok(modules)
+}
+
+/// Runs the tests of `main_module` in `worker`. What happens is reported to
+/// `reporter`: a file that fails to load, an error that ends it, or a
+/// `Deno.exit()` count as a failure of that file, and the caller goes on with
+/// the next one.
 pub async fn drive(
   worker: &mut MainWorker,
   main_module: &ModuleSpecifier,
   filter: Option<&str>,
-) -> Result<i32, Box<dyn std::error::Error>> {
-  let reporter = Rc::new(RefCell::new(Reporter::new(main_module)));
+  reporter: &Rc<RefCell<Reporter>>,
+) {
+  reporter.borrow_mut().begin_file(main_module);
   let sink = reporter.clone();
-  worker
-    .js_runtime
-    .op_state()
-    .borrow_mut()
-    .put(TestReport(Rc::new(
+  {
+    let state = worker.js_runtime.op_state();
+    let mut state = state.borrow_mut();
+    state.put(TestReport(Rc::new(
       move |event| match serde_json::from_value(event) {
         Ok(event) => sink.borrow_mut().event(event),
         Err(e) => eprintln!("error: malformed test event: {e}"),
       },
     )));
+  }
+  // `Deno.exit()` ends this file, not the whole run: it terminates the
+  // isolate (as under `--watch` upstream) and the code below notices.
+  let handle = worker.js_runtime.v8_isolate().thread_safe_handle();
+  worker
+    .js_runtime
+    .op_state()
+    .borrow_mut()
+    .put(WatcherExitHandle(handle));
+
+  let mut stage = "loading the test file";
+  let result = run_file(worker, main_module, filter, &mut stage).await;
+  // Whether the termination ended the run or not, the file was cut short.
+  let exited = worker.js_runtime.op_state().borrow().has::<WatcherExited>();
+  if exited {
+    let code = worker.exit_code();
+    // The isolate is torn down below: let it run what that needs.
+    worker.js_runtime.v8_isolate().cancel_terminate_execution();
+    reporter.borrow_mut().exited(code);
+  } else if let Err(e) = result {
+    let error = format_error(&*e);
+    eprintln!("error: {error}");
+    reporter.borrow_mut().file_failed(stage, error);
+  }
+}
+
+async fn run_file(
+  worker: &mut MainWorker,
+  main_module: &ModuleSpecifier,
+  filter: Option<&str>,
+  stage: &mut &str,
+) -> Result<(), Box<dyn std::error::Error>> {
   // `Deno.test` must collect the tests before the file registers them.
   worker.js_runtime.execute_script(
     "de:test-install",
     "Deno[Deno.internal].testRunner.install()",
   )?;
-  if let Err(e) = worker.execute_main_module(main_module).await {
-    // A file that does not load has no tests to run.
-    let error = format_error(&e);
-    eprintln!("error: {error}");
-    reporter.borrow_mut().file_failed(error);
-    return Ok(reporter.borrow().summary());
-  }
+  worker.execute_main_module(main_module).await?;
+  *stage = "running the tests";
   let call = format!(
     "Deno[Deno.internal].testRunner.run({})",
     serde_json::to_string(&filter)?,
@@ -247,6 +387,5 @@ pub async fn drive(
     .js_runtime
     .with_event_loop_promise(Box::pin(settled), PollEventLoopOptions::default())
     .await?;
-  let code = reporter.borrow().summary();
-  Ok(code)
+  Ok(())
 }

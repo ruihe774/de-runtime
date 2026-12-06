@@ -15,7 +15,7 @@ de-runtime: a minimal JavaScript/TypeScript runtime
 USAGE:
     de-runtime run [OPTIONS] <FILE|URL|-> [ARGS...]     (`-` reads the script from stdin)
     de-runtime eval [-p] [OPTIONS] <CODE> [ARGS...]    (all permissions allowed)
-    de-runtime test [OPTIONS] <FILE> [ARGS...]         (runs the Deno.test cases of FILE; no prompts)
+    de-runtime test [OPTIONS] <FILE|DIR>...            (runs the Deno.test cases; no prompts)
 
 OPTIONS:
     -A, --allow-all              Allow all permissions
@@ -127,6 +127,8 @@ const REMOVED_UNSTABLE_FEATURES: &[(&str, &str)] = &[
 pub struct TestFlags {
   /// `--filter`: run the tests whose name contains it.
   pub filter: Option<String>,
+  /// The test files, URLs and directories (searched for test modules).
+  pub files: Vec<String>,
 }
 
 pub struct RunFlags {
@@ -435,9 +437,19 @@ fn parse_with_env(
       .to_string(),
     );
   }
-  flags.entry = args.remove(0);
-  if is_test && flags.entry == "-" {
-    return Err("`test` does not read the test file from stdin".to_string());
+  if is_test {
+    // Every argument is a test file or directory; flags go before them.
+    if let Some(flag) = args.iter().find(|a| a.starts_with('-')) {
+      return Err(if flag == "-" {
+        "`test` does not read the test file from stdin".to_string()
+      } else {
+        format!("unknown flag `{flag}` (flags go before the test files)")
+      });
+    }
+    flags.entry.clone_from(&args[0]);
+    flags.test.get_or_insert_default().files = std::mem::take(&mut args);
+  } else {
+    flags.entry = args.remove(0);
   }
   if !is_eval && flags.entry == "-" {
     // `run -`: the program comes from stdin.
@@ -1141,10 +1153,11 @@ mod tests {
   #[test]
   fn test_subcommand() {
     let f = run(&["test", "--filter=x", "-R", "a_test.ts", "arg"]).unwrap();
-    let test = f.test.expect("test flags");
+    let test = f.test.as_ref().expect("test flags");
     assert_eq!(test.filter.as_deref(), Some("x"));
     assert_eq!(f.entry, "a_test.ts");
-    assert_eq!(f.script_args, ["arg"]);
+    assert_eq!(f.test.as_ref().unwrap().files, ["a_test.ts", "arg"]);
+    assert!(f.script_args.is_empty());
     // A test never waits for an answer on the terminal.
     assert!(!f.permissions.prompt);
     let f = run(&["test", "--filter", "y", "a_test.ts"]).unwrap();
@@ -1155,5 +1168,8 @@ mod tests {
     assert_eq!(run(&["test"]).err().as_deref(), Some("missing test file"));
     assert!(run(&["test", "--inspect", "a_test.ts"]).is_err());
     assert!(run(&["test", "-"]).is_err());
+    // Flags go before the files.
+    let err = run(&["test", "a_test.ts", "--filter=x"]).err();
+    assert!(err.unwrap().contains("flags go before the test files"));
   }
 }
