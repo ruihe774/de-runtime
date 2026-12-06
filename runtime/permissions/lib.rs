@@ -4659,15 +4659,16 @@ impl PermissionsContainer {
   /// Checks a program about to be spawned. A permission broker is asked
   /// with the program and the arguments, environment and working directory
   /// (see [`BrokerSpawn`]) and decides alone; otherwise this is
-  /// `check_run`.
-  pub fn check_run_spawn(
+  /// `check_run`. `spawn` builds the details and is only called when there
+  /// is a broker.
+  pub fn check_run_spawn<'a>(
     &self,
     cmd: &RunQueryDescriptor,
-    spawn: &BrokerSpawn<'_>,
+    spawn: impl FnOnce() -> BrokerSpawn<'a>,
     api_name: &str,
   ) -> Result<(), PermissionCheckError> {
     if let Some(resp) =
-      maybe_check_spawn_with_broker(cmd.display_name().into_owned(), spawn)
+      maybe_check_spawn_with_broker(&cmd.display_name(), spawn)
     {
       PermissionState::broker_result("run", resp, || {
         Some(format_display_name(cmd.display_name()).into_owned())

@@ -198,19 +198,22 @@ pub fn maybe_check_kill_with_broker(
 }
 
 /// Asks the broker whether a program may be spawned: a `run` request naming
-/// the program, with the `spawn` details.
-pub fn maybe_check_spawn_with_broker(
-  program: String,
-  spawn: &BrokerSpawn<'_>,
+/// the program, with the `spawn` details. `spawn` is only called when there
+/// is a broker, because building it copies the environment.
+pub fn maybe_check_spawn_with_broker<'a>(
+  program: &str,
+  spawn: impl FnOnce() -> BrokerSpawn<'a>,
 ) -> Option<BrokerResponse> {
   let broker = PERMISSION_BROKER.get()?;
 
-  let resp = match broker.check("run", Some(program), None, Some(spawn)) {
-    Ok(resp) => resp,
-    Err(err) => {
-      log::error!("{:?}", err);
-      std::process::exit(BROKER_EXIT_CODE);
-    }
-  };
+  let spawn = spawn();
+  let resp =
+    match broker.check("run", Some(program.to_string()), None, Some(&spawn)) {
+      Ok(resp) => resp,
+      Err(err) => {
+        log::error!("{:?}", err);
+        std::process::exit(BROKER_EXIT_CODE);
+      }
+    };
   Some(resp)
 }

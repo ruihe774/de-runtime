@@ -1287,21 +1287,24 @@ fn check_run_permission(
         ),
       )));
     }
-    let spawn = BrokerSpawn {
-      args,
-      env: run_env
-        .envs
-        .iter()
-        .map(|(k, v)| {
-          (
-            k.inner.to_string_lossy().into_owned(),
-            v.to_string_lossy().into_owned(),
-          )
-        })
-        .collect(),
-      cwd: run_env.cwd.to_string_lossy().into_owned(),
-    };
-    permissions.check_run_spawn(cmd, &spawn, api_name)?;
+    permissions.check_run_spawn(
+      cmd,
+      || BrokerSpawn {
+        args,
+        env: run_env
+          .envs
+          .iter()
+          .map(|(k, v)| {
+            (
+              k.inner.to_string_lossy().into_owned(),
+              v.to_string_lossy().into_owned(),
+            )
+          })
+          .collect(),
+        cwd: run_env.cwd.to_string_lossy().into_owned(),
+      },
+      api_name,
+    )?;
   }
   Ok(())
 }
