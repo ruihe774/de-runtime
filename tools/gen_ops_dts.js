@@ -17,11 +17,15 @@ import { join, ROOT_PATH } from "./util.js";
 const OUTPUT = join(ROOT_PATH, "libs/core/ops.d.ts");
 const ROOTS = ["ext", "runtime", "libs/core"];
 
+// `tests` (compiled only under `cargo test`) and `test_cases` (inputs of the
+// `#[op2]` macro's expansion tests) define ops that do not exist in the runtime.
+const SKIPPED_DIRS = new Set(["target", "node_modules", "tests", "test_cases"]);
+
 async function* walk(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "target" || entry.name === "node_modules") continue;
+      if (SKIPPED_DIRS.has(entry.name)) continue;
       yield* walk(path);
     } else if (entry.name.endsWith(".rs")) {
       yield path;
