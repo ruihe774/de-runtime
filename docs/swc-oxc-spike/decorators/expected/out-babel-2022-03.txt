@@ -1,5 +1,0 @@
-method:m addInit=function meta=undefined accessGet=function
-accessor:acc addInit=function meta=undefined accessGet=function
-field:f addInit=undefined meta=undefined accessGet=function
-method-addInit this.tag=undefined
-Symbol.metadata=undefined Cmeta=n/a
