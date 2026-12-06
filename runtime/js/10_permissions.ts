@@ -170,7 +170,7 @@ function cache(
   const obj = rawStatus;
   const status = new PermissionStatus(obj, illegalConstructorKey);
   obj.status = status;
-  MapPrototypeSet(statusCache, key, obj as StatusCacheValue);
+  MapPrototypeSet(statusCache, key, obj);
   return status;
 }
 

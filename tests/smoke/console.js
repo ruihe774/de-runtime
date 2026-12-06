@@ -63,6 +63,7 @@ function includes(s, part, label) {
   assertEquals(inspect([1, 2, 3]), "[ 1, 2, 3 ]");
   assertEquals(inspect([]), "[]");
   assertEquals(inspect(new Array(3)), "[ <3 empty items> ]");
+  // eslint-disable-next-line no-sparse-arrays -- a hole is what is inspected
   assertEquals(inspect([1, , 3]), "[ 1, <1 empty item>, 3 ]");
   assertEquals(inspect(Object.assign([1, 2], { x: 3 })), "[ 1, 2, x: 3 ]");
   assertEquals(inspect({ a: 1, b: "x" }), '{ a: 1, b: "x" }');
@@ -211,6 +212,7 @@ function includes(s, part, label) {
     "[Function: f] { a: 1 }",
   );
   class Inst {
+    // eslint-disable-next-line no-unused-private-class-members -- inspect must not show private fields
     #p = 1;
     own = 2;
     get g() {

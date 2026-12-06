@@ -131,7 +131,7 @@ function parseMimeType(input: string): MimeType | null {
     if (position >= endOfInput) break;
 
     // 11.7.
-    let parameterValue = null;
+    let parameterValue: string;
 
     // 11.8.
     if (input[position] === "\u0022") {
@@ -195,7 +195,7 @@ function serializeMimeType(mimeType: MimeType) {
   let serialization = essence(mimeType);
   for (const param of new SafeMapIterator(mimeType.parameters)) {
     serialization += `;${param[0]}=`;
-    let value = param[1] as string;
+    let value = param[1];
     if (RegExpPrototypeExec(HTTP_TOKEN_CODE_POINT_RE, value) === null) {
       value = StringPrototypeReplaceAll(value, "\\", "\\\\");
       value = StringPrototypeReplaceAll(value, '"', '\\"');

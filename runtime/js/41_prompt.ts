@@ -40,7 +40,7 @@ function prompt(message = "Prompt", defaultValue?: string): string | null {
   }
 
   const formattedMessage = message.length === 0 ? "" : `${message} `;
-  return op_read_line_prompt(formattedMessage, `${defaultValue}`);
+  return op_read_line_prompt(formattedMessage, defaultValue);
 }
 
 function readLineFromStdinSync() {

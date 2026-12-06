@@ -418,7 +418,7 @@ class MessagePort extends _MessagePortBase {
   start() {
     webidl.assertBranded(this, MessagePortPrototype);
     if (this[_enabled]) return;
-    (async () => {
+    void (async () => {
       this[_enabled] = true;
       while (true) {
         const portId = getMessagePortId(this);
@@ -432,7 +432,7 @@ class MessagePort extends _MessagePortBase {
             typeof this[nodeWorkerThreadCloseCb] === "function" &&
             !this[_refed]
           ) {
-            core.unrefOpPromise(this[_dataPromise]!);
+            core.unrefOpPromise(this[_dataPromise]);
           }
           data = await this[_dataPromise];
           this[_dataPromise] = undefined;
@@ -572,7 +572,7 @@ class MessagePort extends _MessagePortBase {
 
 defineEventHandler(MessagePort.prototype, "message", function (self) {
   if (self[nodeWorkerThreadCloseCb]) {
-    (async () => {
+    void (async () => {
       // delay `start()` until he end of this event loop turn, to give `receiveMessageOnPort`
       // a chance to receive a message first. this is primarily to resolve an issue with
       // a pattern used in `npm:piscina` that results in an indefinite hang
@@ -1169,7 +1169,7 @@ function structuredClone<T = any>(
   // Fast-path, avoiding round-trip serialization and deserialization
   if (options.transfer.length === 0) {
     try {
-      return core.structuredClone(value) as T;
+      return core.structuredClone(value);
     } catch (e) {
       if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e as object)) {
         throw new DOMException((e as Error).message, "DataCloneError");

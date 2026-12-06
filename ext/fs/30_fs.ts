@@ -244,9 +244,7 @@ interface DirEntry {
 }
 
 function readDirSync(path: PathLike): IteratorObject<DirEntry> {
-  return ArrayPrototypeValues(
-    op_fs_read_dir_sync(pathFromURL(path)) as DirEntry[],
-  );
+  return ArrayPrototypeValues(op_fs_read_dir_sync(pathFromURL(path)));
 }
 
 function readDir(path: PathLike): AsyncIterable<DirEntry> {
@@ -259,7 +257,7 @@ function readDir(path: PathLike): AsyncIterable<DirEntry> {
       let pending = false;
       async function getRid() {
         if (ridPromise === undefined) {
-          ridPromise = op_fs_read_dir_async(pathString) as Promise<number>;
+          ridPromise = op_fs_read_dir_async(pathString);
         }
         const resolved = await ridPromise;
         rid = resolved;
@@ -452,6 +450,7 @@ function createByteStruct(
   str += "};";
   // ...so you don't like eval huh? don't worry, it only executes during snapshot :)
   return [
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs at snapshot build time only
     new Function("view", str) as (view: Uint32Array) => FileInfo,
     new Uint32Array(offset),
   ];
@@ -825,7 +824,7 @@ class FsFile {
   }
 
   async tryLock(exclusive: boolean = false) {
-    return await op_fs_flock_try_async(this.#rid, exclusive);
+    return op_fs_flock_try_async(this.#rid, exclusive);
   }
 
   unlockSync() {

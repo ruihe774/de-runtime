@@ -236,7 +236,7 @@ class WebSocketStream {
         core.close(cancelRid);
       };
       options.signal?.[add](abort);
-      PromisePrototypeThen(
+      void PromisePrototypeThen(
         op_ws_create(
           "new WebSocketStream()",
           this[_url],
@@ -249,10 +249,10 @@ class WebSocketStream {
         (create) => {
           options.signal?.[remove](abort);
           if (this[_earlyClose]) {
-            PromisePrototypeThen(
+            void PromisePrototypeThen(
               op_ws_close(create.rid),
               () => {
-                PromisePrototypeThen(
+                void PromisePrototypeThen(
                   (async () => {
                     while (true) {
                       const kind = await op_ws_next_event(create.rid);
@@ -395,7 +395,7 @@ class WebSocketStream {
                   string | Uint8Array
                 >,
               ) => {
-                PromisePrototypeThen(
+                void PromisePrototypeThen(
                   this.closed,
                   () => {
                     try {
@@ -404,7 +404,7 @@ class WebSocketStream {
                       // needed to ignore warnings & assertions
                     }
                     try {
-                      PromisePrototypeCatch(
+                      void PromisePrototypeCatch(
                         writableStreamClose(writable),
                         () => {},
                       );
@@ -417,7 +417,7 @@ class WebSocketStream {
                   },
                 );
 
-                PromisePrototypeThen(this[_closeSent].promise, () => {
+                void PromisePrototypeThen(this[_closeSent].promise, () => {
                   if (this[_closed].state === "pending") {
                     return pull(controller);
                   }
@@ -510,7 +510,7 @@ class WebSocketStream {
     if (this[_opened].state === "pending") {
       this[_earlyClose] = true;
     } else if (this[_closed].state === "pending") {
-      PromisePrototypeThen(
+      void PromisePrototypeThen(
         op_ws_close(this[_rid], closeInfo.closeCode, closeInfo.reason),
         () => {
           setTimeout(() => {

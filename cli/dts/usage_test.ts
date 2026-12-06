@@ -66,7 +66,7 @@ const formData = new FormData();
 const socket = new WebSocket("ws://localhost");
 
 // @ts-expect-error not a global
-noSuchGlobal;
+void noSuchGlobal;
 // @ts-expect-error the status is a number
 const wrong: string = new Response("x").status;
 

@@ -107,6 +107,7 @@ class HttpConn {
       // Work-around for servers (deno_std/http in particular) that call
       // `nextRequest()` before upgrading a previous request which has a
       // `connection: upgrade` header.
+      // eslint-disable-next-line @typescript-eslint/await-thenable -- yields to the microtask queue on purpose
       await null;
 
       this.close();
@@ -193,7 +194,7 @@ function createRespondWith(
     respPromise: Response | PromiseLike<Response>,
   ) {
     try {
-      const resp = (await respPromise) as Response;
+      const resp = await respPromise;
       if (!ObjectPrototypeIsPrototypeOf(ResponsePrototype, resp)) {
         throw new TypeError(
           "First argument to 'respondWith' must be a Response or a promise resolving to a Response",

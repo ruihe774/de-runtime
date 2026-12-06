@@ -86,36 +86,6 @@ interface IpAddr {
   port: number;
 }
 
-/** One answer of `op_dns_resolve` (`DnsRecordWithTtl` in ext/net/ops.rs); `data` is untagged, its shape depends on the record type. */
-interface DnsRecordWithTtl {
-  data:
-    | string
-    | string[]
-    | { critical: boolean; tag: string; value: string }
-    | { preference: number; exchange: string }
-    | {
-        order: number;
-        preference: number;
-        flags: string;
-        services: string;
-        regexp: string;
-        replacement: string;
-      }
-    | {
-        mname: string;
-        rname: string;
-        serial: number;
-        refresh: number;
-        retry: number;
-        expire: number;
-        minimum: number;
-      }
-    | { priority: number; weight: number; port: number; target: string };
-  /** Only set for ANY queries. */
-  recordType: string | null;
-  ttl: number;
-}
-
 /** Marks an address the ops returned as plain data with its transport. */
 function withTransport(addr: IpAddr, transport: string): Addr {
   const typed = addr as Addr;
@@ -142,7 +112,7 @@ interface NetArgs {
 }
 
 async function write(rid: number, data: Uint8Array) {
-  return await core.write(rid, data);
+  return core.write(rid, data);
 }
 
 async function resolveDns(
@@ -174,10 +144,7 @@ async function resolveDns(
       },
       /* useEdns0 */ true,
     );
-    return ArrayPrototypeMap(
-      res as DnsRecordWithTtl[],
-      (recordWithTtl) => recordWithTtl.data,
-    );
+    return ArrayPrototypeMap(res, (recordWithTtl) => recordWithTtl.data);
   } finally {
     if (cancelRid !== undefined) {
       // The op consumes this on its normal path. Close it here as well in case
@@ -247,8 +214,6 @@ class Conn {
     let nread: number;
     try {
       nread = await promise;
-    } catch (e) {
-      throw e;
     } finally {
       SetPrototypeDelete(this.#pendingReadPromises, promise);
     }
@@ -544,7 +509,7 @@ class DatagramConn {
   }
 
   [_setBroadcast](broadcast: boolean) {
-    op_net_set_broadcast_udp(this.#rid, broadcast);
+    void op_net_set_broadcast_udp(this.#rid, broadcast);
   }
 
   [_dropMembership](
@@ -621,13 +586,13 @@ class DatagramConn {
   ) {
     switch (this.addr.transport) {
       case "udp":
-        return await op_net_send_udp(
+        return op_net_send_udp(
           this.#rid,
           { hostname: opts.hostname ?? "127.0.0.1", port: opts.port },
           p,
         );
       case "unixpacket":
-        return await op_net_send_unixpacket(this.#rid, opts.path!, p);
+        return op_net_send_unixpacket(this.#rid, opts.path!, p);
       default:
         throw new Error(`Unsupported transport: ${this.addr.transport}`);
     }

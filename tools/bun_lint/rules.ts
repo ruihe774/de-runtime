@@ -24,6 +24,7 @@ const RENAMED: Record<string, string> = {
 
 export interface RulesOptions {
   bootstrap: boolean;
+  typeAware?: boolean;
   pluginPath: string;
 }
 
@@ -55,10 +56,15 @@ export function denoToBunRule(rule: string): string | null {
  * (`bun lint --config`). `pluginPath` is the absolute path of ./deno_internal_plugin.ts.
  *
  * `bootstrap`: the runtime/ext sources, which also get
- * `prefer-primordials`. (`overrides` would do it in one run, but their globs are relative to the
+ * `prefer-primordials`. `typeAware`: also the rules that need types (TYPE_AWARE_RULES); the run must pass
+ * `--type-aware --tsconfig=tsconfig.json` and only list files of that tsconfig. (`overrides` would do it in one run, but their globs are relative to the
  * config file and Bun applies them only with a `**` prefix, so there are two runs.)
  */
-export function bunConfig({ bootstrap, pluginPath }: RulesOptions): {
+export function bunConfig({
+  bootstrap,
+  typeAware = false,
+  pluginPath,
+}: RulesOptions): {
   plugins: string[];
   categories: Record<string, RuleSetting>;
   jsPlugins: string[];
@@ -70,6 +76,30 @@ export function bunConfig({ bootstrap, pluginPath }: RulesOptions): {
   for (const rule of ENABLED_DENO_RULES) {
     const bunRule = denoToBunRule(rule);
     if (bunRule !== null) rules[bunRule] = "error";
+  }
+  for (const rule of EXTRA_RULES) rules[rule] = "error";
+  if (typeAware) {
+    delete rules["require-await"]; // replaced by the type-aware one
+    for (const rule of TYPE_AWARE_RULES) rules[rule] = "error";
+    // DOMException gets Error.prototype by `ObjectSetPrototypeOf`, so its type does not extend Error.
+    rules["@typescript-eslint/only-throw-error"] = [
+      "error",
+      {
+        allow: [
+          {
+            from: "file",
+            name: "DOMException",
+            path: "ext/web/01_dom_exception.ts",
+          },
+          {
+            from: "file",
+            name: "WebTransportError",
+            path: "ext/web/webtransport.ts",
+          },
+        ],
+        allowThrowingUnknown: true, // rethrowing a caught value or an abort reason
+      },
+    ];
   }
   Object.assign(rules, {
     // Options chosen to match what deno lint reports on this repository (see the spike notes):
@@ -86,6 +116,11 @@ export function bunConfig({ bootstrap, pluginPath }: RulesOptions): {
       },
     ],
     "prefer-const": ["error", { destructuring: "all" }],
+    // `cond && f()` as a statement is used all over the sources.
+    "@typescript-eslint/no-unused-expressions": [
+      "error",
+      { allowShortCircuit: true },
+    ],
     "@typescript-eslint/ban-ts-comment": [
       "error",
       // `@ts-ignore` is banned: `@ts-expect-error` fails when it is no longer needed.
@@ -146,6 +181,85 @@ export function describeRules(options: RulesOptions): string[] {
  */
 export const ALLOWED_FILE_WIDE_ANY: string[] = [];
 
+/**
+ * Rules on top of Deno's set: ESLint's `eslint:recommended` and typescript-eslint's `recommended` and
+ * `eslint-recommended` configs (the part that needs no types) that Deno's list lacked.
+ * Left out on purpose: `prefer-rest-params` (the WebIDL overloads read `arguments` to keep `Function.length`), `no-undef` (tsc does it, typescript-eslint turns it off too) and `@typescript-eslint/no-unused-vars`
+ * (the core rule above carries our options). `no-array-constructor` and `require-await` are the typescript-eslint
+ * ones (`require-await` is type-aware, see TYPE_AWARE_RULES; without types the core rule stays).
+ */
+const EXTRA_RULES = [
+  "@typescript-eslint/no-array-constructor",
+  "@typescript-eslint/no-duplicate-enum-values",
+  "@typescript-eslint/no-empty-object-type",
+  "@typescript-eslint/no-non-null-asserted-optional-chain",
+  "@typescript-eslint/no-require-imports",
+  "@typescript-eslint/no-unnecessary-type-constraint",
+  "@typescript-eslint/no-unsafe-declaration-merging",
+  "@typescript-eslint/no-unsafe-function-type",
+  "@typescript-eslint/no-unused-expressions",
+  "@typescript-eslint/no-wrapper-object-types",
+  "@typescript-eslint/triple-slash-reference",
+  "no-constant-binary-expression",
+  "no-empty-static-block",
+  "no-loss-of-precision",
+  "no-misleading-character-class",
+  "no-new-native-nonconstructor",
+  "no-nonoctal-decimal-escape",
+  "no-sparse-arrays",
+  "no-unassigned-vars",
+  "no-unexpected-multiline",
+  "no-unsafe-optional-chaining",
+  "no-unused-private-class-members",
+  "no-useless-assignment",
+  "no-useless-backreference",
+  "no-useless-catch",
+  "no-useless-escape",
+  "preserve-caught-error",
+  "prefer-spread",
+];
+
+/**
+ * Rules that need type information (`bun lint --type-aware`, only for the files of tsconfig.json:
+ * `ext/` and `runtime/js/`). typescript-eslint's `recommended-type-checked` minus the `no-unsafe-*` family
+ * (`no-unsafe-assignment`, `-member-access`, `-argument`, `-return`, `-call`: about 2100 findings, because
+ * `ext:core/ops` classes and the webidl converters are typed `any`; revisit once libs/core/ops.d.ts is typed),
+ * plus the zero-finding and cheap rules of `strict-type-checked`. Not taken from `strict-type-checked`:
+ * `no-unnecessary-condition`, `no-useless-default-assignment` and `no-unnecessary-boolean-literal-compare` (the
+ * runtime checks what user code passes in, whatever the declared types say), `no-non-null-assertion`,
+ * `no-confusing-void-expression` and `no-invalid-void-type` (style, hundreds of findings), and `unbound-method`
+ * (`const f = Proto.method` followed by `FunctionPrototypeCall(f, ...)` is the primordials style),
+ * `no-unnecessary-type-conversion` (`!!(options.x ?? false)` and `String(x)` coerce what user code passes, whatever the declared type),
+ * `restrict-template-expressions` and `no-base-to-string` (the runtime stringifies `unknown` values on purpose,
+ * as WebIDL and the error messages require).
+ */
+const TYPE_AWARE_RULES = [
+  "@typescript-eslint/await-thenable",
+  "@typescript-eslint/no-array-delete",
+  "@typescript-eslint/no-deprecated",
+  "@typescript-eslint/no-duplicate-type-constituents",
+  "@typescript-eslint/no-floating-promises",
+  "@typescript-eslint/no-for-in-array",
+  "@typescript-eslint/no-implied-eval",
+  "@typescript-eslint/no-meaningless-void-operator",
+  "@typescript-eslint/no-misused-promises",
+  "@typescript-eslint/no-misused-spread",
+  "@typescript-eslint/no-mixed-enums",
+  "@typescript-eslint/no-redundant-type-constituents",
+  "@typescript-eslint/no-unnecessary-template-expression",
+  "@typescript-eslint/no-unnecessary-type-arguments",
+  "@typescript-eslint/no-unnecessary-type-assertion",
+  "@typescript-eslint/no-unsafe-enum-comparison",
+  "@typescript-eslint/no-unsafe-unary-minus",
+  "@typescript-eslint/prefer-promise-reject-errors",
+  "@typescript-eslint/prefer-return-this-type",
+  "@typescript-eslint/related-getter-setter-pairs",
+  "@typescript-eslint/require-await",
+  "@typescript-eslint/restrict-plus-operands",
+  "@typescript-eslint/return-await",
+  "@typescript-eslint/use-unknown-in-catch-callback-variable",
+];
+
 const ENABLED_DENO_RULES = [
   "adjacent-overload-signatures",
   "ban-ts-comment",
@@ -156,7 +270,6 @@ const ENABLED_DENO_RULES = [
   "for-direction",
   "getter-return",
   "guard-for-in",
-  "no-array-constructor",
   "no-async-promise-executor",
   "no-case-declarations",
   "no-class-assign",
