@@ -51,4 +51,37 @@ try {
 } finally {
   await Deno.remove(path);
 }
+// Anything that is not a BufferSource is a TypeError, never a fresh buffer.
+{
+  using file = await Deno.open(import.meta.filename!);
+  for (const bad of [5, [0, 0, 0], "abc", { length: 4 }, null, undefined]) {
+    let error: unknown;
+    try {
+      file.readSync(bad as unknown as Uint8Array);
+    } catch (e) {
+      error = e;
+    }
+    if (!(error instanceof TypeError)) {
+      throw new Error(`readSync(${String(bad)}) did not throw a TypeError`);
+    }
+  }
+  const x = (
+    Deno as unknown as {
+      x: { crypto: { timingSafeEqual(a: unknown, b: unknown): boolean } };
+    }
+  ).x.crypto;
+  for (const bad of [5, [1, 2], "abc", null]) {
+    let error: unknown;
+    try {
+      x.timingSafeEqual(bad, new Uint8Array(1));
+    } catch (e) {
+      error = e;
+    }
+    if (!(error instanceof TypeError)) {
+      throw new Error(
+        `timingSafeEqual(${String(bad)}) did not throw a TypeError`,
+      );
+    }
+  }
+}
 console.log("ok");

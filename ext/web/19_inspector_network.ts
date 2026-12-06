@@ -11,7 +11,7 @@ import {
 } from "ext:core/ops";
 const { JSONStringify, ObjectAssign, TypedArrayPrototypeGetByteLength } =
   primordials;
-import { bufferSourceAsUint8Array } from "ext:deno_web/06_streams.js";
+import { bufferSourceAsUint8Array } from "ext:deno_web/00_infra.js";
 
 interface NetworkParams {
   data?: unknown;
@@ -24,7 +24,7 @@ function encodeNetworkData(data: unknown): string | undefined {
   const view =
     typeof data === "string"
       ? core.encode(data)
-      : bufferSourceAsUint8Array(data as ArrayBufferView | ArrayBuffer);
+      : bufferSourceAsUint8Array(data);
   return op_base64_encode_from_buffer(
     view,
     0,

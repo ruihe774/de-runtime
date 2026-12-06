@@ -23,9 +23,7 @@ import {
   op_crypto_timing_safe_equal,
   SubtleCrypto,
 } from "ext:core/ops";
-const { isAnyArrayBuffer } = core;
 const {
-  ArrayBufferIsView,
   FunctionPrototypeCall,
   ObjectAssign,
   ObjectFreeze,
@@ -35,7 +33,6 @@ const {
   StringPrototypeSlice,
   Symbol,
   SymbolFor,
-  TypeError,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -331,18 +328,12 @@ function getCryptoSingleton() {
 // `hasher.rs`; the smoke test `tests/smoke/crypto_hasher.js` checks that the
 // two agree.
 
-// A BufferSource as a `Uint8Array` over the same bytes (no copy). Anything
-// else is a TypeError: `new Uint8Array(x)` would take a number or an array.
-function hasherBytes(value: unknown, what: string): Uint8Array {
-  if (!ArrayBufferIsView(value) && !isAnyArrayBuffer(value)) {
-    throw new TypeError(`${what} must be an ArrayBuffer or an ArrayBufferView`);
-  }
-  return bufferSourceAsUint8Array(value as ArrayBufferView | ArrayBuffer);
-}
-
 // `Deno.x.crypto.timingSafeEqual`: a fast op over both byte strings.
 function timingSafeEqual(a: unknown, b: unknown): boolean {
-  return op_crypto_timing_safe_equal(hasherBytes(a, "a"), hasherBytes(b, "b"));
+  return op_crypto_timing_safe_equal(
+    bufferSourceAsUint8Array(a),
+    bufferSourceAsUint8Array(b),
+  );
 }
 
 // Hands the native hasher of `copy()` to the constructor.
@@ -367,7 +358,7 @@ class CryptoHasher {
     } else {
       this.#native = new NativeCryptoHasher(
         algorithm,
-        hmacKey === undefined ? undefined : hasherBytes(hmacKey, "hmacKey"),
+        hmacKey === undefined ? undefined : bufferSourceAsUint8Array(hmacKey),
       );
     }
     this.#algorithm = algorithm;
@@ -400,7 +391,7 @@ class CryptoHasher {
   }
 
   update(input: BufferSource): this {
-    this.#native.update(hasherBytes(input, "input"));
+    this.#native.update(bufferSourceAsUint8Array(input));
     return this;
   }
 
@@ -411,7 +402,7 @@ class CryptoHasher {
 
   digest<T extends BufferSource>(hashInto?: T): Uint8Array | T {
     if (hashInto === undefined) return this.#native.digest(undefined);
-    this.#native.digest(hasherBytes(hashInto, "hashInto"));
+    this.#native.digest(bufferSourceAsUint8Array(hashInto));
     return hashInto;
   }
 
@@ -420,14 +411,14 @@ class CryptoHasher {
     input: BufferSource,
     hashInto?: T,
   ): Uint8Array | T {
-    const bytes = hasherBytes(input, "input");
+    const bytes = bufferSourceAsUint8Array(input);
     if (hashInto === undefined) {
       return NativeCryptoHasher.hash(algorithm, bytes, undefined);
     }
     NativeCryptoHasher.hash(
       algorithm,
       bytes,
-      hasherBytes(hashInto, "hashInto"),
+      bufferSourceAsUint8Array(hashInto),
     );
     return hashInto;
   }

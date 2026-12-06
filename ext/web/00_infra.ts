@@ -2,7 +2,8 @@
 
 import { core, internals, primordials } from "ext:core/mod.js";
 import { op_base64_decode, op_base64_encode_from_buffer } from "ext:core/ops";
-const { isDataView, isSharedArrayBuffer, isTypedArray } = core;
+const { isAnyArrayBuffer, isDataView, isSharedArrayBuffer, isTypedArray } =
+  core;
 const {
   ArrayBufferPrototypeGetByteLength,
   ArrayPrototypeJoin,
@@ -414,10 +415,9 @@ type BufferSource = ArrayBuffer | ArrayBufferView;
 
 /** The byte length of a BufferSource (typed array, DataView or ArrayBuffer;
  * the shared variants are included, the caller decides whether they are
- * allowed). Unlike `.length`, it is defined for all of them. */
-function bufferSourceByteLength(
-  source: ArrayBufferView | ArrayBufferLike,
-): number {
+ * allowed). Unlike `.length`, it is defined for all of them. Anything else
+ * is a TypeError. */
+function bufferSourceByteLength(source: unknown): number {
   if (isTypedArray(source)) {
     return TypedArrayPrototypeGetByteLength(source as Uint8Array);
   }
@@ -425,13 +425,17 @@ function bufferSourceByteLength(
   if (isSharedArrayBuffer(source)) {
     return SharedArrayBufferPrototypeGetByteLength(source);
   }
-  return ArrayBufferPrototypeGetByteLength(source as ArrayBuffer);
+  if (isAnyArrayBuffer(source)) {
+    return ArrayBufferPrototypeGetByteLength(source as ArrayBuffer);
+  }
+  throw new TypeError("Expected ArrayBuffer or ArrayBufferView");
 }
 
 /** A `Uint8Array` over the bytes the BufferSource represents (no copy): the
  * whole buffer for an ArrayBuffer, the viewed range for a view, whatever its
- * element type. */
-function bufferSourceBytes(source: ArrayBufferView | ArrayBufferLike) {
+ * element type. Anything else is a TypeError (`new Uint8Array(x)` would take
+ * a number or an array). */
+function bufferSourceBytes(source: unknown): Uint8Array {
   if (isTypedArray(source)) {
     return new Uint8Array(
       TypedArrayPrototypeGetBuffer(source as Uint8Array),
@@ -446,14 +450,14 @@ function bufferSourceBytes(source: ArrayBufferView | ArrayBufferLike) {
       DataViewPrototypeGetByteLength(source),
     );
   }
-  return new Uint8Array(source as ArrayBuffer);
+  if (isAnyArrayBuffer(source)) return new Uint8Array(source as ArrayBuffer);
+  throw new TypeError("Expected ArrayBuffer or ArrayBufferView");
 }
 
-/** The ops that fill a buffer take a `Uint8Array`: it is passed as it is,
- * any other BufferSource is wrapped in one over the same bytes (no copy). */
-function bufferSourceAsUint8Array(
-  source: ArrayBufferView | ArrayBufferLike,
-): Uint8Array {
+/** The ops that take a byte buffer want a `Uint8Array`: one is passed as it
+ * is, any other BufferSource is wrapped in one over the same bytes (no copy).
+ * Anything that is not a BufferSource is a TypeError. */
+function bufferSourceAsUint8Array(source: unknown): Uint8Array {
   return isTypedArray(source) &&
     TypedArrayPrototypeGetSymbolToStringTag(source as Uint8Array) ===
       "Uint8Array"
