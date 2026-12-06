@@ -77,15 +77,11 @@ deno_core::extension!(deno_web,
   deps = [ deno_webidl ],
   ops = [
     op_base64_decode,
-    op_base64_decode_into,
     op_base64_encode_from_buffer,
     inspector_network::op_inspector_network_enabled,
     inspector_network::op_inspector_emit_network_event,
     op_base64_atob,
     op_base64_btoa,
-    op_base64url_decode,
-    op_base64url_decode_into,
-    op_base64url_encode_from_buffer,
     op_encoding_normalize_label,
     op_encoding_decode_single,
     op_encoding_decode_utf8,
@@ -356,40 +352,6 @@ fn op_base64_decode(
   Ok(v.into())
 }
 
-/// Decode base64 into `target` at `offset`, truncating when the remaining
-/// target is smaller than the decoded output. Returns the number of bytes
-/// written, or the -1 invalid-input sentinel (see base64_decode_into_slice).
-///
-/// Fast path: strict decode straight into target — clean padded input is the
-/// common case for the standard alphabet, unlike base64url.
-#[op2(fast)]
-fn op_base64_decode_into(
-  #[string(onebyte)] input: Cow<[u8]>,
-  #[buffer] target: &mut [u8],
-  #[smi] offset: u32,
-) -> Result<i32, WebError> {
-  let offset = offset as usize;
-  let target = target.get_mut(offset..).ok_or(WebError::BufferTooSmall)?;
-
-  let max_len = v8::simdutf::maximal_binary_length_from_base64(&input);
-  if target.len() >= max_len
-    && let Some(len) = simdutf_base64_decode_into(
-      &input,
-      target,
-      v8::simdutf::Base64Options::Default,
-      v8::simdutf::LastChunkHandling::Strict,
-    )
-  {
-    return Ok(len as i32);
-  }
-
-  Ok(base64_decode_into_slice(
-    &input,
-    target,
-    v8::simdutf::Base64Options::Default,
-  ))
-}
-
 #[op2]
 fn op_base64_atob(#[scoped] mut s: ByteString) -> Result<ByteString, WebError> {
   // Decode into a temporary buffer — simdutf requires non-overlapping buffers.
@@ -517,123 +479,6 @@ pub fn forgiving_base64_encode(s: &[u8]) -> String {
     buf.set_len(written);
     String::from_utf8_unchecked(buf)
   }
-}
-
-// Base64url (RFC 4648 section 5, URL-safe alphabet, unpadded output) ops.
-// These mirror the standard base64 ops above, sharing the parameterized
-// simdutf helpers with the Url alphabet option. The Url option rejects the
-// standard `+`/`/` alphabet on decode and emits unpadded output on encode.
-
-#[op2]
-fn op_base64url_decode(
-  #[string(onebyte)] input: Cow<[u8]>,
-) -> Result<Uint8Array, WebError> {
-  let v =
-    simdutf_base64_decode_to_vec(&input, v8::simdutf::Base64Options::Url)?;
-  Ok(v.into())
-}
-
-/// Decode base64 into `target` with Loose last-chunk handling, truncating
-/// when `target` is smaller than the decoded output. Returns the number of
-/// bytes written, or -1 if the input is not valid base64 for the given
-/// alphabet. Decode failure is a sentinel rather than an error so the JS
-/// callers' cleaning fallbacks do not pay for a thrown exception on dirty
-/// input. The count always fits i32: it is bounded by 3/4 of V8's maximum
-/// string length.
-#[inline]
-fn base64_decode_into_slice(
-  input: &[u8],
-  target: &mut [u8],
-  options: v8::simdutf::Base64Options,
-) -> i32 {
-  use v8::simdutf::LastChunkHandling;
-
-  // Fast path: decode directly into target when it can hold the worst-case
-  // decoded length (zero intermediate copies).
-  let max_len = v8::simdutf::maximal_binary_length_from_base64(input);
-  if target.len() >= max_len {
-    return match simdutf_base64_decode_into(
-      input,
-      target,
-      options,
-      LastChunkHandling::Loose,
-    ) {
-      Some(len) => len as i32,
-      None => -1,
-    };
-  }
-
-  // Slow path: target is smaller than the decoded output (truncating
-  // write); decode to scratch and copy what fits.
-  const STACK_BUF_SIZE: usize = 8192;
-  if max_len <= STACK_BUF_SIZE {
-    let mut buf = std::mem::MaybeUninit::<[u8; STACK_BUF_SIZE]>::uninit();
-    // Safety: simdutf writes into buf without reading uninitialized data.
-    let decoded_len = match simdutf_base64_decode_into(
-      input,
-      unsafe {
-        std::slice::from_raw_parts_mut(
-          buf.as_mut_ptr() as *mut u8,
-          STACK_BUF_SIZE,
-        )
-      },
-      options,
-      LastChunkHandling::Loose,
-    ) {
-      Some(len) => len,
-      None => return -1,
-    };
-    let bytes_to_write = decoded_len.min(target.len());
-    // Safety: decoded_len bytes were written by simdutf.
-    target[..bytes_to_write].copy_from_slice(unsafe {
-      std::slice::from_raw_parts(buf.as_ptr() as *const u8, bytes_to_write)
-    });
-    bytes_to_write as i32
-  } else {
-    let decoded = match simdutf_base64_decode_to_vec(input, options) {
-      Ok(v) => v,
-      Err(_) => return -1,
-    };
-    let bytes_to_write = decoded.len().min(target.len());
-    target[..bytes_to_write].copy_from_slice(&decoded[..bytes_to_write]);
-    bytes_to_write as i32
-  }
-}
-
-/// Decode base64url into `target` at `offset`. Returns the number of bytes
-/// written, or the -1 invalid-input sentinel (see base64_decode_into_slice).
-///
-/// Unlike op_base64_decode_into there is no strict pre-pass: base64url input
-/// is typically unpadded and simdutf Strict rejects unpadded final chunks, so
-/// the direct path decodes Loose straight into the target.
-#[op2(fast)]
-fn op_base64url_decode_into(
-  #[string(onebyte)] input: Cow<[u8]>,
-  #[buffer] target: &mut [u8],
-  #[smi] offset: u32,
-) -> Result<i32, WebError> {
-  let offset = offset as usize;
-  let target = target.get_mut(offset..).ok_or(WebError::BufferTooSmall)?;
-  Ok(base64_decode_into_slice(
-    &input,
-    target,
-    v8::simdutf::Base64Options::Url,
-  ))
-}
-
-/// Encode a sub-range of a buffer to base64url, avoiding a JS-side slice copy.
-#[op2]
-fn op_base64url_encode_from_buffer<'a>(
-  scope: &mut v8::PinScope<'a, '_>,
-  #[buffer] s: &[u8],
-  #[smi] offset: u32,
-  #[smi] length: u32,
-) -> Result<v8::Local<'a, v8::String>, WebError> {
-  let offset = offset as usize;
-  let length = length as usize;
-  let end = offset.checked_add(length).ok_or(WebError::BufferTooSmall)?;
-  let s = s.get(offset..end).ok_or(WebError::BufferTooSmall)?;
-  base64_encode_to_v8_string(scope, s, v8::simdutf::Base64Options::Url)
 }
 
 #[op2]
@@ -954,9 +799,7 @@ mod tests {
   use v8::simdutf::LastChunkHandling;
 
   use super::WebError;
-  use super::base64_decode_into_slice;
   use super::simdutf_base64_decode_into;
-  use super::simdutf_base64_decode_to_vec;
   use super::simdutf_base64_encode;
   use super::v8;
   use super::write_encode_into_result;
@@ -974,55 +817,6 @@ mod tests {
       buf.set_len(written);
       String::from_utf8_unchecked(buf)
     }
-  }
-
-  fn base64url_encode(s: &[u8]) -> String {
-    encode_to_string(s, Base64Options::Url)
-  }
-
-  fn base64url_decode_to_vec(input: &[u8]) -> Result<Vec<u8>, WebError> {
-    simdutf_base64_decode_to_vec(input, Base64Options::Url)
-  }
-
-  fn base64url_decode_into(input: &[u8], output: &mut [u8]) -> Option<usize> {
-    simdutf_base64_decode_into(
-      input,
-      output,
-      Base64Options::Url,
-      LastChunkHandling::Loose,
-    )
-  }
-
-  fn base64url_decode_into_slice(input: &[u8], target: &mut [u8]) -> i32 {
-    base64_decode_into_slice(input, target, Base64Options::Url)
-  }
-
-  // RFC 4648 section 10 test vectors, base64url form (unpadded).
-  // Covers all len % 3 encode classes and all valid len % 4 decode classes.
-  const RFC4648_VECTORS: &[(&[u8], &str)] = &[
-    (b"", ""),
-    (b"f", "Zg"),
-    (b"fo", "Zm8"),
-    (b"foo", "Zm9v"),
-    (b"foob", "Zm9vYg"),
-    (b"fooba", "Zm9vYmE"),
-    (b"foobar", "Zm9vYmFy"),
-  ];
-
-  #[test]
-  fn base64url_encode_rfc4648_vectors() {
-    for (input, expected) in RFC4648_VECTORS {
-      assert_eq!(&base64url_encode(input), expected);
-    }
-  }
-
-  #[test]
-  fn base64url_encode_uses_url_alphabet_unpadded() {
-    // 0xfb 0xff encodes to "+/8=" in standard base64.
-    assert_eq!(base64url_encode(&[0xfb, 0xff]), "-_8");
-    let all_bytes: Vec<u8> = (0..=255).collect();
-    let encoded = base64url_encode(&all_bytes);
-    assert!(!encoded.contains(['+', '/', '=']));
   }
 
   #[test]
@@ -1095,195 +889,6 @@ mod tests {
       Base64Options::Default,
       LastChunkHandling::Loose,
     );
-  }
-
-  #[test]
-  fn base64url_encode_decode_64kib_round_trip() {
-    let data: Vec<u8> = (0..65536u32).map(|i| ((i * 31) >> 3) as u8).collect();
-    let encoded = base64url_encode(&data);
-    // 65536 = 3 * 21845 + 1 -> 21845 full quads + 2 chars, no padding.
-    assert_eq!(encoded.len(), 21845 * 4 + 2);
-    let decoded = base64url_decode_to_vec(encoded.as_bytes()).unwrap();
-    assert_eq!(decoded, data);
-  }
-
-  #[test]
-  fn base64url_decode_accepts_padded_and_unpadded() {
-    for (expected, unpadded) in RFC4648_VECTORS {
-      assert_eq!(
-        &base64url_decode_to_vec(unpadded.as_bytes()).unwrap(),
-        expected
-      );
-      let mut padded = (*unpadded).to_string();
-      while padded.len() % 4 != 0 {
-        padded.push('=');
-      }
-      assert_eq!(
-        &base64url_decode_to_vec(padded.as_bytes()).unwrap(),
-        expected
-      );
-    }
-    assert_eq!(base64url_decode_to_vec(b"-_8").unwrap(), [0xfb, 0xff]);
-  }
-
-  #[test]
-  fn base64url_decode_rejects_invalid_input() {
-    // Standard alphabet is not accepted by the Url option.
-    assert!(base64url_decode_to_vec(b"+_8").is_err());
-    assert!(base64url_decode_to_vec(b"a/b0").is_err());
-    // Junk characters.
-    assert!(base64url_decode_to_vec(b"!!!!").is_err());
-    // len % 4 == 1 residue cannot encode a byte.
-    assert!(base64url_decode_to_vec(b"Zm9vY").is_err());
-    // Oversized and misplaced padding.
-    assert!(base64url_decode_to_vec(b"QQ===").is_err());
-    assert!(base64url_decode_to_vec(b"QQ=").is_err());
-    assert!(base64url_decode_to_vec(b"QQ==QQ==").is_err());
-  }
-
-  #[test]
-  fn base64url_decode_strips_ascii_whitespace() {
-    // Loose mode strips whitespace anywhere in the input.
-    assert_eq!(base64url_decode_to_vec(b"Zm \t9v\n").unwrap(), b"foo");
-  }
-
-  #[test]
-  fn base64url_decode_into_exact_fit_and_oversized_target() {
-    let mut exact = [0u8; 3];
-    let n = base64url_decode_into(b"Zm9v", &mut exact).unwrap();
-    assert_eq!(n, 3);
-    assert_eq!(&exact, b"foo");
-
-    let mut oversized = [0xaau8; 16];
-    let n = base64url_decode_into(b"Zm8", &mut oversized).unwrap();
-    assert_eq!(n, 2);
-    assert_eq!(&oversized[..2], b"fo");
-    assert_eq!(oversized[15], 0xaa);
-
-    let mut empty = [0u8; 0];
-    assert_eq!(base64url_decode_into(b"", &mut empty).unwrap(), 0);
-
-    let mut buf = [0u8; 4];
-    assert!(base64url_decode_into(b"++++", &mut buf).is_none());
-  }
-
-  #[test]
-  fn base64url_decode_into_slice_direct_and_truncating() {
-    // Direct path: target holds the worst-case decoded length.
-    let mut exact = [0u8; 3];
-    assert_eq!(base64url_decode_into_slice(b"Zm9v", &mut exact), 3);
-    assert_eq!(&exact, b"foo");
-
-    // Stack scratch path: max_len <= 8192, target smaller than the output.
-    let data: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
-    let encoded = base64url_encode(&data);
-    let mut small = [0u8; 100];
-    assert_eq!(
-      base64url_decode_into_slice(encoded.as_bytes(), &mut small),
-      100
-    );
-    assert_eq!(&small[..], &data[..100]);
-
-    // Vec scratch path: max_len > 8192.
-    let data: Vec<u8> = (0..16384u32).map(|i| (i % 249) as u8).collect();
-    let encoded = base64url_encode(&data);
-    let mut small = [0u8; 1000];
-    assert_eq!(
-      base64url_decode_into_slice(encoded.as_bytes(), &mut small),
-      1000
-    );
-    assert_eq!(&small[..], &data[..1000]);
-  }
-
-  #[test]
-  fn base64url_decode_into_slice_scratch_boundary() {
-    // 8192 decoded bytes encode to 10923 chars: max_len == STACK_BUF_SIZE,
-    // the last input handled on the stack. 8193 bytes (10924 chars) is the
-    // first to take the Vec path. Truncating targets force the scratch path.
-    for size in [8192usize, 8193] {
-      let data: Vec<u8> = (0..size).map(|i| (i % 247) as u8).collect();
-      let encoded = base64url_encode(&data);
-      let mut target = vec![0u8; size - 1];
-      assert_eq!(
-        base64url_decode_into_slice(encoded.as_bytes(), &mut target),
-        (size - 1) as i32
-      );
-      assert_eq!(&target[..], &data[..size - 1]);
-    }
-  }
-
-  #[test]
-  fn base64url_decode_into_slice_sentinel_on_all_paths() {
-    // Direct path.
-    assert_eq!(base64url_decode_into_slice(b"!!!!", &mut [0u8; 16]), -1);
-    // Stack scratch path (target smaller than max_len).
-    assert_eq!(base64url_decode_into_slice(b"!!!!!!!!", &mut [0u8; 2]), -1);
-    // Vec scratch path (max_len > 8192).
-    let mut big = vec![b'A'; 12000];
-    big.push(b'!');
-    assert_eq!(base64url_decode_into_slice(&big, &mut [0u8; 4]), -1);
-  }
-
-  #[test]
-  fn base64_std_decode_into_slice_direct_and_truncating() {
-    let std = Base64Options::Default;
-    // Direct path with padded input.
-    let mut exact = [0u8; 3];
-    assert_eq!(base64_decode_into_slice(b"Zm9v", &mut exact, std), 3);
-    assert_eq!(&exact, b"foo");
-
-    // Truncating write via the scratch path; whitespace forces Loose.
-    let mut small = [0u8; 2];
-    assert_eq!(base64_decode_into_slice(b"Zm9v YmFy", &mut small, std), 2);
-    assert_eq!(&small, b"fo");
-  }
-
-  #[test]
-  fn base64_std_decode_into_slice_sentinel_on_all_paths() {
-    let std = Base64Options::Default;
-    // Direct path.
-    assert_eq!(base64_decode_into_slice(b"!!!!", &mut [0u8; 16], std), -1);
-    // The url alphabet is invalid for the standard decode.
-    assert_eq!(base64_decode_into_slice(b"-_8", &mut [0u8; 16], std), -1);
-    // Stack scratch path (target smaller than max_len).
-    assert_eq!(
-      base64_decode_into_slice(b"!!!!!!!!", &mut [0u8; 2], std),
-      -1
-    );
-    // Vec scratch path (max_len > 8192).
-    let mut big = vec![b'A'; 12000];
-    big.push(b'!');
-    assert_eq!(base64_decode_into_slice(&big, &mut [0u8; 4], std), -1);
-  }
-
-  #[test]
-  fn base64url_strict_rejects_unpadded_final_chunk() {
-    // Pins why op_base64url_decode_into decodes Loose on its direct path:
-    // Strict errors on the unpadded final chunk that dominates real
-    // base64url input, while Loose accepts both padded and unpadded forms.
-    use v8::simdutf;
-    let mut buf = [0u8; 8];
-    // Safety: buf is larger than the maximal decoded length of the inputs.
-    let unpadded = unsafe {
-      simdutf::base64_to_binary(
-        b"Zm9vYg",
-        &mut buf,
-        simdutf::Base64Options::Url,
-        simdutf::LastChunkHandling::Strict,
-      )
-    };
-    assert!(!unpadded.is_ok());
-    // Safety: buf is larger than the maximal decoded length of the inputs.
-    let padded = unsafe {
-      simdutf::base64_to_binary(
-        b"Zm9vYg==",
-        &mut buf,
-        simdutf::Base64Options::Url,
-        simdutf::LastChunkHandling::Strict,
-      )
-    };
-    assert!(padded.is_ok());
-    assert_eq!(padded.count, 4);
   }
 
   #[test]
