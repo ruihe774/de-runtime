@@ -41,8 +41,10 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 - **Engine:** `deno_core` on V8 ([rusty_v8](https://github.com/denoland/rusty_v8)), with a startup snapshot.
 - **Web APIs:** URL, URLPattern, streams, fetch, WebSocket, Web Workers, WebCrypto, Blob/File,
   timers, EventTarget, MessageChannel, compression, BroadcastChannel, console, and more.
-- **`Deno.*`:** file system, I/O, OS, subprocesses (`Deno.Command`), signals, TCP/TLS, `Deno.serve`.
-- **Permissions:** secure by default, with `-A` and `--allow-*[=list]` flags.
+- **`Deno.*`:** file system, I/O, OS, subprocesses (`Deno.Command`), signals, TCP/TLS, `Deno.serve`, plus the fork's own
+  `Deno.x`; every difference from upstream's API is listed in [docs/deno-x.md](docs/deno-x.md).
+- **Permissions:** secure by default, with `-A` and `--allow-*[=list]` flags. An external permission broker can decide every
+  check instead: see [docs/permission-broker.md](docs/permission-broker.md).
 - **TLS:** the Mozilla root certificates plus the CA files of `--cert` (or `DENO_CERT`).
   `de-runtime --help` lists every flag and environment variable.
 - **Modules:** `file:`, `http(s):` and `data:` specifiers; TS, TSX and JSX (types are stripped, not
@@ -100,7 +102,8 @@ APIs:
 | `Deno.*` file system, I/O, OS, signals, TCP/TLS | ✅ |
 | `Deno.Command`, `Deno.serve`, `Deno.test` | ✅ |
 | `alert`, `confirm`, `prompt` | ✅ |
-| `Deno.x`: extensions not in Deno, keyed by symbols in `Deno.x.symbols` (`chmod`, `chmodSync`, `chown`, `chownSync` methods of `Deno.FsFile`, e.g. `await file[Deno.x.symbols.chmod](0o600)`) | ✅ |
+| `Deno.x`: extensions not in Deno: `serialize`/`deserialize` (V8 structured serialization) and `Deno.x.symbols` (`chmod`, `chmodSync`, `chown`, `chownSync` methods of `Deno.FsFile`, e.g. `await file[Deno.x.symbols.chmod](0o600)`; `Intl.v8BreakIterator`), see [docs/deno-x.md](docs/deno-x.md) | ✅ |
+| Permission broker (`DENO_PERMISSION_BROKER_PATH`), see [docs/permission-broker.md](docs/permission-broker.md) | ✅ |
 | Web Storage (`localStorage`, `sessionStorage`, `Storage`) | ❌ Just write to a file instead. |
 | Node APIs (`process`, `Buffer`) | ❌ Use Deno or Web APIs instead. |
 | KV, cron, Cache API, Deploy tunnel | ❌ No vendor lock-in. |
@@ -179,7 +182,7 @@ runtime/    worker assembly, bootstrap JS, permissions
 ext/        extensions: web, fetch, net, http, fs, io, os, process, crypto, ...
 libs/       deno_core, deno_ops, serde_v8, ...
 tests/      smoke tests, upstream unit tests, harness and test utilities
-docs/       design notes; docs/records/ holds records of past reviews and migrations
+docs/       design docs (permission-broker.md, deno-x.md); docs/records/ holds records of past reviews and migrations
 ```
 
 ## License

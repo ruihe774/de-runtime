@@ -9,10 +9,27 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 ### Added
 
 - `Deno.x.serialize(value)` (returns a `Uint8Array`) and `Deno.x.deserialize(buffer)`: V8's structured serialization
-  (`core.serialize`/`core.deserialize`).
-
+  (`core.serialize`/`core.deserialize`). `deserialize` accepts an `ArrayBuffer`, `SharedArrayBuffer`, typed array or
+  `DataView` and throws a `TypeError` for anything else.
 - `Deno.x.symbols.v8BreakIterator`: `Intl[Deno.x.symbols.v8BreakIterator]` is the non-standard `Intl.v8BreakIterator`, which is
   otherwise removed.
+- Docs: [docs/deno-x.md](docs/deno-x.md) (the fork's `Deno.x` APIs and every other difference from upstream's API) and
+  [docs/permission-broker.md](docs/permission-broker.md) (the permission broker protocol, including the `kill` object below).
+- Smoke tests: `v8_serialize`, `v8_break_iterator` and `perm_broker`.
+
+### Changed
+
+- The permission broker is told what a signal targets: the `run` request of `Deno.kill()` (and `Deno.Process.kill()`) to a pid
+  other than the runtime's own carries a `kill` object (`targetPid`, canonical `signal` name, and `child`, whether the target
+  is a live child of the requesting worker). Brokers written for upstream ignore it. A signal to the runtime's own pid and
+  `ChildProcess.kill()` are not sent.
+- `docs/old-deps.py` and `docs/check_extensions.py` moved to `tools/old-deps.py` and `tools/check-extensions.py`, and the
+  records of past reviews and migrations to `docs/records/`.
+
+### Removed
+
+- The autobahn WebSocket fuzzing files in `ext/websocket/autobahn/`, which nothing used any more, and the empty
+  `runtime/permissions/README.md`.
 
 ## 2.9.8+post.7 - 2026-12-05
 
