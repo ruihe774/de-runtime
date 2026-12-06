@@ -891,6 +891,7 @@ const finalDenoNs = ObjectDefineProperties(
     // so that they don't cause errors when used outside of
     // `deno test`/`deno bench` contexts.
     test: noopTest as unknown as DenoTest,
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- the assertion gives `Deno.bench` its public overloaded type
     bench: ((..._args: unknown[]): void => {}) as DenoBench,
   },
   getSafeOwnPropertyDescriptors(denoNs),

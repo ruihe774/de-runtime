@@ -1418,9 +1418,7 @@ function readableStreamForRid(
   onError?: (controller: ReadableByteStreamController, error: unknown) => void,
   onClose?: () => void,
 ): ReadableStream<Uint8Array> {
-  const stream = cfn
-    ? cfn(_brand as never)
-    : new ReadableStream(_brand as never);
+  const stream = cfn ? cfn(_brand) : new ReadableStream(_brand as never);
   const owner = {
     __proto__: null,
     active: autoClose,
@@ -1759,9 +1757,7 @@ function writableStreamForRid(
     onAbort?: (reason: unknown) => unknown;
   },
 ): WritableStream<Uint8Array> {
-  const stream = cfn
-    ? cfn(_brand as never)
-    : new WritableStream(_brand as never);
+  const stream = cfn ? cfn(_brand) : new WritableStream(_brand as never);
   const owner = {
     __proto__: null,
     active: autoClose,

@@ -86,36 +86,6 @@ interface IpAddr {
   port: number;
 }
 
-/** One answer of `op_dns_resolve` (`DnsRecordWithTtl` in ext/net/ops.rs); `data` is untagged, its shape depends on the record type. */
-interface DnsRecordWithTtl {
-  data:
-    | string
-    | string[]
-    | { critical: boolean; tag: string; value: string }
-    | { preference: number; exchange: string }
-    | {
-        order: number;
-        preference: number;
-        flags: string;
-        services: string;
-        regexp: string;
-        replacement: string;
-      }
-    | {
-        mname: string;
-        rname: string;
-        serial: number;
-        refresh: number;
-        retry: number;
-        expire: number;
-        minimum: number;
-      }
-    | { priority: number; weight: number; port: number; target: string };
-  /** Only set for ANY queries. */
-  recordType: string | null;
-  ttl: number;
-}
-
 /** Marks an address the ops returned as plain data with its transport. */
 function withTransport(addr: IpAddr, transport: string): Addr {
   const typed = addr as Addr;
@@ -174,10 +144,7 @@ async function resolveDns(
       },
       /* useEdns0 */ true,
     );
-    return ArrayPrototypeMap(
-      res as DnsRecordWithTtl[],
-      (recordWithTtl) => recordWithTtl.data,
-    );
+    return ArrayPrototypeMap(res, (recordWithTtl) => recordWithTtl.data);
   } finally {
     if (cancelRid !== undefined) {
       // The op consumes this on its normal path. Close it here as well in case

@@ -1169,7 +1169,7 @@ function structuredClone<T = any>(
   // Fast-path, avoiding round-trip serialization and deserialization
   if (options.transfer.length === 0) {
     try {
-      return core.structuredClone(value) as T;
+      return core.structuredClone(value);
     } catch (e) {
       if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, e as object)) {
         throw new DOMException((e as Error).message, "DataCloneError");

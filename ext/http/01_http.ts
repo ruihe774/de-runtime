@@ -194,7 +194,7 @@ function createRespondWith(
     respPromise: Response | PromiseLike<Response>,
   ) {
     try {
-      const resp = (await respPromise) as Response;
+      const resp = await respPromise;
       if (!ObjectPrototypeIsPrototypeOf(ResponsePrototype, resp)) {
         throw new TypeError(
           "First argument to 'respondWith' must be a Response or a promise resolving to a Response",

@@ -364,7 +364,7 @@ class FileReader extends EventTarget {
     }
     // If there are any tasks from the context object on the file reading task source in an affiliated task queue, then remove those tasks from that task queue.
     // Terminate the algorithm for the read method being processed.
-    const abortedState = this[aborted] as { aborted: boolean } | null;
+    const abortedState = this[aborted];
     if (abortedState !== null) {
       abortedState.aborted = true;
     }

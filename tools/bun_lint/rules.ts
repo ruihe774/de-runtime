@@ -24,6 +24,7 @@ const RENAMED: Record<string, string> = {
 
 export interface RulesOptions {
   bootstrap: boolean;
+  typeAware?: boolean;
   pluginPath: string;
 }
 

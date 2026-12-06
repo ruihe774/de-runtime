@@ -178,7 +178,7 @@ class NavigatorUAData {
         hints,
         prefix,
         "Argument 1",
-      ) as string[];
+      );
 
       // The low-entropy values are always included.
       const result: Record<string, unknown> = {

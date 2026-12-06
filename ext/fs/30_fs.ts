@@ -244,9 +244,7 @@ interface DirEntry {
 }
 
 function readDirSync(path: PathLike): IteratorObject<DirEntry> {
-  return ArrayPrototypeValues(
-    op_fs_read_dir_sync(pathFromURL(path)) as DirEntry[],
-  );
+  return ArrayPrototypeValues(op_fs_read_dir_sync(pathFromURL(path)));
 }
 
 function readDir(path: PathLike): AsyncIterable<DirEntry> {
