@@ -100,7 +100,7 @@ JSON Schemas of both messages are published by upstream at `cli/schemas/permissi
 
 ## Subprocesses
 
-`Deno.Command` (and `Deno.run`, `Deno.spawn*`) asks in two steps:
+`Deno.Command` (and `Deno.run`) asks in two steps:
 
 1. `run` with `value: null`: "is running everything allowed?". If the broker allows it, the spawn goes ahead and nothing
    more is asked: the program is never named, and nothing about the environment is checked, because a broker that allows

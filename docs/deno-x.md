@@ -51,6 +51,7 @@ Deno only exposes through `node:fs`. They are non-enumerable methods on `Deno.Fs
 that id unchanged. They need write permission, **checked against the opened file**: the permission system re-resolves the path
 of the file descriptor, so opening a file read-only and later calling `chmod` on it is still a `--allow-write` (or
 `--deny-write`) question, and the prompt names the call (`Deno.FsFile.prototype[Deno.x.symbols.chmod]()`).
+
 **`Intl[Deno.x.symbols.v8BreakIterator]`** is the non-standard `Intl.v8BreakIterator` (`new Intl[sym](locale, { type })`,
 `adoptText`, `next`, ...). Upstream removes `Intl.v8BreakIterator` at startup, and so does de-runtime, but captures the
 constructor first and defines it under this symbol key (non-enumerable, writable, configurable) for code that needs it.

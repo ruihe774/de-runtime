@@ -81,8 +81,9 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   runs smoke and harness that way (`DENO_COVERAGE_DIR` set, children inherit it; `inspector_wait` fails by design, as a collecting
   process does not wait for a debugger) and uploads flag `js`. `tests/smoke/run.sh` checks both modes (`DE_RUNTIME_NO_SNAPSHOT=1` for the
   no-snapshot binary). It is a debug-build, line-coverage tool: a line is uncovered when all its code is in ranges V8 counted zero times (the c8 rule), no branch data.
-- `tools/` — JS/TS dev scripts: `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
-  `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
+- `tools/` — dev scripts: the Python 3 ones are `old-deps.py` and `check-extensions.py`, all the others are JS/TS and run with Bun.
+  `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
+  `.prettierignore`; `cargo fmt` owns Rust):
   `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
   `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
   `tools/check_primordials.js` is the type-aware half of `prefer-primordials` (TypeScript 7 API: globals, built-in prototype
@@ -90,7 +91,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). `tools/lint.js` runs the full pass.
   Format, lint, typecheck, import cycles and the primordials selftest are all CI steps (the triage job).
 - `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
-  (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `docs/old-deps.py` report) and the
+  (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `tools/old-deps.py` report) and the
   `release` job.
 - `--inspect*` start `libs/inspector_server` (`create_inspector_server` in `cli/worker.rs`); `MainWorker` registers with it.
   Web Workers reach the debugger through `WorkerConfig::main_inspector_session_tx`. Upstream's SIGUSR1 activation is left out.
