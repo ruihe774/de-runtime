@@ -220,6 +220,8 @@ for (const [algorithm, mac] of Object.entries({
     hex(CryptoHasher.hash("sha256", enc.encode("Hello!World!"))),
     "copy keeps state",
   );
+  eq(snapshot.copy().algorithm, "sha256", "copy algorithm");
+  eq(snapshot.copy().byteLength, 32, "copy byteLength");
   const again = snapshot.copy();
   snapshot.update(enc.encode("x"));
   eq(
@@ -253,8 +255,9 @@ for (const [algorithm, mac] of Object.entries({
   throws("copy consumed too", () => copy.digest());
 }
 
-// Inputs: every one is a Uint8Array (over an ArrayBuffer or a SharedArrayBuffer, at any offset), so that
-// `update` can be a fast call with one contract whether the call site is cold or hot.
+// Inputs: any BufferSource (ArrayBuffer, SharedArrayBuffer, typed array of any kind, DataView, at any
+// offset). The JS class turns it into a Uint8Array over the same bytes, so the native `update` can be a
+// fast call and gives the same answers whether the call site is cold or hot.
 {
   const expected = vectors.sha256.abc;
   const padded = new Uint8Array(10);
@@ -263,27 +266,58 @@ for (const [algorithm, mac] of Object.entries({
   new Uint8Array(shared).set(enc.encode("abc"), 3);
   const sharedKey = new Uint8Array(new SharedArrayBuffer(3));
   sharedKey.set(enc.encode("abc"));
-  for (const view of [
+  // 12 bytes "abc" + 9 zeros viewed as Uint32Array/DataView at an offset
+  const wide = new Uint8Array(16);
+  wide.set(enc.encode("abc"), 4);
+  const kinds = [
     new Uint8Array(padded.buffer, 3, 3),
     new Uint8Array(shared, 3, 3),
     enc.encode("abc"),
     new Uint8Array(sharedKey.buffer),
-  ]) {
+    sharedKey.buffer,
+    enc.encode("abc").buffer,
+    new DataView(padded.buffer, 3, 3),
+    new DataView(shared, 3, 3),
+    new Int8Array(padded.buffer, 3, 3),
+    new Uint8ClampedArray(padded.buffer, 3, 3),
+  ];
+  for (const view of kinds) {
+    const name = view.constructor.name;
     eq(
       hex(new CryptoHasher("sha256").update(view).digest()),
       expected,
-      "update input",
+      `update ${name}`,
     );
-    eq(hex(CryptoHasher.hash("sha256", view)), expected, "static input");
+    eq(hex(CryptoHasher.hash("sha256", view)), expected, `static ${name}`);
     eq(
       hex(new CryptoHasher("sha256", view).update(enc.encode("x")).digest()),
       hex(referenceHmac("sha256", enc.encode("abc"), enc.encode("x"))),
-      "hmac key",
+      `hmac key ${name}`,
     );
   }
+  // Multi-byte elements count their bytes, not their length.
+  const u32 = new Uint32Array(wide.buffer, 4, 3);
+  eq(
+    hex(new CryptoHasher("sha256").update(u32).digest()),
+    hex(CryptoHasher.hash("sha256", new Uint8Array(wide.buffer, 4, 12))),
+    "Uint32Array counts bytes",
+  );
+  eq(
+    hex(CryptoHasher.hash("sha256", new Float64Array(2))),
+    hex(CryptoHasher.hash("sha256", new Uint8Array(16))),
+    "Float64Array counts bytes",
+  );
+  eq(
+    hex(CryptoHasher.hash("sha256", new BigUint64Array(1))),
+    hex(CryptoHasher.hash("sha256", new Uint8Array(8))),
+    "BigUint64Array counts bytes",
+  );
   for (const empty of [
     new Uint8Array(0),
     new Uint8Array(new SharedArrayBuffer(0)),
+    new ArrayBuffer(0),
+    new DataView(new ArrayBuffer(0)),
+    new Float32Array(0),
   ]) {
     eq(
       hex(new CryptoHasher("sha256").update(empty).digest()),
@@ -297,26 +331,40 @@ for (const [algorithm, mac] of Object.entries({
     );
   }
   // The same answers once the call site is hot (V8 switches to the fast call).
-  for (const [label, make, ok] of [
-    ["Uint8Array", () => enc.encode("a"), true],
-    ["shared Uint8Array", () => new Uint8Array(new SharedArrayBuffer(1)), true],
-    ["ArrayBuffer", () => new ArrayBuffer(1), false],
-    ["SharedArrayBuffer", () => new SharedArrayBuffer(1), false],
-    ["DataView", () => new DataView(new ArrayBuffer(1)), false],
-    ["Uint32Array", () => new Uint32Array(1), false],
+  const zeros = hex(CryptoHasher.hash("sha256", new Uint8Array(1)));
+  for (const [label, make] of [
+    ["Uint8Array", () => new Uint8Array(1)],
+    ["shared Uint8Array", () => new Uint8Array(new SharedArrayBuffer(1))],
+    ["ArrayBuffer", () => new ArrayBuffer(1)],
+    ["SharedArrayBuffer", () => new SharedArrayBuffer(1)],
+    ["DataView", () => new DataView(new ArrayBuffer(1))],
+    ["Int8Array", () => new Int8Array(1)],
+    ["Uint8ClampedArray", () => new Uint8ClampedArray(1)],
   ]) {
+    const h = new CryptoHasher("sha256");
+    for (let i = 0; i < 50000; i++) h.update(make());
+    const once = new CryptoHasher("sha256").update(make()).digest();
+    eq(hex(once), zeros, `hot update(${label}) one byte`);
+    const ref = new CryptoHasher("sha256");
+    const one = new Uint8Array(1);
+    for (let i = 0; i < 50000; i++) ref.update(one);
+    eq(hex(h.digest()), hex(ref.digest()), `hot update(${label})`);
+  }
+  // Hot, a wrong type still throws (the class checks before the fast call).
+  {
     const h = new CryptoHasher("sha256");
     let threw = 0;
     for (let i = 0; i < 50000; i++) {
       try {
-        h.update(make());
+        h.update(i % 2 ? 5 : [1]);
       } catch {
         threw++;
       }
     }
-    eq(threw, ok ? 0 : 50000, `hot update(${label}) throws`);
+    eq(threw, 50000, "hot update(non-buffer) throws");
   }
-  // Nothing but a Uint8Array is an input, for update, static hash and the HMAC key alike.
+  // Anything that is not a BufferSource is a TypeError, even what `new Uint8Array(x)` would take
+  // (a number: that many zeros; an array or a string: copied or empty).
   for (const bad of [
     "abc",
     5,
@@ -324,12 +372,7 @@ for (const [algorithm, mac] of Object.entries({
     undefined,
     {},
     [1, 2, 3],
-    new ArrayBuffer(3),
-    new SharedArrayBuffer(3),
-    new DataView(new ArrayBuffer(3)),
-    new Uint8ClampedArray(3),
-    new Uint32Array(3),
-    new Float64Array(3),
+    { length: 3, buffer: new ArrayBuffer(3) },
   ]) {
     const name = bad?.constructor?.name ?? String(bad);
     throws(`update(${name})`, () => new CryptoHasher("sha256").update(bad));
@@ -341,7 +384,7 @@ for (const [algorithm, mac] of Object.entries({
   }
 }
 
-// digest(hashInto): written at the view's offset, same object back, a Uint8Array only.
+// digest(hashInto): any BufferSource, written at the view's offset, the same object back.
 {
   const expected = vectors.sha256.abc;
   const backing = new Uint8Array(40).fill(0xee);
@@ -362,22 +405,40 @@ for (const [algorithm, mac] of Object.entries({
     "static hashInto, shared",
   );
   eq(hex(shared), expected, "static hashInto content");
-  // Nothing but a Uint8Array does, and a rejected hashInto leaves the state alone.
-  h.update(enc.encode("abc"));
-  for (const bad of [
-    new DataView(new ArrayBuffer(32)),
-    new Uint8ClampedArray(32),
-    new Int8Array(32),
-    new Uint32Array(8),
-    new BigUint64Array(4),
-    new Float32Array(8),
-    new Float64Array(4),
-    new ArrayBuffer(32),
-    new SharedArrayBuffer(32),
-    null,
-    "x",
-    {},
+  // Other BufferSources do too, and the object given is the object returned.
+  for (const make of [
+    () => new DataView(new ArrayBuffer(32)),
+    () => new Uint8ClampedArray(32),
+    () => new Int8Array(32),
+    () => new Uint32Array(8),
+    () => new BigUint64Array(4),
+    () => new Float32Array(8),
+    () => new Float64Array(4),
+    () => new ArrayBuffer(32),
+    () => new SharedArrayBuffer(32),
   ]) {
+    const target = make();
+    const name = target.constructor.name;
+    assert(
+      new CryptoHasher("sha256").update(enc.encode("abc")).digest(target) ===
+        target,
+      `digest(${name}) returns it`,
+    );
+    const viaStatic = make();
+    assert(
+      CryptoHasher.hash("sha256", enc.encode("abc"), viaStatic) === viaStatic,
+      `hash(${name}) returns it`,
+    );
+    for (const got of [target, viaStatic]) {
+      const bytes = ArrayBuffer.isView(got)
+        ? new Uint8Array(got.buffer, got.byteOffset, got.byteLength)
+        : new Uint8Array(got);
+      eq(hex(bytes), expected, `hashInto ${name} content`);
+    }
+  }
+  // Anything else is a TypeError, and a rejected hashInto leaves the state alone.
+  h.update(enc.encode("abc"));
+  for (const bad of [null, "x", {}, 32, [0, 0, 0]]) {
     throws(`hashInto ${bad?.constructor?.name}`, () => h.digest(bad));
     throws(`static hashInto ${bad?.constructor?.name}`, () =>
       CryptoHasher.hash("sha256", enc.encode("abc"), bad),
@@ -405,7 +466,7 @@ for (const [algorithm, mac] of Object.entries({
   throws("static small hashInto", () =>
     CryptoHasher.hash("sha256", enc.encode("abc"), small),
   );
-  throws("hashInto not a view", () => h.digest(new ArrayBuffer(32)));
+  throws("small ArrayBuffer hashInto", () => h.digest(new ArrayBuffer(31)));
   throws("hashInto null", () => h.digest(null));
   // A larger buffer only gets byteLength bytes.
   const big = new Uint8Array(64).fill(1);
@@ -431,6 +492,13 @@ throws("call without new", () => CryptoHasher("sha256"));
 throws("brand check", () =>
   CryptoHasher.prototype.update.call({}, new Uint8Array(0)),
 );
+for (const name of ["algorithm", "byteLength"]) {
+  throws(`brand check ${name}`, () =>
+    Reflect.get(CryptoHasher.prototype, name, {}),
+  );
+}
+throws("brand check copy", () => CryptoHasher.prototype.copy.call({}));
+throws("brand check digest", () => CryptoHasher.prototype.digest.call({}));
 
 // Large input in many updates equals one shot.
 {
@@ -443,5 +511,15 @@ throws("brand check", () =>
     hex(CryptoHasher.hash("sha512", big)),
     "chunked equals one shot",
   );
+}
+// Abandoned hashers (plain and HMAC, consumed or not) are freed by the garbage collector.
+{
+  const key = enc.encode("k");
+  for (let i = 0; i < 20000; i++) {
+    const h = new CryptoHasher("sha256", key).update(key);
+    if (i % 2) h.digest();
+    new CryptoHasher("sha512").update(key).copy();
+  }
+  globalThis.gc?.();
 }
 console.log("ok");

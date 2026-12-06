@@ -294,8 +294,9 @@ fn consumed() -> JsErrorBox {
 }
 
 /// The bytes of a `Uint8Array` (over an `ArrayBuffer` or a
-/// `SharedArrayBuffer`, at any offset). Every input of `CryptoHasher` is one,
-/// as for the fast `update`.
+/// `SharedArrayBuffer`, at any offset). The JS class (`00_crypto.ts`) turns
+/// every BufferSource into one before it calls the native hasher, so this is
+/// a check of that contract, not a user-facing type rule.
 ///
 /// # Safety
 ///
@@ -411,20 +412,14 @@ impl CryptoHasher {
   }
 
   #[getter]
-  #[string]
-  fn algorithm(&self) -> &'static str {
-    self.algorithm.name
-  }
-
-  #[getter]
   fn byte_length(&self) -> u32 {
     self.byte_length as u32
   }
 
   /// A fast call taking a `#[buffer]`, which does not check the element type
   /// (it accepts other typed arrays, and in the fast call even a `DataView`,
-  /// depending on how hot the call site is). The only caller is the wrapper in
-  /// `00_crypto.ts`, which checks for a `Uint8Array` first and returns `this`.
+  /// depending on how hot the call site is). The only caller is the JS class
+  /// in `00_crypto.ts`, which always passes a `Uint8Array` and returns `this`.
   #[fast]
   fn update(&self, #[buffer] input: &[u8]) -> Result<(), JsErrorBox> {
     match &*self.state.borrow() {

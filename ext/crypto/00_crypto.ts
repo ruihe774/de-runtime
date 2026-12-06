@@ -16,13 +16,15 @@
 import { core, primordials } from "ext:core/mod.js";
 import {
   Crypto,
-  CryptoHasher,
+  CryptoHasher as NativeCryptoHasher,
   CryptoKey,
   op_crypto_is_seeded,
   op_crypto_random_uuid_batch,
   SubtleCrypto,
 } from "ext:core/ops";
+const { isAnyArrayBuffer } = core;
 const {
+  ArrayBufferIsView,
   FunctionPrototypeCall,
   ObjectAssign,
   ObjectFreeze,
@@ -32,11 +34,14 @@ const {
   StringPrototypeSlice,
   Symbol,
   SymbolFor,
-  TypedArrayPrototypeGetSymbolToStringTag,
   TypeError,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
+import {
+  type BufferSource,
+  bufferSourceAsUint8Array,
+} from "ext:deno_web/00_infra.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 // Brands WebCrypto CryptoKeys; handed to Rust by `Crypto.registerSymbols`.
 const kKeyObject = Symbol("kKeyObject");
@@ -315,9 +320,96 @@ function getCryptoSingleton() {
   return cryptoSingleton;
 }
 
-// `Deno.x.crypto.CryptoHasher` (`ext/crypto/hasher.rs`). The supported
-// algorithms are the table `ALGORITHMS` there; the smoke test
-// `tests/smoke/crypto_hasher.js` checks that the two agree.
+// `Deno.x.crypto.CryptoHasher`: a JS class over the native streaming hasher
+// of `ext/crypto/hasher.rs` (a cppgc object that owns the aws-lc context and
+// frees it when it is collected, or at once for a consumed HMAC). The class
+// turns every input (any BufferSource) into a `Uint8Array` over the same
+// bytes, so the native side only ever sees a real `Uint8Array` and its
+// `update` can be a fast call, whose `#[buffer]` argument does not check
+// the element type. The supported algorithms are the table `ALGORITHMS` in
+// `hasher.rs`; the smoke test `tests/smoke/crypto_hasher.js` checks that the
+// two agree.
+
+// A BufferSource as a `Uint8Array` over the same bytes (no copy). Anything
+// else is a TypeError: `new Uint8Array(x)` would take a number or an array.
+function hasherBytes(value: unknown, what: string): Uint8Array {
+  if (!ArrayBufferIsView(value) && !isAnyArrayBuffer(value)) {
+    throw new TypeError(`${what} must be an ArrayBuffer or an ArrayBufferView`);
+  }
+  return bufferSourceAsUint8Array(value as ArrayBufferView | ArrayBuffer);
+}
+
+// Hands the native hasher of `copy()` to the constructor.
+let adopting: unknown;
+
+interface NativeHasher {
+  readonly byteLength: number;
+  update(input: Uint8Array): void;
+  copy(): NativeHasher;
+  digest(hashInto: Uint8Array | undefined): Uint8Array;
+}
+
+class CryptoHasher {
+  #native: NativeHasher;
+  #algorithm: string;
+  #byteLength: number;
+
+  constructor(algorithm: string, hmacKey?: BufferSource) {
+    if (adopting !== undefined) {
+      this.#native = adopting as NativeHasher;
+      adopting = undefined;
+    } else {
+      this.#native = new NativeCryptoHasher(
+        algorithm,
+        hmacKey === undefined ? undefined : hasherBytes(hmacKey, "hmacKey"),
+      );
+    }
+    this.#algorithm = algorithm;
+    // eslint-disable-next-line deno-internal/prefer-primordials -- the cppgc hasher's own getter, not ArrayBuffer's
+    this.#byteLength = this.#native.byteLength;
+  }
+
+  get algorithm(): string {
+    return this.#algorithm;
+  }
+
+  get byteLength(): number {
+    return this.#byteLength;
+  }
+
+  update(input: BufferSource): this {
+    this.#native.update(hasherBytes(input, "input"));
+    return this;
+  }
+
+  copy(): CryptoHasher {
+    adopting = this.#native.copy();
+    return new CryptoHasher(this.#algorithm);
+  }
+
+  digest<T extends BufferSource>(hashInto?: T): Uint8Array | T {
+    if (hashInto === undefined) return this.#native.digest(undefined);
+    this.#native.digest(hasherBytes(hashInto, "hashInto"));
+    return hashInto;
+  }
+
+  static hash<T extends BufferSource>(
+    algorithm: string,
+    input: BufferSource,
+    hashInto?: T,
+  ): Uint8Array | T {
+    const bytes = hasherBytes(input, "input");
+    if (hashInto === undefined) {
+      return NativeCryptoHasher.hash(algorithm, bytes, undefined);
+    }
+    NativeCryptoHasher.hash(
+      algorithm,
+      bytes,
+      hasherBytes(hashInto, "hashInto"),
+    );
+    return hashInto;
+  }
+}
 ObjectDefineProperty(CryptoHasher, "algorithms", {
   __proto__: null,
   value: ObjectFreeze([
@@ -340,28 +432,6 @@ ObjectDefineProperty(CryptoHasher, "algorithms", {
   writable: false,
   enumerable: false,
   configurable: false,
-});
-
-// `update` is a fast-call native method that returns nothing and does not
-// check its argument's type (op2's `#[buffer]` accepts other typed arrays, and
-// in the fast call a `DataView`, depending on how hot the call site is). This
-// wrapper is the only way to reach it: it requires a `Uint8Array`, the same
-// contract on every path, and restores chaining.
-const nativeUpdate = CryptoHasher.prototype.update;
-ObjectDefineProperty(CryptoHasher.prototype, "update", {
-  __proto__: null,
-  value: {
-    update(input: Uint8Array) {
-      if (TypedArrayPrototypeGetSymbolToStringTag(input) !== "Uint8Array") {
-        throw new TypeError("input must be a Uint8Array");
-      }
-      FunctionPrototypeCall(nativeUpdate, this, input);
-      return this;
-    },
-  }.update,
-  writable: true,
-  enumerable: false,
-  configurable: true,
 });
 
 // Bridge functions for Node.js KeyObject interop -- thin trampolines onto

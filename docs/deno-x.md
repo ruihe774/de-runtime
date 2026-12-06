@@ -43,18 +43,18 @@ class CryptoHasher {
   /** Length of the digest in bytes. */
   readonly byteLength: number;
 
-  constructor(algorithm: SupportedCryptoAlgorithms, hmacKey?: Uint8Array<ArrayBufferLike>);
+  constructor(algorithm: SupportedCryptoAlgorithms, hmacKey?: BufferSource | SharedArrayBuffer);
 
-  update(input: Uint8Array<ArrayBufferLike>): this;
+  update(input: BufferSource | SharedArrayBuffer): this;
   copy(): CryptoHasher;
 
   digest(): Uint8Array<ArrayBuffer>;
-  digest<T extends Uint8Array<ArrayBufferLike>>(hashInto: T): T;
+  digest<T extends BufferSource | SharedArrayBuffer>(hashInto: T): T;
 
-  static hash(algorithm: SupportedCryptoAlgorithms, input: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBuffer>;
-  static hash<T extends Uint8Array<ArrayBufferLike>>(
+  static hash(algorithm: SupportedCryptoAlgorithms, input: BufferSource | SharedArrayBuffer): Uint8Array<ArrayBuffer>;
+  static hash<T extends BufferSource | SharedArrayBuffer>(
     algorithm: SupportedCryptoAlgorithms,
-    input: Uint8Array<ArrayBufferLike>,
+    input: BufferSource | SharedArrayBuffer,
     hashInto: T,
   ): T;
 
@@ -72,9 +72,12 @@ const mac = new CryptoHasher("sha256", key).update(data).digest();
 ```
 
 - **Names** are exact and lowercase (`CryptoHasher.algorithms`, a frozen array); anything else (`"SHA-256"`, `"SHA256"`) is a
-  `TypeError`. Every input (`update`, `hmacKey`, the input of `static hash`) and `hashInto` is a `Uint8Array` (over an `ArrayBuffer` or a `SharedArrayBuffer`, at any offset) and nothing else: `update` is a V8 fast call, which has one argument contract whether the call site is cold or hot, and the other methods match it. Wrap a buffer or another view with `new Uint8Array(...)`; strings, `ArrayBuffer`s, `DataView`s and other typed arrays are a `TypeError`. `hmacKey` may be empty (a valid HMAC key); `undefined` means "no HMAC".
+  `TypeError`. Every input (`update`, `hmacKey`, the input of `static hash`) and `hashInto` is a `BufferSource`: an `ArrayBuffer`, a
+  `SharedArrayBuffer`, a typed array of any element type or a `DataView`, at any offset. Its bytes are used as they are (no copy; a
+  `Uint32Array` counts 4 bytes per element). Anything else (a string, a number, a plain array) is a `TypeError`. `hmacKey` may be
+  empty (a valid HMAC key); `undefined` means "no HMAC".
 - **`digest()`** returns a fresh `Uint8Array` over its own `ArrayBuffer`. `digest(hashInto)` writes the first `byteLength`
-  bytes at the start of `hashInto` and returns `hashInto` itself. A `hashInto` shorter than `byteLength` is a
+  bytes at the start of `hashInto` (of its viewed range) and returns `hashInto` itself. A `hashInto` shorter than `byteLength` is a
   `TypeError`, thrown before anything is finalized.
   `hashInto === undefined` means "allocate". `static hash` is the same without a hasher object.
 - **A plain hasher is reusable**: `digest()` resets it to its initial state (it does not continue: after
