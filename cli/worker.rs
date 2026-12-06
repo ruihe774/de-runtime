@@ -560,12 +560,6 @@ async fn run_worker(
     startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
     create_params: create_params(config.heap_memory_limit),
     create_web_worker_cb: create_web_worker_callback(config.clone()),
-    // The conformance tests' per-test permissions (see `test_ops.rs`).
-    extensions: if config.enable_testing_features {
-      vec![crate::test_ops::de_test_harness::init()]
-    } else {
-      vec![]
-    },
     enable_raw_imports: config.enable_raw_imports,
     enable_stack_trace_arg_in_ops: config.trace_permissions,
     maybe_coverage_dir: config.coverage_dir.clone(),

@@ -7,7 +7,6 @@ mod loader;
 mod logger;
 mod remote;
 mod test_driver;
-mod test_ops;
 mod version;
 mod wording;
 mod worker;

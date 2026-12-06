@@ -387,6 +387,7 @@ export declare function op_os_uptime(...args: any[]): any;
 export declare function op_panic(...args: any[]): any;
 export declare function op_pending(...args: any[]): any;
 export declare function op_pipe(...args: any[]): any;
+export declare function op_pledge_test_permissions(...args: any[]): any;
 export declare function op_ppid(...args: any[]): any;
 export declare function op_preview_entries(...args: any[]): any;
 export declare function op_print(...args: any[]): any;
@@ -442,6 +443,7 @@ export declare function op_readable_stream_resource_write_sync(...args: any[]): 
 export declare function op_ref_op(...args: any[]): any;
 export declare function op_request_permission(...args: any[]): any;
 export declare function op_resources(...args: any[]): any;
+export declare function op_restore_test_permissions(...args: any[]): any;
 export declare function op_revoke_permission(...args: any[]): any;
 export declare function op_run(...args: any[]): any;
 export declare function op_run_microtasks(...args: any[]): any;

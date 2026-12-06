@@ -9,15 +9,18 @@
 // result goes to the Rust reporter through `op_test_report`.
 //
 // Supported: ignore/only, steps, the module-level hooks (`Deno.test.beforeAll`,
-// ...), the exit sanitizer, `--filter`. Per-test `permissions` need the pledge ops
-// of cli/test_ops.rs (not registered yet: the option is then ignored, with a
-// warning).
+// ...), the exit sanitizer, the per-test `permissions` option, `--filter`.
 //
 // NOT enforced: `sanitizeOps` and `sanitizeResources`: they are accepted and
 // ignored.
 
 import { core, internals, primordials } from "ext:core/mod.js";
-import { op_main_module, op_test_report } from "ext:core/ops";
+import {
+  op_main_module,
+  op_pledge_test_permissions,
+  op_restore_test_permissions,
+  op_test_report,
+} from "ext:core/ops";
 import { inspect } from "ext:deno_web/01_console.js";
 import { setTimeout } from "ext:deno_web/02_timers.js";
 import { performance } from "ext:deno_web/15_performance.js";
@@ -131,15 +134,6 @@ function parseArgs(args: unknown[], extra?: Partial<TestDef>): TestDef {
 
 // ---- permissions -----------------------------------------------------------
 
-// The pledge ops are registered by the embedder (cli/test_ops.rs), not in the
-// snapshot, so they are not importable: they are looked up when needed.
-interface PledgeOps {
-  op_pledge_test_permissions?: (permissions: unknown) => number;
-  op_restore_test_permissions?: (token: number) => void;
-}
-
-let warnedNoPledge = false;
-
 function pathFromUrl(p: unknown): unknown {
   if (ObjectPrototypeIsPrototypeOf(URLPrototype, p as object)) {
     const path = decodeURIComponent((p as InstanceType<typeof URL>).pathname);
@@ -181,21 +175,11 @@ async function withPermissions<T>(
   fn: () => Promise<T>,
 ): Promise<T> {
   if (!permissions) return await fn();
-  const ops = core.ops as unknown as PledgeOps;
-  const pledge = ops.op_pledge_test_permissions;
-  const restore = ops.op_restore_test_permissions;
-  if (!pledge || !restore) {
-    if (!warnedNoPledge) {
-      warnedNoPledge = true;
-      report({ type: "warning", message: "permissions option not enforced" });
-    }
-    return await fn();
-  }
-  const token = pledge(serializePermissions(permissions));
+  const token = op_pledge_test_permissions(serializePermissions(permissions));
   try {
     return await fn();
   } finally {
-    restore(token);
+    op_restore_test_permissions(token);
   }
 }
 

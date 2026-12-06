@@ -159,6 +159,9 @@ check "test: --filter"           0 "running 1 test from" -- test --filter=b test
 check "test: --filter matching nothing" 0 "running 0 tests from" -- test --filter=zzz test_cmd/pass_test.ts
 check "test: no permissions, no prompt" 1 "Requires read access" -- test test_cmd/perm_test.ts
 check "test: --allow-read"       0 "ok | 1 passed" -- test --allow-read test_cmd/perm_test.ts
+check "test: the permissions option narrows, and is restored" 0 "ok | 4 passed" -- test --allow-read test_cmd/permissions_option_test.ts
+check "test: the permissions option cannot ask for more" 1 "FAILED | 0 passed | 1 failed" -- test --allow-read test_cmd/permissions_escalate_test.ts
+check "test: test code cannot reach the permission ops" 0 "ok | 1 passed" -- test test_cmd/hidden_ops_test.ts
 check "test: hooks; only fails the run" 1 "afterAll beforeAll,beforeEach,afterEach" -- test test_cmd/hooks_test.ts
 check "test: only fails the run" 1 'Test failed because the "only" option was used' -- test test_cmd/hooks_test.ts
 check "test: Deno.exit() ends the file, not the run" 1 "Deno.exit(7) was called" -- test test_cmd/exit_test.ts
