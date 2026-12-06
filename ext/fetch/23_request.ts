@@ -25,7 +25,8 @@ import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { HTTP_TOKEN_CODE_POINT_RE } from "ext:deno_web/00_infra.js";
 import { URL } from "ext:deno_web/00_url.js";
 import { extractBody, mixinBody } from "ext:deno_fetch/22_body.js";
-import type { InnerBody } from "ext:deno_fetch/22_body.js";
+import type { BodyInit, InnerBody } from "ext:deno_fetch/22_body.js";
+import type { HeadersInit } from "ext:deno_fetch/20_headers.js";
 import { getLocationHref } from "ext:deno_web/12_location.js";
 import { extractMimeType } from "ext:deno_web/01_mimesniff.js";
 import { blobFromObjectUrl } from "ext:deno_web/09_file.js";
@@ -39,6 +40,7 @@ import {
   headersFromHeaderListLazyTarget,
 } from "ext:deno_fetch/20_headers.js";
 import { HttpClientPrototype } from "ext:deno_fetch/22_http_client.js";
+import type { HttpClient } from "ext:deno_fetch/22_http_client.js";
 import {
   type AbortSignal,
   createDependentAbortSignal,
@@ -82,11 +84,40 @@ function processUrlList(
  * getters substitute the spec defaults when a field is missing.
  */
 
-/** The converted `RequestInit` dictionary. */
+/** The options `new Request(input, init)` and `fetch(input, init)` take. */
 interface RequestInit {
+  /** The HTTP method (case-insensitive for the standard ones). */
+  method?: string;
+  headers?: HeadersInit;
+  body?: BodyInit | null;
+  referrer?: string;
+  referrerPolicy?: string;
+  mode?: "cors" | "navigate" | "no-cors" | "same-origin";
+  credentials?: "include" | "omit" | "same-origin";
+  cache?:
+    | "default"
+    | "force-cache"
+    | "no-cache"
+    | "no-store"
+    | "only-if-cached"
+    | "reload";
+  redirect?: "error" | "follow" | "manual";
+  integrity?: string;
+  keepalive?: boolean;
+  priority?: "auto" | "high" | "low";
+  signal?: AbortSignal | null;
+  /** A custom `Deno.HttpClient` to send the request with. */
+  client?: HttpClient | null;
+}
+
+/** What `fetch` and `new Request` take as their first argument. */
+type RequestInfo = Request | URL | string;
+
+/** The converted `RequestInit` dictionary. */
+interface ConvertedRequestInit {
   method?: string;
   headers?: [string, string][] | Record<string, string>;
-  body?: BodyInit | null;
+  body?: ConvertedBodyInit | null;
   referrer?: string;
   referrerPolicy?: string;
   mode?: InnerRequest["mode"];
@@ -101,7 +132,7 @@ interface RequestInit {
 }
 
 /** A converted `BodyInit`: a string or an object that `extractBody` probes. */
-type BodyInit = string | object;
+type ConvertedBodyInit = string | object;
 
 type HeadersGuard =
   "immutable" | "request" | "request-no-cors" | "response" | "none";
@@ -390,8 +421,11 @@ class Request {
   }
 
   /** https://fetch.spec.whatwg.org/#dom-request */
-  constructor(rawInput: unknown, rawInit: unknown = undefined) {
-    if (rawInput === _brand) {
+  constructor(
+    rawInput: RequestInfo,
+    rawInit: RequestInit | undefined = undefined,
+  ) {
+    if ((rawInput as unknown) === _brand) {
       this[_brand] = _brand;
       return;
     }
@@ -403,7 +437,7 @@ class Request {
       prefix,
       "Argument 1",
     );
-    const init: RequestInit = webidl.converters["RequestInit"](
+    const init: ConvertedRequestInit = webidl.converters["RequestInit"](
       rawInit,
       prefix,
       "Argument 2",
@@ -699,7 +733,7 @@ class Request {
       prefix,
     );
 
-    const request = new Request(_brand);
+    const request = new Request(_brand as never);
     request[_request] = clonedReq;
     request[_signalCache] = clonedSignal;
     headerListFromHeaders(this[_headers]);
@@ -852,7 +886,7 @@ function cacheRequestHeaders(request: Request | null | undefined): void {
 }
 
 function fromInnerRequest(inner: InnerRequest, guard: HeadersGuard): Request {
-  const request = new Request(_brand);
+  const request = new Request(_brand as never);
   request[_request] = inner;
   request[_headersGuard] = guard;
   return request;
@@ -877,7 +911,7 @@ function getCachedAbortSignal(request: Request) {
 // For testing
 internals.getCachedAbortSignal = getCachedAbortSignal;
 
-export type { InnerRequest, RequestInit };
+export type { ConvertedRequestInit, InnerRequest, RequestInfo, RequestInit };
 export {
   abortRequest,
   cacheRequestHeaders,

@@ -65,6 +65,9 @@ import {
 } from "ext:deno_web/02_event.js";
 import {
   deserializeJsMessageData,
+  type JsMessageData,
+  type RecvMessageData,
+  type StructuredSerializeOptions,
   MessagePortPrototype,
   serializeJsMessageData,
   serializeMessageData,
@@ -80,6 +83,7 @@ function createWorker(
   workerType: string,
   closeOnIdle: boolean,
 ) {
+  // The op returns the new worker's id (`WorkerId`, a u32).
   return op_create_worker({
     hasSourceCode,
     name,
@@ -88,7 +92,7 @@ function createWorker(
     specifier,
     workerType,
     closeOnIdle,
-  });
+  }) as number;
 }
 
 function hostTerminateWorker(id: number) {
@@ -99,14 +103,6 @@ function hostPostMessage(id: number, data: unknown) {
   op_host_post_message(id, data);
 }
 
-function hostRecvCtrl(id: number) {
-  return op_host_recv_ctrl(id);
-}
-
-function hostRecvMessage(id: number) {
-  return op_host_recv_message(id);
-}
-
 interface WorkerError {
   message: string;
   lineNumber?: number;
@@ -114,16 +110,45 @@ interface WorkerError {
   fileName?: string;
 }
 
+// `WorkerControlEvent` of runtime/web_worker.rs, serialized as `(type_id, value)`:
+// 1 is `TerminalError` (the error), 3 is `Close` (the exit code). 2 (a
+// non-terminal error) is handled but the host never sends it.
+type WorkerControlEvent = [1, WorkerError] | [2, WorkerError] | [3, number];
+
+function hostRecvCtrl(id: number) {
+  return op_host_recv_ctrl(id) as Promise<WorkerControlEvent>;
+}
+
+function hostRecvMessage(id: number) {
+  return op_host_recv_message(id) as Promise<RecvMessageData | null>;
+}
+
 declare const privateWorkerRefSym: unique symbol;
 const privateWorkerRef: typeof privateWorkerRefSym =
   Symbol() as unknown as typeof privateWorkerRefSym;
 
+interface WorkerOptions {
+  /** The kind of script: a classic script or an ES module. */
+  type?: "classic" | "module";
+  /** A name for the worker, for debugging. */
+  name?: string;
+  /** Deno-specific options. */
+  deno?: {
+    /**
+     * The permissions of the worker: `"inherit"` (the default) takes those of
+     * the creating thread, `"none"` has none, or a set of permission
+     * descriptors (a worker cannot get more than its parent has).
+     */
+    permissions?: "inherit" | "none" | Record<string, unknown>;
+  };
+}
+
 class Worker extends EventTarget {
   #id = 0;
-  #name = "";
+  #name: string | undefined = "";
   #refCount = 1;
-  #messagePromise: Promise<unknown> | undefined = undefined;
-  #controlPromise: Promise<unknown> | undefined = undefined;
+  #messagePromise: Promise<RecvMessageData | null> | undefined = undefined;
+  #controlPromise: Promise<WorkerControlEvent> | undefined = undefined;
 
   // "RUNNING" | "CLOSED" | "TERMINATED"
   // "TERMINATED" means that any controls or messages received will be
@@ -132,8 +157,10 @@ class Worker extends EventTarget {
   // still be messages left to receive.
   #status: string = "RUNNING";
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- options is destructured and indexed by key before any WebIDL conversion
-  constructor(rawSpecifier: unknown, options: any = EMPTY_OPTIONS) {
+  constructor(
+    rawSpecifier: string | URL,
+    options: WorkerOptions = EMPTY_OPTIONS,
+  ) {
     super();
     let specifier = String(rawSpecifier);
     const { deno, name, type = "classic" } = options;
@@ -142,7 +169,7 @@ class Worker extends EventTarget {
 
     const unsupported = ArrayPrototypeFilter(
       UNSUPPORTED_WORKER_OPTIONS,
-      (key) => options[key] !== undefined,
+      (key) => (options as Record<string, unknown>)[key] !== undefined,
     );
     if (unsupported.length > 0) {
       core.print(
@@ -242,10 +269,7 @@ class Worker extends EventTarget {
       if (this.#refCount < 1) {
         core.unrefOpPromise(controlPromise);
       }
-      const { 0: type, 1: data } = (await controlPromise) as [
-        number,
-        WorkerError,
-      ];
+      const { 0: type, 1: data } = await controlPromise;
 
       // If terminate was called then we ignore all messages
       if ((this.#status as string) === "TERMINATED") {
@@ -281,7 +305,7 @@ class Worker extends EventTarget {
     }
   };
 
-  #dispatchWorkerMessage(data: unknown): boolean {
+  #dispatchWorkerMessage(data: RecvMessageData): boolean {
     let message: unknown, transferables: readonly unknown[];
     try {
       const v = deserializeJsMessageData(data);
@@ -333,7 +357,9 @@ class Worker extends EventTarget {
       // processed within this event-loop turn; the batch limit prevents
       // starving the event loop under a sustained flood.
       for (let i = 0; i < 1000 && this.#status !== "TERMINATED"; i++) {
-        const syncData = op_host_recv_message_sync(this.#id);
+        const syncData = op_host_recv_message_sync(
+          this.#id,
+        ) as JsMessageData | null;
         if (syncData === null) break;
         // Each message dispatch is its own task. Yield a microtask before
         // delivering this already-dequeued message so a handler that re-armed
@@ -350,8 +376,10 @@ class Worker extends EventTarget {
     }
   };
 
+  postMessage(message: unknown, transfer: object[]): void;
+  postMessage(message: unknown, options?: StructuredSerializeOptions): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted sequence or options bag, narrowed by webidl.type below
-  postMessage(message: unknown, transferOrOptions: any = undefined) {
+  postMessage(message: unknown, transferOrOptions: any = undefined): void {
     const prefix = "Failed to execute 'postMessage' on 'MessagePort'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     if (this.#status !== "RUNNING") return;

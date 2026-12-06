@@ -27,22 +27,29 @@ const {
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { forgivingBase64Encode } from "ext:deno_web/00_infra.js";
+import type { Blob as BlobClass } from "ext:deno_web/09_file.js";
 import { EventTarget, ProgressEvent } from "ext:deno_web/02_event.js";
 import { decode, TextDecoder } from "ext:deno_web/08_text_encoding.js";
 import { parseMimeType } from "ext:deno_web/01_mimesniff.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
 import { setTimeout } from "ext:deno_web/02_timers.js";
 
-const state = Symbol("[[state]]");
-const result = Symbol("[[result]]");
-const error = Symbol("[[error]]");
-const aborted = Symbol("[[aborted]]");
-const handlerSymbol = Symbol("eventHandlers");
+declare const stateSym: unique symbol;
+const state: typeof stateSym = Symbol("[[state]]") as never;
+declare const resultSym: unique symbol;
+const result: typeof resultSym = Symbol("[[result]]") as never;
+declare const errorSym: unique symbol;
+const error: typeof errorSym = Symbol("[[error]]") as never;
+declare const abortedSym: unique symbol;
+const aborted: typeof abortedSym = Symbol("[[aborted]]") as never;
+declare const handlerSymbolSym: unique symbol;
+const handlerSymbol: typeof handlerSymbolSym = Symbol("eventHandlers") as never;
 
-interface BlobLike {
-  readonly type: string;
-  stream(): { getReader(): unknown };
-}
+type BlobLike = BlobClass;
+
+/** The type of the `onload`-style event handler properties of a `FileReader`. */
+type FileReaderEventHandler =
+  ((this: FileReader, ev: ProgressEvent) => unknown) | null;
 
 interface ReadType {
   kind: "ArrayBuffer" | "Text" | "DataUrl" | "BinaryString";
@@ -60,7 +67,7 @@ class FileReader extends EventTarget {
   declare static DONE: number;
   [state]: "empty" | "loading" | "done" = "empty";
   [result]: null | string | ArrayBuffer = null;
-  [error]: unknown = null;
+  [error]: DOMException | null = null;
   [aborted]: null | { aborted: boolean } = null;
   declare [handlerSymbol]: Map<string, WrappedHandler> | undefined;
 
@@ -175,7 +182,9 @@ class FileReader extends EventTarget {
               }
               switch (readtype.kind) {
                 case "ArrayBuffer": {
-                  this[result] = TypedArrayPrototypeGetBuffer(bytes);
+                  this[result] = TypedArrayPrototypeGetBuffer(
+                    bytes,
+                  ) as ArrayBuffer;
                   break;
                 }
                 case "BinaryString":
@@ -254,7 +263,7 @@ class FileReader extends EventTarget {
 
             // chunkPromise rejected
             this[state] = "done";
-            this[error] = err;
+            this[error] = err as DOMException;
 
             {
               const ev = new ProgressEvent("error", {});
@@ -280,13 +289,14 @@ class FileReader extends EventTarget {
     })();
   }
 
-  #getEventHandlerFor(name: string) {
+  #getEventHandlerFor(name: string): FileReaderEventHandler {
     webidl.assertBranded(this, FileReaderPrototype);
 
     const maybeMap = this[handlerSymbol];
     if (!maybeMap) return null;
 
-    return MapPrototypeGet(maybeMap, name)?.handler ?? null;
+    return (MapPrototypeGet(maybeMap, name)?.handler ??
+      null) as FileReaderEventHandler;
   }
 
   #setEventHandlerFor(name: string, value: unknown) {
@@ -330,12 +340,12 @@ class FileReader extends EventTarget {
     }
   }
 
-  get result() {
+  get result(): string | ArrayBuffer | null {
     webidl.assertBranded(this, FileReaderPrototype);
     return this[result];
   }
 
-  get error() {
+  get error(): DOMException | null {
     webidl.assertBranded(this, FileReaderPrototype);
     return this[error];
   }
@@ -364,7 +374,7 @@ class FileReader extends EventTarget {
     this.dispatchEvent(ev);
 
     // If context object's state is not "loading", fire a progress event called loadend at the context object.
-    if (this[state] !== "loading") {
+    if ((this[state] as string) !== "loading") {
       const ev = new ProgressEvent("loadend", {});
       this.dispatchEvent(ev);
     }
@@ -407,42 +417,42 @@ class FileReader extends EventTarget {
   get onerror() {
     return this.#getEventHandlerFor("error");
   }
-  set onerror(value: unknown) {
+  set onerror(value: FileReaderEventHandler) {
     this.#setEventHandlerFor("error", value);
   }
 
   get onloadstart() {
     return this.#getEventHandlerFor("loadstart");
   }
-  set onloadstart(value: unknown) {
+  set onloadstart(value: FileReaderEventHandler) {
     this.#setEventHandlerFor("loadstart", value);
   }
 
   get onload() {
     return this.#getEventHandlerFor("load");
   }
-  set onload(value: unknown) {
+  set onload(value: FileReaderEventHandler) {
     this.#setEventHandlerFor("load", value);
   }
 
   get onloadend() {
     return this.#getEventHandlerFor("loadend");
   }
-  set onloadend(value: unknown) {
+  set onloadend(value: FileReaderEventHandler) {
     this.#setEventHandlerFor("loadend", value);
   }
 
   get onprogress() {
     return this.#getEventHandlerFor("progress");
   }
-  set onprogress(value: unknown) {
+  set onprogress(value: FileReaderEventHandler) {
     this.#setEventHandlerFor("progress", value);
   }
 
   get onabort() {
     return this.#getEventHandlerFor("abort");
   }
-  set onabort(value: unknown) {
+  set onabort(value: FileReaderEventHandler) {
     this.#setEventHandlerFor("abort", value);
   }
 

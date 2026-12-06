@@ -47,7 +47,7 @@ interface RegisteredConverters {
     import("ext:deno_fetch/23_request.js").Request | string
   >;
   RequestInit: import("ext:deno_webidl/00_webidl.js").Converter<
-    import("ext:deno_fetch/23_request.js").RequestInit
+    import("ext:deno_fetch/23_request.js").ConvertedRequestInit
   >;
   RequestMode: UntypedConverter;
   RequestPriority: UntypedConverter;
@@ -71,28 +71,28 @@ interface RegisteredConverters {
   WebSocketSend: UntypedConverter;
   WebSocketStreamOptions: UntypedConverter;
   WebTransportCloseInfo: import("ext:deno_webidl/00_webidl.js").Converter<
-    import("ext:deno_web/webtransport.js").WebTransportCloseInfo
+    import("ext:deno_web/webtransport.js").ConvertedWebTransportCloseInfo
   >;
   WebTransportCongestionControl: import("ext:deno_webidl/00_webidl.js").Converter<
     import("ext:deno_web/webtransport.js").WebTransportCongestionControl
   >;
   WebTransportErrorOptions: import("ext:deno_webidl/00_webidl.js").Converter<
-    import("ext:deno_web/webtransport.js").WebTransportErrorOptions
+    import("ext:deno_web/webtransport.js").ConvertedWebTransportErrorOptions
   >;
   WebTransportErrorSource: import("ext:deno_webidl/00_webidl.js").Converter<
-    import("ext:deno_web/webtransport.js").WebTransportErrorOptions["source"]
+    import("ext:deno_web/webtransport.js").ConvertedWebTransportErrorOptions["source"]
   >;
   WebTransportHash: import("ext:deno_webidl/00_webidl.js").Converter<
     import("ext:deno_web/webtransport.js").WebTransportHash
   >;
   WebTransportOptions: import("ext:deno_webidl/00_webidl.js").Converter<
-    import("ext:deno_web/webtransport.js").WebTransportOptions
+    import("ext:deno_web/webtransport.js").ConvertedWebTransportOptions
   >;
   WebTransportSendGroup: import("ext:deno_webidl/00_webidl.js").Converter<
     import("ext:deno_web/webtransport.js").WebTransportSendGroup
   >;
   WebTransportSendStreamOptions: import("ext:deno_webidl/00_webidl.js").Converter<
-    import("ext:deno_web/webtransport.js").WebTransportSendStreamOptions
+    import("ext:deno_web/webtransport.js").ConvertedWebTransportSendStreamOptions
   >;
   WorkerType: UntypedConverter;
   WritableStream: UntypedConverter;

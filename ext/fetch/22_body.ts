@@ -45,6 +45,7 @@ import {
 import * as mimesniff from "ext:deno_web/01_mimesniff.js";
 import { BlobPrototype } from "ext:deno_web/09_file.js";
 import type { Blob as BlobClass } from "ext:deno_web/09_file.js";
+import type { URLSearchParams as URLSearchParamsClass } from "ext:deno_web/00_url.js";
 import type { FormData as FormDataClass } from "ext:deno_fetch/21_formdata.js";
 import type {
   ReadableByteStreamController,
@@ -682,4 +683,15 @@ webidl.converters["BodyInit_DOMString?"] = webidl.createNullableConverter(
   webidl.converters["BodyInit_DOMString"],
 );
 
+/** What `new Request`, `new Response` and the `body` option of `fetch` take as a body. */
+type BodyInit =
+  | BlobClass
+  | ArrayBuffer
+  | ArrayBufferView
+  | FormDataClass
+  | URLSearchParamsClass
+  | ReadableStreamClass<Uint8Array>
+  | string;
+
+export type { BodyInit };
 export { extractBody, InnerBody, mixinBody, packageData };

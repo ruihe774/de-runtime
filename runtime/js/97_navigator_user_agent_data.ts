@@ -93,11 +93,38 @@ function majorVersion() {
   return dot === -1 ? version : StringPrototypeSlice(version, 0, dot);
 }
 
-function lowEntropyBrands() {
+/** The values returned by `getHighEntropyValues()`. */
+interface UADataValues {
+  readonly brands?: NavigatorUABrandVersion[] | undefined;
+  readonly mobile?: boolean | undefined;
+  readonly platform?: string | undefined;
+  readonly architecture?: string | undefined;
+  readonly bitness?: string | undefined;
+  readonly formFactors?: string[] | undefined;
+  readonly fullVersionList?: NavigatorUABrandVersion[] | undefined;
+  readonly model?: string | undefined;
+  readonly platformVersion?: string | undefined;
+  readonly uaFullVersion?: string | undefined;
+  readonly wow64?: boolean | undefined;
+}
+
+/** The low-entropy values returned by `toJSON()`. */
+interface UALowEntropyJSON {
+  readonly brands: NavigatorUABrandVersion[];
+  readonly mobile: boolean;
+  readonly platform: string;
+}
+
+interface NavigatorUABrandVersion {
+  readonly brand: string;
+  readonly version: string;
+}
+
+function lowEntropyBrands(): NavigatorUABrandVersion[] {
   return [{ brand: "Deno", version: majorVersion() }];
 }
 
-function fullVersionList() {
+function fullVersionList(): NavigatorUABrandVersion[] {
   return [{ brand: "Deno", version: fullVersion() }];
 }
 
@@ -120,12 +147,12 @@ class NavigatorUAData {
     webidl.illegalConstructor();
   }
 
-  get brands() {
+  get brands(): NavigatorUABrandVersion[] {
     webidl.assertBranded(this, NavigatorUADataPrototype);
     // Return fresh frozen records so callers can't mutate shared state.
     return ArrayPrototypeMap(lowEntropyBrands(), (b) =>
       ObjectFreeze({ brand: b.brand, version: b.version }),
-    );
+    ) as NavigatorUABrandVersion[];
   }
 
   get mobile() {
@@ -138,7 +165,7 @@ class NavigatorUAData {
     return getPlatform(core.build.os);
   }
 
-  getHighEntropyValues(hints: unknown) {
+  getHighEntropyValues(hints: string[]): Promise<UADataValues> {
     // This operation returns a promise, so per WebIDL any error raised while
     // validating/converting arguments must be turned into a rejected promise
     // rather than thrown synchronously.
@@ -147,11 +174,11 @@ class NavigatorUAData {
       const prefix =
         "Failed to execute 'getHighEntropyValues' on 'NavigatorUAData'";
       webidl.requiredArguments(arguments.length, 1, prefix);
-      hints = webidl.converters["sequence<DOMString>"](
+      const converted = webidl.converters["sequence<DOMString>"](
         hints,
         prefix,
         "Argument 1",
-      );
+      ) as string[];
 
       // The low-entropy values are always included.
       const result: Record<string, unknown> = {
@@ -160,7 +187,7 @@ class NavigatorUAData {
         platform: getPlatform(core.build.os),
       };
 
-      for (const hint of new SafeArrayIterator(hints as string[])) {
+      for (const hint of new SafeArrayIterator(converted)) {
         const getter = (
           highEntropyValues as Record<string, (() => unknown) | undefined>
         )[hint];
@@ -169,13 +196,13 @@ class NavigatorUAData {
         }
       }
 
-      return PromiseResolve(result);
+      return PromiseResolve(result as UADataValues);
     } catch (err) {
       return PromiseReject(err);
     }
   }
 
-  toJSON() {
+  toJSON(): UALowEntropyJSON {
     webidl.assertBranded(this, NavigatorUADataPrototype);
     return {
       brands: this.brands,

@@ -16,7 +16,7 @@ path = "main.rs"
 [features]
 # Build without the V8 startup snapshot: the runtime's own JS (ext/, runtime/js)
 # is transpiled and evaluated when each runtime is created, which is what makes
-# `--coverage` report it too (tools/js_coverage_report.js turns that into lcov).
+# `--coverage` report it too (tools/js_coverage_report.ts turns that into lcov).
 # Slower to start; for the coverage CI jobs.
 no-snapshot = ["deno_snapshots/disable", "deno_runtime/transpile"]
 

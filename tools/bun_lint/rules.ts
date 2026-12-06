@@ -5,7 +5,7 @@
 // `no-invalid-triple-slash-reference`) to `bun lint` rule names.
 
 /** Deno rule -> Bun rule. Rules not listed keep their name (the ESLint core rules). */
-const RENAMED = {
+const RENAMED: Record<string, string> = {
   "adjacent-overload-signatures":
     "@typescript-eslint/adjacent-overload-signatures",
   "ban-ts-comment": "@typescript-eslint/ban-ts-comment",
@@ -22,6 +22,14 @@ const RENAMED = {
   "prefer-namespace-keyword": "@typescript-eslint/prefer-namespace-keyword",
 };
 
+export interface RulesOptions {
+  bootstrap: boolean;
+  pluginPath: string;
+}
+
+/** An oxlint rule setting: the level, or the level followed by the rule's options. */
+export type RuleSetting = string | [level: string, ...options: unknown[]];
+
 /** Deno rules with no Bun counterpart (see the spike notes); their ignore comments are dropped. */
 export const UNMAPPED = new Set([
   "ban-unknown-rule-code", // ESLint: --report-unused-disable-directives covers part of it
@@ -37,24 +45,32 @@ export const UNMAPPED = new Set([
   "no-window-prefix",
 ]);
 
-export function denoToBunRule(rule) {
+export function denoToBunRule(rule: string): string | null {
   if (UNMAPPED.has(rule) || rule.startsWith("jsx-")) return null;
   return RENAMED[rule] ?? rule;
 }
 
 /**
- * The `bun lint` config equivalent to `tools/lint.js`'s deno lint run, in oxlint's JSON format
+ * The `bun lint` config equivalent to `tools/lint.ts`'s deno lint run, in oxlint's JSON format
  * (`bun lint --config`). `pluginPath` is the absolute path of ./deno_internal_plugin.ts.
  *
- * @param {{ bootstrap: boolean, pluginPath: string }} options `bootstrap`: the runtime/ext sources, which also get
+ * `bootstrap`: the runtime/ext sources, which also get
  * `prefer-primordials`. (`overrides` would do it in one run, but their globs are relative to the
  * config file and Bun applies them only with a `**` prefix, so there are two runs.)
  */
-export function bunConfig({ bootstrap, pluginPath }) {
-  const rules = {};
+export function bunConfig({ bootstrap, pluginPath }: RulesOptions): {
+  plugins: string[];
+  categories: Record<string, RuleSetting>;
+  jsPlugins: string[];
+  rules: Record<string, RuleSetting>;
+} {
+  const rules: Record<string, RuleSetting> = {};
   // Deno's `recommended` tag plus ban-untagged-todo, camelcase, no-console, guard-for-in, minus
   // no-invalid-triple-slash-reference, as far as Bun has a counterpart (see UNMAPPED).
-  for (const rule of ENABLED_DENO_RULES) rules[denoToBunRule(rule)] = "error";
+  for (const rule of ENABLED_DENO_RULES) {
+    const bunRule = denoToBunRule(rule);
+    if (bunRule !== null) rules[bunRule] = "error";
+  }
   Object.assign(rules, {
     // Options chosen to match what deno lint reports on this repository (see the spike notes):
     // deno ignores `_` names, unused non-last arguments and `op_*`/`NumberMAX_SAFE_INTEGER`
@@ -109,10 +125,10 @@ export function bunConfig({ bootstrap, pluginPath }) {
 }
 
 /**
- * The enabled rules as printable lines: `name` or `name {options}`, sorted, for `tools/lint.js --rules`.
+ * The enabled rules as printable lines: `name` or `name {options}`, sorted, for `tools/lint.ts --rules`.
  * (`bun lint --print-config` does not list the rules of `jsPlugins`, so it is not used.)
  */
-export function describeRules(options) {
+export function describeRules(options: RulesOptions): string[] {
   return Object.entries(bunConfig(options).rules)
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, setting]) => {
@@ -128,7 +144,7 @@ export function describeRules(options) {
  * JS). The rule `deno-internal/no-file-wide-any` forbids it everywhere else and reports a listed file
  * that no longer has one, so this list only shrinks.
  */
-export const ALLOWED_FILE_WIDE_ANY = [];
+export const ALLOWED_FILE_WIDE_ANY: string[] = [];
 
 const ENABLED_DENO_RULES = [
   "adjacent-overload-signatures",

@@ -29,7 +29,7 @@ pub fn maybe_transpile_source(
 /// `maybe_transpile_source` for a runtime that collects JS coverage of its own
 /// modules into `dir`: it always makes the source map and writes the
 /// transpiled code and the map to `<dir>/ext-src/`, which is what
-/// `tools/js_coverage_report.js` maps V8's offsets back with. `None` is the
+/// `tools/js_coverage_report.ts` maps V8's offsets back with. `None` is the
 /// plain `maybe_transpile_source` (with its debug-only source maps).
 pub fn maybe_transpile_source_for_coverage(
   dir: Option<&Path>,

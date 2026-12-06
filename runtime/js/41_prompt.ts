@@ -32,7 +32,7 @@ function confirm(message = "Confirm") {
   return answer === "Y" || answer === "y";
 }
 
-function prompt(message = "Prompt", defaultValue?: unknown) {
+function prompt(message = "Prompt", defaultValue?: string): string | null {
   defaultValue ??= "";
 
   if (!stdin.isTerminal()) {

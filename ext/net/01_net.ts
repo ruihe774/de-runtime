@@ -46,6 +46,7 @@ const {
   PromiseResolve,
   RangeError,
   SafeSet,
+  String,
   SetPrototypeAdd,
   SetPrototypeDelete,
   SetPrototypeForEach,
@@ -75,8 +76,51 @@ interface Addr {
   transport: string;
   hostname?: string;
   port?: number;
-  path?: string;
+  path?: string | null;
   cid?: number;
+}
+
+/** `IpAddr` of ext/net/ops.rs: what the ops return for a TCP/TLS socket address. */
+interface IpAddr {
+  hostname: string;
+  port: number;
+}
+
+/** One answer of `op_dns_resolve` (`DnsRecordWithTtl` in ext/net/ops.rs); `data` is untagged, its shape depends on the record type. */
+interface DnsRecordWithTtl {
+  data:
+    | string
+    | string[]
+    | { critical: boolean; tag: string; value: string }
+    | { preference: number; exchange: string }
+    | {
+        order: number;
+        preference: number;
+        flags: string;
+        services: string;
+        regexp: string;
+        replacement: string;
+      }
+    | {
+        mname: string;
+        rname: string;
+        serial: number;
+        refresh: number;
+        retry: number;
+        expire: number;
+        minimum: number;
+      }
+    | { priority: number; weight: number; port: number; target: string };
+  /** Only set for ANY queries. */
+  recordType: string | null;
+  ttl: number;
+}
+
+/** Marks an address the ops returned as plain data with its transport. */
+function withTransport(addr: IpAddr, transport: string): Addr {
+  const typed = addr as Addr;
+  typed.transport = transport;
+  return typed;
 }
 
 /** The options of `Deno.listen`, `listenDatagram` and `connect`, unvalidated. */
@@ -130,7 +174,10 @@ async function resolveDns(
       },
       /* useEdns0 */ true,
     );
-    return ArrayPrototypeMap(res, (recordWithTtl) => recordWithTtl.data);
+    return ArrayPrototypeMap(
+      res as DnsRecordWithTtl[],
+      (recordWithTtl) => recordWithTtl.data,
+    );
   } finally {
     if (cancelRid !== undefined) {
       // The op consumes this on its normal path. Close it here as well in case
@@ -157,7 +204,12 @@ class Conn {
 
   #readable: ReadableStreamClass<Uint8Array> | undefined;
   #writable: WritableStreamClass<Uint8Array> | undefined;
-  constructor(rid: number, remoteAddr: Addr, localAddr: Addr, fd?: number) {
+  constructor(
+    rid: number,
+    remoteAddr: Addr,
+    localAddr: Addr,
+    fd?: number | null,
+  ) {
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
       enumerable: false,
@@ -257,7 +309,12 @@ class Conn {
 class TcpConn extends Conn {
   #rid = 0;
 
-  constructor(rid: number, remoteAddr: Addr, localAddr: Addr, fd?: number) {
+  constructor(
+    rid: number,
+    remoteAddr: Addr,
+    localAddr: Addr,
+    fd?: number | null,
+  ) {
     super(rid, remoteAddr, localAddr, fd);
     ObjectDefineProperty(this, internalRidSymbol, {
       __proto__: null,
@@ -320,44 +377,62 @@ class Listener {
     return this.#addr;
   }
 
-  async accept() {
-    let promise: ReturnType<typeof op_net_accept_tcp>;
-    switch (this.#type) {
-      case "tcp":
-        promise = op_net_accept_tcp(this.#rid);
-        break;
-      case "unix":
-        promise = op_net_accept_unix(this.#rid);
-        break;
-      case "vsock":
-        promise = op_net_accept_vsock(this.#rid);
-        break;
-      default:
-        throw new Error(`Unsupported transport: ${this.addr.transport}`);
-    }
+  #track<T>(promise: Promise<T>): Promise<T> {
     this.#promise = promise;
     if (this.#unref) core.unrefOpPromise(promise);
-    const { 0: rid, 1: localAddr, 2: remoteAddr, 3: fd } = await promise;
-    this.#promise = null;
+    return promise;
+  }
+
+  async accept() {
     switch (this.#type) {
-      case "tcp":
-        localAddr.transport = "tcp";
-        remoteAddr.transport = "tcp";
-        return new TcpConn(rid, remoteAddr, localAddr, fd);
-      case "unix":
+      case "tcp": {
+        const {
+          0: rid,
+          1: localAddr,
+          2: remoteAddr,
+          3: fd,
+        } = (await this.#track(op_net_accept_tcp(this.#rid))) as [
+          number,
+          IpAddr,
+          IpAddr,
+          number | null,
+        ];
+        this.#promise = null;
+        return new TcpConn(
+          rid,
+          withTransport(remoteAddr, "tcp"),
+          withTransport(localAddr, "tcp"),
+          fd,
+        );
+      }
+      case "unix": {
+        const {
+          0: rid,
+          1: localAddr,
+          2: remoteAddr,
+        } = await this.#track(op_net_accept_unix(this.#rid));
+        this.#promise = null;
         return new UnixConn(
           rid,
           { transport: "unix", path: remoteAddr },
           { transport: "unix", path: localAddr },
         );
-      case "vsock":
+      }
+      case "vsock": {
+        const {
+          0: rid,
+          1: localAddr,
+          2: remoteAddr,
+        } = await this.#track(op_net_accept_vsock(this.#rid));
+        this.#promise = null;
         return new VsockConn(
           rid,
           { transport: "vsock", cid: remoteAddr[0], port: remoteAddr[1] },
           { transport: "vsock", cid: localAddr[0], port: localAddr[1] },
         );
+      }
       default:
-        throw new Error("unreachable");
+        throw new Error(`Unsupported transport: ${this.addr.transport}`);
     }
   }
 
@@ -442,7 +517,7 @@ function dropMembership(
   conn: DatagramConn,
   v6: boolean,
   addr: string,
-  multiInterface: string,
+  multiInterface: string | number,
 ) {
   return conn[_dropMembership](v6, addr, multiInterface);
 }
@@ -472,12 +547,16 @@ class DatagramConn {
     op_net_set_broadcast_udp(this.#rid, broadcast);
   }
 
-  [_dropMembership](v6: boolean, addr: string, multiInterface: string) {
+  [_dropMembership](
+    v6: boolean,
+    addr: string,
+    multiInterface: string | number,
+  ) {
     if (v6) {
-      return op_net_leave_multi_v6_udp(this.#rid, addr, multiInterface);
+      return op_net_leave_multi_v6_udp(this.#rid, addr, Number(multiInterface));
     }
 
-    return op_net_leave_multi_v4_udp(this.#rid, addr, multiInterface);
+    return op_net_leave_multi_v4_udp(this.#rid, addr, String(multiInterface));
   }
 
   [_setMulticastTTL](ttl: number) {
@@ -499,7 +578,7 @@ class DatagramConn {
     };
   }
 
-  async joinMulticastV6(addr: string, multiInterface: string) {
+  async joinMulticastV6(addr: string, multiInterface: number) {
     await op_net_join_multi_v6_udp(this.#rid, addr, multiInterface);
 
     return {
@@ -518,14 +597,15 @@ class DatagramConn {
         const promise = op_net_recv_udp(this.#rid, buf);
         this.#promise = promise;
         if (this.#unref) core.unrefOpPromise(promise);
-        ({ 0: nread, 1: remoteAddr } = await promise);
-        remoteAddr.transport = "udp";
+        const received = await promise;
+        nread = Number(received[0]);
+        remoteAddr = withTransport(received[1] as IpAddr, "udp");
         break;
       }
       case "unixpacket": {
-        let path: string;
-        ({ 0: nread, 1: path } = await op_net_recv_unixpacket(this.#rid, buf));
-        remoteAddr = { transport: "unixpacket", path };
+        const received = await op_net_recv_unixpacket(this.#rid, buf);
+        nread = Number(received[0]);
+        remoteAddr = { transport: "unixpacket", path: received[1] };
         break;
       }
       default:
@@ -547,7 +627,7 @@ class DatagramConn {
           p,
         );
       case "unixpacket":
-        return await op_net_send_unixpacket(this.#rid, opts.path, p);
+        return await op_net_send_unixpacket(this.#rid, opts.path!, p);
       default:
         throw new Error(`Unsupported transport: ${this.addr.transport}`);
     }
@@ -594,21 +674,20 @@ function listen(args: NetArgs) {
   switch (args.transport ?? "tcp") {
     case "tcp": {
       const port = validatePort(args.port, true);
-      const { 0: rid, 1: addr } = op_net_listen_tcp(
+      const { 0: rid, 1: tcpAddr } = op_net_listen_tcp(
         {
           hostname: args.hostname ?? "0.0.0.0",
           port,
         },
-        args.reusePort,
+        args.reusePort ?? false,
         args.loadBalanced ?? false,
         args.tcpBacklog ?? 511,
-      );
-      addr.transport = "tcp";
-      return new Listener(rid, addr, "tcp");
+      ) as [number, IpAddr];
+      return new Listener(rid, withTransport(tcpAddr, "tcp"), "tcp");
     }
     case "unix": {
       const { 0: rid, 1: path } = op_net_listen_unix(
-        args.path,
+        args.path!,
         args[listenOptionApiName] ?? "Deno.listen",
       );
       const addr = {
@@ -622,7 +701,7 @@ function listen(args: NetArgs) {
         0: rid,
         1: cid,
         2: port,
-      } = op_net_listen_vsock(args.cid, args.port);
+      } = op_net_listen_vsock(args.cid!, args.port as number);
       const addr = {
         transport: "vsock",
         cid,
@@ -661,14 +740,18 @@ function validatePort(maybePort: unknown, isServer = false) {
 }
 
 function createListenDatagram(
-  udpOpFn: (...args: unknown[]) => [number, Addr],
-  unixOpFn: (...args: unknown[]) => [number, string],
+  udpOpFn: (
+    addr: unknown,
+    reuseAddress: boolean,
+    loopback: boolean,
+  ) => [number, unknown],
+  unixOpFn: (path?: string | null) => [number, string | null],
 ) {
   return function listenDatagram(args: NetArgs) {
     switch (args.transport) {
       case "udp": {
         const port = validatePort(args.port, true);
-        const { 0: rid, 1: addr } = udpOpFn(
+        const { 0: rid, 1: udpAddr } = udpOpFn(
           {
             hostname: args.hostname ?? "0.0.0.0",
             port,
@@ -676,8 +759,7 @@ function createListenDatagram(
           args.reuseAddress ?? false,
           args.loopback ?? false,
         );
-        addr.transport = "udp";
-        return new DatagramConn(rid, addr);
+        return new DatagramConn(rid, withTransport(udpAddr as IpAddr, "udp"));
       }
       case "unixpacket": {
         const { 0: rid, 1: path } = unixOpFn(args.path);
@@ -716,7 +798,7 @@ async function connect(args: NetArgs) {
           0: rid,
           1: localAddr,
           2: remoteAddr,
-        } = await op_net_connect_tcp(
+        } = (await op_net_connect_tcp(
           {
             hostname: args.hostname ?? "127.0.0.1",
             port,
@@ -728,11 +810,12 @@ async function connect(args: NetArgs) {
             autoSelectFamilyAttemptDelay:
               args.autoSelectFamilyAttemptDelay ?? 250,
           },
+        )) as [number, IpAddr, IpAddr];
+        return new TcpConn(
+          rid,
+          withTransport(remoteAddr, "tcp"),
+          withTransport(localAddr, "tcp"),
         );
-        localAddr.transport = "tcp";
-        remoteAddr.transport = "tcp";
-
-        return new TcpConn(rid, remoteAddr, localAddr);
       } finally {
         if (cancelRid !== undefined) {
           // The op consumes this on its normal path. Close it here as well in
@@ -752,7 +835,7 @@ async function connect(args: NetArgs) {
         0: rid,
         1: localAddr,
         2: remoteAddr,
-      } = await op_net_connect_unix(args.path);
+      } = await op_net_connect_unix(args.path!);
       return new UnixConn(
         rid,
         { transport: "unix", path: remoteAddr },
@@ -764,7 +847,7 @@ async function connect(args: NetArgs) {
         0: rid,
         1: localAddr,
         2: remoteAddr,
-      } = await op_net_connect_vsock(args.cid, args.port);
+      } = await op_net_connect_vsock(args.cid!, args.port as number);
       return new VsockConn(
         rid,
         { transport: "vsock", cid: remoteAddr[0], port: remoteAddr[1] },
@@ -776,7 +859,8 @@ async function connect(args: NetArgs) {
   }
 }
 
-export type { Addr, NetArgs };
+export type { Addr, IpAddr, NetArgs };
+export { withTransport };
 export {
   Conn,
   connect,

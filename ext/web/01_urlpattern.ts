@@ -64,7 +64,7 @@ const COMPONENTS_KEYS = [
   "pathname",
   "search",
   "hash",
-];
+] as const;
 
 /**
  * @typedef Component
@@ -97,12 +97,23 @@ const COMPONENTS_KEYS = [
  */
 type URLPatternInput = string | Record<string, string | undefined>;
 
+/** The options `new URLPattern(input, options)` takes. */
+interface URLPatternOptions {
+  /** Match case-insensitively (false by default). */
+  ignoreCase?: boolean;
+}
+
 interface Component {
   patternString: string;
   regexpString: string;
   regexp: RegExp;
   groupNameList: string[];
 }
+
+type ParsedURLPattern = { hasRegexpGroups: boolean } & Record<
+  (typeof COMPONENTS_KEYS)[number],
+  Component
+>;
 
 interface MatchComponent {
   input: string | undefined;
@@ -244,8 +255,8 @@ class URLPattern {
    */
   constructor(
     input: URLPatternInput | undefined,
-    baseURLOrOptions: string | Record<string, unknown> | undefined = undefined,
-    maybeOptions: Record<string, unknown> | undefined = undefined,
+    baseURLOrOptions: string | URLPatternOptions | undefined = undefined,
+    maybeOptions: URLPatternOptions | undefined = undefined,
   ) {
     this[brand] = brand;
     const prefix = "Failed to construct 'URLPattern'";
@@ -278,7 +289,13 @@ class URLPattern {
       );
     }
 
-    const parsed = op_urlpattern_parse(input, baseURL, options);
+    // `op_urlpattern_parse` returns a serde struct: `hasRegexpGroups` plus one
+    // `Component` per key of `COMPONENTS_KEYS`.
+    const parsed = op_urlpattern_parse(
+      input,
+      baseURL,
+      options,
+    ) as ParsedURLPattern;
     this[_hasRegExpGroups] = parsed.hasRegexpGroups;
 
     const flags = options.ignoreCase ? "ui" : "u";

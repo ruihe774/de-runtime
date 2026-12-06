@@ -3,6 +3,7 @@
 // @ts-check
 
 import { core, primordials } from "ext:core/mod.js";
+import type { TextDecoderResource } from "ext:core/ops";
 import {
   op_encoding_decode,
   op_encoding_decode_single,
@@ -37,7 +38,15 @@ const {
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
-import { bufferSourceByteLength } from "ext:deno_web/00_infra.js";
+import {
+  type BufferSource,
+  bufferSourceByteLength,
+} from "ext:deno_web/00_infra.js";
+import {
+  type ReadableStream,
+  TransformStream,
+  type WritableStream,
+} from "ext:deno_web/06_streams.js";
 
 interface TextDecoderOptions {
   fatal?: boolean;
@@ -65,8 +74,7 @@ class TextDecoder {
   /** @type {boolean} */
   #utf8SinglePass;
 
-  /** @type {object | null} */
-  #handle = null;
+  #handle: TextDecoderResource | null = null;
 
   /**
    * @param {string} label
@@ -121,13 +129,13 @@ class TextDecoder {
   }
 
   /** @returns {boolean} */
-  get fatal() {
+  get fatal(): boolean {
     webidl.assertBranded(this, TextDecoderPrototype);
     return this.#fatal;
   }
 
   /** @returns {boolean} */
-  get ignoreBOM() {
+  get ignoreBOM(): boolean {
     webidl.assertBranded(this, TextDecoderPrototype);
     return this.#ignoreBOM;
   }
@@ -386,9 +394,8 @@ const TextEncoderPrototype = TextEncoder.prototype;
 class TextDecoderStream {
   declare [webidl.brand]: typeof webidl.brand;
   /** @type {TextDecoder} */
-  #decoder;
-  /** @type {TransformStream<BufferSource, string>} */
-  #transform;
+  #decoder: TextDecoder;
+  #transform: TransformStream<BufferSource, string>;
 
   /**
    * @param {string} label
@@ -406,13 +413,16 @@ class TextDecoderStream {
       "Argument 2",
     );
     this.#decoder = new TextDecoder(label, converted);
-    this.#transform = new TransformStream({
+    this.#transform = new TransformStream<BufferSource, string>({
       // The transform and flush functions need access to TextDecoderStream's
       // `this`, so they are defined as functions rather than methods.
       // Synchronous transform: the TransformStream fast path resolves the write
       // without a per-chunk promise or microtask hop when transform() returns
       // undefined. Throws propagate to the stream via transformAlgorithm.
-      transform: (chunk: unknown, controller: StreamController<string>) => {
+      transform: (
+        chunk: BufferSource,
+        controller: StreamController<string>,
+      ) => {
         const buffer = webidl.converters.BufferSource(chunk, prefix, "chunk", {
           allowShared: true,
         }) as Uint8Array;
@@ -451,25 +461,25 @@ class TextDecoderStream {
   }
 
   /** @returns {boolean} */
-  get fatal() {
+  get fatal(): boolean {
     webidl.assertBranded(this, TextDecoderStreamPrototype);
     return this.#decoder.fatal;
   }
 
   /** @returns {boolean} */
-  get ignoreBOM() {
+  get ignoreBOM(): boolean {
     webidl.assertBranded(this, TextDecoderStreamPrototype);
     return this.#decoder.ignoreBOM;
   }
 
   /** @returns {ReadableStream<string>} */
-  get readable() {
+  get readable(): ReadableStream<string> {
     webidl.assertBranded(this, TextDecoderStreamPrototype);
     return this.#transform.readable;
   }
 
   /** @returns {WritableStream<BufferSource>} */
-  get writable() {
+  get writable(): WritableStream<BufferSource> {
     webidl.assertBranded(this, TextDecoderStreamPrototype);
     return this.#transform.writable;
   }
@@ -499,8 +509,7 @@ class TextEncoderStream {
   declare [webidl.brand]: typeof webidl.brand;
   /** @type {string | null} */
   #pendingHighSurrogate: string | null = null;
-  /** @type {TransformStream<string, Uint8Array>} */
-  #transform;
+  #transform: TransformStream<string, Uint8Array>;
 
   constructor() {
     this.#transform = new TransformStream({
@@ -549,13 +558,13 @@ class TextEncoderStream {
   }
 
   /** @returns {ReadableStream<Uint8Array>} */
-  get readable() {
+  get readable(): ReadableStream<Uint8Array> {
     webidl.assertBranded(this, TextEncoderStreamPrototype);
     return this.#transform.readable;
   }
 
   /** @returns {WritableStream<string>} */
-  get writable() {
+  get writable(): WritableStream<string> {
     webidl.assertBranded(this, TextEncoderStreamPrototype);
     return this.#transform.writable;
   }

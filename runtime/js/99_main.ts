@@ -157,18 +157,27 @@ const LOG_LEVELS = {
   trace: 5,
 };
 
-op_get_ext_import_meta_proto().log = function internalLog(
-  this: { url: string },
-  levelStr: keyof typeof LOG_LEVELS,
-  ...args: unknown[]
-) {
-  const level = LOG_LEVELS[levelStr];
-  const message = inspectArgs(
-    args,
-    getConsoleInspectOptions(getStderrNoColor()),
-  );
-  op_internal_log(this.url, level, message);
-};
+// The prototype object of `import.meta` for the runtime's own modules.
+interface ExtImportMetaProto {
+  log: (
+    this: { url: string },
+    levelStr: keyof typeof LOG_LEVELS,
+    ...args: unknown[]
+  ) => void;
+}
+(op_get_ext_import_meta_proto() as ExtImportMetaProto).log =
+  function internalLog(
+    this: { url: string },
+    levelStr: keyof typeof LOG_LEVELS,
+    ...args: unknown[]
+  ) {
+    const level = LOG_LEVELS[levelStr];
+    const message = inspectArgs(
+      args,
+      getConsoleInspectOptions(getStderrNoColor()),
+    );
+    op_internal_log(this.url, level, message!);
+  };
 
 // Equivalent of import.meta.log for use in lazy-loaded (IIFE) scripts that
 // lack access to import.meta.
@@ -181,7 +190,7 @@ internals.log = function internalLog(
     args,
     getConsoleInspectOptions(getStderrNoColor()),
   );
-  op_internal_log("ext:runtime", level, message);
+  op_internal_log("ext:runtime", level, message!);
 };
 
 let windowIsClosing = false;
@@ -224,11 +233,16 @@ function workerClose() {
   op_worker_close();
 }
 
+function postMessage(message: unknown, transfer: object[]): void;
+function postMessage(
+  message: unknown,
+  options?: messagePort.StructuredSerializeOptions,
+): void;
 function postMessage(
   message: unknown,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted sequence or options bag, narrowed by webidl.type below
   transferOrOptions: any = undefined,
-) {
+): void {
   const prefix =
     "Failed to execute 'postMessage' on 'DedicatedWorkerGlobalScope'";
   webidl.requiredArguments(arguments.length, 1, prefix);
@@ -285,7 +299,7 @@ function hasMessageEventListener() {
   );
 }
 
-function dispatchWorkerMessage(data: unknown) {
+function dispatchWorkerMessage(data: messagePort.RecvMessageData) {
   let message, transferables;
   try {
     const v = messagePort.deserializeJsMessageData(data);
@@ -351,7 +365,8 @@ async function pollForMessages() {
     );
   }
   while (!isClosing) {
-    const recvMessage = op_worker_recv_message();
+    const recvMessage =
+      op_worker_recv_message() as Promise<messagePort.RecvMessageData | null>;
     // In a Node.js worker, unref() the op promise to prevent it from
     // keeping the event loop alive. This avoids the need to explicitly
     // call self.close() or worker.terminate().
@@ -367,7 +382,8 @@ async function pollForMessages() {
     // this event-loop turn; the batch limit prevents starving the event loop
     // under a sustained flood.
     for (let i = 0; i < 1000 && !isClosing; i++) {
-      const syncData = op_worker_recv_message_sync();
+      const syncData =
+        op_worker_recv_message_sync() as messagePort.JsMessageData | null;
       if (syncData === null) break;
       // Each message dispatch is its own task. Yield a microtask before
       // delivering this already-dequeued message so a handler that re-armed
@@ -387,12 +403,12 @@ async function pollForMessages() {
 let loadedMainWorkerScript = false;
 
 function importScripts(...urls: string[]) {
-  if (op_worker_get_type() !== "classic") {
+  if ((op_worker_get_type() as "classic" | "module") !== "classic") {
     throw new TypeError("Cannot import scripts in a module worker");
   }
 
   const baseUrl = location.getLocationHref();
-  const parsedUrls = ArrayPrototypeMap(urls, (scriptUrl) => {
+  const parsedUrls = ArrayPrototypeMap(urls, (scriptUrl): string => {
     try {
       return new url.URL(scriptUrl, baseUrl ?? undefined).href;
     } catch {
@@ -401,17 +417,21 @@ function importScripts(...urls: string[]) {
         "SyntaxError",
       );
     }
-  });
+  }) as string[];
 
   // A classic worker's main script has looser MIME type checks than any
   // imported scripts, so we use `loadedMainWorkerScript` to distinguish them.
   // TODO(andreubotella) Refactor worker creation so the main script isn't
   // loaded with `importScripts()`.
-  const scripts = op_worker_sync_fetch(parsedUrls, !loadedMainWorkerScript);
+  // Each element is a `SyncFetchScript` (ToV8 struct).
+  const scripts = op_worker_sync_fetch(parsedUrls, !loadedMainWorkerScript) as {
+    url: string;
+    script: string;
+  }[];
   loadedMainWorkerScript = true;
 
   for (let i = 0; i < scripts.length; ++i) {
-    const { url, script } = scripts[i];
+    const { url, script } = scripts[i]!;
     const err = core.evalContext(script, url)[1];
     if (err !== null) {
       throw err.thrown;
@@ -655,17 +675,205 @@ const userVisibleCore = ObjectFreeze(
 );
 ObjectAssign(internals, { core: userVisibleCore });
 const internalSymbol = Symbol("Deno.internal");
+interface PermissionOptionsObject {
+  env?: "inherit" | boolean | string[];
+  ffi?: "inherit" | boolean | Array<string | url.URL>;
+  import?: "inherit" | boolean | Array<string>;
+  net?: "inherit" | boolean | string[];
+  read?: "inherit" | boolean | Array<string | url.URL>;
+  run?: "inherit" | boolean | Array<string | url.URL>;
+  sys?: "inherit" | boolean | string[];
+  write?: "inherit" | boolean | Array<string | url.URL>;
+}
+
+type PermissionOptions = "inherit" | "none" | PermissionOptionsObject;
+
+interface TestSnapshotOptions<T = unknown> {
+  dir?: string;
+  path?: string;
+  name?: string;
+  msg?: string;
+  serializer?: (actual: T) => string;
+}
+
+interface TestContext {
+  name: string;
+  origin: string;
+  parent?: TestContext;
+  step(definition: TestStepDefinition): Promise<boolean>;
+  step(
+    name: string,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): Promise<boolean>;
+  step(fn: (t: TestContext) => void | Promise<void>): Promise<boolean>;
+  assertSnapshot<T>(actual: T, options?: TestSnapshotOptions<T>): Promise<void>;
+  assertSnapshot<T>(actual: T, message?: string): Promise<void>;
+}
+
+interface TestStepDefinition {
+  fn: (t: TestContext) => void | Promise<void>;
+  name: string;
+  ignore?: boolean;
+  sanitizeOps?: boolean;
+  sanitizeResources?: boolean;
+  sanitizeExit?: boolean;
+}
+
+interface TestDefinition {
+  fn: (t: TestContext) => void | Promise<void>;
+  name: string;
+  ignore?: boolean;
+  only?: boolean;
+  sanitizeOps?: boolean;
+  sanitizeResources?: boolean;
+  sanitizeExit?: boolean;
+  permissions?: PermissionOptions;
+  timeout?: number;
+  retry?: number;
+  repeats?: number;
+}
+
+interface DenoTest {
+  (t: TestDefinition): void;
+  (name: string, fn: (t: TestContext) => void | Promise<void>): void;
+  (fn: (t: TestContext) => void | Promise<void>): void;
+  (
+    name: string,
+    options: Omit<TestDefinition, "fn" | "name">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "name">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  each: TestEach;
+  ignore: TestIgnore;
+  only: TestOnly;
+  beforeAll(fn: () => void | Promise<void>): void;
+  beforeEach(fn: () => void | Promise<void>): void;
+  afterEach(fn: () => void | Promise<void>): void;
+  afterAll(fn: () => void | Promise<void>): void;
+  sanitizer(options: { ops?: boolean; resources?: boolean }): void;
+}
+
+interface TestEach {
+  <const T extends readonly unknown[]>(
+    cases: readonly T[],
+  ): {
+    (name: string, fn: (...args: [...T]) => void | Promise<void>): void;
+    (
+      name: string,
+      options: Omit<TestDefinition, "fn" | "name">,
+      fn: (...args: [...T]) => void | Promise<void>,
+    ): void;
+  };
+  <const T>(cases: readonly T[]): {
+    (
+      name: string,
+      fn: (value: T, t: TestContext) => void | Promise<void>,
+    ): void;
+    (
+      name: string,
+      options: Omit<TestDefinition, "fn" | "name">,
+      fn: (value: T, t: TestContext) => void | Promise<void>,
+    ): void;
+  };
+}
+
+interface TestIgnore {
+  (t: Omit<TestDefinition, "ignore">): void;
+  (name: string, fn: (t: TestContext) => void | Promise<void>): void;
+  (fn: (t: TestContext) => void | Promise<void>): void;
+  (
+    name: string,
+    options: Omit<TestDefinition, "fn" | "name" | "ignore">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "name" | "ignore">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "ignore">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  each: TestEach;
+}
+
+interface TestOnly {
+  (t: Omit<TestDefinition, "only">): void;
+  (name: string, fn: (t: TestContext) => void | Promise<void>): void;
+  (fn: (t: TestContext) => void | Promise<void>): void;
+  (
+    name: string,
+    options: Omit<TestDefinition, "fn" | "name" | "only">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "name" | "only">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<TestDefinition, "fn" | "only">,
+    fn: (t: TestContext) => void | Promise<void>,
+  ): void;
+  each: TestEach;
+}
+
+interface BenchContext {
+  name: string;
+  origin: string;
+  start(): void;
+  end(): void;
+}
+
+interface BenchDefinition {
+  fn: (b: BenchContext) => void | Promise<void>;
+  name: string;
+  ignore?: boolean;
+  group?: string;
+  baseline?: boolean;
+  only?: boolean;
+  n?: number;
+  warmup?: number;
+  sanitizeExit?: boolean;
+  permissions?: PermissionOptions;
+}
+
+interface DenoBench {
+  (b: BenchDefinition): void;
+  (name: string, fn: (b: BenchContext) => void | Promise<void>): void;
+  (fn: (b: BenchContext) => void | Promise<void>): void;
+  (
+    name: string,
+    options: Omit<BenchDefinition, "fn" | "name">,
+    fn: (b: BenchContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<BenchDefinition, "fn">,
+    fn: (b: BenchContext) => void | Promise<void>,
+  ): void;
+  (
+    options: Omit<BenchDefinition, "fn" | "name">,
+    fn: (b: BenchContext) => void | Promise<void>,
+  ): void;
+}
+
 // `Deno.test` and its sub-methods are no-ops outside of `deno test`, kept for
 // compatibility so they don't error under `deno run`. Mirrors the surface of
 // the real `Deno.test` defined in cli/js/40_test.js.
-function noopTest() {}
-noopTest.ignore = () => {};
-noopTest.only = () => {};
-noopTest.beforeAll = () => {};
-noopTest.beforeEach = () => {};
-noopTest.afterEach = () => {};
-noopTest.afterAll = () => {};
-noopTest.sanitizer = () => {};
+function noopTest(..._args: unknown[]): void {}
+noopTest.ignore = (..._args: unknown[]): void => {};
+noopTest.only = (..._args: unknown[]): void => {};
+noopTest.beforeAll = (..._args: unknown[]): void => {};
+noopTest.beforeEach = (..._args: unknown[]): void => {};
+noopTest.afterEach = (..._args: unknown[]): void => {};
+noopTest.afterAll = (..._args: unknown[]): void => {};
+noopTest.sanitizer = (..._args: unknown[]): void => {};
 const noopTestEach = () => () => {};
 noopTest.each = noopTestEach;
 (noopTest.only as unknown as { each: unknown }).each = noopTestEach;
@@ -680,8 +888,8 @@ const finalDenoNs = ObjectDefineProperties(
     // Deno.test and Deno.bench are noops here, but kept for compatibility;
     // so that they don't cause errors when used outside of
     // `deno test`/`deno bench` contexts.
-    test: noopTest,
-    bench: () => {},
+    test: noopTest as unknown as DenoTest,
+    bench: ((..._args: unknown[]): void => {}) as DenoBench,
   },
   getSafeOwnPropertyDescriptors(denoNs),
 );
@@ -705,7 +913,11 @@ ObjectDefineProperties(finalDenoNs, {
   },
 });
 
-const { tsVersion, v8Version, target } = op_snapshot_options();
+const { tsVersion, v8Version, target } = op_snapshot_options() as {
+  tsVersion: string;
+  v8Version: string;
+  target: string;
+};
 
 let protoSetRecorded = false;
 let protoGetRecorded = false;

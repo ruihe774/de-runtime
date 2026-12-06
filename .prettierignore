@@ -4,6 +4,9 @@ cli/tsc/dts/lib.dom*.d.ts
 cli/tsc/dts/lib.es*.d.ts
 cli/tsc/dts/lib.webworker*.d.ts
 libs/core/ops.d.ts
+tools/gen_ops_dts_fixtures/
+tools/gen_types_fixtures/
+cli/dts/lib.de-runtime.d.ts
 tests/specs/
 tests/testdata/
 tests/unit/

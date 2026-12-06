@@ -47,7 +47,11 @@ const {
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { brand } from "ext:deno_webidl/00_webidl.js";
-import { ReadableStream } from "ext:deno_web/06_streams.js";
+import {
+  type ReadableByteStreamController,
+  ReadableStream,
+  type WritableStream,
+} from "ext:deno_web/06_streams.js";
 import { TextDecoderStream } from "ext:deno_web/08_text_encoding.js";
 import { URL } from "ext:deno_web/00_url.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
@@ -116,11 +120,6 @@ async function* toIterator(parts: BlobPartRef[]) {
 /** @typedef {BufferSource | Blob | string} BlobPart */
 type BlobPart = ArrayBuffer | ArrayBufferView | Blob | string;
 
-interface ByteStreamController {
-  close(): void;
-  enqueue(chunk: Uint8Array): void;
-  byobRequest: { respond(bytesWritten: number): void } | null;
-}
 interface CloneData {
   parts: { uuid: string; size: number }[];
   mimeType: string;
@@ -398,13 +397,13 @@ class Blob {
   /**
    * @returns {ReadableStream<Uint8Array>}
    */
-  stream() {
+  stream(): ReadableStream<Uint8Array> {
     webidl.assertBranded(this, BlobPrototype);
     const partIterator = toIterator(this[_parts]);
     const stream = new ReadableStream({
       type: "bytes",
       /** @param {ReadableByteStreamController} controller */
-      async pull(controller: ByteStreamController) {
+      async pull(controller: ReadableByteStreamController) {
         while (true) {
           const { value, done } =
             await AsyncGeneratorPrototypeNext(partIterator);
@@ -425,9 +424,15 @@ class Blob {
   /**
    * @returns {ReadableStream<string>}
    */
-  textStream() {
+  textStream(): ReadableStream<string> {
     webidl.assertBranded(this, BlobPrototype);
-    return this.stream().pipeThrough(new TextDecoderStream());
+    // WritableStream is invariant in its chunk type: BufferSource accepts a Uint8Array
+    return this.stream().pipeThrough(
+      new TextDecoderStream() as unknown as {
+        readable: ReadableStream<string>;
+        writable: WritableStream<Uint8Array>;
+      },
+    );
   }
 
   /**
@@ -673,7 +678,7 @@ class BlobReference {
    * @returns {BlobReference}
    */
   static fromUint8Array(data: Uint8Array) {
-    const id = op_blob_create_part(data);
+    const id = op_blob_create_part(data) as string;
     return new BlobReference(id, TypedArrayPrototypeGetByteLength(data));
   }
 
@@ -691,7 +696,7 @@ class BlobReference {
     const id = op_blob_slice_part(this._id, {
       start,
       len: size,
-    });
+    }) as string;
     return new BlobReference(id, size);
   }
 
@@ -835,8 +840,13 @@ core.registerCloneableResource("File", (data: CloneData) => {
  * @param {string} url
  * @returns {Blob | null}
  */
+interface ReturnBlob {
+  mediaType: string;
+  parts: { uuid: string; size: number }[];
+}
+
 function blobFromObjectUrl(url: string) {
-  const blobData = op_blob_from_object_url(url);
+  const blobData = op_blob_from_object_url(url) as ReturnBlob | null;
   if (blobData === null) {
     return null;
   }

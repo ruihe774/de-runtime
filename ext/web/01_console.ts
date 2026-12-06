@@ -471,16 +471,27 @@ function inspect(
   return op_console_inspect(intrinsics, value, inspectOptions);
 }
 
-function cssToAnsi(css: string, prevCss: unknown = null) {
+type CssRgb = [number, number, number];
+
+interface Css {
+  backgroundColor: CssRgb | string | null;
+  color: CssRgb | string | null;
+  fontWeight: string | null;
+  fontStyle: string | null;
+  textDecorationColor: CssRgb | null;
+  textDecorationLine: string[];
+}
+
+function cssToAnsi(css: Css, prevCss: Css | null = null): string {
   return op_console_css_to_ansi(css, prevCss);
 }
 
-function parseCss(cssString: string) {
-  return op_console_parse_css(cssString);
+function parseCss(cssString: string): Css {
+  return op_console_parse_css(cssString) as Css;
 }
 
-function parseCssColor(colorString: string) {
-  return op_console_parse_css_color(colorString);
+function parseCssColor(colorString: string): CssRgb | null {
+  return op_console_parse_css_color(colorString) as CssRgb | null;
 }
 
 function getConsoleInspectOptions(noColor: boolean) {
@@ -515,6 +526,38 @@ interface ConsoleWrapInstance {
   timeLog(label: string, ...args: unknown[]): unknown;
   timeEnd(label: string): unknown;
   clear(): unknown;
+}
+
+/** Options for `console.dir()`, the same as `Deno.inspect()` takes. */
+interface ConsoleDirOptions {
+  /** Show non-enumerable properties. */
+  showHidden?: boolean | undefined;
+  /** How many levels to descend into nested objects (`Infinity` for all). */
+  depth?: number | undefined;
+  /** Color the output with ANSI escape codes. */
+  colors?: boolean | undefined;
+  /** Show the target and handler of proxies. */
+  showProxy?: boolean | undefined;
+  /** The line width at which the output is broken. */
+  breakLength?: number | undefined;
+  /** Escape control characters in strings. */
+  escapeSequences?: boolean | undefined;
+  /** How many inner levels are combined on one line, or `false` for none. */
+  compact?: number | boolean | undefined;
+  /** Sort the keys of objects, or give a comparison function. */
+  sorted?: boolean | ((a: string, b: string) => number) | undefined;
+  /** Call getters (`"get"` or `"set"` only those of that kind). */
+  getters?: boolean | "get" | "set" | undefined;
+  /** The most array elements to show. */
+  maxArrayLength?: number | undefined;
+  /** The longest string to show whole. */
+  maxStringLength?: number | undefined;
+  /** The most entries of a Set, Map or iterator to show. */
+  iterableLimit?: number | undefined;
+  /** Add a trailing comma to multi-line output. */
+  trailingComma?: boolean | undefined;
+  /** Call custom `Symbol.for("Deno.customInspect")` methods. */
+  customInspect?: boolean | undefined;
 }
 
 class Console {
@@ -600,7 +643,10 @@ class Console {
     this.#getWrap().info(...new SafeArrayIterator(args));
   };
 
-  dir = (obj: unknown = undefined, options = EMPTY_OPTIONS) => {
+  dir = (
+    obj: unknown = undefined,
+    options: ConsoleDirOptions = EMPTY_OPTIONS,
+  ) => {
     this.#getWrap().dir(obj, options);
   };
 
@@ -633,7 +679,10 @@ class Console {
     this.#getWrap().countReset(String(label));
   };
 
-  table = (data: unknown = undefined, properties: unknown = undefined) => {
+  table = (
+    data: unknown = undefined,
+    properties: string[] | undefined = undefined,
+  ) => {
     this.#getWrap().table(data, properties);
   };
 

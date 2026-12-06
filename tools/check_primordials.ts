@@ -8,8 +8,8 @@
 // runtime's own types. Only the part that needs types lives here; the syntactic checks (`instanceof`, `in`,
 // RegExp literals, descriptors) stay in the ESLint rule.
 //
-//   tools/check_primordials.js [--project=<tsconfig>]   check the sources of a project (default: tsconfig.json)
-//   tools/check_primordials.js --selftest               check tools/bun_lint/fixtures/primordials against its markers
+//   tools/check_primordials.ts [--project=<tsconfig>]   check the sources of a project (default: tsconfig.json)
+//   tools/check_primordials.ts --selftest               check tools/bun_lint/fixtures/primordials against its markers
 //
 // What is reported (value positions only; types are skipped):
 //   global    a lib global used directly (`Array`, `Math`, `isNaN`, `globalThis.Array`), unless shadowed
@@ -25,12 +25,33 @@
 /* eslint-disable no-console -- CLI script: stdout is its interface */
 
 import { readFile } from "node:fs/promises";
-import { API, SymbolFlags, TypeFlags } from "typescript@7.0.2/unstable/async";
-import * as ast from "typescript@7.0.2/unstable/ast";
-import { join, ROOT_PATH } from "./util.js";
+import { API, SymbolFlags, TypeFlags } from "typescript@7.1.1-rc/async";
+import type { Symbol as TsSymbol, Type } from "typescript@7.1.1-rc/async";
+import * as ast from "typescript@7.1.1-rc/ast";
+import { join, ROOT_PATH } from "./util.ts";
 import { HINT, MSG } from "./bun_lint/deno_internal_plugin.ts";
 
 const { SyntaxKind } = ast;
+
+interface Finding {
+  file: string;
+  line: number;
+  column: number;
+  kind: string;
+  message: string;
+}
+
+interface Member {
+  node: ast.Node;
+  receiver: ast.Node;
+  name: ast.Node;
+  handled?: boolean;
+}
+
+interface Iteration {
+  node: ast.Node;
+  iterated: ast.Node;
+}
 
 const LIB_FILE = /\/lib\.[^/]*\.d\.ts$/;
 
@@ -98,7 +119,7 @@ const PROTOTYPE_OWNERS = new Set([
 
 // The lib declares these accessors as properties, so a flag check cannot tell them from data properties.
 // `array.length`, `string.length`, `error.message` and `regexp.lastIndex` are own data properties: not listed.
-const ACCESSORS = new Map([
+const ACCESSORS = new Map<string, string[]>([
   ["ArrayBuffer", ["byteLength", "maxByteLength", "resizable", "detached"]],
   ["SharedArrayBuffer", ["byteLength", "maxByteLength", "growable"]],
   ["DataView", ["buffer", "byteLength", "byteOffset"]],
@@ -123,7 +144,7 @@ const ACCESSORS = new Map([
       "unicodeSets",
     ],
   ],
-  ...TYPED_ARRAYS.map((name) => [
+  ...TYPED_ARRAYS.map((name): [string, string[]] => [
     name,
     ["length", "buffer", "byteLength", "byteOffset"],
   ]),
@@ -135,55 +156,56 @@ const IGNORE_ESLINT_NEXT =
 const IGNORE_ESLINT_LINE =
   /eslint-disable-line\b[^\n]*deno-internal\/prefer-primordials/;
 
-const isLibPath = (path) => LIB_FILE.test(path);
+const isLibPath = (path: string) => LIB_FILE.test(path);
 // A type of the runtime (`SafeMap`, `SafeArrayIterator`, ...): named Safe*, declared outside the lib.
-const isSafeName = (name) => /^Safe[A-Z]/.test(name);
+const isSafeName = (name: string) => /^Safe[A-Z]/.test(name);
 
-function lineStarts(text) {
+function lineStarts(text: string) {
   const starts = [0];
   for (let i = 0; i < text.length; i++)
     if (text[i] === "\n") starts.push(i + 1);
   return starts;
 }
 
-function positionOf(starts, pos) {
+function positionOf(starts: number[], pos: number) {
   let lo = 0;
   let hi = starts.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (starts[mid] <= pos) lo = mid;
+    if (starts[mid]! <= pos) lo = mid;
     else hi = mid - 1;
   }
-  return { line: lo, column: pos - starts[lo] };
+  return { line: lo, column: pos - starts[lo]! };
 }
 
 /** Whether the value at `node` is read as a value (not as a type or a declaration name). */
-function isTypePosition(node) {
-  for (let n = node; n; n = n.parent) {
+function isTypePosition(node: ast.Node): boolean {
+  for (let n: ast.Node | undefined = node; n; n = n.parent) {
     if (ast.isTypeNode(n)) return true;
     switch (n.kind) {
       case SyntaxKind.InterfaceDeclaration:
       case SyntaxKind.TypeAliasDeclaration:
         return true;
       case SyntaxKind.HeritageClause:
-        if (n.token === SyntaxKind.ImplementsKeyword) return true;
+        if ((n as ast.HeritageClause).token === SyntaxKind.ImplementsKeyword)
+          return true;
         break;
     }
   }
   return false;
 }
 
-async function checkProject(projectPath) {
+async function checkProject(projectPath: string): Promise<Finding[]> {
   const projectDir = projectPath.slice(0, projectPath.lastIndexOf("/"));
   const api = new API({ cwd: projectDir });
   try {
-    const snapshot = await api.updateSnapshot({ openProject: projectPath });
-    const project = snapshot.getProjects()[0];
+    const snapshot = await api.createSnapshot({ openProjects: [projectPath] });
+    const project = snapshot.getConfiguredProject(projectPath);
     if (!project) throw new Error(`no project opened for ${projectPath}`);
     const { checker, program } = project;
 
-    const parentNames = new Map(); // symbol id -> name of the parent symbol, "" for a global
-    const parentName = async (symbol) => {
+    const parentNames = new Map<number, string>(); // symbol id -> name of the parent symbol, "" for a global
+    const parentName = async (symbol: TsSymbol) => {
       let name = parentNames.get(symbol.id);
       if (name === undefined) {
         name = (await symbol.getParent())?.name ?? "";
@@ -191,12 +213,12 @@ async function checkProject(projectPath) {
       }
       return name;
     };
-    const isLibSymbol = (symbol) =>
+    const isLibSymbol = (symbol: TsSymbol) =>
       symbol.declarations.length > 0 &&
       symbol.declarations.every((d) => isLibPath(d.path));
 
     // Is `type` (every member of a union) one of the runtime's Safe* types?
-    const isSafeType = async (type) => {
+    const isSafeType = async (type: Type): Promise<boolean> => {
       if (type.isUnionType() || type.isIntersectionType()) {
         const members = (await type.getTypes()) ?? [];
         return (
@@ -208,7 +230,7 @@ async function checkProject(projectPath) {
       return !!symbol && isSafeName(symbol.name) && !isLibSymbol(symbol);
     };
     // Is `type` (or a member of a union) a built-in iterable that has no Safe* stand-in in sight?
-    const isBuiltinIterable = async (type) => {
+    const isBuiltinIterable = async (type: Type): Promise<boolean> => {
       if (type.isUnionType()) {
         const members = (await type.getTypes()) ?? [];
         return (await Promise.all(members.map(isBuiltinIterable))).some(
@@ -216,7 +238,7 @@ async function checkProject(projectPath) {
         );
       }
       if (type.flags & TypeFlags.StringLike) return true;
-      if (await checker.isTupleType(type)) return true;
+      if (type.isTupleType()) return true;
       const symbol = await type.getSymbol();
       return !!symbol && isLibSymbol(symbol) && !isSafeName(symbol.name);
     };
@@ -228,7 +250,7 @@ async function checkProject(projectPath) {
         !name.includes("/node_modules/"),
     );
 
-    const findings = [];
+    const findings: Finding[] = [];
     for (const fileName of sources) {
       const sourceFile = await program.getSourceFile(fileName);
       if (!sourceFile) continue;
@@ -236,10 +258,10 @@ async function checkProject(projectPath) {
       const starts = lineStarts(text);
       const lines = text.split("\n");
 
-      const members = []; // { node, receiver, name }
-      const identifiers = [];
-      const iterations = []; // { node, iterated }
-      (function walk(node) {
+      const members: Member[] = []; // { node, receiver, name }
+      const identifiers: ast.Identifier[] = [];
+      const iterations: Iteration[] = []; // { node, iterated }
+      (function walk(node: ast.Node): void {
         if (
           ast.isTypeNode(node) ||
           node.kind === SyntaxKind.InterfaceDeclaration ||
@@ -247,56 +269,73 @@ async function checkProject(projectPath) {
         ) {
           return;
         }
+        // Each case narrows `node` by its kind (`Node` is not a discriminated union).
         switch (node.kind) {
           case SyntaxKind.Identifier:
-            identifiers.push(node);
+            identifiers.push(node as ast.Identifier);
             break;
-          case SyntaxKind.PropertyAccessExpression:
-            members.push({ node, receiver: node.expression, name: node.name });
+          case SyntaxKind.PropertyAccessExpression: {
+            const access = node as ast.PropertyAccessExpression;
+            members.push({
+              node,
+              receiver: access.expression,
+              name: access.name,
+            });
             break;
-          case SyntaxKind.ElementAccessExpression:
+          }
+          case SyntaxKind.ElementAccessExpression: {
+            const access = node as ast.ElementAccessExpression;
             if (
-              ast.isStringLiteral(node.argumentExpression) ||
-              ast.isNoSubstitutionTemplateLiteral(node.argumentExpression)
+              ast.isStringLiteral(access.argumentExpression) ||
+              ast.isNoSubstitutionTemplateLiteral(access.argumentExpression)
             ) {
               members.push({
                 node,
-                receiver: node.expression,
-                name: node.argumentExpression,
+                receiver: access.expression,
+                name: access.argumentExpression,
               });
             }
             break;
-          case SyntaxKind.ForOfStatement:
-            iterations.push({
-              node: node.expression,
-              iterated: node.expression,
-            });
+          }
+          case SyntaxKind.ForOfStatement: {
+            const { expression } = node as ast.ForOfStatement;
+            iterations.push({ node: expression, iterated: expression });
             break;
+          }
           case SyntaxKind.SpreadElement:
             // Object spreads copy own properties and do not iterate.
             if (node.parent.kind !== SyntaxKind.ObjectLiteralExpression) {
-              iterations.push({ node, iterated: node.expression });
+              iterations.push({
+                node,
+                iterated: (node as ast.SpreadElement).expression,
+              });
             }
             break;
-          case SyntaxKind.YieldExpression:
-            if (node.asteriskToken && node.expression)
-              iterations.push({ node, iterated: node.expression });
+          case SyntaxKind.YieldExpression: {
+            const { asteriskToken, expression } = node as ast.YieldExpression;
+            if (asteriskToken && expression)
+              iterations.push({ node, iterated: expression });
             break;
-          case SyntaxKind.VariableDeclaration:
-            if (
-              node.initializer &&
-              node.name.kind === SyntaxKind.ArrayBindingPattern
-            ) {
-              iterations.push({ node, iterated: node.initializer });
+          }
+          case SyntaxKind.VariableDeclaration: {
+            const { initializer, name } = node as ast.VariableDeclaration;
+            if (initializer && name.kind === SyntaxKind.ArrayBindingPattern) {
+              iterations.push({ node, iterated: initializer });
             }
             break;
+          }
         }
         node.forEachChild(walk);
       })(sourceFile);
 
-      const fileFindings = [];
-      const report = (node, kind, message, hint) => {
-        const pos = ast.getTokenPosOfNode(node, sourceFile);
+      const fileFindings: Finding[] = [];
+      const report = (
+        node: ast.Node,
+        kind: string,
+        message: string,
+        hint: string,
+      ) => {
+        const pos = node.getStart(sourceFile);
         const { line, column } = positionOf(starts, pos);
         fileFindings.push({
           file: fileName,
@@ -314,7 +353,7 @@ async function checkProject(projectPath) {
         : [];
       for (let i = 0; i < valueIdentifiers.length; i++) {
         const symbol = idSymbols[i];
-        const id = valueIdentifiers[i];
+        const id = valueIdentifiers[i]!;
         if (!symbol || ALLOWED_GLOBALS.has(symbol.name) || !isLibSymbol(symbol))
           continue;
         if (
@@ -325,10 +364,7 @@ async function checkProject(projectPath) {
         )
           continue;
         // `obj.parseInt`: the member name, not a global (members are rule 2's).
-        if (
-          id.parent.kind === SyntaxKind.PropertyAccessExpression &&
-          id.parent.name === id
-        )
+        if (ast.isPropertyAccessExpression(id.parent) && id.parent.name === id)
           continue;
         if ((await parentName(symbol)) !== "") continue;
         report(id, "global", MSG.GlobalIntrinsic, HINT.GlobalIntrinsic);
@@ -336,9 +372,9 @@ async function checkProject(projectPath) {
       // `globalThis.Array` resolves to the lib global too, through the property name.
       for (const m of members) {
         if (
-          m.receiver.kind === SyntaxKind.Identifier &&
+          ast.isIdentifier(m.receiver) &&
           m.receiver.text === "globalThis" &&
-          m.name.kind === SyntaxKind.Identifier
+          ast.isIdentifier(m.name)
         ) {
           const symbol =
             (await checker.getSymbolAtLocation(m.name)) ?? undefined;
@@ -373,21 +409,22 @@ async function checkProject(projectPath) {
           !!ACCESSORS.get(owner)?.includes(symbol.name);
         if (!isMethod && !isAccessor) continue;
         // Assigning to an accessor property does not read the prototype chain's getter.
-        const parent = candidates[i].node.parent;
+        const candidate = candidates[i]!;
+        const parent = candidate.node.parent;
         if (
           !isMethod &&
-          parent.kind === SyntaxKind.BinaryExpression &&
-          parent.left === candidates[i].node &&
+          ast.isBinaryExpression(parent) &&
+          parent.left === candidate.node &&
           parent.operatorToken.kind === SyntaxKind.EqualsToken
         ) {
           continue;
         }
         const receiverType = await checker.getTypeAtLocation(
-          candidates[i].receiver,
+          candidate.receiver,
         );
         if (receiverType && (await isSafeType(receiverType))) continue;
         report(
-          candidates[i].node,
+          candidate.node,
           "member",
           MSG.GlobalIntrinsic,
           HINT.GlobalIntrinsic,
@@ -402,14 +439,14 @@ async function checkProject(projectPath) {
       for (let i = 0; i < iterated.length; i++) {
         const type = iteratedTypes[i];
         if (!type || !(await isBuiltinIterable(type))) continue;
-        report(iterated[i].node, "iterate", MSG.Iterator, HINT.SafeIterator);
+        report(iterated[i]!.node, "iterate", MSG.Iterator, HINT.SafeIterator);
       }
 
       // Suppression directives.
       const usedTyped = new Set();
       for (const f of fileFindings) {
         const same = lines[f.line] ?? "";
-        const prev = f.line > 0 ? lines[f.line - 1] : "";
+        const prev = f.line > 0 ? (lines[f.line - 1] ?? "") : "";
         const typedPrev = IGNORE_TYPED.test(prev) ? f.line - 1 : -1;
         if (IGNORE_ESLINT_LINE.test(same) || IGNORE_ESLINT_NEXT.test(prev))
           continue;
@@ -428,7 +465,7 @@ async function checkProject(projectPath) {
           column: line.indexOf("prefer-primordials-typed-ignore-next-line"),
           kind: "directive",
         };
-        if (!/^\s*--\s+\S/.test(match[1])) {
+        if (!/^\s*--\s+\S/.test(match[1] ?? "")) {
           findings.push({
             ...where,
             message: "Add a reason to the directive: `-- why it is needed`",
@@ -448,7 +485,7 @@ async function checkProject(projectPath) {
   }
 }
 
-function format(finding, base) {
+function format(finding: Finding, base: string) {
   const rel = finding.file.startsWith(base + "/")
     ? finding.file.slice(base.length + 1)
     : finding.file;
@@ -463,7 +500,7 @@ async function selftest() {
       (f) => `${f.file.slice(dir.length + 1)}:${f.line + 1}:${f.kind}`,
     ),
   );
-  const expected = new Set();
+  const expected = new Set<string>();
   for (const name of await Array.fromAsync(
     new Bun.Glob("*.ts").scan({ cwd: dir }),
   )) {

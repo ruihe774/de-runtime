@@ -22,9 +22,15 @@ interface WatchOptions {
   ignore?: string | string[];
 }
 
+interface FsEvent {
+  kind: "any" | "access" | "create" | "modify" | "rename" | "remove" | "other";
+  paths: string[];
+  flag: "rescan" | null | undefined;
+}
+
 class FsWatcher {
   #rid = 0;
-  #promise!: Promise<unknown>;
+  #promise!: Promise<FsEvent | null>;
   #closed = false;
 
   constructor(paths: string[], options: WatchOptions) {
@@ -49,7 +55,7 @@ class FsWatcher {
       return { value: undefined, done: true };
     }
     try {
-      this.#promise = op_fs_events_poll(this.#rid);
+      this.#promise = op_fs_events_poll(this.#rid) as Promise<FsEvent | null>;
       const value = await this.#promise;
       return value ? { value, done: false } : { value: undefined, done: true };
     } catch (error) {

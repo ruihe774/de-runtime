@@ -39,6 +39,12 @@ import {
   op_webtransport_accept,
   op_webtransport_connect,
 } from "ext:core/ops";
+import type {
+  ConnectionResource,
+  EndpointResource,
+  IncomingResource,
+  ListenerResource,
+} from "ext:core/ops";
 import {
   getReadableStreamResourceBacking,
   getWritableStreamResourceBacking,
@@ -48,6 +54,7 @@ import {
   writableStreamForRid,
 } from "ext:deno_web/06_streams.js";
 import { loadTlsKeyPair } from "ext:deno_net/02_tls.js";
+import type { Addr } from "ext:deno_net/01_net.js";
 const { BadResourcePrototype } = core;
 const {
   ObjectFreeze,
@@ -76,7 +83,7 @@ function webtransportResetReason(code: unknown) {
   return reason;
 }
 
-let getEndpointResource: (endpoint: QuicEndpoint) => number;
+let getEndpointResource: (endpoint: QuicEndpoint) => EndpointResource;
 
 function promiseFinallyWithoutUnhandled(p: Promise<unknown>, f: () => void) {
   return PromisePrototypeThen(p, f, f);
@@ -123,13 +130,13 @@ class QuicStreamResourceTracker {
 }
 
 interface QuicTransportOptions {
-  keepAliveInterval?: unknown;
-  maxIdleTimeout?: unknown;
-  maxConcurrentBidirectionalStreams?: unknown;
-  maxConcurrentUnidirectionalStreams?: unknown;
-  preferredAddressV4?: unknown;
-  preferredAddressV6?: unknown;
-  congestionControl?: unknown;
+  keepAliveInterval?: number;
+  maxIdleTimeout?: number;
+  maxConcurrentBidirectionalStreams?: number;
+  maxConcurrentUnidirectionalStreams?: number;
+  preferredAddressV4?: string;
+  preferredAddressV6?: string;
+  congestionControl?: "throughput" | "low-latency" | "default";
 }
 
 interface QuicStreamOptions {
@@ -142,8 +149,10 @@ interface QuicCloseInfo {
   reason?: string;
 }
 
-interface QuicAcceptOptions extends QuicTransportOptions {
-  zeroRtt?: boolean;
+interface QuicAcceptOptions<
+  ZRTT extends boolean = boolean,
+> extends QuicTransportOptions {
+  zeroRtt?: ZRTT;
 }
 
 interface QuicListenOptions extends QuicTransportOptions {
@@ -152,7 +161,14 @@ interface QuicListenOptions extends QuicTransportOptions {
   alpnProtocols: string[];
 }
 
-interface QuicConnectOptions extends QuicTransportOptions {
+interface QuicCertificateHash {
+  algorithm?: string | undefined;
+  value?: ArrayBuffer | ArrayBufferView | undefined;
+}
+
+interface QuicConnectOptions<
+  ZRTT extends boolean = boolean,
+> extends QuicTransportOptions {
   endpoint?: QuicEndpoint;
   hostname: string;
   port: number;
@@ -161,8 +177,8 @@ interface QuicConnectOptions extends QuicTransportOptions {
   caCerts?: string[];
   alpnProtocols: string[];
   serverName?: string;
-  serverCertificateHashes?: unknown;
-  zeroRtt?: boolean;
+  serverCertificateHashes?: QuicCertificateHash[] | undefined;
+  zeroRtt?: ZRTT;
 }
 
 function transportOptions({
@@ -187,15 +203,26 @@ function transportOptions({
 
 const kRid = Symbol("rid");
 
-class QuicEndpoint {
-  #endpoint: number;
+type QuicEndpointInit = {
+  hostname?: string;
+  port?: number;
+  [kRid]?: EndpointResource;
+};
 
-  constructor({ hostname = "::", port = 0, [kRid]: rid } = EMPTY_OPTIONS) {
+class QuicEndpoint {
+  #endpoint: EndpointResource;
+
+  constructor(options?: { hostname?: string; port?: number });
+  constructor({
+    hostname = "::",
+    port = 0,
+    [kRid]: rid,
+  }: QuicEndpointInit = EMPTY_OPTIONS) {
     this.#endpoint = rid ?? op_quic_endpoint_create({ hostname, port }, true);
   }
 
-  get addr() {
-    return op_quic_endpoint_get_addr(this.#endpoint);
+  get addr(): Addr {
+    return op_quic_endpoint_get_addr(this.#endpoint) as Addr;
   }
 
   listen(options: QuicListenOptions) {
@@ -222,10 +249,10 @@ class QuicEndpoint {
 }
 
 class QuicListener {
-  #listener: unknown;
+  #listener: ListenerResource;
   #endpoint: QuicEndpoint;
 
-  constructor(listener: unknown, endpoint: QuicEndpoint) {
+  constructor(listener: ListenerResource, endpoint: QuicEndpoint) {
     this.#listener = listener;
     this.#endpoint = endpoint;
   }
@@ -267,10 +294,10 @@ class QuicListener {
 }
 
 class QuicIncoming {
-  #incoming: unknown;
+  #incoming: IncomingResource;
   #endpoint: QuicEndpoint;
 
-  constructor(incoming: unknown, endpoint: QuicEndpoint) {
+  constructor(incoming: IncomingResource, endpoint: QuicEndpoint) {
     this.#incoming = incoming;
     this.#endpoint = endpoint;
   }
@@ -279,15 +306,18 @@ class QuicIncoming {
     return op_quic_incoming_local_ip(this.#incoming);
   }
 
-  get remoteAddr() {
-    return op_quic_incoming_remote_addr(this.#incoming);
+  get remoteAddr(): Addr {
+    return op_quic_incoming_remote_addr(this.#incoming) as Addr;
   }
 
   get remoteAddressValidated() {
     return op_quic_incoming_remote_addr_validated(this.#incoming);
   }
 
-  accept(options?: QuicAcceptOptions) {
+  accept<ZRTT extends boolean>(
+    options?: QuicAcceptOptions<ZRTT>,
+  ): ZRTT extends true ? QuicConn : Promise<QuicConn>;
+  accept(options?: QuicAcceptOptions): QuicConn | Promise<QuicConn> {
     const tOptions = options ? transportOptions(options) : null;
     if (options?.zeroRtt) {
       const conn = op_quic_incoming_accept_0rtt(this.#incoming, tOptions);
@@ -295,8 +325,8 @@ class QuicIncoming {
     }
     return PromisePrototypeThen(
       op_quic_incoming_accept(this.#incoming, tOptions),
-      (conn: unknown) => new QuicConn(conn, this.#endpoint),
-    );
+      (conn: ConnectionResource) => new QuicConn(conn, this.#endpoint),
+    ) as Promise<QuicConn>;
   }
 
   refuse() {
@@ -325,19 +355,21 @@ let webtransportAccept: (
 let getQuicStreamResourceCount: (conn: QuicConn) => number;
 
 class QuicConn {
-  #resource: unknown;
+  #resource: ConnectionResource;
   #bidiStream: ReadableStream | null = null;
   #uniStream: ReadableStream | null = null;
-  #closed: Promise<unknown>;
-  #handshake: Promise<unknown> | undefined;
+  #closed: Promise<QuicCloseInfo>;
+  #handshake: Promise<void> | undefined;
   #endpoint: QuicEndpoint;
   #streamResources: QuicStreamResourceTracker;
 
-  constructor(resource: unknown, endpoint: QuicEndpoint) {
+  constructor(resource: ConnectionResource, endpoint: QuicEndpoint) {
     this.#resource = resource;
     this.#endpoint = endpoint;
 
-    this.#closed = op_quic_connection_closed(this.#resource);
+    this.#closed = op_quic_connection_closed(
+      this.#resource,
+    ) as Promise<QuicCloseInfo>;
     core.unrefOpPromise(this.#closed);
     this.#streamResources = new QuicStreamResourceTracker(this.#closed);
   }
@@ -350,8 +382,8 @@ class QuicConn {
     return op_quic_connection_get_protocol(this.#resource);
   }
 
-  get remoteAddr() {
-    return op_quic_connection_get_remote_addr(this.#resource);
+  get remoteAddr(): Addr {
+    return op_quic_connection_get_remote_addr(this.#resource) as Addr;
   }
 
   get serverName() {
@@ -602,7 +634,7 @@ class QuicBidirectionalStream {
 }
 
 async function* bidiStream(
-  conn: unknown,
+  conn: ConnectionResource,
   resources: QuicStreamResourceTracker,
 ) {
   try {
@@ -618,7 +650,10 @@ async function* bidiStream(
   }
 }
 
-async function* uniStream(conn: unknown, resources: QuicStreamResourceTracker) {
+async function* uniStream(
+  conn: ConnectionResource,
+  resources: QuicStreamResourceTracker,
+) {
   try {
     while (true) {
       const uniRid = await op_quic_connection_accept_uni(conn);
@@ -632,11 +667,16 @@ async function* uniStream(conn: unknown, resources: QuicStreamResourceTracker) {
   }
 }
 
-function connectQuic(options: QuicConnectOptions) {
+function connectQuic<ZRTT extends boolean>(
+  options: QuicConnectOptions<ZRTT>,
+): ZRTT extends true ? QuicConn | Promise<QuicConn> : Promise<QuicConn>;
+function connectQuic(
+  options: QuicConnectOptions,
+): QuicConn | Promise<QuicConn> {
   const endpoint =
     options.endpoint ??
     new QuicEndpoint({
-      [kRid]: op_quic_endpoint_create({ hostname: "::", port: 0 }, 0, false),
+      [kRid]: op_quic_endpoint_create({ hostname: "::", port: 0 }, false),
     });
   const keyPair = loadTlsKeyPair("Deno.connectQuic", {
     cert: options.cert,
@@ -667,8 +707,8 @@ function connectQuic(options: QuicConnectOptions) {
 
   return PromisePrototypeThen(
     op_quic_connecting_1rtt(connecting),
-    (conn: unknown) => new QuicConn(conn, endpoint),
-  );
+    (conn: ConnectionResource) => new QuicConn(conn, endpoint),
+  ) as Promise<QuicConn>;
 }
 
 internals.getQuicStreamResourceCount = getQuicStreamResourceCount;

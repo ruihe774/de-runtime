@@ -38,6 +38,7 @@ import {
 } from "ext:deno_web/06_streams.js";
 import { TextDecoderStream } from "ext:deno_web/08_text_encoding.js";
 import { getLocationHref } from "ext:deno_web/12_location.js";
+import type { HeadersInit } from "ext:deno_fetch/20_headers.js";
 import { newInnerRequest } from "ext:deno_fetch/23_request.js";
 import { mainFetch } from "ext:deno_fetch/26_fetch.js";
 import {
@@ -52,6 +53,14 @@ import {
 // buffered in an array and joined only when a line terminator arrives, and
 // complete lines are extracted by index scanning instead of re-slicing, so
 // a line spanning many fragments costs O(length) rather than O(length^2).
+/** The options `new EventSource(url, init)` takes. */
+interface EventSourceInit {
+  /** Send credentials (cookies) with cross-origin requests. */
+  withCredentials?: boolean;
+  /** Extra request headers (a non-standard extension). */
+  headers?: HeadersInit;
+}
+
 interface LineController {
   enqueue(chunk: string): void;
 }
@@ -214,12 +223,19 @@ class EventSource extends EventTarget {
 
   override [webidl.brand]!: typeof webidl.brand;
 
-  constructor(url: string, eventSourceInitDict: unknown = undefined) {
+  constructor(
+    urlInput: string | URL,
+    eventSourceInitDict: EventSourceInit | undefined = undefined,
+  ) {
     super();
     this[webidl.brand] = webidl.brand;
     const prefix = "Failed to construct 'EventSource'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    url = webidl.converters.USVString(url, prefix, "Argument 1");
+    let url: string = webidl.converters.USVString(
+      urlInput,
+      prefix,
+      "Argument 1",
+    );
     const init: {
       withCredentials: boolean;
       headers: [string, string][] | Record<string, string> | undefined;
@@ -343,7 +359,7 @@ class EventSource extends EventTarget {
             }
             const event = new MessageEvent(eventType || "message", {
               data,
-              origin: res.url(),
+              origin: res.url() as string,
               lastEventId: this.#lastEventId,
             });
             setIsTrusted(event, true);

@@ -38,6 +38,10 @@ const activeTimers = new SafeMap();
 // WHATWG timer nesting depth tracking.
 let timerDepth = 0;
 
+/** A function to call, or a string of source code to evaluate. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the arguments are whatever the caller passes after the delay
+type TimerHandler = string | ((...args: any[]) => unknown);
+
 function checkThis(thisArg: unknown) {
   if (thisArg !== null && thisArg !== undefined && thisArg !== globalThis) {
     throw new TypeError("Illegal invocation");
@@ -48,11 +52,12 @@ function checkThis(thisArg: unknown) {
  * Call a callback function after a delay.
  */
 function setTimeout(
-  this: unknown,
-  callback: unknown,
+  this: void | typeof globalThis | null,
+  callback: TimerHandler,
   timeout = 0,
-  ...args: unknown[]
-) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- passed through to the callback
+  ...args: any[]
+): number {
   checkThis(this);
   if (typeof callback !== "function") {
     const unboundCallback = webidl.converters.DOMString(callback);
@@ -86,11 +91,12 @@ function setTimeout(
  * Call a callback function repeatedly at a given interval.
  */
 function setInterval(
-  this: unknown,
-  callback: unknown,
+  this: void | typeof globalThis | null,
+  callback: TimerHandler,
   timeout = 0,
-  ...args: unknown[]
-) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- passed through to the callback
+  ...args: any[]
+): number {
   checkThis(this);
   if (typeof callback !== "function") {
     const unboundCallback = webidl.converters.DOMString(callback);
@@ -121,7 +127,7 @@ function setInterval(
 /**
  * Clear a timeout or interval.
  */
-function clearTimeout(this: unknown, id = 0) {
+function clearTimeout(this: void | typeof globalThis | null, id = 0) {
   checkThis(this);
   id = webidl.converters.long(id);
   const timer = MapPrototypeGet(activeTimers, id);
@@ -134,7 +140,7 @@ function clearTimeout(this: unknown, id = 0) {
 /**
  * Clear a timeout or interval.
  */
-function clearInterval(this: unknown, id = 0) {
+function clearInterval(this: void | typeof globalThis | null, id = 0) {
   checkThis(this);
   id = webidl.converters.long(id);
   const timer = MapPrototypeGet(activeTimers, id);

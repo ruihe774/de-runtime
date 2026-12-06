@@ -118,7 +118,7 @@ class HttpConn {
       1: writeStreamRid,
       2: method,
       3: url,
-    } = nextRequest;
+    } = nextRequest as [number, number, string, string];
     SetPrototypeAdd(this.#managedResources, readStreamRid);
     SetPrototypeAdd(this.#managedResources, writeStreamRid);
 
@@ -189,7 +189,9 @@ function createRespondWith(
   readStreamRid: number,
   writeStreamRid: number,
 ) {
-  return async function respondWith(respPromise: unknown) {
+  return async function respondWith(
+    respPromise: Response | PromiseLike<Response>,
+  ) {
     try {
       const resp = (await respPromise) as Response;
       if (!ObjectPrototypeIsPrototypeOf(ResponsePrototype, resp)) {
@@ -411,7 +413,7 @@ function createRespondWith(
 }
 
 function serveHttp(conn: Record<symbol, number>) {
-  const rid = op_http_start(conn[internalRidSymbol]);
+  const rid = op_http_start(conn[internalRidSymbol]!);
   return new HttpConn(rid);
 }
 

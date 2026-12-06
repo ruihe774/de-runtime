@@ -25,8 +25,14 @@ const {
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
-import { Conn, Listener, validatePort } from "ext:deno_net/01_net.js";
-import type { Addr } from "ext:deno_net/01_net.js";
+import {
+  Conn,
+  Listener,
+  validatePort,
+  withTransport,
+} from "ext:deno_net/01_net.js";
+import type { Addr, IpAddr } from "ext:deno_net/01_net.js";
+import type { TlsKeyLookup, TlsKeysHolder } from "ext:core/ops";
 
 /** The key material options of `connectTls`, `listenTls` and a certificate resolver's result. */
 type TlsKeyOptions = {
@@ -41,6 +47,11 @@ type TlsClientOptions = {
   unsafelyDisableHostnameVerification?: boolean | undefined;
 };
 
+interface TlsHandshakeInfo {
+  /** The ALPN protocol selected during negotiation, or `null` if none. */
+  alpnProtocol: string | null;
+}
+
 class TlsConn extends Conn {
   #rid = 0;
 
@@ -54,8 +65,8 @@ class TlsConn extends Conn {
     this.#rid = rid;
   }
 
-  handshake() {
-    return op_tls_handshake(this.#rid);
+  handshake(): Promise<TlsHandshakeInfo> {
+    return op_tls_handshake(this.#rid) as Promise<TlsHandshakeInfo>;
   }
 }
 
@@ -95,15 +106,17 @@ async function connectTls({
     0: rid,
     1: localAddr,
     2: remoteAddr,
-  } = await op_net_connect_tls(
+  } = (await op_net_connect_tls(
     { hostname, port },
     { caCerts, alpnProtocols, serverName, unsafelyDisableHostnameVerification },
     keyPair,
     { autoSelectFamily, autoSelectFamilyAttemptDelay },
+  )) as [number, IpAddr, IpAddr];
+  return new TlsConn(
+    rid,
+    withTransport(remoteAddr, "tcp"),
+    withTransport(localAddr, "tcp"),
   );
-  localAddr.transport = "tcp";
-  remoteAddr.transport = "tcp";
-  return new TlsConn(rid, remoteAddr, localAddr);
 }
 
 class TlsListener extends Listener {
@@ -124,10 +137,12 @@ class TlsListener extends Listener {
       0: rid,
       1: localAddr,
       2: remoteAddr,
-    } = await op_net_accept_tls(this.#rid);
-    localAddr.transport = "tcp";
-    remoteAddr.transport = "tcp";
-    return new TlsConn(rid, remoteAddr, localAddr);
+    } = (await op_net_accept_tls(this.#rid)) as [number, IpAddr, IpAddr];
+    return new TlsConn(
+      rid,
+      withTransport(remoteAddr, "tcp"),
+      withTransport(localAddr, "tcp"),
+    );
   }
 }
 
@@ -147,7 +162,10 @@ function hasTlsKeyPairOptions(options: TlsKeyOptions) {
  * Loads a TLS keypair from one of the various options. If no key material is provided,
  * returns a special Null keypair.
  */
-function loadTlsKeyPair(api: string, { keyFormat, cert, key }: TlsKeyOptions) {
+function loadTlsKeyPair(
+  api: string,
+  { keyFormat, cert, key }: TlsKeyOptions,
+): TlsKeysHolder {
   // TODO(mmastrac): remove this temporary symbol when the API lands
   if (arguments[1][resolverSymbol] !== undefined) {
     return createTlsKeyResolver(arguments[1][resolverSymbol]);
@@ -171,7 +189,7 @@ function loadTlsKeyPair(api: string, { keyFormat, cert, key }: TlsKeyOptions) {
     );
   }
 
-  if (cert !== undefined) {
+  if (cert !== undefined && key !== undefined) {
     return op_tls_key_static(cert, key);
   } else {
     return op_tls_key_null();
@@ -208,9 +226,8 @@ function listenTls({
     { hostname, port },
     { alpnProtocols, reusePort, tcpBacklog },
     keyPair,
-  );
-  localAddr.transport = transport;
-  return new TlsListener(rid, localAddr);
+  ) as [number, IpAddr];
+  return new TlsListener(rid, withTransport(localAddr, transport));
 }
 
 // eslint-disable-next-line require-await -- async keeps startTls a promise-returning API: a synchronous throw becomes a rejection
@@ -242,7 +259,7 @@ function startTlsInternal(
     unsafelyDisableHostnameVerification,
   }: TlsClientOptions & {
     hostname?: string;
-    keyPair?: unknown;
+    keyPair?: TlsKeysHolder | null;
     rejectUnauthorized?: boolean;
   },
 ) {
@@ -261,14 +278,19 @@ function startTlsInternal(
     },
     keyPair,
   );
-  return new TlsConn(rid, remoteAddr, localAddr);
+  return new TlsConn(rid, remoteAddr as Addr, localAddr as Addr);
 }
 
 const resolverSymbol = SymbolFor("unstableSniResolver");
 const serverNameSymbol = SymbolFor("unstableServerName");
 
-function createTlsKeyResolver(callback: (sni: string) => unknown) {
-  const { 0: resolver, 1: lookup } = op_tls_cert_resolver_create();
+function createTlsKeyResolver(
+  callback: (sni: string) => unknown,
+): TlsKeysHolder {
+  const { 0: resolver, 1: lookup } = op_tls_cert_resolver_create() as [
+    TlsKeysHolder,
+    TlsKeyLookup,
+  ];
   (async () => {
     while (true) {
       const sni = await op_tls_cert_resolver_poll(lookup);

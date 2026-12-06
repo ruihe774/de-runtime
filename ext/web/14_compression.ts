@@ -18,10 +18,15 @@ const {
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import type { BufferSource } from "ext:deno_web/00_infra.js";
 import {
+  type ReadableStream,
   TransformStream,
   type TransformStreamDefaultController,
+  type WritableStream,
 } from "ext:deno_web/06_streams.js";
+
+type CompressionFormat = "deflate" | "deflate-raw" | "gzip" | "brotli";
 
 webidl.converters.CompressionFormat = webidl.createEnumConverter(
   "CompressionFormat",
@@ -40,7 +45,8 @@ function convertChunk(chunk: unknown, prefix: string) {
     throw err;
   }
   try {
-    return webidl.converters.BufferSource(chunk, prefix, "chunk");
+    return webidl.converters.BufferSource(chunk, prefix, "chunk") as
+      ArrayBuffer | ArrayBufferView;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` or catches an arbitrary error
   } catch (err: any) {
     if (ObjectPrototypeIsPrototypeOf(TypeErrorPrototype, err)) {
@@ -51,19 +57,25 @@ function convertChunk(chunk: unknown, prefix: string) {
 }
 
 class CompressionStream {
-  #transform: TransformStream;
+  #transform: TransformStream<BufferSource, Uint8Array>;
 
-  constructor(format: unknown) {
+  constructor(format: CompressionFormat) {
     const prefix = "Failed to construct 'CompressionStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    format = webidl.converters.CompressionFormat(format, prefix, "Argument 1");
+    const formatName = webidl.converters.CompressionFormat(
+      format,
+      prefix,
+      "Argument 1",
+    ) as string;
 
-    const rid = op_compression_new(format, false);
+    const rid = op_compression_new(formatName, false);
 
-    this.#transform = new TransformStream({
-      transform(chunk: unknown, controller: TransformStreamDefaultController) {
-        chunk = convertChunk(chunk, prefix);
-        const output = op_compression_write(rid, chunk);
+    this.#transform = new TransformStream<BufferSource, Uint8Array>({
+      transform(
+        chunk: BufferSource,
+        controller: TransformStreamDefaultController,
+      ) {
+        const output = op_compression_write(rid, convertChunk(chunk, prefix));
         maybeEnqueue(controller, output);
       },
       flush(controller: TransformStreamDefaultController) {
@@ -78,12 +90,12 @@ class CompressionStream {
     (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
   }
 
-  get readable() {
+  get readable(): ReadableStream<Uint8Array> {
     webidl.assertBranded(this, CompressionStreamPrototype);
     return this.#transform.readable;
   }
 
-  get writable() {
+  get writable(): WritableStream<BufferSource> {
     webidl.assertBranded(this, CompressionStreamPrototype);
     return this.#transform.writable;
   }
@@ -110,19 +122,25 @@ webidl.configureInterface(CompressionStream);
 const CompressionStreamPrototype = CompressionStream.prototype;
 
 class DecompressionStream {
-  #transform: TransformStream;
+  #transform: TransformStream<BufferSource, Uint8Array>;
 
-  constructor(format: unknown) {
+  constructor(format: CompressionFormat) {
     const prefix = "Failed to construct 'DecompressionStream'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    format = webidl.converters.CompressionFormat(format, prefix, "Argument 1");
+    const formatName = webidl.converters.CompressionFormat(
+      format,
+      prefix,
+      "Argument 1",
+    ) as string;
 
-    const rid = op_compression_new(format, true);
+    const rid = op_compression_new(formatName, true);
 
-    this.#transform = new TransformStream({
-      transform(chunk: unknown, controller: TransformStreamDefaultController) {
-        chunk = convertChunk(chunk, prefix);
-        const output = op_compression_write(rid, chunk);
+    this.#transform = new TransformStream<BufferSource, Uint8Array>({
+      transform(
+        chunk: BufferSource,
+        controller: TransformStreamDefaultController,
+      ) {
+        const output = op_compression_write(rid, convertChunk(chunk, prefix));
         maybeEnqueue(controller, output);
       },
       flush(controller: TransformStreamDefaultController) {
@@ -137,12 +155,12 @@ class DecompressionStream {
     (this as Record<symbol, unknown>)[webidl.brand] = webidl.brand;
   }
 
-  get readable() {
+  get readable(): ReadableStream<Uint8Array> {
     webidl.assertBranded(this, DecompressionStreamPrototype);
     return this.#transform.readable;
   }
 
-  get writable() {
+  get writable(): WritableStream<BufferSource> {
     webidl.assertBranded(this, DecompressionStreamPrototype);
     return this.#transform.writable;
   }

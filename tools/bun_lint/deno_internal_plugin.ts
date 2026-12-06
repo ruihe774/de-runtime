@@ -9,7 +9,7 @@
 // (not lazy proxies), so `walkChildren` can use Object.keys.
 
 // This rule is syntactic. Its type-aware counterpart (what a member or global resolves to, `Safe*` receivers)
-// is tools/check_primordials.js.
+// is tools/check_primordials.ts.
 //
 // Bun ships no ESLint typings; this file is not part of any tsconfig.
 /* eslint-disable @typescript-eslint/no-explicit-any -- lint AST nodes are loosely typed */
@@ -716,7 +716,7 @@ function insideParam(node: Node): boolean {
       (parent.type === "FunctionDeclaration" ||
         parent.type === "FunctionExpression" ||
         parent.type === "ArrowFunctionExpression") &&
-      parent.params.some((p) => rangeContains(p.range, node.range))
+      parent.params.some((p: Node) => rangeContains(p.range, node.range))
     ) {
       return true;
     }
@@ -815,7 +815,7 @@ const plugin = {
     },
     // Migration ratchet: a file-wide `no-explicit-any` is only allowed in the listed files, and a
     // listed file that no longer has one must be removed from the list (see ALLOWED_FILE_WIDE_ANY in
-    // tools/bun_lint/rules.js). Use a per-line directive with a reason instead.
+    // tools/bun_lint/rules.ts). Use a per-line directive with a reason instead.
     "no-file-wide-any": {
       meta: {
         type: "suggestion",
@@ -830,7 +830,7 @@ const plugin = {
           added:
             "A file-wide `no-explicit-any` is not allowed in new code: type the value or use `eslint-disable-next-line` with a reason",
           stale:
-            "This file has no file-wide `no-explicit-any` any more: remove it from ALLOWED_FILE_WIDE_ANY in tools/bun_lint/rules.js",
+            "This file has no file-wide `no-explicit-any` any more: remove it from ALLOWED_FILE_WIDE_ANY in tools/bun_lint/rules.ts",
         },
       },
       create(context: any) {
@@ -859,11 +859,11 @@ const plugin = {
       },
     },
     "prefer-primordials": {
-      create(context) {
+      create(context: LintRuleContext) {
         const scopeRoot = buildScopeTreeFixed(context.sourceCode.ast);
 
         return {
-          Identifier(node) {
+          Identifier(node: Node) {
             if (insideVarDeclLhsOrMemberExprOrPropOrTypeRef(node)) {
               return;
             }
@@ -922,7 +922,7 @@ const plugin = {
             }
           },
 
-          MemberExpression(node) {
+          MemberExpression(node: Node) {
             // Array literal method/property access
             if (node.object.type === "ArrayExpression") {
               report(context, node, MSG.GlobalIntrinsic, HINT.GlobalIntrinsic);
@@ -974,7 +974,7 @@ const plugin = {
             }
           },
 
-          ObjectExpression(node) {
+          ObjectExpression(node: Node) {
             const parent = node.parent;
             if (!parent) return;
 
@@ -993,7 +993,7 @@ const plugin = {
             );
           },
 
-          SpreadElement(node) {
+          SpreadElement(node: Node) {
             // Object spreads are allowed; only array/call/new argument spreads
             // use iterator protocol unsafely.
             if (node.parent?.type === "ObjectExpression") return;
@@ -1001,18 +1001,18 @@ const plugin = {
             report(context, node, MSG.Iterator, HINT.SafeIterator);
           },
 
-          ForOfStatement(node) {
+          ForOfStatement(node: Node) {
             if (node.right.type === "NewExpression") return;
             report(context, node.right, MSG.Iterator, HINT.SafeIterator);
           },
 
-          YieldExpression(node) {
+          YieldExpression(node: Node) {
             if (!node.delegate) return;
             if (node.argument?.type === "NewExpression") return;
             report(context, node, MSG.Iterator, HINT.SafeIterator);
           },
 
-          ArrayPattern(node) {
+          ArrayPattern(node: Node) {
             const last = node.elements[node.elements.length - 1];
             const hasRest = last?.type === "RestElement";
 
@@ -1037,14 +1037,14 @@ const plugin = {
             // TODO(petamoriken): Support for deeply nested assignments
           },
 
-          Literal(node) {
+          Literal(node: Node) {
             if (!("regex" in node) || !node.regex) return;
             // Allowed when passed directly to `new SomeCtor(/re/)`
             if (node.parent?.type === "NewExpression") return;
             report(context, node, MSG.RegExp, HINT.SafeRegExp);
           },
 
-          BinaryExpression(node) {
+          BinaryExpression(node: Node) {
             if (node.operator === "instanceof") {
               report(context, node, MSG.InstanceOf, HINT.InstanceOf);
             } else if (

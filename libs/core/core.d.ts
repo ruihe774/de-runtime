@@ -497,7 +497,7 @@ export namespace primordials {
     safe: T,
   ): T;
   // Classes of their own (not `typeof globalThis.X`), so the type checker, and
-  // tools/check_primordials.js, can tell a safe collection from the builtin one.
+  // tools/check_primordials.ts, can tell a safe collection from the builtin one.
   export class SafeMap<K = any, V = any> extends globalThis.Map<K, V> {}
   export class SafeWeakMap<
     K extends WeakKey = WeakKey,

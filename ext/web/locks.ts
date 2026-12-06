@@ -107,7 +107,13 @@ interface LockOptions {
     removeEventListener(type: "abort", listener: () => void): void;
   };
 }
-type LockGrantedCallback = (lock: Lock | null) => unknown;
+type LockGrantedCallback<T = unknown> = (lock: Lock | null) => T;
+
+interface QueryLock {
+  name: string;
+  mode: LockMode;
+  clientId: string;
+}
 
 class LockManager {
   [webidl.brand] = webidl.brand;
@@ -116,11 +122,20 @@ class LockManager {
     webidl.illegalConstructor();
   }
 
+  request<T>(
+    name: string,
+    callback: LockGrantedCallback<T>,
+  ): Promise<Awaited<T>>;
+  request<T>(
+    name: string,
+    options: LockOptions,
+    callback: LockGrantedCallback<T>,
+  ): Promise<Awaited<T>>;
   async request(
     name: string,
     optionsOrCallback: LockOptions | LockGrantedCallback,
     callback: LockGrantedCallback | undefined = undefined,
-  ) {
+  ): Promise<unknown> {
     webidl.assertBranded(this, LockManagerPrototype);
 
     const prefix = "Failed to execute 'request'";
@@ -172,9 +187,9 @@ class LockManager {
     const { status, rid } = op_lock_manager_request(
       encodeLockName(name),
       options.mode,
-      options.ifAvailable,
-      options.steal,
-    );
+      options.ifAvailable ?? false,
+      options.steal ?? false,
+    ) as { status: number; rid: number };
 
     // status 2 = ifAvailable but lock not grantable
     if (status === 2) {
@@ -253,12 +268,15 @@ class LockManager {
   // eslint-disable-next-line require-await -- query() must return a real Promise per the Web Locks spec; the op is synchronous
   async query() {
     webidl.assertBranded(this, LockManagerPrototype);
-    const { held, pending } = op_lock_manager_query();
+    const { held, pending } = op_lock_manager_query() as {
+      held: QueryLock[];
+      pending: QueryLock[];
+    };
     for (let i = 0; i < held.length; i++) {
-      held[i].name = decodeLockName(held[i].name);
+      held[i]!.name = decodeLockName(held[i]!.name);
     }
     for (let i = 0; i < pending.length; i++) {
-      pending[i].name = decodeLockName(pending[i].name);
+      pending[i]!.name = decodeLockName(pending[i]!.name);
     }
     return { held, pending };
   }

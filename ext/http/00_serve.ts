@@ -42,6 +42,7 @@ import {
   op_http_upgrade_websocket_next,
   op_http_wait,
 } from "ext:core/ops";
+import type { External } from "ext:core/ops";
 
 const {
   ArrayPrototypePush,
@@ -136,13 +137,18 @@ function internalServerError() {
   );
 }
 
+/** The resource id that listeners and connections carry under `internalRidSymbol`. */
+function ridOf(resource: object): number {
+  return (resource as Record<symbol, number>)[internalRidSymbol]!;
+}
+
 function addTrailers(resp: Response, headerList: HeaderList): void {
   const inner = toInnerResponse(resp)!;
-  op_http_set_response_trailers(inner.external, headerList);
+  op_http_set_response_trailers(inner.external as External, headerList);
 }
 
 class InnerRequest {
-  #external: unknown;
+  #external: External | null;
   #context: CallbackContext;
   #methodValue: string | undefined;
   #streamRid: number | undefined;
@@ -153,7 +159,7 @@ class InnerRequest {
   #signalAccessed: boolean;
   request: Request | undefined;
 
-  constructor(external: unknown, context: CallbackContext) {
+  constructor(external: External, context: CallbackContext) {
     this.#external = external;
     this.#context = context;
     this.#upgraded = false;
@@ -214,7 +220,7 @@ class InnerRequest {
     }
   }
 
-  _wantsUpgrade(upgradeType: string) {
+  _wantsUpgrade(upgradeType: string): Promise<number> | undefined {
     if (this.#upgraded) {
       throw new Deno.errors.Http("Already upgraded");
     }
@@ -234,6 +240,7 @@ class InnerRequest {
 
       return op_http_upgrade_websocket_next(external);
     }
+    return undefined;
   }
 
   url() {
@@ -269,7 +276,10 @@ class InnerRequest {
     if (this.#external === null) {
       throw new TypeError("Request closed");
     }
-    const remoteAddr = op_http_get_request_remote_addr(this.#external);
+    const remoteAddr = op_http_get_request_remote_addr(this.#external) as [
+      string,
+      number | undefined,
+    ];
     const transport = this.#context.listener?.addr.transport;
     if (remoteAddr[0] === "unix") {
       return {
@@ -369,7 +379,8 @@ class InnerRequest {
       throw new TypeError("Request closed");
     }
     const headers: HeaderList = [];
-    const reqHeaders = op_http_get_request_headers(this.#external);
+    // Flat list: name, value, name, value, ...
+    const reqHeaders = op_http_get_request_headers(this.#external) as string[];
     for (let i = 0; i < reqHeaders.length; i += 2) {
       ArrayPrototypePush(headers, [reqHeaders[i], reqHeaders[i + 1]]);
     }
@@ -380,7 +391,7 @@ class InnerRequest {
     if (this.#external === null) {
       throw new TypeError("Request closed");
     }
-    return op_http_get_request_header(this.#external, name);
+    return op_http_get_request_header(this.#external, name) as string | null;
   }
 
   consumeTextBody() {
@@ -474,7 +485,7 @@ class ServeHandlerInfo {
   }
 }
 
-function setResponseHeaders(req: unknown, headers: HeaderList | undefined) {
+function setResponseHeaders(req: External, headers: HeaderList | undefined) {
   if (headers && headers.length > 0) {
     if (headers.length == 1) {
       op_http_set_response_header(req, headers[0]![0], headers[0]![1]);
@@ -493,7 +504,7 @@ function closeInnerRequestForNative(innerRequest: InnerRequest | undefined) {
 }
 
 function trySetServeFastStaticResponse(
-  req: unknown,
+  req: External,
   response: Response,
   innerRequest: InnerRequest | undefined,
   closeInnerRequest: (
@@ -521,7 +532,7 @@ function trySetServeFastStaticResponse(
         req,
         body,
         status,
-        response[serveFastContentTypeKey],
+        response[serveFastContentTypeKey] as string,
       );
       return true;
     case SERVE_FAST_HEADER_NONE:
@@ -561,7 +572,7 @@ function reportResponseStreamError(onError: ServeError, error: unknown) {
 }
 
 function fastSyncResponseOrStream(
-  req: unknown,
+  req: External,
   respBody: InnerBody | null | undefined,
   status: number,
   innerRequest: InnerRequest | undefined,
@@ -693,7 +704,7 @@ function mapToCallback(
   onError: ServeError,
 ) {
   const zeroArgCallback = callback.length === 0;
-  const mapped = async function (req: unknown) {
+  const mapped = async function (req: External) {
     // Get the response from the user-provided callback. If that fails, use onError. If that fails, return a fallback
     // 500 error.
     let innerRequest: InnerRequest | undefined;
@@ -797,7 +808,7 @@ function mapToCallback(
     if (
       nativeResponse !== null &&
       nativeResponse !== undefined &&
-      op_http_set_response_native(req, nativeResponse)
+      op_http_set_response_native(req, nativeResponse as External)
     ) {
       dropServeNativeResponse(response);
       response[serveFastConsumedKey] = true;
@@ -830,7 +841,7 @@ function mapToNativeResponseCallback(
   const zeroArgCallback = callback.length === 0;
 
   function finishOrReturnNative(
-    req: unknown,
+    req: External,
     innerRequest: InnerRequest | undefined,
     response: Response,
     fromPromise = false,
@@ -896,7 +907,7 @@ function mapToNativeResponseCallback(
     if (
       nativeResponse !== null &&
       nativeResponse !== undefined &&
-      op_http_set_response_native(req, nativeResponse)
+      op_http_set_response_native(req, nativeResponse as External)
     ) {
       dropServeNativeResponse(response);
       response[serveFastConsumedKey] = true;
@@ -921,7 +932,7 @@ function mapToNativeResponseCallback(
   }
 
   function handleOnErrorError(
-    req: unknown,
+    req: External,
     innerRequest: InnerRequest | undefined,
     error: unknown,
   ): undefined {
@@ -934,7 +945,7 @@ function mapToNativeResponseCallback(
   }
 
   function handleError(
-    req: unknown,
+    req: External,
     innerRequest: InnerRequest | undefined,
     error: unknown,
   ): Promise<unknown> | undefined {
@@ -952,7 +963,7 @@ function mapToNativeResponseCallback(
   }
 
   function finishOrReturnMaybePromise(
-    req: unknown,
+    req: External,
     innerRequest: InnerRequest | undefined,
     response: unknown,
     isOnErrorResponse = false,
@@ -978,7 +989,7 @@ function mapToNativeResponseCallback(
     return finishOrReturnNative(req, innerRequest, response as Response);
   }
 
-  return function nativeMapped(req: unknown) {
+  return function nativeMapped(req: External) {
     let innerRequest: InnerRequest | undefined;
     let response;
     try {
@@ -1322,15 +1333,15 @@ function serveHttpOnListener(
     );
     serverContext?.close();
   };
-  const dispatch = (req: unknown) => {
+  const dispatch = (req: External) => {
     PromisePrototypeCatch(callback!(req), promiseErrorHandler);
   };
-  const nativeDispatch = (req: unknown) => nativeCallback!(req);
+  const nativeDispatch = (req: External) => nativeCallback!(req);
   const rawNoRequest = handler.length === 0;
   serverContext = new CallbackContext(
     signal,
     op_http_serve(
-      listener[internalRidSymbol],
+      ridOf(listener),
       automaticCompression,
       dispatch,
       rawNoRequest,
@@ -1374,16 +1385,16 @@ function serveHttpOnConnection(
     );
     serverContext?.close();
   };
-  const dispatch = (req: unknown) => {
+  const dispatch = (req: External) => {
     PromisePrototypeCatch(callback!(req), promiseErrorHandler);
   };
-  const nativeDispatch = (req: unknown) => nativeCallback!(req);
+  const nativeDispatch = (req: External) => nativeCallback!(req);
   const rawNoRequest = handler.length === 0;
   const automaticCompression = op_http_serve_default_compression();
   serverContext = new CallbackContext(
     signal,
     op_http_serve_on(
-      connection[internalRidSymbol],
+      ridOf(connection),
       automaticCompression,
       dispatch,
       rawNoRequest,
@@ -1405,7 +1416,7 @@ function serveHttpOnConnection(
   return serveHttpOn(serverContext, connection.localAddr);
 }
 
-function serveHttpOn(context: CallbackContext, addr: unknown) {
+function serveHttpOn(context: CallbackContext, addr: Addr) {
   let ref = true;
   let currentPromise: Promise<unknown> | null = null;
 
@@ -1431,7 +1442,8 @@ function serveHttpOn(context: CallbackContext, addr: unknown) {
 
     try {
       if (!context.closing && !context.closed) {
-        context.closing = await op_http_close(rid, false);
+        await op_http_close(rid, false);
+        context.closing = undefined;
         context.close();
       }
 

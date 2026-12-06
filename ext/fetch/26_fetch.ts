@@ -62,6 +62,7 @@ import {
   Request,
   toInnerRequest,
 } from "ext:deno_fetch/23_request.js";
+import type { RequestInfo, RequestInit } from "ext:deno_fetch/23_request.js";
 import {
   abortedNetworkError,
   fromInnerResponse,
@@ -183,6 +184,25 @@ import { getInspectorNetwork } from "ext:deno_web/19_inspector_network.js";
 type InnerRequest = ReturnType<typeof toInnerRequest>;
 type InnerResponse = ReturnType<typeof networkError>;
 type HeaderList = [string, string][];
+
+// Shapes of the `ToV8` structs returned by `op_fetch` and `op_fetch_send`
+// (`FetchReturn` and `FetchResponse` in ext/fetch/lib.rs), which the generated
+// op types leave as `unknown`.
+interface FetchStarted {
+  requestRid: number;
+  cancelHandleRid: number | null;
+}
+
+interface FetchSendResult {
+  status: number;
+  statusText: string;
+  headers: HeaderList;
+  url: string;
+  responseRid: number;
+  contentLength: number | null;
+  bodyDecoded: boolean;
+  error: [string, string] | null;
+}
 type InspectorNetwork = NonNullable<ReturnType<typeof getInspectorNetwork>>;
 
 // The abort signal that cancels a fetch; its listeners are managed through the
@@ -377,7 +397,8 @@ function inspectResponseBody(
 
   const readable = new ReadableStream({
     type: "bytes",
-    async pull(controller: ByteStreamController) {
+    async pull(controllerArg: unknown) {
+      const controller = controllerArg as ByteStreamController;
       try {
         let value: Uint8Array | null;
         // Byte streams reject empty chunks on enqueue, so skip them and keep
@@ -444,8 +465,8 @@ function inspectResponseBody(
  * @param {number} rid
  * @returns {Promise<{ status: number, statusText: string, headers: [string, string][], url: string, responseRid: number, error: [string, string]? }>}
  */
-function opFetchSend(rid: number) {
-  return op_fetch_send(rid);
+function opFetchSend(rid: number): Promise<FetchSendResult> {
+  return op_fetch_send(rid) as Promise<FetchSendResult>;
 }
 
 /**
@@ -563,7 +584,7 @@ async function mainFetch(
     reqBody !== null || reqRid !== null,
     reqBody,
     reqRid,
-  );
+  ) as FetchStarted;
 
   // ---- Inspector: Network.requestWillBeSent ------------------------------
   // Only fires when a debugger session has enabled Network recording.
@@ -658,7 +679,7 @@ async function mainFetch(
     }
   }
   terminator[abortSignal.add](onAbort);
-  let resp;
+  let resp: FetchSendResult;
   try {
     resp = await opFetchSend(requestRid);
   } catch (err) {
@@ -911,14 +932,17 @@ function httpRedirectFetch(
  * @param {RequestInfo} input
  * @param {RequestInit} init
  */
-function fetch(input: unknown, init: unknown = undefined) {
+function fetch(
+  input: RequestInfo,
+  init: RequestInit | undefined = undefined,
+): Promise<ResponseClass> {
   // There is an async dispatch later that causes a stack trace disconnect.
   // We reconnect it by assigning the result of that dispatch to `opPromise`,
   // awaiting `opPromise` in an inner function also named `fetch()` and
   // returning the result from that.
   let opPromise: Promise<unknown> | undefined = undefined;
   // 1.
-  const result = new Promise((resolve, reject) => {
+  const result = new Promise<ResponseClass>((resolve, reject) => {
     const prefix = "Failed to execute 'fetch'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     // 2.

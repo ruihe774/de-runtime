@@ -56,6 +56,7 @@ import { DOMException } from "ext:deno_web/01_dom_exception.js";
 
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
+import type { MessagePort } from "ext:deno_web/13_message_port.js";
 
 interface EventInit {
   bubbles?: boolean | undefined;
@@ -332,7 +333,7 @@ class Event {
     return this[_attributes].currentTarget;
   }
 
-  composedPath() {
+  composedPath(): EventTarget[] {
     const path = this[_path];
     if (path.length === 0) {
       return [];
@@ -434,7 +435,10 @@ class Event {
         }
       }
     }
-    return ArrayPrototypeMap(composedPath, (p) => p.item);
+    return ArrayPrototypeMap(
+      composedPath,
+      (p) => p.item,
+    ) as unknown as EventTarget[];
   }
 
   get NONE() {
@@ -1508,12 +1512,20 @@ function formatForRaw(value: unknown) {
   return String(value);
 }
 
+/** The sender of a `MessageEvent`. */
+type MessageEventSource = MessagePort | { postMessage(message: unknown): void };
+
 interface MessageEventInit extends EventInit {
+  /** The message. */
   data?: unknown;
-  ports?: unknown;
-  origin?: unknown;
-  lastEventId?: unknown;
-  source?: unknown;
+  /** The ports transferred with the message. */
+  ports?: Iterable<MessagePort> | null | undefined;
+  /** The origin of the sender. */
+  origin?: string | undefined;
+  /** The last event id, for server-sent events. */
+  lastEventId?: string | undefined;
+  /** The sender. */
+  source?: MessageEventSource | null | undefined;
 }
 
 class MessageEvent extends Event {
@@ -1521,9 +1533,9 @@ class MessageEvent extends Event {
   declare ports: readonly object[];
   declare origin: string;
   declare lastEventId: string;
-  #source: unknown = null;
+  #source: MessageEventSource | null = null;
 
-  get source() {
+  get source(): MessageEventSource | null {
     return this.#source;
   }
 
@@ -1547,7 +1559,8 @@ class MessageEvent extends Event {
       if (
         ports === null ||
         typeof ports !== "object" ||
-        (ports as { [SymbolIterator]?: unknown })[SymbolIterator] === undefined
+        (ports as unknown as { [SymbolIterator]?: unknown })[SymbolIterator] ===
+          undefined
       ) {
         throw new TypeError(
           `MessageEvent constructor: eventInitDict.ports (${formatForRaw(
@@ -1967,7 +1980,7 @@ function checkThis(thisArg: unknown) {
 }
 
 // https://html.spec.whatwg.org/#dom-reporterror
-function reportError(this: unknown, error: unknown) {
+function reportError(this: void | typeof globalThis | null, error: unknown) {
   checkThis(this);
   const prefix = "Failed to execute 'reportError'";
   webidl.requiredArguments(arguments.length, 1, prefix);

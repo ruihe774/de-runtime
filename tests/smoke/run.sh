@@ -89,6 +89,16 @@ check_absent() {
 
 check "hello"                    0 "hi"            -- run hello.js
 check "web apis"                 0 "ok"            -- run -A web_apis.ts
+# `types` prints cli/dts/lib.de-runtime.d.ts (tools/gen_types.ts generates it from the sources).
+check "types: prints the declarations" 0 "declare namespace Deno {" -- types
+check "types: takes no arguments" 1 "unexpected argument \`x.ts\` for \`types\`" -- types x.ts
+if "$BIN" types | cmp -s - ../../cli/dts/lib.de-runtime.d.ts; then
+  echo "ok   types: the output is the committed file"; pass=$((pass + 1))
+else
+  echo "FAIL types: the output differs from cli/dts/lib.de-runtime.d.ts"; fail=$((fail + 1))
+fi
+check "types: declares what the runtime has" 0 "types match:" \
+  -- run -A --unstable-net --unstable-raw-imports types_match.js
 # C is available on every Unix host; Windows gets its locale from the OS.
 LC_ALL=C LANG=C unix_only check "web apis: locale propagation" 0 "ok" \
   -- run -A web_apis.ts en-US-u-va-posix
@@ -340,7 +350,7 @@ check "coverage: DENO_COVERAGE_DIR output" 0 "unused" -- eval -A \
   "for (const f of Deno.readDirSync('$env_cov')) if (f.isFile) console.log(Deno.readTextFileSync('$env_cov/' + f.name))"
 # The runtime's own JS (`ext:` scripts) is in the V8 snapshot, where coverage cannot see it, so the
 # normal binary leaves it out of the reports. The `no-snapshot` build (DE_RUNTIME_NO_SNAPSHOT=1, set
-# by CI for it) reports it from the start of each runtime, and tools/js_coverage_report.js
+# by CI for it) reports it from the start of each runtime, and tools/js_coverage_report.ts
 # (needs bun) turns the reports into lcov for the .ts sources.
 js_cov="$DE_RUNTIME_DIR/cov-runtime-js"
 "$BIN" run --coverage="$js_cov" coverage.js >/dev/null 2>&1
@@ -348,7 +358,7 @@ ext_scripts='let n = 0; for (const f of Deno.readDirSync(Deno.args[0])) if (f.na
 if [ "${DE_RUNTIME_NO_SNAPSHOT:-}" = 1 ]; then
   check "coverage: runtime JS is reported without a snapshot" 0 "ext scripts: true" -- eval -A "$ext_scripts" "$js_cov"
   lcov="$js_cov/js.lcov"
-  if bun ../../tools/js_coverage_report.js "$js_cov" "$lcov" >/dev/null 2>&1 \
+  if bun ../../tools/js_coverage_report.ts "$js_cov" "$lcov" >/dev/null 2>&1 \
     && grep -q '^SF:runtime/js/99_main.ts$' "$lcov" && grep -q '^SF:ext/webidl/00_webidl.ts$' "$lcov" \
     && grep -q '^DA:[0-9]*,[1-9]' "$lcov" && grep -q '^DA:[0-9]*,0$' "$lcov"; then
     echo "ok   coverage: runtime JS lcov maps back to the .ts files"; pass=$((pass + 1))

@@ -5,6 +5,7 @@ import {
   op_http_drop_response_native as opHttpDropResponseNative,
   op_http_new_response_native_headers as opHttpNewResponseNativeHeaders,
 } from "ext:core/ops";
+import type { External } from "ext:core/ops";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import {
@@ -13,7 +14,7 @@ import {
   regexMatcher,
   serializeJSValueToJSONString,
 } from "ext:deno_web/00_infra.js";
-import type { InnerBody } from "ext:deno_fetch/22_body.js";
+import type { BodyInit, InnerBody } from "ext:deno_fetch/22_body.js";
 import { extractBody, mixinBody } from "ext:deno_fetch/22_body.js";
 import { getLocationHref } from "ext:deno_web/12_location.js";
 import { extractMimeType } from "ext:deno_web/01_mimesniff.js";
@@ -27,6 +28,7 @@ import {
 import type {
   Headers as HeadersClass,
   HeadersGuard,
+  HeadersInit,
 } from "ext:deno_fetch/20_headers.js";
 import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 const {
@@ -114,6 +116,15 @@ interface InnerResponse {
   bodyDecoded?: boolean | undefined;
   error?: string;
   external?: unknown;
+}
+
+/** The options `new Response(body, init)` takes. */
+interface ResponseInit {
+  /** The status code (200 by default). */
+  status?: number;
+  /** The status message (empty by default). */
+  statusText?: string;
+  headers?: HeadersInit;
 }
 
 interface ResponseInitInternal {
@@ -337,7 +348,10 @@ function dropServeNativeResponse(response: Response): void {
   opHttpDropResponseNative(native);
 }
 
-function setServeNativeResponse(response: Response, native: unknown): void {
+function setServeNativeResponse(
+  response: Response,
+  native: External | null | undefined,
+): void {
   dropServeNativeResponse(response);
   if (native === null || native === undefined) return;
   response[_serveNativeResponse] = native;
@@ -690,7 +704,7 @@ class Response {
   declare [_serveFastHeaderKind]: number;
   declare [_serveFastContentType]: string | null;
   declare [_serveFastConsumed]: boolean;
-  declare [_serveNativeResponse]: unknown;
+  declare [_serveNativeResponse]: External | null;
   declare [_lazyStaticBody]: string | Uint8Array | null;
   declare [_lazyStaticContentType]: string | null;
   declare [_brand]: typeof webidl.brand;
@@ -714,7 +728,7 @@ class Response {
   /**
    * @returns {Response}
    */
-  static error() {
+  static error(): Response {
     const inner = newInnerResponse(0);
     inner.type = "error";
     const response = webidl.createBranded(Response);
@@ -754,7 +768,7 @@ class Response {
    */
   static json(
     data: unknown = undefined,
-    rawInit: unknown = undefined,
+    rawInit: ResponseInit | undefined = undefined,
   ): Response {
     const prefix = "Failed to execute 'Response.json'";
     data = webidlConvertersAny(data);
@@ -795,8 +809,11 @@ class Response {
    * @param {BodyInit | null} body
    * @param {ResponseInit} init
    */
-  constructor(rawBody: unknown = null, rawInit: unknown = undefined) {
-    if (rawBody === _brand) {
+  constructor(
+    rawBody: BodyInit | null = null,
+    rawInit: ResponseInit | undefined = undefined,
+  ) {
+    if ((rawBody as unknown) === _brand) {
       this[_brand] = _brand;
       return;
     }
@@ -904,7 +921,7 @@ class Response {
   /**
    * @returns {Response}
    */
-  clone() {
+  clone(): Response {
     webidl.assertBranded(this, ResponsePrototype);
     materializeLazyStaticBody(this);
     if (this[_body] && this[_body].unusable()) {
@@ -1083,7 +1100,7 @@ function fromInnerResponse(
   inner: InnerResponse,
   guard: HeadersGuard,
 ): Response {
-  const response = new Response(_brand);
+  const response = new Response(_brand as never);
   initializeResponseBase(response, inner, guard);
   return response;
 }

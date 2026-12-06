@@ -11,6 +11,10 @@ mod version;
 mod wording;
 mod worker;
 
+/// The TypeScript declarations `de-runtime types` prints, generated from the runtime's sources by
+/// `tools/gen_types.ts` (`tools/typecheck.ts` checks that they are up to date).
+const TYPES: &str = include_str!("dts/lib.de-runtime.d.ts");
+
 /// As upstream: a panicking task must not leave the process running with a
 /// half-dead runtime (Tokio does not exit when a task panics), and a panic is
 /// a bug to report rather than a normal exit.
@@ -50,6 +54,12 @@ fn main() {
     .collect();
   let flags = match flags::parse(args) {
     Ok(flags::Command::Run(flags)) => flags,
+    Ok(flags::Command::Types) => {
+      use std::io::Write;
+      // The output of tools/gen_types.ts. A closed pipe (`de-runtime types | head`) is not an error.
+      let _ = std::io::stdout().write_all(TYPES.as_bytes());
+      return;
+    }
     Ok(flags::Command::Help) => {
       print!("{}", flags::USAGE);
       return;

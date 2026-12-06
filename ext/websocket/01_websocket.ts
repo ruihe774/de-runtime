@@ -75,6 +75,8 @@ import {
   headersFromHeaderList,
 } from "ext:deno_fetch/20_headers.js";
 import { HttpClientPrototype } from "ext:deno_fetch/22_http_client.js";
+import type { HttpClient } from "ext:deno_fetch/22_http_client.js";
+import type { HeadersInit } from "ext:deno_fetch/20_headers.js";
 
 const kNodeUndiciDispatcherOptions = SymbolFor(
   "Deno.internal.node.undici.dispatcherOptions",
@@ -250,6 +252,19 @@ function emitWebSocketFrameError(ws: WebSocket, errorMessage: string) {
   }
 }
 
+/** The options `new WebSocket(url, options)` takes. */
+interface WebSocketOptions {
+  /** The sub-protocols to offer. */
+  protocols?: string[];
+  /** Extra headers of the handshake request (a non-standard extension). */
+  headers?: HeadersInit;
+  /** A custom `Deno.HttpClient` to connect with (a non-standard extension). */
+  client?: HttpClient | null;
+}
+
+/** The type of `WebSocket.binaryType`. */
+type BinaryType = "arraybuffer" | "blob";
+
 /** The converted `WebSocketInit` dictionary. */
 interface WebSocketInit {
   protocols?: string[];
@@ -258,7 +273,7 @@ interface WebSocketInit {
   dispatcher?: unknown;
 }
 
-/** A message that `send` accepts, after conversion. */
+/** A message that `send` accepts. */
 type WebSocketData = string | BlobClass | ArrayBufferView | ArrayBuffer;
 
 class WebSocket extends EventTarget {
@@ -268,14 +283,17 @@ class WebSocket extends EventTarget {
   declare [_extensions]: string;
   declare [_protocol]: string | null;
   declare [_url]: string;
-  declare [_binaryType]: string;
+  declare [_binaryType]: BinaryType;
   declare [_idleTimeoutDuration]: number;
   declare [_idleTimeoutTimeout]: number | null | undefined;
   declare [_sendQueue]: unknown[];
   declare [_cancelHandle]: number | undefined;
   declare [_inspectorRequestId]: string | undefined;
 
-  constructor(url: string, rawInitOrProtocols?: unknown) {
+  constructor(
+    urlInput: string | URL,
+    rawInitOrProtocols?: string | string[] | WebSocketOptions,
+  ) {
     super();
     this[webidl.brand] = webidl.brand;
     this[_rid] = undefined;
@@ -292,7 +310,11 @@ class WebSocket extends EventTarget {
 
     const prefix = "Failed to construct 'WebSocket'";
     webidl.requiredArguments(arguments.length, 1, prefix);
-    url = webidl.converters.USVString(url, prefix, "Argument 1");
+    const url: string = webidl.converters.USVString(
+      urlInput,
+      prefix,
+      "Argument 1",
+    );
     const initOrProtocols: string | string[] | WebSocketInit =
       webidl.converters["WebSocketInit or sequence<DOMString> or DOMString"](
         rawInitOrProtocols,
@@ -443,7 +465,7 @@ class WebSocket extends EventTarget {
       "WebSocket.abort()",
       this[_url],
       true,
-    );
+    )!; // non-null: a cancel handle was requested
 
     this[_cancelHandle] = cancelRid;
 
@@ -558,7 +580,7 @@ class WebSocket extends EventTarget {
         }
 
         if (this[_readyState] === CLOSING) {
-          PromisePrototypeThen(op_ws_close(this[_rid]), () => {
+          PromisePrototypeThen(op_ws_close(this[_rid]!), () => {
             this[_readyState] = CLOSED;
 
             const errEvent = new ErrorEvent("error");
@@ -642,25 +664,25 @@ class WebSocket extends EventTarget {
   }
   set binaryType(value) {
     webidl.assertBranded(this, WebSocketPrototype);
-    value = webidl.converters.DOMString(
+    const converted: string = webidl.converters.DOMString(
       value,
       "Failed to set 'binaryType' on 'WebSocket'",
     );
-    if (value === "blob" || value === "arraybuffer") {
-      this[_binaryType] = value;
+    if (converted === "blob" || converted === "arraybuffer") {
+      this[_binaryType] = converted;
     }
   }
 
   get bufferedAmount() {
     webidl.assertBranded(this, WebSocketPrototype);
     if (this[_readyState] === OPEN) {
-      return op_ws_get_buffered_amount(this[_rid]);
+      return op_ws_get_buffered_amount(this[_rid]!);
     } else {
       return 0;
     }
   }
 
-  send(rawData: unknown) {
+  send(rawData: WebSocketData) {
     webidl.assertBranded(this, WebSocketPrototype);
     const prefix = "Failed to execute 'send' on 'WebSocket'";
 
@@ -683,16 +705,16 @@ class WebSocket extends EventTarget {
       // Fast path if the send queue is empty, for example when only synchronous
       // data is being sent.
       if (ArrayBufferIsView(data)) {
-        op_ws_send_binary(this[_rid], data);
+        op_ws_send_binary(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (isArrayBuffer(data)) {
-        op_ws_send_binary_ab(this[_rid], data);
+        op_ws_send_binary_ab(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, data)) {
         this[_queueSend](data);
       } else {
         const string = String(data);
-        op_ws_send_text(this[_rid], string);
+        op_ws_send_text(this[_rid]!, string);
         emitWebSocketFrame(this, "frameSent", 1, string);
       }
     } else {
@@ -753,7 +775,7 @@ class WebSocket extends EventTarget {
     } else if (this[_readyState] === OPEN) {
       this[_readyState] = CLOSING;
 
-      PromisePrototypeCatch(op_ws_close(this[_rid], code, reason), (err) => {
+      PromisePrototypeCatch(op_ws_close(this[_rid]!, code, reason), (err) => {
         this[_readyState] = CLOSED;
 
         const errorEv = new ErrorEvent("error", {
@@ -898,19 +920,21 @@ class WebSocket extends EventTarget {
     while (queue.length > 0) {
       const data = queue[0] as WebSocketData;
       if (ArrayBufferIsView(data)) {
-        op_ws_send_binary(this[_rid], data);
+        op_ws_send_binary(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (isArrayBuffer(data)) {
-        op_ws_send_binary_ab(this[_rid], data);
+        op_ws_send_binary_ab(this[_rid]!, data);
         emitWebSocketFrame(this, "frameSent", 2, data);
       } else if (ObjectPrototypeIsPrototypeOf(BlobPrototype, data)) {
         // eslint-disable-next-line deno-internal/prefer-primordials -- Blob/BlobReference method of this runtime, not an intrinsic; the rule matches by name
-        const ab = await (data as BlobClass).slice().arrayBuffer();
-        op_ws_send_binary_ab(this[_rid], ab);
+        const ab = (await (data as BlobClass)
+          .slice()
+          .arrayBuffer()) as ArrayBuffer;
+        op_ws_send_binary_ab(this[_rid]!, ab);
         emitWebSocketFrame(this, "frameSent", 2, ab);
       } else {
         const string = String(data);
-        op_ws_send_text(this[_rid], string);
+        op_ws_send_text(this[_rid]!, string);
         emitWebSocketFrame(this, "frameSent", 1, string);
       }
       ArrayPrototypeShift(queue);
@@ -925,14 +949,14 @@ class WebSocket extends EventTarget {
       this[_idleTimeoutTimeout] = core.createSystemTimer(
         async () => {
           if (this[_readyState] === OPEN) {
-            await PromisePrototypeCatch(op_ws_send_ping(this[_rid]), () => {});
+            await PromisePrototypeCatch(op_ws_send_ping(this[_rid]!), () => {});
             this[_idleTimeoutTimeout] = core.createSystemTimer(
               async () => {
                 if (this[_readyState] === OPEN) {
                   this[_readyState] = CLOSING;
                   const reason = "No response from ping frame.";
                   await PromisePrototypeCatch(
-                    op_ws_close(this[_rid], 1001, reason),
+                    op_ws_close(this[_rid]!, 1001, reason),
                     () => {},
                   );
                   this[_readyState] = CLOSED;
