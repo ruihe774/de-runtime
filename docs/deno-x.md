@@ -43,18 +43,21 @@ class CryptoHasher {
   /** Length of the digest in bytes. */
   readonly byteLength: number;
 
-  constructor(algorithm: SupportedCryptoAlgorithms, hmacKey?: BufferSource | SharedArrayBuffer);
+  constructor(algorithm: SupportedCryptoAlgorithms, hmacKey?: ArrayBufferLike | ArrayBufferView<ArrayBufferLike>);
 
-  update(input: BufferSource | SharedArrayBuffer): this;
+  update(input: ArrayBufferLike | ArrayBufferView<ArrayBufferLike>): this;
   copy(): CryptoHasher;
 
   digest(): Uint8Array<ArrayBuffer>;
-  digest<T extends BufferSource | SharedArrayBuffer>(hashInto: T): T;
+  digest<T extends ArrayBufferLike | ArrayBufferView<ArrayBufferLike>>(hashInto: T): T;
 
-  static hash(algorithm: SupportedCryptoAlgorithms, input: BufferSource | SharedArrayBuffer): Uint8Array<ArrayBuffer>;
-  static hash<T extends BufferSource | SharedArrayBuffer>(
+  static hash(
     algorithm: SupportedCryptoAlgorithms,
-    input: BufferSource | SharedArrayBuffer,
+    input: ArrayBufferLike | ArrayBufferView<ArrayBufferLike>,
+  ): Uint8Array<ArrayBuffer>;
+  static hash<T extends ArrayBufferLike | ArrayBufferView<ArrayBufferLike>>(
+    algorithm: SupportedCryptoAlgorithms,
+    input: ArrayBufferLike | ArrayBufferView<ArrayBufferLike>,
     hashInto: T,
   ): T;
 
@@ -72,7 +75,7 @@ const mac = new CryptoHasher("sha256", key).update(data).digest();
 ```
 
 - **Names** are exact and lowercase (`CryptoHasher.algorithms`, a frozen array); anything else (`"SHA-256"`, `"SHA256"`) is a
-  `TypeError`. Every input (`update`, `hmacKey`, the input of `static hash`) and `hashInto` is a `BufferSource`: an `ArrayBuffer`, a
+  `TypeError`. Every input (`update`, `hmacKey`, the input of `static hash`) and `hashInto` is an `ArrayBufferLike | ArrayBufferView`: an `ArrayBuffer`, a
   `SharedArrayBuffer`, a typed array of any element type or a `DataView`, at any offset. Its bytes are used as they are (no copy; a
   `Uint32Array` counts 4 bytes per element). Anything else (a string, a number, a plain array) is a `TypeError`. `hmacKey` may be
   empty (a valid HMAC key); `undefined` means "no HMAC".
