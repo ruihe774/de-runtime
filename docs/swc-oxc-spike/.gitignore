@@ -1,0 +1,6 @@
+# Generated when re-running the spikes (see README.md); not committed.
+target/
+node_modules/
+out_*.js
+Cargo.lock
+!compare/Cargo.lock

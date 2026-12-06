@@ -4,6 +4,7 @@ cli/tsc/dts/lib.dom*.d.ts
 cli/tsc/dts/lib.es*.d.ts
 cli/tsc/dts/lib.webworker*.d.ts
 libs/core/ops.d.ts
+tests/smoke/transpile/syntax_error.ts
 tests/specs/
 tests/testdata/
 tests/unit/
