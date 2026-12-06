@@ -91,16 +91,16 @@ These follow the specs or fix upstream bugs, and are visible to programs:
 | `localStorage`, `sessionStorage`, `Storage` | removed |
 | `Deno.dlopen`, `Deno.UnsafePointer` and the rest of FFI, N-API | removed; `--allow-ffi`/`--deny-ffi` are errors |
 | `Deno.bundle` | removed |
-| `Deno.lint`, `Deno.jupyter` | removed (they only threw outside their subcommands) |
+| `Deno.lint`, `Deno.jupyter` | removed |
 | `navigator.gpu` (WebGPU), `OffscreenCanvas`, `ImageBitmap` | removed |
 | `node:*`, `npm:`, `process`, `Buffer`, `setImmediate` | removed (no Node compatibility) |
 | `jsr:` imports, `deno.json`, `package.json`, lockfiles | removed |
-| Subcommands other than `run` and `eval` | removed |
+| Subcommands other than `run`, `eval` and `test` | removed |
 | `--cpu-prof` | removed |
 
-`--unstable-*` flags of removed features are rejected with an error instead of being ignored. The `Deno.test` and
-`Deno.bench` functions exist but `sanitizeOps`, `sanitizeResources` and `sanitizeExit` are accepted and not enforced (the unit
-test harness runs them).
+`--unstable-*` flags of removed features are rejected with an error instead of being ignored. `Deno.test` runs under
+`de-runtime test` (see [Command line](#command-line)); `Deno.bench` exists but is not run. `sanitizeOps` and `sanitizeResources`
+are accepted and not enforced (the unit test harness runs them).
 
 ### WebCrypto is reduced to what the spec requires
 
@@ -121,12 +121,15 @@ any length, ECDSA with any curve and hash pairing, AES-CTR counter lengths of 1 
 ### Permissions
 
 Only the kinds that exist here: `read`, `write`, `net`, `env`, `sys`, `run`, `import` (no `ffi`). Missing permissions are
-prompted for only when stdin and stderr are terminals; otherwise they are denied. `--allow-import` is enforced by the CLI's
+prompted for only when stdin and stderr are terminals; otherwise they are denied. `de-runtime test` never prompts. `--allow-import` is enforced by the CLI's
 module loader. The `DENO_PERMISSION_BROKER_PATH` broker is documented in [permission-broker.md](permission-broker.md).
 
 ### Command line
 
-`de-runtime run` and `de-runtime eval [-p]` only (`eval` allows all permissions). `--no-lock`, `--no-config` and `--no-check` are
+`de-runtime run`, `de-runtime eval [-p]` and `de-runtime test [OPTIONS] <FILE|DIR>...` only (`eval` allows all permissions).
+`test` runs the `Deno.test` cases of each file in a fresh worker, with one report and one summary, and a `Deno.exit()` ends only the
+file that called it. It supports `ignore`, `only`, `each`, steps, the module hooks, `sanitizeExit`, the per-test `permissions`
+option and `--filter=<TEXT|/REGEX/>`. Globs, `--parallel`, `--fail-fast`, `--inspect*` and `Deno.bench` are not supported. `--no-lock`, `--no-config` and `--no-check` are
 accepted and do nothing; types are stripped, never checked. Remote modules are cached in `$DE_RUNTIME_DIR`, else
 `$XDG_CACHE_HOME/de-runtime`, else `~/.cache/de-runtime`. `--inspect*` have no SIGUSR1 activation. `de-runtime --help` lists
 all flags and environment variables.
