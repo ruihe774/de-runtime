@@ -293,21 +293,24 @@ fn consumed() -> JsErrorBox {
   JsErrorBox::type_error("HMAC has been consumed and is no longer usable")
 }
 
-/// The bytes of an `ArrayBufferView` over any backing buffer.
+/// The bytes of a `Uint8Array` (over an `ArrayBuffer` or a
+/// `SharedArrayBuffer`, at any offset). Every input of `CryptoHasher` is one,
+/// as for the fast `update`.
 ///
 /// # Safety
 ///
-/// The slice must not outlive the call that received the view, and no JS may
-/// run while it is alive.
-unsafe fn view_bytes<'a>(
+/// The slice must not outlive the call that received the value, and no JS
+/// may run while it is alive.
+unsafe fn uint8_bytes<'a>(
   value: v8::Local<'_, v8::Value>,
   what: &str,
 ) -> Result<&'a mut [u8], JsErrorBox> {
-  let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(value) else {
-    return Err(JsErrorBox::type_error(format!(
-      "{what} must be an ArrayBuffer, a SharedArrayBuffer or an ArrayBufferView"
-    )));
-  };
+  let view = v8::Local::<v8::ArrayBufferView>::try_from(value)
+    .ok()
+    .filter(|view| view.is_uint8_array())
+    .ok_or_else(|| {
+      JsErrorBox::type_error(format!("{what} must be a Uint8Array"))
+    })?;
   let len = view.byte_length();
   let ptr = view.data();
   if len == 0 || ptr.is_null() {
@@ -318,40 +321,8 @@ unsafe fn view_bytes<'a>(
   Ok(unsafe { std::slice::from_raw_parts_mut(ptr.cast::<u8>(), len) })
 }
 
-/// The bytes of an `ArrayBuffer`, a `SharedArrayBuffer` or an `ArrayBufferView`
-/// over either: the inputs that are only read.
-///
-/// # Safety
-///
-/// As for [`view_bytes`].
-unsafe fn buffer_bytes<'a>(
-  value: v8::Local<'_, v8::Value>,
-  what: &str,
-) -> Result<&'a mut [u8], JsErrorBox> {
-  let (ptr, len) = if let Ok(buffer) =
-    v8::Local::<v8::ArrayBuffer>::try_from(value)
-  {
-    (buffer.data().map(|p| p.as_ptr()), buffer.byte_length())
-  } else if let Ok(buffer) = v8::Local::<v8::SharedArrayBuffer>::try_from(value)
-  {
-    (buffer.data().map(|p| p.as_ptr()), buffer.byte_length())
-  } else {
-    // SAFETY: as for the caller.
-    return unsafe { view_bytes(value, what) };
-  };
-  match ptr {
-    Some(ptr) if len > 0 => {
-      // SAFETY: V8 guarantees `len` bytes at `data()` of a live buffer; the
-      // caller upholds the lifetime and aliasing contract.
-      Ok(unsafe { std::slice::from_raw_parts_mut(ptr.cast::<u8>(), len) })
-    }
-    _ => Ok(&mut []),
-  }
-}
-
 /// Whether `hashInto` was given (`false`: `undefined`, allocate), after it is
-/// checked: an integer-based typed array (the kinds `getRandomValues` takes:
-/// no `DataView`, no floating-point array) with room for the whole digest.
+/// checked: a `Uint8Array` with room for the whole digest.
 fn check_target(
   hash_into: v8::Local<'_, v8::Value>,
   byte_length: usize,
@@ -359,25 +330,8 @@ fn check_target(
   if hash_into.is_undefined() {
     return Ok(false);
   }
-  let is_integer_array = v8::Local::<v8::ArrayBufferView>::try_from(hash_into)
-    .is_ok_and(|view| {
-      view.is_int8_array()
-        || view.is_uint8_array()
-        || view.is_uint8_clamped_array()
-        || view.is_int16_array()
-        || view.is_uint16_array()
-        || view.is_int32_array()
-        || view.is_uint32_array()
-        || view.is_big_int64_array()
-        || view.is_big_uint64_array()
-    });
-  if !is_integer_array {
-    return Err(JsErrorBox::type_error(
-      "hashInto must be an integer-based TypedArray",
-    ));
-  }
   // SAFETY: only the length is read, nothing runs.
-  let target = unsafe { view_bytes(hash_into, "hashInto")? };
+  let target = unsafe { uint8_bytes(hash_into, "hashInto")? };
   if target.len() < byte_length {
     return Err(JsErrorBox::type_error(format!(
       "hashInto must hold at least {byte_length} bytes"
@@ -396,7 +350,7 @@ fn deliver<'s>(
 ) -> Result<v8::Local<'s, v8::Value>, JsErrorBox> {
   if into_given {
     // SAFETY: nothing runs between here and the copy.
-    let target = unsafe { view_bytes(hash_into, "hashInto")? };
+    let target = unsafe { uint8_bytes(hash_into, "hashInto")? };
     target[..digest.len()].copy_from_slice(digest);
     return Ok(hash_into);
   }
@@ -446,7 +400,7 @@ impl CryptoHasher {
         )));
       }
       // SAFETY: the key is only read within this call.
-      let key = unsafe { buffer_bytes(key, "hmacKey")? };
+      let key = unsafe { uint8_bytes(key, "hmacKey")? };
       State::Hmac(Some(HmacCtx::new(algorithm, key)?))
     };
     Ok(CryptoHasher {
@@ -467,20 +421,17 @@ impl CryptoHasher {
     self.byte_length as u32
   }
 
-  #[required(1)]
-  fn update(
-    &self,
-    #[this] this: v8::Global<v8::Object>,
-    input: v8::Local<v8::Value>,
-  ) -> Result<v8::Global<v8::Object>, JsErrorBox> {
-    // SAFETY: the bytes are only read within this call.
-    let input = unsafe { buffer_bytes(input, "input")? };
+  /// A fast call taking a `#[buffer]`, which does not check the element type
+  /// (it accepts other typed arrays, and in the fast call even a `DataView`,
+  /// depending on how hot the call site is). The only caller is the wrapper in
+  /// `00_crypto.ts`, which checks for a `Uint8Array` first and returns `this`.
+  #[fast]
+  fn update(&self, #[buffer] input: &[u8]) -> Result<(), JsErrorBox> {
     match &*self.state.borrow() {
-      State::Hash(ctx) => ctx.update(input)?,
-      State::Hmac(Some(ctx)) => ctx.update(input)?,
-      State::Hmac(None) => return Err(consumed()),
+      State::Hash(ctx) => ctx.update(input),
+      State::Hmac(Some(ctx)) => ctx.update(input),
+      State::Hmac(None) => Err(consumed()),
     }
-    Ok(this)
   }
 
   #[cppgc]
@@ -531,7 +482,7 @@ impl CryptoHasher {
     let algorithm = find_algorithm(&name)?;
     let byte_length = algorithm.output_len();
     // SAFETY: the input is only read within this call.
-    let input = unsafe { buffer_bytes(args.get(1), "input")? };
+    let input = unsafe { uint8_bytes(args.get(1), "input")? };
     let hash_into = args.get(2);
     let into_given = check_target(hash_into, byte_length)?;
     let ctx = MdCtx::new(algorithm)?;

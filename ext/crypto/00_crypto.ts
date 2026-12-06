@@ -32,6 +32,8 @@ const {
   StringPrototypeSlice,
   Symbol,
   SymbolFor,
+  TypedArrayPrototypeGetSymbolToStringTag,
+  TypeError,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -338,6 +340,28 @@ ObjectDefineProperty(CryptoHasher, "algorithms", {
   writable: false,
   enumerable: false,
   configurable: false,
+});
+
+// `update` is a fast-call native method that returns nothing and does not
+// check its argument's type (op2's `#[buffer]` accepts other typed arrays, and
+// in the fast call a `DataView`, depending on how hot the call site is). This
+// wrapper is the only way to reach it: it requires a `Uint8Array`, the same
+// contract on every path, and restores chaining.
+const nativeUpdate = CryptoHasher.prototype.update;
+ObjectDefineProperty(CryptoHasher.prototype, "update", {
+  __proto__: null,
+  value: {
+    update(input: Uint8Array) {
+      if (TypedArrayPrototypeGetSymbolToStringTag(input) !== "Uint8Array") {
+        throw new TypeError("input must be a Uint8Array");
+      }
+      FunctionPrototypeCall(nativeUpdate, this, input);
+      return this;
+    },
+  }.update,
+  writable: true,
+  enumerable: false,
+  configurable: true,
 });
 
 // Bridge functions for Node.js KeyObject interop -- thin trampolines onto

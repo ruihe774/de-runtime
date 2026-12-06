@@ -38,26 +38,23 @@ type SupportedCryptoAlgorithms =
   | "sha3-224" | "sha3-256" | "sha3-384" | "sha3-512"
   | "ripemd160" | "blake2b256" | "shake128" | "shake256";
 
-/** A buffer, or any view over one, `SharedArrayBuffer` included. (The DOM `BufferSource` only admits `ArrayBuffer`-backed views.) */
-type CryptoInput = ArrayBufferLike | ArrayBufferView<ArrayBufferLike>;
-
 class CryptoHasher {
   readonly algorithm: SupportedCryptoAlgorithms;
   /** Length of the digest in bytes. */
   readonly byteLength: number;
 
-  constructor(algorithm: SupportedCryptoAlgorithms, hmacKey?: CryptoInput);
+  constructor(algorithm: SupportedCryptoAlgorithms, hmacKey?: Uint8Array<ArrayBufferLike>);
 
-  update(input: CryptoInput): this;
+  update(input: Uint8Array<ArrayBufferLike>): this;
   copy(): CryptoHasher;
 
   digest(): Uint8Array<ArrayBuffer>;
-  digest<T extends ArrayBufferView<ArrayBufferLike>>(hashInto: T): T;
+  digest<T extends Uint8Array<ArrayBufferLike>>(hashInto: T): T;
 
-  static hash(algorithm: SupportedCryptoAlgorithms, input: CryptoInput): Uint8Array<ArrayBuffer>;
-  static hash<T extends ArrayBufferView<ArrayBufferLike>>(
+  static hash(algorithm: SupportedCryptoAlgorithms, input: Uint8Array<ArrayBufferLike>): Uint8Array<ArrayBuffer>;
+  static hash<T extends Uint8Array<ArrayBufferLike>>(
     algorithm: SupportedCryptoAlgorithms,
-    input: CryptoInput,
+    input: Uint8Array<ArrayBufferLike>,
     hashInto: T,
   ): T;
 
@@ -75,13 +72,10 @@ const mac = new CryptoHasher("sha256", key).update(data).digest();
 ```
 
 - **Names** are exact and lowercase (`CryptoHasher.algorithms`, a frozen array); anything else (`"SHA-256"`, `"SHA256"`) is a
-  `TypeError`. `update`, `hmacKey` and the input of `static hash` take an `ArrayBuffer`, a `SharedArrayBuffer` or any view over one (the whole buffer, or the view's bytes); anything else, strings included, is a `TypeError`. `hmacKey` may be empty (a valid HMAC key); `undefined` means "no HMAC".
+  `TypeError`. Every input (`update`, `hmacKey`, the input of `static hash`) and `hashInto` is a `Uint8Array` (over an `ArrayBuffer` or a `SharedArrayBuffer`, at any offset) and nothing else: `update` is a V8 fast call, which has one argument contract whether the call site is cold or hot, and the other methods match it. Wrap a buffer or another view with `new Uint8Array(...)`; strings, `ArrayBuffer`s, `DataView`s and other typed arrays are a `TypeError`. `hmacKey` may be empty (a valid HMAC key); `undefined` means "no HMAC".
 - **`digest()`** returns a fresh `Uint8Array` over its own `ArrayBuffer`. `digest(hashInto)` writes the first `byteLength`
-  bytes at the start of `hashInto` as raw bytes (the size is `hashInto.byteLength`, whatever the element size) and returns
-  `hashInto` itself. Like `crypto.getRandomValues`, the type is loose (any `ArrayBufferView`) and the runtime checks: `hashInto` must be an integer-based typed array, the kinds `crypto.getRandomValues` takes (`Int8Array`,
-  `Uint8Array`, `Uint8ClampedArray`, `Int16Array`, `Uint16Array`, `Int32Array`, `Uint32Array`, `BigInt64Array`,
-  `BigUint64Array`; over an `ArrayBuffer` or a `SharedArrayBuffer`): a `DataView`, a floating-point array or anything else is a
-  `TypeError`, and so is one shorter than `byteLength`. Both are thrown before anything is finalized.
+  bytes at the start of `hashInto` and returns `hashInto` itself. A `hashInto` shorter than `byteLength` is a
+  `TypeError`, thrown before anything is finalized.
   `hashInto === undefined` means "allocate". `static hash` is the same without a hasher object.
 - **A plain hasher is reusable**: `digest()` resets it to its initial state (it does not continue: after
   `update("Hello!").digest()`, `update("World!").digest()` is the hash of `"World!"`), like `Bun.CryptoHasher`.
