@@ -13,9 +13,15 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
   `DataView` and throws a `TypeError` for anything else.
 - `Deno.x.symbols.v8BreakIterator`: `Intl[Deno.x.symbols.v8BreakIterator]` is the non-standard `Intl.v8BreakIterator`, which is
   otherwise removed.
+- `de-runtime test [OPTIONS] <FILE|DIR>...`: runs the `Deno.test` cases of each file in a fresh worker, with one report and
+  one summary for all of them. Directories are searched for test modules. It supports `ignore`, `only`, `each` (`Deno.test.each`,
+  `.only.each`, `.ignore.each`), steps, the module hooks (`beforeAll`, `afterAll`, `beforeEach`, `afterEach`), `sanitizeExit`,
+  the per-test `permissions` option and `--filter=<TEXT|/REGEX/>`. It never prompts for permissions, and a `Deno.exit()` ends
+  only the file that called it (a failure). `sanitizeOps` and `sanitizeResources` are accepted but not enforced. Globs,
+  `--parallel`, `--fail-fast`, `--inspect*` and `Deno.bench` are not supported. See the `test` rows of the README.
 - Docs: [docs/deno-x.md](docs/deno-x.md) (the fork's `Deno.x` APIs and every other difference from upstream's API) and
   [docs/permission-broker.md](docs/permission-broker.md) (the permission broker protocol, including the `kill` and `spawn` objects below).
-- Smoke tests: `v8_serialize`, `v8_break_iterator`, `perm_broker` and `perm_broker_spawn`.
+- Smoke tests: `v8_serialize`, `v8_break_iterator`, `perm_broker`, `perm_broker_spawn` and the `test` cases.
 
 ### Changed
 
