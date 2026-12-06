@@ -343,25 +343,6 @@ pub async fn op_net_send_udp(
   Ok(nwritten)
 }
 
-#[op2(fast)]
-pub fn op_net_validate_multicast(
-  #[string] address: String,
-  #[string] multi_interface: String,
-) -> Result<(), NetError> {
-  let addr = Ipv4Addr::from_str(address.as_str())?;
-  let interface_addr = Ipv4Addr::from_str(multi_interface.as_str())?;
-
-  if !addr.is_multicast() {
-    return Err(NetError::InvalidHostname(address));
-  }
-
-  if !interface_addr.is_multicast() {
-    return Err(NetError::InvalidHostname(multi_interface));
-  }
-
-  Ok(())
-}
-
 #[op2]
 pub async fn op_net_join_multi_v4_udp(
   state: Rc<RefCell<OpState>>,
@@ -528,87 +509,28 @@ pub async fn op_net_set_broadcast_udp(
   Ok(())
 }
 
-/// If this token is present in op_net_connect_tcp call and
-/// the hostname matches with one of the resolved IPs, then
-/// the permission check is performed against the original hostname.
-pub struct NetPermToken {
-  pub hostname: String,
-  pub port: Option<u16>,
-  pub resolved_ips: Vec<String>,
-}
-
-// SAFETY: we're sure `NetPermToken` can be GCed
-unsafe impl deno_core::GarbageCollected for NetPermToken {
-  fn trace(&self, _visitor: &mut deno_core::v8::cppgc::Visitor) {}
-
-  fn get_name(&self) -> &'static std::ffi::CStr {
-    c"NetPermToken"
-  }
-}
-
-impl NetPermToken {
-  /// Checks if the given address is included in the resolved IPs.
-  pub fn includes(&self, addr: &str) -> bool {
-    self.resolved_ips.iter().any(|ip| ip == addr)
-  }
-
-  /// Returns the host that `--allow-net` should be checked against for a
-  /// connection to `address`: the token's original hostname when `address` is
-  /// one of the IPs this token resolved, otherwise the literal `address`. This
-  /// keeps the hostname from being grafted onto an unrelated IP.
-  pub fn check_host<'a>(&'a self, address: &'a str) -> &'a str {
-    if self.includes(address) {
-      &self.hostname
-    } else {
-      address
-    }
-  }
-}
-
-#[op2]
-pub fn op_net_get_ips_from_perm_token(
-  #[cppgc] token: &NetPermToken,
-) -> Vec<String> {
-  token.resolved_ips.clone()
-}
-
 #[op2(stack_trace)]
 pub async fn op_net_connect_tcp(
   state: Rc<RefCell<OpState>>,
   #[scoped] addr: IpAddr,
-  #[cppgc] net_perm_token: Option<&NetPermToken>,
   #[smi] resource_abort_id: Option<ResourceId>,
   #[serde] options: Option<TcpConnectOptions>,
 ) -> Result<(ResourceId, IpAddr, IpAddr), NetError> {
-  op_net_connect_tcp_inner(
-    state,
-    addr,
-    net_perm_token,
-    resource_abort_id,
-    options,
-  )
-  .await
+  op_net_connect_tcp_inner(state, addr, resource_abort_id, options).await
 }
 
 #[inline]
 pub async fn op_net_connect_tcp_inner(
   state: Rc<RefCell<OpState>>,
   addr: IpAddr,
-  net_perm_token: Option<&NetPermToken>,
   resource_abort_id: Option<ResourceId>,
   options: Option<TcpConnectOptions>,
 ) -> Result<(ResourceId, IpAddr, IpAddr), NetError> {
   {
     let mut state_ = state.borrow_mut();
-    // If token exists and the address matches to its resolved ips,
-    // then we can check net permission against token.hostname, instead of addr.hostname
-    let hostname_to_check = match net_perm_token {
-      Some(token) => token.check_host(&addr.hostname).to_string(),
-      None => addr.hostname.clone(),
-    };
     state_
       .borrow_mut::<PermissionsContainer>()
-      .check_net(&(&hostname_to_check, Some(addr.port)), "Deno.connect()")?;
+      .check_net(&(&addr.hostname, Some(addr.port)), "Deno.connect()")?;
   }
 
   let options = options.unwrap_or_default();
@@ -1201,31 +1123,6 @@ fn format_dns_records<'a>(
     .collect::<Result<Vec<DnsRecordWithTtl>, NetError>>()
 }
 
-#[op2]
-#[serde]
-pub fn op_net_get_system_dns_servers(
-  state: &mut OpState,
-) -> Result<Vec<(String, u16)>, NetError> {
-  // Reading the host resolver configuration (the system nameservers, e.g.
-  // from /etc/resolv.conf) exposes host network configuration, so gate it
-  // behind the same `sys` permission as Deno.networkInterfaces(). Reachable
-  // from JS via node:dns.getServers().
-  state
-    .borrow_mut::<PermissionsContainer>()
-    .check_sys("networkInterfaces", "node:dns.getServers()")?;
-  let (config, _opts) = system_conf::read_system_conf()
-    .unwrap_or_else(|_| (ResolverConfig::default(), ResolverOpts::default()));
-  let servers = config
-    .name_servers()
-    .iter()
-    .map(|ns| {
-      let addr = ns.socket_addr;
-      (addr.ip().to_string(), addr.port())
-    })
-    .collect();
-  Ok(servers)
-}
-
 #[op2(fast)]
 pub fn op_set_nodelay(
   state: &mut OpState,
@@ -1712,8 +1609,7 @@ mod tests {
     };
 
     let mut connect_fut =
-      op_net_connect_tcp_inner(conn_state, ip_addr, None, None, None)
-        .boxed_local();
+      op_net_connect_tcp_inner(conn_state, ip_addr, None, None).boxed_local();
     let mut rid = None;
 
     tokio::select! {
@@ -1776,14 +1672,9 @@ mod tests {
       port: 1,
     };
 
-    let mut connect_fut = op_net_connect_tcp_inner(
-      state.clone(),
-      ip_addr,
-      None,
-      Some(cancel_rid),
-      None,
-    )
-    .boxed_local();
+    let mut connect_fut =
+      op_net_connect_tcp_inner(state.clone(), ip_addr, Some(cancel_rid), None)
+        .boxed_local();
 
     let pending = std::future::poll_fn(|cx| {
       Poll::Ready(connect_fut.poll_unpin(cx).is_pending())
@@ -1846,22 +1737,6 @@ mod tests {
     );
     assert_eq!(NetError::NoResolvedAddress.ares_code(), "");
     assert_eq!(NetError::VsockUnsupported.ares_code(), "");
-  }
-
-  #[test]
-  fn net_perm_token_includes_and_check_host() {
-    let token = NetPermToken {
-      hostname: "example.com".to_string(),
-      port: Some(443),
-      resolved_ips: vec!["127.0.0.1".to_string(), "::1".to_string()],
-    };
-    assert!(token.includes("127.0.0.1"));
-    assert!(token.includes("::1"));
-    assert!(!token.includes("10.0.0.1"));
-    // A resolved IP is checked under the original hostname; an unrelated
-    // address is checked as itself.
-    assert_eq!(token.check_host("127.0.0.1"), "example.com");
-    assert_eq!(token.check_host("10.0.0.1"), "10.0.0.1");
   }
 
   #[test]
