@@ -28,7 +28,67 @@ import * as signals from "ext:deno_os/40_signals.js";
 import * as tty from "ext:runtime/40_tty.js";
 import { unstableIds } from "ext:deno_features/flags.js";
 
-const { ObjectCreate, ObjectFreeze, Float64Array } = primordials;
+const {
+  ObjectCreate,
+  ObjectDefineProperty,
+  ObjectFreeze,
+  Float64Array,
+  ArrayBufferIsView,
+  DataViewPrototypeGetBuffer,
+  DataViewPrototypeGetByteLength,
+  DataViewPrototypeGetByteOffset,
+  Symbol,
+  TypeError,
+  TypedArrayPrototypeGetBuffer,
+  TypedArrayPrototypeGetByteLength,
+  TypedArrayPrototypeGetByteOffset,
+  Uint8Array,
+} = primordials;
+
+// V8 ValueSerializer wire format.
+function serialize(value: unknown): Uint8Array<ArrayBuffer> {
+  return core.serialize(value) as Uint8Array<ArrayBuffer>;
+}
+
+function deserialize(value: ArrayBufferLike | ArrayBufferView): unknown {
+  let bytes: Uint8Array;
+  if (core.isTypedArray(value)) {
+    bytes = new Uint8Array(
+      TypedArrayPrototypeGetBuffer(value as Uint8Array),
+      TypedArrayPrototypeGetByteOffset(value as Uint8Array),
+      TypedArrayPrototypeGetByteLength(value as Uint8Array),
+    );
+  } else if (ArrayBufferIsView(value)) {
+    // The only other view is a DataView.
+    bytes = new Uint8Array(
+      DataViewPrototypeGetBuffer(value as DataView),
+      DataViewPrototypeGetByteOffset(value as DataView),
+      DataViewPrototypeGetByteLength(value as DataView),
+    );
+  } else if (core.isAnyArrayBuffer(value)) {
+    bytes = new Uint8Array(value);
+  } else {
+    throw new TypeError(
+      "Deno.x.deserialize: argument must be an ArrayBuffer, SharedArrayBuffer, or ArrayBufferView",
+    );
+  }
+  return core.deserialize(bytes);
+}
+
+// `Intl.v8BreakIterator` is non-standard, so 99_main.ts deletes it. This module is
+// evaluated before that, so keep it reachable as `Intl[Deno.x.symbols.v8BreakIterator]`.
+const v8BreakIteratorSymbol = Symbol("Deno.x.symbols.v8BreakIterator");
+const v8BreakIterator = (Intl as unknown as { v8BreakIterator?: unknown })
+  .v8BreakIterator;
+if (v8BreakIterator !== undefined) {
+  ObjectDefineProperty(Intl, v8BreakIteratorSymbol, {
+    __proto__: null,
+    value: v8BreakIterator,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
+}
 
 import * as quicMod from "ext:deno_net/03_quic.js";
 import * as webTransportMod from "ext:deno_web/webtransport.js";
@@ -154,7 +214,19 @@ const denoNs = {
   HttpClient: httpClient.HttpClient,
   createHttpClient: httpClient.createHttpClient,
   // The fork's extended APIs (not in upstream Deno).
-  x: ObjectFreeze({ __proto__: null, symbols: fs.xSymbols }),
+  x: ObjectFreeze({
+    __proto__: null,
+    symbols: ObjectFreeze({
+      __proto__: null,
+      chmod: fs.xSymbols.chmod,
+      chmodSync: fs.xSymbols.chmodSync,
+      chown: fs.xSymbols.chown,
+      chownSync: fs.xSymbols.chownSync,
+      v8BreakIterator: v8BreakIteratorSymbol,
+    }),
+    serialize,
+    deserialize,
+  }),
 };
 
 core.defineGlobalProperties(denoNs, {

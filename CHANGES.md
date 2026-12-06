@@ -4,6 +4,16 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## Unreleased
+
+### Added
+
+- `Deno.x.serialize(value)` (returns a `Uint8Array`) and `Deno.x.deserialize(buffer)`: V8's structured serialization
+  (`core.serialize`/`core.deserialize`).
+
+- `Deno.x.symbols.v8BreakIterator`: `Intl[Deno.x.symbols.v8BreakIterator]` is the non-standard `Intl.v8BreakIterator`, which is
+  otherwise removed.
+
 ## 2.9.8+post.7 - 2026-12-05
 
 V8 15.8, JS coverage of the runtime's own modules, `BufferSource` arguments for the read APIs, and a faster-to-build

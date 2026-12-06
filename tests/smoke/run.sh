@@ -215,6 +215,8 @@ unix_only check "fd ops: chmod/chown re-check write (deny-write)" 0 "ok" \
   -- run --allow-read --allow-write --deny-write="$fd_mode_target" fd_chmod_chown.js denied "$fd_mode_target"
 unix_only check "fd ops: chmod/chown via Deno.x.symbols" 0 "ok" \
   -- run --allow-read --allow-write fd_chmod_chown.js allowed "$fd_mode_target"
+check "Intl[Deno.x.symbols.v8BreakIterator]" 0 "ok" -- run v8_break_iterator.js
+check "Deno.x.serialize/deserialize" 0 "ok" -- run v8_serialize.js
 # Native-API ports of upstream's node:-based permission specs (tests/specs/permission, skipped by the specs runner).
 check "perm: kill(self, 0) needs no --allow-run" 0 "ok" -- run perm_kill_self.js
 unix_only check "perm: unix socket needs --allow-net (--deny-net)" 0 "ok" \
