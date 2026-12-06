@@ -16,14 +16,19 @@
 import { core, primordials } from "ext:core/mod.js";
 import {
   Crypto,
+  CryptoHasher as NativeCryptoHasher,
   CryptoKey,
   op_crypto_is_seeded,
   op_crypto_random_uuid_batch,
+  op_crypto_timing_safe_equal,
+  op_hash_adler32,
+  op_hash_crc32,
   SubtleCrypto,
 } from "ext:core/ops";
 const {
   FunctionPrototypeCall,
   ObjectAssign,
+  ObjectFreeze,
   ObjectDefineProperty,
   ObjectPrototypeIsPrototypeOf,
   SafeArrayIterator,
@@ -33,6 +38,10 @@ const {
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
+import {
+  type BufferSource,
+  bufferSourceAsUint8Array,
+} from "ext:deno_web/00_infra.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 // Brands WebCrypto CryptoKeys; handed to Rust by `Crypto.registerSymbols`.
 const kKeyObject = Symbol("kKeyObject");
@@ -311,6 +320,145 @@ function getCryptoSingleton() {
   return cryptoSingleton;
 }
 
+// `Deno.x.crypto.CryptoHasher`: a JS class over the native streaming hasher
+// of `ext/crypto/hasher.rs` (a cppgc object that owns the aws-lc context and
+// frees it when it is collected, or at once for a consumed HMAC). The class
+// turns every input (any BufferSource) into a `Uint8Array` over the same
+// bytes, so the native side only ever sees a real `Uint8Array` and its
+// `update` can be a fast call, whose `#[buffer]` argument does not check
+// the element type. The supported algorithms are the table `ALGORITHMS` in
+// `hasher.rs`; the smoke test `tests/smoke/crypto_hasher.js` checks that the
+// two agree.
+
+// `Deno.x.crypto.timingSafeEqual`: a fast op over both byte strings.
+function timingSafeEqual(a: unknown, b: unknown): boolean {
+  return op_crypto_timing_safe_equal(
+    bufferSourceAsUint8Array(a),
+    bufferSourceAsUint8Array(b),
+  );
+}
+
+// `Deno.x.hash.crc32` / `adler32`: the seed is the checksum of the data before
+// (CRC-32 starts at 0, Adler-32 at 1); it is taken modulo 2**32.
+function crc32(data: unknown, seed?: number): number {
+  return op_hash_crc32(bufferSourceAsUint8Array(data), (seed ?? 0) >>> 0);
+}
+
+function adler32(data: unknown, seed?: number): number {
+  return op_hash_adler32(bufferSourceAsUint8Array(data), (seed ?? 1) >>> 0);
+}
+
+// Hands the native hasher of `copy()` to the constructor.
+let adopting: unknown;
+
+interface NativeHasher {
+  readonly byteLength: number;
+  update(input: Uint8Array): void;
+  copy(): NativeHasher;
+  digest(hashInto: Uint8Array | undefined): Uint8Array;
+}
+
+class CryptoHasher {
+  #native: NativeHasher;
+  #algorithm: string;
+  #byteLength: number;
+
+  constructor(algorithm: string, hmacKey?: BufferSource) {
+    if (adopting !== undefined) {
+      this.#native = adopting as NativeHasher;
+      adopting = undefined;
+    } else {
+      this.#native = new NativeCryptoHasher(
+        algorithm,
+        hmacKey === undefined ? undefined : bufferSourceAsUint8Array(hmacKey),
+      );
+    }
+    this.#algorithm = algorithm;
+    // eslint-disable-next-line deno-internal/prefer-primordials -- the cppgc hasher's own getter, not ArrayBuffer's
+    this.#byteLength = this.#native.byteLength;
+  }
+
+  get algorithm(): string {
+    return this.#algorithm;
+  }
+
+  get byteLength(): number {
+    return this.#byteLength;
+  }
+
+  // `CryptoHasher { algorithm: "sha256", byteLength: 32 }`. The prototype
+  // itself (or another object inheriting from it) shows the getters unevaluated.
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ): string {
+    return inspect(
+      createFilteredInspectProxy({
+        object: this,
+        evaluate: #algorithm in this,
+        keys: ["algorithm", "byteLength"],
+      }),
+      inspectOptions,
+    );
+  }
+
+  update(input: BufferSource): this {
+    this.#native.update(bufferSourceAsUint8Array(input));
+    return this;
+  }
+
+  copy(): CryptoHasher {
+    adopting = this.#native.copy();
+    return new CryptoHasher(this.#algorithm);
+  }
+
+  digest<T extends BufferSource>(hashInto?: T): Uint8Array | T {
+    if (hashInto === undefined) return this.#native.digest(undefined);
+    this.#native.digest(bufferSourceAsUint8Array(hashInto));
+    return hashInto;
+  }
+
+  static hash<T extends BufferSource>(
+    algorithm: string,
+    input: BufferSource,
+    hashInto?: T,
+  ): Uint8Array | T {
+    const bytes = bufferSourceAsUint8Array(input);
+    if (hashInto === undefined) {
+      return NativeCryptoHasher.hash(algorithm, bytes, undefined);
+    }
+    NativeCryptoHasher.hash(
+      algorithm,
+      bytes,
+      bufferSourceAsUint8Array(hashInto),
+    );
+    return hashInto;
+  }
+}
+ObjectDefineProperty(CryptoHasher, "algorithms", {
+  __proto__: null,
+  value: ObjectFreeze([
+    "md5",
+    "sha1",
+    "sha224",
+    "sha256",
+    "sha384",
+    "sha512",
+    "sha512-256",
+    "sha3-224",
+    "sha3-256",
+    "sha3-384",
+    "sha3-512",
+    "ripemd160",
+    "blake2b256",
+    "shake128",
+    "shake256",
+  ]),
+  writable: false,
+  enumerable: false,
+  configurable: false,
+});
+
 // Bridge functions for Node.js KeyObject interop -- thin trampolines onto
 // the cppgc static methods declared on the `CryptoKey` class in
 // `ext/crypto/crypto_key.rs` (which delegate to `node_interop.rs`).
@@ -329,10 +477,14 @@ function importCryptoKeySync(
 }
 
 export {
+  adler32,
+  crc32,
   Crypto,
+  CryptoHasher,
   CryptoKey,
   cryptoKeyExportNodeKeyMaterial,
   getCryptoSingleton,
   importCryptoKeySync,
   SubtleCrypto,
+  timingSafeEqual,
 };

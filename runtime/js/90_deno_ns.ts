@@ -21,6 +21,12 @@ import * as version from "ext:runtime/01_version.js";
 import * as permissions from "ext:runtime/10_permissions.js";
 import * as io from "ext:deno_io/12_io.js";
 import * as fs from "ext:deno_fs/30_fs.js";
+import {
+  adler32,
+  CryptoHasher,
+  crc32,
+  timingSafeEqual,
+} from "ext:deno_crypto/00_crypto.js";
 import * as os from "ext:deno_os/30_os.js";
 import * as fsEvents from "ext:runtime/40_fs_events.js";
 import * as processMod from "ext:deno_process/40_process.js";
@@ -226,6 +232,16 @@ const denoNs = {
     }),
     serialize,
     deserialize,
+    crypto: ObjectFreeze({
+      __proto__: null,
+      CryptoHasher,
+      timingSafeEqual,
+    }),
+    hash: ObjectFreeze({
+      __proto__: null,
+      crc32,
+      adler32,
+    }),
   }),
 };
 

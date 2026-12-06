@@ -96,7 +96,12 @@ import {
 } from "ext:deno_web/03_abort_signal.js";
 
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
-import { assert, AssertionError } from "ext:deno_web/00_infra.js";
+import {
+  assert,
+  AssertionError,
+  bufferSourceAsUint8Array,
+  bufferSourceByteLength,
+} from "ext:deno_web/00_infra.js";
 import type { AbortSignal } from "ext:deno_web/03_abort_signal.js";
 import type { Event } from "ext:deno_web/02_event.js";
 import type { MessagePort } from "ext:deno_web/13_message_port.js";
@@ -538,57 +543,6 @@ function cloneAsUint8Array(O: ArrayBufferView): Uint8Array {
       ),
     );
   }
-}
-
-/**
- * Coerce an ArrayBuffer or ArrayBufferView into a Uint8Array view over the
- * same underlying memory (no copy). Used by resource-backed underlying sinks
- * which need to forward bytes to a native op regardless of the user-provided
- * view type. Throws TypeError for anything else.
- * @param {unknown} O
- * @returns {Uint8Array}
- */
-function bufferSourceAsUint8Array(O: unknown): Uint8Array {
-  if (isTypedArray(O)) {
-    return new Uint8Array(
-      TypedArrayPrototypeGetBuffer(O as Uint8Array),
-      TypedArrayPrototypeGetByteOffset(O as Uint8Array),
-      TypedArrayPrototypeGetByteLength(O as Uint8Array),
-    );
-  }
-  if (ArrayBufferIsView(O)) {
-    return new Uint8Array(
-      DataViewPrototypeGetBuffer(O as DataView),
-      DataViewPrototypeGetByteOffset(O as DataView),
-      DataViewPrototypeGetByteLength(O as DataView),
-    );
-  }
-  if (isAnyArrayBuffer(O)) {
-    return new Uint8Array(O as ArrayBuffer);
-  }
-  throw new TypeError(
-    "Expected ArrayBuffer or ArrayBufferView for write chunk",
-  );
-}
-
-/**
- * Byte length of an ArrayBuffer or ArrayBufferView. Throws TypeError otherwise.
- * @param {unknown} O
- * @returns {number}
- */
-function bufferSourceByteLength(O: unknown): number {
-  if (isTypedArray(O)) {
-    return TypedArrayPrototypeGetByteLength(O as Uint8Array);
-  }
-  if (ArrayBufferIsView(O)) {
-    return DataViewPrototypeGetByteLength(O as DataView);
-  }
-  if (isAnyArrayBuffer(O)) {
-    return ArrayBufferPrototypeGetByteLength(O as ArrayBuffer);
-  }
-  throw new TypeError(
-    "Expected ArrayBuffer or ArrayBufferView for write chunk",
-  );
 }
 
 // Using SymbolFor to make globally available. This is used by `node:stream`
@@ -9254,7 +9208,6 @@ export {
   _state,
   // Exposed in global runtime scope
   acquireReadableStreamDefaultReader,
-  bufferSourceAsUint8Array,
   ByteLengthQueuingStrategy,
   CountQueuingStrategy,
   createProxy,
