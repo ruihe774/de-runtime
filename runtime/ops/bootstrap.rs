@@ -2,7 +2,6 @@
 
 use deno_core::OpState;
 use deno_core::op2;
-use deno_terminal::colors::ColorLevel;
 
 use crate::BootstrapOptions;
 
@@ -15,11 +14,9 @@ deno_core::extension!(
     op_bootstrap_user_agent,
     op_bootstrap_language,
     op_bootstrap_log_level,
-    op_bootstrap_color_depth,
     op_bootstrap_no_color,
     op_bootstrap_stdout_no_color,
     op_bootstrap_stderr_no_color,
-    op_bootstrap_unstable_args,
     op_bootstrap_is_from_unconfigured_runtime,
     op_proto_set_attempted,
     op_proto_get_attempted,
@@ -101,20 +98,6 @@ pub fn op_bootstrap_user_agent(state: &mut OpState) -> String {
 }
 
 #[op2]
-pub fn op_bootstrap_unstable_args(state: &mut OpState) -> Vec<String> {
-  let options = state.borrow::<BootstrapOptions>();
-  let mut flags = Vec::with_capacity(options.unstable_features.len());
-  for unstable_feature in &options.unstable_features {
-    if let Some(granular_flag) =
-      deno_features::UNSTABLE_FEATURES.get((*unstable_feature) as usize)
-    {
-      flags.push(format!("--unstable-{}", granular_flag.name));
-    }
-  }
-  flags
-}
-
-#[op2]
 #[string]
 pub fn op_bootstrap_language(state: &mut OpState) -> String {
   state.borrow::<BootstrapOptions>().locale.clone()
@@ -124,17 +107,6 @@ pub fn op_bootstrap_language(state: &mut OpState) -> String {
 #[smi]
 pub fn op_bootstrap_log_level(state: &mut OpState) -> i32 {
   state.borrow::<BootstrapOptions>().log_level as i32
-}
-
-#[op2(fast)]
-pub fn op_bootstrap_color_depth(state: &mut OpState) -> i32 {
-  let options = state.borrow::<BootstrapOptions>();
-  match options.color_level {
-    ColorLevel::None => 1,
-    ColorLevel::Ansi => 4,
-    ColorLevel::Ansi256 => 8,
-    ColorLevel::TrueColor => 24,
-  }
 }
 
 #[op2(fast)]
