@@ -26,8 +26,6 @@ export declare function op_async_state_rc(...args: any[]): any;
 export declare function op_async_void(...args: any[]): any;
 export declare function op_base64_atob(...args: any[]): any;
 export declare function op_base64_btoa(...args: any[]): any;
-export declare function op_base64_decode(...args: any[]): any;
-export declare function op_base64_encode_from_buffer(...args: any[]): any;
 export declare function op_blob_clone_part(...args: any[]): any;
 export declare function op_blob_create_object_url(...args: any[]): any;
 export declare function op_blob_create_part(...args: any[]): any;

@@ -38,8 +38,8 @@
       "inspector_with_ts_files": "passes --check (de-runtime has no type checker); passes without it"
     },
     "tests/unit/ops_test.ts": {
-      "checkExposedOps": "expects the 44 ops `deno test` exposes (its test-runner ops and the desktop ops); de-runtime exposes 4: op_base64_encode_from_buffer, op_set_exit_code and, with --enable-testing-features-do-not-use, the harness's op_pledge_test_permissions/op_restore_test_permissions",
-      "workerDoesNotExposeImportedOps": "expects the 20 ops a `deno test` worker exposes (its test-runner ops); a de-runtime worker exposes 2: op_base64_encode_from_buffer and op_set_exit_code"
+      "checkExposedOps": "expects the 44 ops `deno test` exposes (its test-runner ops and the desktop ops); de-runtime exposes 3: op_set_exit_code and, with --enable-testing-features-do-not-use, the harness's op_pledge_test_permissions/op_restore_test_permissions",
+      "workerDoesNotExposeImportedOps": "expects the 20 ops a `deno test` worker exposes (its test-runner ops); a de-runtime worker exposes 1: op_set_exit_code"
     },
     "tests/unit/process_test.ts": {
       "process.ppid matches parent process": "needs node:process in the child script (no node: modules)"

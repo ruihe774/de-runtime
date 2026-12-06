@@ -26,7 +26,6 @@ pub use compression::CompressionError;
 pub use css_stylesheet::create_css_style_sheet;
 use deno_core::U16String;
 use deno_core::convert::ByteString;
-use deno_core::convert::Uint8Array;
 use deno_core::op2;
 use deno_core::url::Url;
 use deno_core::v8;
@@ -76,8 +75,6 @@ pub mod locks;
 deno_core::extension!(deno_web,
   deps = [ deno_webidl ],
   ops = [
-    op_base64_decode,
-    op_base64_encode_from_buffer,
     inspector_network::op_inspector_network_enabled,
     inspector_network::op_inspector_emit_network_event,
     op_base64_atob,
@@ -355,14 +352,6 @@ unsafe fn simdutf_base64_encode(
 }
 
 #[op2]
-fn op_base64_decode(
-  #[string(onebyte)] input: Cow<[u8]>,
-) -> Result<Uint8Array, WebError> {
-  let v = simdutf_base64_decode_to_vec(&input)?;
-  Ok(v.into())
-}
-
-#[op2]
 fn op_base64_atob(#[scoped] mut s: ByteString) -> Result<ByteString, WebError> {
   // Decode into a temporary buffer — simdutf requires non-overlapping buffers.
   let max_len = v8::simdutf::maximal_binary_length_from_base64(&s);
@@ -393,21 +382,6 @@ fn op_base64_atob(#[scoped] mut s: ByteString) -> Result<ByteString, WebError> {
     // full-size memcpy of the output on every large `atob` call.
     Ok(simdutf_base64_decode_to_vec(&s)?.into())
   }
-}
-
-/// Encode a sub-range of a buffer to base64, avoiding a JS-side slice copy.
-#[op2]
-fn op_base64_encode_from_buffer<'a>(
-  scope: &mut v8::PinScope<'a, '_>,
-  #[buffer] s: &[u8],
-  #[smi] offset: u32,
-  #[smi] length: u32,
-) -> Result<v8::Local<'a, v8::String>, WebError> {
-  let offset = offset as usize;
-  let length = length as usize;
-  let end = offset.checked_add(length).ok_or(WebError::BufferTooSmall)?;
-  let s = s.get(offset..end).ok_or(WebError::BufferTooSmall)?;
-  base64_encode_to_v8_string(scope, s)
 }
 
 /// Encode bytes to base64 and create a V8 one-byte string directly.
@@ -459,21 +433,6 @@ fn op_base64_btoa<'a>(
   #[scoped] s: ByteString,
 ) -> Result<v8::Local<'a, v8::String>, WebError> {
   base64_encode_to_v8_string(scope, s.as_ref())
-}
-
-/// See <https://infra.spec.whatwg.org/#forgiving-base64>
-#[inline]
-pub fn forgiving_base64_encode(s: &[u8]) -> String {
-  let b64_len =
-    v8::simdutf::base64_length_from_binary(s.len(), BASE64_ALPHABET);
-  let mut buf = Vec::with_capacity(b64_len);
-  // Safety: buf has b64_len bytes of capacity.
-  // binary_to_base64 writes up to b64_len bytes, all valid ASCII.
-  unsafe {
-    let written = simdutf_base64_encode(s, buf.as_mut_ptr(), b64_len);
-    buf.set_len(written);
-    String::from_utf8_unchecked(buf)
-  }
 }
 
 #[op2]

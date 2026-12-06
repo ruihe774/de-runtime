@@ -6,7 +6,7 @@ import { assert } from "./assert.ts";
 
 const core = Deno[Deno.internal].core;
 const hidden = "op_readable_stream_resource_close";
-const visible = ["op_base64_encode_from_buffer", "op_set_exit_code"];
+const visible = ["op_set_exit_code"];
 const onlyVisible = () =>
   Object.keys(core.ops).every((name) => visible.includes(name));
 assert(core.ops[hidden] === undefined, "hidden op should start undefined");
