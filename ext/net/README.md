@@ -117,7 +117,6 @@ Following ops are provided, which can be accessed through `Deno.ops`:
 
 ### Other
 
-- op_node_unstable_net_listen_udp
 - op_dns_resolve
 - op_set_nodelay
 - op_set_keepalive

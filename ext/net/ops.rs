@@ -837,16 +837,6 @@ pub fn op_net_listen_udp(
   net_listen_udp(state, addr, reuse_address, loopback)
 }
 
-#[op2(stack_trace)]
-pub fn op_node_unstable_net_listen_udp(
-  state: &mut OpState,
-  #[scoped] addr: IpAddr,
-  reuse_address: bool,
-  loopback: bool,
-) -> Result<(ResourceId, IpAddr), NetError> {
-  net_listen_udp(state, addr, reuse_address, loopback)
-}
-
 #[cfg(any(target_os = "android", target_os = "linux", target_os = "macos"))]
 #[op2(stack_trace)]
 pub async fn op_net_connect_vsock(

@@ -346,7 +346,6 @@ export declare function op_net_set_multi_loopback_udp(...args: any[]): any;
 export declare function op_net_set_multi_ttl_udp(...args: any[]): any;
 export declare function op_net_validate_multicast(...args: any[]): any;
 export declare function op_network_interfaces(...args: any[]): any;
-export declare function op_node_unstable_net_listen_udp(...args: any[]): any;
 export declare function op_node_unstable_net_listen_unixpacket(...args: any[]): any;
 export declare function op_now(...args: any[]): any;
 export declare function op_number_to_from_v8(...args: any[]): any;
