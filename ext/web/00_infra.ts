@@ -1,7 +1,6 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 import { core, internals, primordials } from "ext:core/mod.js";
-import { op_base64_decode, op_base64_encode_from_buffer } from "ext:core/ops";
 const { isAnyArrayBuffer, isDataView, isSharedArrayBuffer, isTypedArray } =
   core;
 const {
@@ -261,40 +260,6 @@ function collectHttpQuotedString(
 }
 
 /**
- * @param {Uint8Array} data
- * @returns {string}
- */
-function forgivingBase64Encode(data: Uint8Array): string {
-  return op_base64_encode_from_buffer(
-    data,
-    0,
-    TypedArrayPrototypeGetByteLength(data),
-  );
-}
-
-/**
- * @param {Uint8Array} data
- * @param {number} offset
- * @param {number} length
- * @returns {string}
- */
-function forgivingBase64EncodeFromBuffer(
-  data: Uint8Array,
-  offset: number,
-  length: number,
-): string {
-  return op_base64_encode_from_buffer(data, offset, length);
-}
-
-/**
- * @param {string} data
- * @returns {Uint8Array}
- */
-function forgivingBase64Decode(data: string): Uint8Array {
-  return op_base64_decode(data);
-}
-
-/**
  * @param {string} char
  * @returns {boolean}
  */
@@ -484,9 +449,6 @@ export {
   byteUpperCase,
   collectHttpQuotedString,
   collectSequenceOfCodepoints,
-  forgivingBase64Decode,
-  forgivingBase64Encode,
-  forgivingBase64EncodeFromBuffer,
   HTTP_QUOTED_STRING_TOKEN_POINT,
   HTTP_QUOTED_STRING_TOKEN_POINT_RE,
   HTTP_TAB_OR_SPACE,

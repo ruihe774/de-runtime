@@ -168,7 +168,9 @@ pub use crate::ops::PromiseId;
 pub use crate::ops_builtin::op_close;
 pub use crate::ops_builtin::op_print;
 pub use crate::ops_builtin::op_resources;
+#[cfg(test)]
 pub use crate::ops_builtin::op_void_async;
+#[cfg(test)]
 pub use crate::ops_builtin::op_void_sync;
 pub use crate::ops_builtin_v8::deserialize_broadcast;
 pub use crate::ops_builtin_v8::serialize_broadcast;

@@ -632,7 +632,7 @@ function exposeUnstableFeaturesForWindowOrWorkerGlobalScope(
 
 // NOTE(bartlomieju): remove all the ops that have already been imported using
 // "virtual op module" (`ext:core/ops`).
-const NOT_IMPORTED_OPS = ["op_base64_encode_from_buffer", "op_set_exit_code"];
+const NOT_IMPORTED_OPS = ["op_set_exit_code"];
 
 // The ops of the per-test `permissions` option. The runner of `de-runtime test`
 // (40_test.ts) imports them; only the conformance tests, which run under

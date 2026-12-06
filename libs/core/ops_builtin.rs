@@ -13,33 +13,24 @@ use serde_v8::ByteString;
 use crate::CancelHandle;
 use crate::CancelTryFuture;
 use crate::JsBuffer;
-use crate::ModuleId;
 use crate::OpDecl;
 use crate::OpState;
 use crate::Resource;
-use crate::error::CoreError;
-use crate::error::CoreErrorKind;
 use crate::error::ResourceError;
-use crate::error::exception_to_err;
-use crate::error::exception_to_err_result;
 use crate::io::AdaptiveBufferStrategy;
 use crate::io::AsyncResult;
 use crate::io::BufMutView;
 use crate::io::BufView;
 use crate::io::ResourceId;
 use crate::io::WriteOutcome;
-use crate::modules::ModuleMap;
-use crate::modules::recursive_load::RecursiveModuleLoad;
 use crate::op2;
 use crate::ops_builtin_types;
 use crate::ops_builtin_v8;
-use crate::runtime::JsRealm;
-use crate::runtime::v8_static_strings;
 
 macro_rules! builtin_ops {
-  ( $($op:ident $(:: $sub:ident)*),* ) => {
+  ( $($(#[$meta:meta])* $op:ident $(:: $sub:ident)*),* ) => {
     pub const BUILTIN_OPS: &'static [OpDecl] = &[
-      $( $op $(:: $sub) * () ),*
+      $( $(#[$meta])* $op $(:: $sub) * () ),*
     ];
   }
 }
@@ -52,13 +43,15 @@ builtin_ops! {
   op_resources,
   op_wasm_streaming_feed,
   op_wasm_streaming_set_url,
+  // Used by the tests only.
+  #[cfg(test)]
   op_void_sync,
-  op_error_async,
-  op_error_async_deferred,
+  #[cfg(test)]
   op_void_async,
+  #[cfg(test)]
   op_void_async_deferred,
+  #[cfg(test)]
   op_add,
-  op_add_async,
   op_read,
   op_read_all,
   op_write,
@@ -69,12 +62,9 @@ builtin_ops! {
   op_write_type_error,
   op_shutdown,
   op_str_byte_length,
-  op_panic,
   op_cancel_handle,
   op_encode_binary_string,
   op_is_terminal,
-  op_import_sync,
-  op_import_sync_with_source,
   ops_builtin_types::op_is_any_array_buffer,
   ops_builtin_types::op_is_arguments_object,
   ops_builtin_types::op_is_array_buffer,
@@ -123,8 +113,6 @@ builtin_ops! {
   ops_builtin_v8::op_set_promise_hooks,
   ops_builtin_v8::op_get_promise_details,
   ops_builtin_v8::op_get_proxy_details,
-  ops_builtin_v8::op_get_non_index_property_names,
-  ops_builtin_v8::op_get_constructor_name,
   ops_builtin_v8::op_get_extras_binding_object,
   ops_builtin_v8::op_get_shared_array_buffer_constructor,
   ops_builtin_v8::op_memory_usage,
@@ -144,15 +132,6 @@ builtin_ops! {
   ops_builtin_v8::op_get_ext_import_meta_proto
 }
 
-#[op2(fast)]
-pub fn op_panic(#[string] message: String) {
-  #[allow(clippy::print_stderr, reason = "intentional panic output")]
-  {
-    eprintln!("JS PANIC: {}", message);
-  }
-  panic!("JS PANIC: {}", message);
-}
-
 /// Return map of resources with id as key
 /// and string representation as value.
 #[op2]
@@ -164,36 +143,22 @@ pub fn op_resources(state: &mut OpState) -> Vec<(ResourceId, String)> {
     .collect()
 }
 
+#[cfg(test)]
 #[op2(fast)]
 fn op_add(a: i32, b: i32) -> i32 {
   a + b
 }
 
-#[allow(clippy::unused_async, reason = "intentially async")]
-#[op2]
-pub async fn op_add_async(a: i32, b: i32) -> i32 {
-  a + b
-}
-
+#[cfg(test)]
 #[op2(fast)]
 pub fn op_void_sync() {}
 
+#[cfg(test)]
 #[allow(clippy::unused_async, reason = "intentially async")]
 #[op2]
 pub async fn op_void_async() {}
 
-#[allow(clippy::unused_async, reason = "intentially async")]
-#[op2]
-pub async fn op_error_async() -> Result<(), JsErrorBox> {
-  Err(JsErrorBox::generic("error"))
-}
-
-#[allow(clippy::unused_async, reason = "intentially async")]
-#[op2(async(deferred), fast)]
-pub async fn op_error_async_deferred() -> Result<(), JsErrorBox> {
-  Err(JsErrorBox::generic("error"))
-}
-
+#[cfg(test)]
 #[allow(clippy::unused_async, reason = "intentially async")]
 #[op2(async(deferred), fast)]
 pub async fn op_void_async_deferred() {}
@@ -585,299 +550,5 @@ fn op_is_terminal(state: &mut OpState, #[smi] rid: ResourceId) -> bool {
   match state.resource_table.get_handle(rid) {
     Ok(handle) => handle.is_terminal(),
     _ => false,
-  }
-}
-
-async fn do_load_job<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  module_map_rc: Rc<ModuleMap>,
-  specifier: &str,
-  code: Option<String>,
-) -> Result<ModuleId, CoreError> {
-  let root_id = RecursiveModuleLoad::side(
-    specifier.to_string(),
-    module_map_rc.clone(),
-    crate::modules::SideModuleKind::Sync,
-    code,
-  )
-  .await?
-  .run_to_completion(|load, step| match step {
-    crate::modules::recursive_load::RegisterStep::Register {
-      request,
-      source,
-    } => load
-      .register_and_recurse(scope, request, source)
-      .map_err(|e| e.into_error(scope, false, false)),
-  })
-  .await?;
-
-  let module = module_map_rc
-    .get_module(scope, root_id)
-    .expect("Module must exist");
-
-  match module.get_status() {
-    v8::ModuleStatus::Uninstantiated => {
-      module_map_rc
-        .instantiate_module(scope, root_id)
-        .map_err(|e| {
-          let exception = v8::Local::new(scope, e);
-          exception_to_err(scope, exception, false, false)
-        })?;
-    }
-    v8::ModuleStatus::Instantiated => {
-      // Already instantiated — caller (op_import_sync) will evaluate.
-    }
-    v8::ModuleStatus::Instantiating | v8::ModuleStatus::Evaluating => {
-      return Err(
-        JsErrorBox::generic(format!(
-          "Cannot require() ES Module {specifier} in a cycle."
-        ))
-        .into(),
-      );
-    }
-    v8::ModuleStatus::Evaluated => {
-      // OK
-    }
-    v8::ModuleStatus::Errored => {
-      return Err(
-        CoreErrorKind::Js(exception_to_err(
-          scope,
-          module.get_exception(),
-          false,
-          false,
-        ))
-        .into_box(),
-      );
-    }
-  }
-
-  Ok(root_id)
-}
-
-/// Wrap module with another module that also exports `__esModule=true` in order
-/// to maintain compat with node, which does this to maintain compat with babel.
-fn wrap_module<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  module: v8::Local<'s, v8::Module>,
-) -> Option<v8::Local<'s, v8::Module>> {
-  const SOURCE: &str = "
-  export * from 'original';
-  export {default} from 'original';
-  export const __esModule = true;";
-
-  let source = v8::String::new(scope, SOURCE)?;
-  let origin = v8::ScriptOrigin::new(
-    scope,
-    source.into(),
-    0,
-    0,
-    false,
-    0,
-    None,
-    true,
-    false,
-    true,
-    None,
-  );
-
-  let mut source = v8::script_compiler::Source::new(source, Some(&origin));
-  let wrapper_module = v8::script_compiler::compile_module(scope, &mut source)?;
-
-  let global_module = v8::Global::new(scope, module);
-  scope.set_slot(global_module);
-
-  #[allow(
-    clippy::unnecessary_wraps,
-    reason = "required by v8 callback signature"
-  )]
-  fn resolve_callback<'s>(
-    context: v8::Local<'s, v8::Context>,
-    specifier: v8::Local<'s, v8::String>,
-    _: v8::Local<'s, v8::FixedArray>,
-    _: v8::Local<'s, v8::Module>,
-  ) -> Option<v8::Local<'s, v8::Module>> {
-    // SAFETY: It is safe to open a CallbackScope from a context in this callback.
-    v8::callback_scope!(unsafe scope, context);
-    debug_assert_eq!(specifier.to_rust_string_lossy(scope), "original");
-    let module = scope.remove_slot::<v8::Global<v8::Module>>().unwrap();
-    Some(v8::Local::new(scope, module))
-  }
-
-  wrapper_module.instantiate_module(scope, resolve_callback)?;
-
-  let result = wrapper_module.evaluate(scope)?;
-  if let Ok(promise) = result.try_cast::<v8::Promise>() {
-    promise.mark_as_handled();
-    if promise.state() == v8::PromiseState::Rejected {
-      let exception_state = JsRealm::exception_state_from_scope(scope);
-      // TODO: remove after crrev.com/c/7595271
-      exception_state.track_promise_rejection(
-        scope,
-        promise,
-        v8::PromiseRejectEvent::PromiseHandlerAddedAfterReject,
-        None,
-      );
-    }
-  }
-
-  Some(wrapper_module)
-}
-
-#[op2(reentrant)]
-fn op_import_sync<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  #[string] specifier: &str,
-  #[string] code: Option<String>,
-) -> Result<v8::Local<'s, v8::Value>, CoreError> {
-  let module_map_rc = JsRealm::module_map_from(scope);
-
-  // no js execution within block_on
-  let module_id = futures::executor::block_on(do_load_job(
-    scope,
-    module_map_rc.clone(),
-    specifier,
-    code,
-  ))?;
-
-  // Check for re-entrant require() cycle: if this module is already on
-  // the op_import_sync call stack, it means CJS code required an ESM
-  // that (transitively) requires the same ESM back.
-  if module_map_rc
-    .import_sync_eval_stack
-    .borrow()
-    .contains(&module_id)
-  {
-    return Err(
-      JsErrorBox::generic(format!(
-        "Cannot require() ES Module {specifier} in a cycle."
-      ))
-      .into(),
-    );
-  }
-
-  let module = module_map_rc
-    .get_module(scope, module_id)
-    .expect("Module must exist");
-
-  // A module that was evaluated asynchronously (e.g. via `await import()`)
-  // and contains top-level await cannot be loaded via `require()`. Detect
-  // this regardless of current status so retries after async load still
-  // throw ERR_REQUIRE_ASYNC_MODULE.
-  if module.is_graph_async() {
-    return Err(CoreErrorKind::TLA.into_box());
-  }
-
-  match module.get_status() {
-    v8::ModuleStatus::Uninstantiated
-    | v8::ModuleStatus::Instantiating
-    | v8::ModuleStatus::Evaluating => {
-      return Err(
-        JsErrorBox::generic(format!(
-          "Cannot require() ES Module {specifier} in a cycle."
-        ))
-        .into(),
-      );
-    }
-    v8::ModuleStatus::Instantiated => {
-      module_map_rc
-        .import_sync_eval_stack
-        .borrow_mut()
-        .push(module_id);
-      let result = module_map_rc.mod_evaluate_sync(scope, module_id);
-      module_map_rc.import_sync_eval_stack.borrow_mut().pop();
-      result?;
-    }
-    v8::ModuleStatus::Evaluated => {
-      // OK
-    }
-    v8::ModuleStatus::Errored => {
-      return Err(
-        CoreErrorKind::Js(exception_to_err(
-          scope,
-          module.get_exception(),
-          false,
-          false,
-        ))
-        .into_box(),
-      );
-    }
-  }
-
-  let namespace = module.get_module_namespace().cast::<v8::Object>();
-
-  v8::tc_scope!(let scope, scope);
-
-  let default = v8_static_strings::DEFAULT.v8_string(scope).unwrap();
-  let es_module = v8_static_strings::ESMODULE.v8_string(scope).unwrap();
-  // If the module has a default export and no __esModule export, wrap it.
-  if namespace.has_own_property(scope, default.into()) == Some(true)
-    && namespace.has_own_property(scope, es_module.into()) == Some(false)
-  {
-    let Some(module) = wrap_module(scope, module) else {
-      let exception = scope.exception().unwrap();
-      return exception_to_err_result(scope, exception, false, false)
-        .map_err(|e| CoreErrorKind::Js(e).into_box());
-    };
-    Ok(v8::Local::new(scope, module.get_module_namespace()))
-  } else {
-    Ok(v8::Local::new(scope, namespace).into())
-  }
-}
-
-/// Like `op_import_sync`, but when `code` is provided, compiles the source
-/// directly under the given specifier URL instead of going through the module
-/// loader. This ensures hook-provided source is used even if the module is
-/// already cached in the module map from a previous disk load.
-#[op2(reentrant)]
-fn op_import_sync_with_source<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  #[string] specifier: &str,
-  #[string] code: String,
-) -> Result<v8::Local<'s, v8::Value>, CoreError> {
-  let module_map_rc = JsRealm::module_map_from(scope);
-
-  let module_id = module_map_rc
-    .new_module_from_js_source(
-      scope,
-      false,
-      crate::modules::ModuleType::JavaScript,
-      crate::modules::ModuleName::from(specifier.to_string()),
-      crate::modules::ModuleCodeString::from(code),
-      false,
-      None,
-    )
-    .map_err(|e| e.into_error(scope, false, false))?;
-
-  module_map_rc
-    .instantiate_module(scope, module_id)
-    .map_err(|e| {
-      let exception = v8::Local::new(scope, e);
-      CoreErrorKind::Js(exception_to_err(scope, exception, false, false))
-        .into_box()
-    })?;
-
-  module_map_rc.mod_evaluate_sync(scope, module_id)?;
-
-  let module = module_map_rc
-    .get_module(scope, module_id)
-    .expect("Module must exist");
-
-  let namespace = module.get_module_namespace().cast::<v8::Object>();
-
-  v8::tc_scope!(let scope, scope);
-
-  let default = v8_static_strings::DEFAULT.v8_string(scope).unwrap();
-  let es_module = v8_static_strings::ESMODULE.v8_string(scope).unwrap();
-  if namespace.has_own_property(scope, default.into()) == Some(true)
-    && namespace.has_own_property(scope, es_module.into()) == Some(false)
-  {
-    let Some(module) = wrap_module(scope, module) else {
-      let exception = scope.exception().unwrap();
-      return exception_to_err_result(scope, exception, false, false)
-        .map_err(|e| CoreErrorKind::Js(e).into_box());
-    };
-    Ok(v8::Local::new(scope, module.get_module_namespace()))
-  } else {
-    Ok(v8::Local::new(scope, namespace).into())
   }
 }

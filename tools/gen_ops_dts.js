@@ -17,6 +17,10 @@ import { join, ROOT_PATH } from "./util.js";
 const OUTPUT = join(ROOT_PATH, "libs/core/ops.d.ts");
 const ROOTS = ["ext", "runtime", "libs/core"];
 
+// Ops under a `#[cfg(test)]` attribute are left out too (the attribute must
+// precede the `#[op2]` of the function; ops inside an inline `mod tests` are not
+// detected).
+//
 // `tests` (compiled only under `cargo test`) and `test_cases` (inputs of the
 // `#[op2]` macro's expansion tests) define ops that do not exist in the runtime.
 const SKIPPED_DIRS = new Set(["target", "node_modules", "tests", "test_cases"]);
@@ -62,19 +66,27 @@ for (const root of ROOTS) {
     for (const name of registeredObjects(text)) classes.add(name);
     const lines = text.split("\n");
     let pending = false;
+    let testOnly = false; // a `#[cfg(test)]` precedes the item
     for (const line of lines) {
       const trimmed = line.trim();
+      if (trimmed === "#[cfg(test)]") testOnly = true;
       if (trimmed.startsWith("#[op2")) pending = true;
-      if (!pending) continue;
+      if (!pending) {
+        // Any code line between the attribute and the `#[op2]` ends its scope.
+        if (trimmed !== "" && !/^(#\[|\/\/)/.test(trimmed)) testOnly = false;
+        continue;
+      }
       const m = trimmed.match(/\bfn\s+(op_\w+)/);
       if (m) {
-        names.add(m[1]);
+        if (!testOnly) names.add(m[1]);
         pending = false;
+        testOnly = false;
       } else if (
         /\bfn\s/.test(trimmed) ||
         /^(impl|struct|mod)\b/.test(trimmed)
       ) {
         pending = false;
+        testOnly = false;
       }
     }
   }

@@ -133,10 +133,6 @@ pub(crate) struct ModuleMap {
   /// A counter used to delay our dynamic import deadlock detection by one spin
   /// of the event loop.
   pub(crate) dyn_module_evaluate_idle_counter: Cell<u32>,
-
-  /// Tracks module IDs currently being evaluated via `op_import_sync` to
-  /// detect require() cycles that V8's module status alone cannot catch.
-  pub(crate) import_sync_eval_stack: RefCell<Vec<ModuleId>>,
 }
 
 struct LoadingInternalModulesGuard<'a> {
@@ -250,7 +246,6 @@ impl ModuleMap {
       module_waker: Default::default(),
       data: Default::default(),
       loading_internal_modules: Default::default(),
-      import_sync_eval_stack: Default::default(),
     }
   }
 
@@ -1549,18 +1544,6 @@ impl ModuleMap {
     while let Poll::Ready(Some(_)) =
       self.code_cache_ready_futs.poll_next_unpin(cx)
     {}
-  }
-
-  pub(crate) fn get_module<'s, 'i>(
-    &self,
-    scope: &v8::PinScope<'s, 'i>,
-    module_id: ModuleId,
-  ) -> Option<v8::Local<'s, v8::Module>> {
-    self
-      .data
-      .borrow()
-      .get_handle(module_id)
-      .map(|g| v8::Local::new(scope, g))
   }
 
   /// Returns the namespace object of a module.

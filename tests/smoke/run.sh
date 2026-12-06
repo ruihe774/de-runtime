@@ -146,10 +146,10 @@ check "crypto: vectors and rejections" 0 "ok"       -- run crypto_vectors.ts
 check "crypto: PKCS#8 v2 import" 0 "ok"             -- run crypto_pkcs8.ts
 check "test harness selftest"    0 "10 passed, 0 expected failures, 0 unexpected failures" \
   -- run -A ../harness/main.ts --quiet --flags=--enable-testing-features-do-not-use ../harness/selftest_test.ts
-check "test ops: exact list by default" 0 "op_base64_encode_from_buffer op_set_exit_code
-worker: op_base64_encode_from_buffer op_set_exit_code" -- run test_ops.js
-check "test ops: exact list with --enable-testing-features-do-not-use" 0 "op_base64_encode_from_buffer op_pledge_test_permissions op_restore_test_permissions op_set_exit_code
-worker: op_base64_encode_from_buffer op_set_exit_code" \
+check "test ops: exact list by default" 0 "op_set_exit_code
+worker: op_set_exit_code" -- run test_ops.js
+check "test ops: exact list with --enable-testing-features-do-not-use" 0 "op_pledge_test_permissions op_restore_test_permissions op_set_exit_code
+worker: op_set_exit_code" \
   -- run --enable-testing-features-do-not-use test_ops.js
 check "test: passing file"       0 "ok | 2 passed | 0 failed | 0 ignored" -- test test_cmd/pass_test.ts
 check "test: failures, steps, exit sanitizer" 1 "FAILED | 1 passed | 3 failed | 1 ignored" -- test test_cmd/fail_test.ts

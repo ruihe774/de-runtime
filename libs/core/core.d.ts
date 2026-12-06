@@ -1380,6 +1380,13 @@ export namespace primordials {
   export const Uint8ArrayLength: typeof Uint8Array.length;
   export const Uint8ArrayName: typeof Uint8Array.name;
   export const Uint8ArrayPrototype: typeof Uint8Array.prototype;
+  export const Uint8ArrayFromBase64: typeof Uint8Array.fromBase64;
+  export const Uint8ArrayPrototypeSetFromBase64: UncurryThis<
+    typeof Uint8Array.prototype.setFromBase64
+  >;
+  export const Uint8ArrayPrototypeToBase64: UncurryThis<
+    typeof Uint8Array.prototype.toBase64
+  >;
   export const Uint8ArrayBYTES_PER_ELEMENT: typeof Uint8Array.BYTES_PER_ELEMENT;
   export const Uint8ClampedArray: typeof globalThis.Uint8ClampedArray;
   export const Uint8ClampedArrayLength: typeof Uint8ClampedArray.length;

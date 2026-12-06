@@ -5,11 +5,10 @@
 
 import { core, primordials } from "ext:core/mod.js";
 import {
-  op_base64_encode_from_buffer,
   op_inspector_emit_network_event,
   op_inspector_network_enabled,
 } from "ext:core/ops";
-const { JSONStringify, ObjectAssign, TypedArrayPrototypeGetByteLength } =
+const { JSONStringify, ObjectAssign, Uint8ArrayPrototypeToBase64 } =
   primordials;
 import { bufferSourceAsUint8Array } from "ext:deno_web/00_infra.js";
 
@@ -25,11 +24,7 @@ function encodeNetworkData(data: unknown): string | undefined {
     typeof data === "string"
       ? core.encode(data)
       : bufferSourceAsUint8Array(data);
-  return op_base64_encode_from_buffer(
-    view,
-    0,
-    TypedArrayPrototypeGetByteLength(view),
-  );
+  return Uint8ArrayPrototypeToBase64(view);
 }
 
 function emit(eventName: string, params?: NetworkParams) {

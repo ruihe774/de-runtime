@@ -22,7 +22,6 @@ v8_static_strings!(
   ERROR_CONSTRUCTORS = "errorConstructors",
   CORE = "core",
   DENO = "Deno",
-  DEFAULT = "default",
   DIRNAME = "dirname",
   ERR_MODULE_NOT_FOUND = "ERR_MODULE_NOT_FOUND",
   ERRORS = "errors",
@@ -49,6 +48,5 @@ v8_static_strings!(
   WASM_INSTANCES = "wasmInstances",
   WEAK_MAP = "WeakMap",
   WEBASSEMBLY = "WebAssembly",
-  ESMODULE = "__esModule",
   HOST_OBJECT = "Deno.core.hostObject",
 );

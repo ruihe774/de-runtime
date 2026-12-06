@@ -6,7 +6,6 @@ use std::thread;
 use deno_core::ModuleSpecifier;
 use deno_core::v8;
 use deno_telemetry::OtelConfig;
-use deno_terminal::colors;
 use serde::Serialize;
 
 /// The execution mode for this worker. Some modes may have implicit behaviour.
@@ -89,7 +88,6 @@ pub struct BootstrapOptions {
   pub enable_testing_features: bool,
   pub locale: String,
   pub location: Option<ModuleSpecifier>,
-  pub color_level: deno_terminal::colors::ColorLevel,
   // --unstable-* flags
   pub unstable_features: Vec<i32>,
   pub user_agent: String,
@@ -117,7 +115,6 @@ impl Default for BootstrapOptions {
       deno_version: runtime_version.to_string(),
       user_agent,
       cpu_count,
-      color_level: colors::get_color_level(),
       enable_testing_features: false,
       log_level: Default::default(),
       locale: "en".to_string(),

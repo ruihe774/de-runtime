@@ -116,7 +116,6 @@ use crate::modules::ModuleLoader;
 use crate::modules::ModuleMap;
 use crate::modules::ModuleName;
 use crate::modules::RequestedModuleType;
-use crate::modules::SideModuleKind;
 use crate::modules::ValidateImportAttributesCb;
 use crate::modules::recursive_load::RecursiveModuleLoad;
 use crate::modules::script_origin;
@@ -3176,7 +3175,6 @@ impl JsRuntime {
       RecursiveModuleLoad::side(
         specifier.to_string(),
         module_map_rc.clone(),
-        SideModuleKind::Async,
         None,
       )
       .await?
