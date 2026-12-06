@@ -377,6 +377,22 @@ class CryptoHasher {
     return this.#byteLength;
   }
 
+  // `CryptoHasher { algorithm: "sha256", byteLength: 32 }`. The prototype
+  // itself (or another object inheriting from it) shows the getters unevaluated.
+  [SymbolFor("Deno.privateCustomInspect")](
+    inspect: Inspect,
+    inspectOptions: unknown,
+  ): string {
+    return inspect(
+      createFilteredInspectProxy({
+        object: this,
+        evaluate: #algorithm in this,
+        keys: ["algorithm", "byteLength"],
+      }),
+      inspectOptions,
+    );
+  }
+
   update(input: BufferSource): this {
     this.#native.update(hasherBytes(input, "input"));
     return this;

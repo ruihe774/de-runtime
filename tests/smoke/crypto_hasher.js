@@ -500,6 +500,24 @@ for (const name of ["algorithm", "byteLength"]) {
 throws("brand check copy", () => CryptoHasher.prototype.copy.call({}));
 throws("brand check digest", () => CryptoHasher.prototype.digest.call({}));
 
+// Inspection shows the algorithm and the digest length.
+eq(
+  Deno.inspect(new CryptoHasher("sha256")),
+  'CryptoHasher { algorithm: "sha256", byteLength: 32 }',
+  "inspect",
+);
+eq(
+  Deno.inspect(new CryptoHasher("shake128", undefined).copy()),
+  'CryptoHasher { algorithm: "shake128", byteLength: 16 }',
+  "inspect copy",
+);
+eq(
+  Deno.inspect(new CryptoHasher("md5", new Uint8Array(1))),
+  'CryptoHasher { algorithm: "md5", byteLength: 16 }',
+  "inspect hmac",
+);
+Deno.inspect(CryptoHasher.prototype); // does not throw
+
 // Large input in many updates equals one shot.
 {
   const big = new Uint8Array(1 << 20).map((_, i) => i * 31);
