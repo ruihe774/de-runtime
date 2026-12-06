@@ -162,6 +162,21 @@ check "test: --allow-read"       0 "ok | 1 passed" -- test --allow-read test_cmd
 check "test: the permissions option narrows, and is restored" 0 "ok | 4 passed" -- test --allow-read test_cmd/permissions_option_test.ts
 check "test: the permissions option cannot ask for more" 1 "FAILED | 0 passed | 1 failed" -- test --allow-read test_cmd/permissions_escalate_test.ts
 check "test: test code cannot reach the permission ops" 0 "ok | 1 passed" -- test test_cmd/hidden_ops_test.ts
+check "test: the runner refuses to start under run" 0 "refused: The test runner is only available to de-runtime test" -- run test_runner_hidden.js
+check "test: test code cannot reach the runner" 0 "ok | 1 passed" -- test test_cmd/hidden_runner_test.ts
+check "test: Deno.test.each, .only.each, .ignore.each" 0 "ok | 4 passed | 0 failed | 1 ignored" -- test test_cmd/each_test.ts
+check "test: each names the cases" 0 "adds 2 + 3 = 5 ... ok" -- test test_cmd/each_test.ts
+check "test: each names the cases from an object row" 0 "object y #1 ... ok" -- test test_cmd/each_test.ts
+check "test: afterEach runs after a failed test, in reverse" 1 "FAILED | 1 passed | 1 failed | 0 ignored" -- test test_cmd/after_each_test.ts
+check "test: afterEach runs when beforeEach fails" 1 "cleaned 1" -- test test_cmd/before_each_fail_test.ts
+check "test: a failed beforeEach fails the test" 1 "setup failed" -- test test_cmd/before_each_fail_test.ts
+check "test: only on a test that --filter leaves out" 0 "ok | 1 passed | 0 failed | 0 ignored" -- test --filter=other test_cmd/only_filter_test.ts
+check "test: --filter=/regex/" 0 "running 1 test from" -- test '--filter=/^a$/' test_cmd/pass_test.ts
+check "test: --filter=/regex/ selects what matches" 0 "a ... ok" -- test '--filter=/^a$/' test_cmd/pass_test.ts
+check "test: an invalid --filter regex selects nothing" 0 "invalid --filter regular expression" -- test '--filter=/(/' test_cmd/pass_test.ts
+check "test: an invalid --filter regex runs no test" 0 "running 0 tests from" -- test '--filter=/(/' test_cmd/pass_test.ts
+check "test: a directory without test modules fails the whole run" 1 "No test modules found in test_cmd/notests" -- test test_cmd/pass_test.ts test_cmd/notests
+check_absent "test: nothing runs after that error" "running 2 tests" -- test test_cmd/pass_test.ts test_cmd/notests
 check "test: hooks; only fails the run" 1 "afterAll beforeAll,beforeEach,afterEach" -- test test_cmd/hooks_test.ts
 check "test: only fails the run" 1 'Test failed because the "only" option was used' -- test test_cmd/hooks_test.ts
 check "test: Deno.exit() ends the file, not the run" 1 "Deno.exit(7) was called" -- test test_cmd/exit_test.ts

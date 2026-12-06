@@ -11,9 +11,11 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `import_permissions.rs` (`--allow-import` and dynamic-import read checks), `certs.rs` (root cert store from
   `--cert`), `wording.rs` (upstream's module-load error messages), `logger.rs`, `version.rs` (+ `build.rs`, `version.txt`),
   `test_driver.rs` (`de-runtime test`: one fresh worker per file, `Deno.exit()` ends only that file (the `WatcherExitHandle` of
-  `ext/os`); the Rust driver calls `Deno[Deno.internal].testRunner.install()`, loads the test file,
-  then calls `.run(filter)`; the runner is `runtime/js/40_test.ts`, in the snapshot, and reports through `op_test_report` into
-  the `TestReport` sink of `runtime/ops/runtime.rs`).
+  `ext/os`); the Rust driver puts the `TestReport` sink in the `OpState` and calls `Deno[Deno.internal].testRunner(filter)`,
+  which refuses to run without the sink (`op_test_enabled`) and deletes itself from `internals`, and returns the function
+  that runs the tests: the driver keeps it, loads the test file, then calls it, so test code (and `run`) cannot reach the runner
+  or its permission ops; the runner is `runtime/js/40_test.ts`, in the snapshot, and reports through `op_test_report` into
+  the sink, `runtime/ops/runtime.rs`).
 - `snapshot/` — build script producing the V8 startup snapshot.
 - `runtime/` — `deno_runtime`: worker assembly, bootstrap TS (`runtime/js/*.ts`), permissions.
 - `ext/` — extensions (Rust ops + JS). `ext/telemetry` is an inert stub kept for the crate/extension names.

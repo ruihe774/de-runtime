@@ -3,22 +3,33 @@
 // The JavaScript half of `de-runtime test` (the driver is cli/test_driver.rs).
 //
 // Nothing happens when this module is evaluated: the snapshot is shared with
-// `run`. In test mode the driver calls `Deno[Deno.internal].testRunner.install()`
+// `run`. In test mode the driver calls `Deno[Deno.internal].testRunner(filter)`
 // before it loads the test file, so that `Deno.test` is the collecting
-// implementation below, and `.run(filter)` after the file has been evaluated. Every
+// implementation below. That call returns the function that runs the collected
+// tests, which the driver keeps and calls after the file has been evaluated. Every
 // result goes to the Rust reporter through `op_test_report`.
 //
-// Supported: ignore/only, steps, the module-level hooks (`Deno.test.beforeAll`,
-// ...), the exit sanitizer, the per-test `permissions` option, `--filter`.
+// The runner is not reachable from the programs it runs: `Deno[Deno.internal]` is
+// visible to user code, and the permission ops below can undo a
+// `Deno.permissions.revoke()`. So `testRunner` refuses to start unless the
+// embedder asked for test mode (`op_test_enabled`: only the main worker of
+// `de-runtime test`, not `run` and not a Web Worker), and removes itself from
+// `internals` when it starts, before any test code runs.
+//
+// Supported: ignore/only, each, steps, the module-level hooks
+// (`Deno.test.beforeAll`, ...), the exit sanitizer, the per-test `permissions`
+// option, `--filter` (a substring, or `/regex/`).
 //
 // NOT enforced: `sanitizeOps` and `sanitizeResources`: they are accepted and
-// ignored.
+// ignored. Like upstream's, the `permissions` option does not apply to dynamic
+// `import()`: the module loader checks against the permissions the worker started with.
 
 import { core, internals, primordials } from "ext:core/mod.js";
 import {
   op_main_module,
   op_pledge_test_permissions,
   op_restore_test_permissions,
+  op_test_enabled,
   op_test_report,
 } from "ext:core/ops";
 import { inspect } from "ext:deno_web/01_console.js";
@@ -34,15 +45,25 @@ const {
   ArrayPrototypePush,
   ArrayPrototypeSome,
   Error,
+  FunctionPrototypeApply,
+  JSONStringify,
   MathRound,
+  MathTrunc,
+  Number,
+  NumberIsNaN,
   ObjectAssign,
   ObjectPrototypeIsPrototypeOf,
   Promise,
   RegExpPrototypeTest,
+  SafeArrayIterator,
   SafeRegExp,
+  String,
+  StringPrototypeEndsWith,
   StringPrototypeIncludes,
+  StringPrototypeReplace,
   StringPrototypeSlice,
   StringPrototypeSplit,
+  StringPrototypeStartsWith,
   TypeError,
   decodeURIComponent,
 } = primordials;
@@ -243,20 +264,145 @@ test.beforeAll = (fn: HookFn) => ArrayPrototypePush(hooks.beforeAll, fn);
 test.afterAll = (fn: HookFn) => ArrayPrototypePush(hooks.afterAll, fn);
 test.beforeEach = (fn: HookFn) => ArrayPrototypePush(hooks.beforeEach, fn);
 test.afterEach = (fn: HookFn) => ArrayPrototypePush(hooks.afterEach, fn);
-// Sanitizers are not enforced, so there is nothing to configure.
-test.sanitizer = () => {};
+// Sanitizers are not enforced, so the options are only checked.
+test.sanitizer = (options: unknown) => {
+  if (typeof options !== "object" || options === null) {
+    throw new TypeError("Deno.test.sanitizer: options must be an object");
+  }
+};
+
+// ---- Deno.test.each --------------------------------------------------------
+
+// Matches a `printf`-style token (`%s`, `%d`, `%i`, `%f`, `%j`, `%o`, `%O`,
+// `%#`, `%%`) or a `$`-prefixed object path (`$foo`, `$foo.bar`) inside a
+// `Deno.test.each()` name template.
+const EACH_NAME_TOKEN = new SafeRegExp(
+  "%[sdifjoO#%]|\\$[\\w$]+(?:\\.[\\w$]+)*",
+  "g",
+);
+
+// Strings are inserted into a generated test name verbatim; everything else is
+// JSON-encoded (`String` for what JSON can't represent, such as a `bigint`).
+function eachStringify(value: unknown): string {
+  if (typeof value === "string") return value;
+  try {
+    const json = JSONStringify(value) as string | undefined;
+    return json === undefined ? String(value) : json;
+  } catch {
+    return String(value);
+  }
+}
+
+// Resolves a dotted `$`-path (`foo.bar`) against a row.
+function eachResolvePath(row: unknown, path: string): unknown {
+  const parts = StringPrototypeSplit(path, ".");
+  let current = row;
+  for (let i = 0; i < parts.length; i++) {
+    if (current === null || current === undefined) return undefined;
+    current = (current as Record<string, unknown>)[parts[i]!];
+  }
+  return current;
+}
+
+// The name of one `Deno.test.each()` case: the template with the row and its
+// zero-based index interpolated.
+function formatEachName(template: unknown, row: unknown, index: number) {
+  if (typeof template !== "string") {
+    throw new TypeError("Deno.test.each: test name must be a string");
+  }
+  const positional = ArrayIsArray(row) ? row : [row];
+  let argIndex = 0;
+  return StringPrototypeReplace(
+    template,
+    EACH_NAME_TOKEN,
+    (token: string): string => {
+      if (token === "%%") return "%";
+      if (token === "%#") return String(index);
+      if (token[0] === "$") {
+        return eachStringify(
+          eachResolvePath(row, StringPrototypeSlice(token, 1)),
+        );
+      }
+      const value: unknown = positional[argIndex++];
+      switch (token) {
+        case "%s":
+          return String(value);
+        case "%d":
+        case "%i": {
+          const n = Number(value);
+          return NumberIsNaN(n) ? "NaN" : String(MathTrunc(n));
+        }
+        case "%f":
+          return String(Number(value));
+        default: // %j, %o, %O
+          return eachStringify(value);
+      }
+    },
+  );
+}
+
+// `Deno.test.each(cases)(name, [options,] fn)` (and `.only.each`, `.ignore.each`,
+// which pass `extra`) registers one test per case; `fn` gets the row's values
+// (a row that is not an array is one value), then the test context.
+function createEach(extra?: Partial<TestDef>) {
+  return function each(cases: unknown) {
+    if (!ArrayIsArray(cases)) {
+      throw new TypeError("Deno.test.each: expected an array of test cases");
+    }
+    return function (name: unknown, optionsOrFn: unknown, maybeFn?: unknown) {
+      let options: unknown;
+      let fn: unknown;
+      if (typeof optionsOrFn === "function") {
+        fn = optionsOrFn;
+      } else {
+        options = optionsOrFn;
+        fn = maybeFn;
+      }
+      if (typeof fn !== "function") {
+        throw new TypeError("Deno.test.each: missing test function");
+      }
+      let index = 0;
+      for (const row of new SafeArrayIterator(cases as unknown[])) {
+        const caseName = formatEachName(name, row, index);
+        const values = ArrayIsArray(row) ? row : [row];
+        const caseFn = (t: TestContext) =>
+          FunctionPrototypeApply(fn as TestFn, undefined, [
+            ...new SafeArrayIterator(values as unknown[]),
+            t,
+          ]);
+        ArrayPrototypePush(
+          tests,
+          parseArgs(
+            options === undefined
+              ? [caseName, caseFn]
+              : [caseName, options, caseFn],
+            extra,
+          ),
+        );
+        index++;
+      }
+    };
+  };
+}
+(test as unknown as { each: unknown }).each = createEach();
+(test.only as unknown as { each: unknown }).each = createEach({ only: true });
+(test.ignore as unknown as { each: unknown }).each = createEach({
+  ignore: true,
+});
 
 // ---- running ---------------------------------------------------------------
 
 function describeError(e: unknown): string {
   if (core.isNativeError(e)) {
     const stack = (e as Error).stack ?? `${e.name}: ${e.message}`;
-    // The frames of this module are noise in a test's failure.
+    // The frames of this module and of the driver's scripts are noise in a
+    // test's failure.
     return ArrayPrototypeJoin(
       ArrayPrototypeFilter(
         StringPrototypeSplit(stack, "\n"),
         (line: string) =>
-          !StringPrototypeIncludes(line, "ext:runtime/40_test.js"),
+          !StringPrototypeIncludes(line, "ext:runtime/40_test.js") &&
+          !StringPrototypeIncludes(line, "[de:test-"),
       ),
       "\n",
     );
@@ -325,40 +471,63 @@ function onUncaught(event: UncaughtEvent, error: unknown) {
   else reportOutside("uncaught error outside a test", error);
 }
 
+// Runs every hook, also after one throws (as upstream does); the first error
+// is returned. `reversed`: last registered first (`afterEach`).
+async function callHooks(
+  list: HookFn[],
+  reversed: boolean,
+): Promise<unknown[]> {
+  const errors: unknown[] = [];
+  for (let n = 0; n < list.length; n++) {
+    const hook = list[reversed ? list.length - 1 - n : n]!;
+    try {
+      await hook();
+    } catch (e) {
+      if (errors.length === 0) ArrayPrototypePush(errors, e);
+    }
+  }
+  return errors;
+}
+
 async function runOne(def: TestDef, origin: string) {
   report({ type: "start", name: def.name });
   const start = performance.now();
   const errors: unknown[] = [];
   currentErrors = errors;
   const context = new Context(def.name, origin);
-  try {
-    for (let i = 0; i < hooks.beforeEach.length; i++) {
-      await hooks.beforeEach[i]!();
-    }
-    await withPermissions(def.permissions, () =>
-      withExitSanitizer(def.sanitizeExit !== false, async () => {
-        await def.fn(context);
-      }),
-    );
-    for (let i = 0; i < hooks.afterEach.length; i++) {
-      await hooks.afterEach[i]!();
-    }
-    if (context.pending > 0) {
-      ArrayPrototypePush(
-        errors,
-        new Error("Test finished with unawaited test steps"),
+  const beforeErrors = await callHooks(hooks.beforeEach, false);
+  if (beforeErrors.length > 0) {
+    // The test does not run, but what the hooks that did run set up is
+    // cleaned up. Their errors would only hide the one that failed the test.
+    ArrayPrototypePush(errors, beforeErrors[0]);
+    await callHooks(hooks.afterEach, true);
+  } else {
+    try {
+      await withPermissions(def.permissions, () =>
+        withExitSanitizer(def.sanitizeExit !== false, async () => {
+          await def.fn(context);
+        }),
       );
-    } else if (context.failedSteps > 0) {
-      ArrayPrototypePush(
-        errors,
-        new Error(`${context.failedSteps} test step(s) failed.`),
-      );
-      for (let i = 0; i < context.stepErrors.length; i++) {
-        ArrayPrototypePush(errors, context.stepErrors[i]);
+      if (context.pending > 0) {
+        ArrayPrototypePush(
+          errors,
+          new Error("Test finished with unawaited test steps"),
+        );
+      } else if (context.failedSteps > 0) {
+        ArrayPrototypePush(
+          errors,
+          new Error(`${context.failedSteps} test step(s) failed.`),
+        );
+        for (let i = 0; i < context.stepErrors.length; i++) {
+          ArrayPrototypePush(errors, context.stepErrors[i]);
+        }
       }
+    } catch (e) {
+      ArrayPrototypePush(errors, e);
     }
-  } catch (e) {
-    ArrayPrototypePush(errors, e);
+    // After a failed test too: the next test must not inherit its state.
+    const afterErrors = await callHooks(hooks.afterEach, true);
+    if (afterErrors.length > 0) ArrayPrototypePush(errors, afterErrors[0]);
   }
   if (exitCalled) return;
   // Let what the test started finish before the next test runs, and let
@@ -377,8 +546,16 @@ async function runOne(def: TestDef, origin: string) {
   });
 }
 
-/** Makes `Deno.test` collect the tests and catches uncaught errors. */
-function install() {
+/**
+ * Makes `Deno.test` collect the tests, catches uncaught errors, and returns the
+ * function that runs what was collected (see the header: only `de-runtime test`
+ * can call this, once).
+ */
+function install(filter: string | null): () => Promise<void> {
+  if (!op_test_enabled()) {
+    throw new Error("The test runner is only available to de-runtime test");
+  }
+  delete (internals as { testRunner?: unknown }).testRunner;
   (globalThis.Deno as unknown as TestNamespace).test = test;
   const target = globalThis as unknown as Listenable;
   target.addEventListener("unhandledrejection", (event) =>
@@ -387,16 +564,43 @@ function install() {
   target.addEventListener("error", (event) =>
     onUncaught(event, event.error ?? event.message),
   );
+  return () => run(filter);
+}
+
+/**
+ * Whether a test name is selected by `--filter`: it contains the text, or, for
+ * `/text/`, matches the regular expression (JavaScript syntax; upstream's is
+ * Rust's). A regular expression that does not compile selects nothing.
+ */
+function nameFilter(filter: string | null): (name: string) => boolean {
+  if (!filter) return () => true;
+  if (
+    StringPrototypeStartsWith(filter, "/") &&
+    StringPrototypeEndsWith(filter, "/")
+  ) {
+    const source = StringPrototypeSlice(filter, 1, filter.length - 1);
+    try {
+      const regex = new SafeRegExp(source);
+      return (name) => RegExpPrototypeTest(regex, name);
+    } catch (e) {
+      report({
+        type: "warning",
+        message: `invalid --filter regular expression: ${describeError(e)}`,
+      });
+      return () => false;
+    }
+  }
+  return (name) => StringPrototypeIncludes(name, filter);
 }
 
 /** Runs the registered tests. */
 async function run(filter: string | null): Promise<void> {
   const origin = op_main_module();
-  const hasOnly = ArrayPrototypeSome(tests, (t: TestDef) => t.only);
-  const selected = ArrayPrototypeFilter(
-    tests,
-    (t: TestDef) => !filter || StringPrototypeIncludes(t.name, filter),
-  );
+  const matches = nameFilter(filter);
+  const selected = ArrayPrototypeFilter(tests, (t: TestDef) => matches(t.name));
+  // Only the tests that are selected count: `only` on one that `--filter`
+  // leaves out does not ignore the rest.
+  const hasOnly = ArrayPrototypeSome(selected, (t: TestDef) => t.only);
   report({ type: "plan", count: selected.length, only: hasOnly });
 
   let beforeAllFailed = false;
@@ -431,4 +635,4 @@ async function run(filter: string | null): Promise<void> {
   }
 }
 
-internals.testRunner = { install, run };
+internals.testRunner = install;

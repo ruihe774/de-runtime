@@ -74,7 +74,7 @@ OPTIONS:
     -q, --quiet                  Suppress informational output (log level: error)
     -L, --log-level <LEVEL>      Log level: trace, debug, info, warn or error
     -p, --print                  (eval) Print the result of the expression
-        --filter=<TEXT>          (test) Run the tests whose name contains TEXT
+        --filter=<TEXT|/REGEX/>  (test) Run the tests whose name contains TEXT or matches REGEX
     -h, --help                   Print help
     -V, -v, --version            Print version
 
@@ -125,7 +125,7 @@ const REMOVED_UNSTABLE_FEATURES: &[(&str, &str)] = &[
 /// The options of `test`.
 #[derive(Default)]
 pub struct TestFlags {
-  /// `--filter`: run the tests whose name contains it.
+  /// `--filter`: run the tests whose name contains it (or matches it, as `/regex/`).
   pub filter: Option<String>,
   /// The test files, URLs and directories (searched for test modules).
   pub files: Vec<String>,

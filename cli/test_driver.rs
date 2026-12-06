@@ -17,6 +17,7 @@ use std::time::Instant;
 use deno_core::ModuleSpecifier;
 use deno_core::PollEventLoopOptions;
 use deno_core::serde_json;
+use deno_core::v8;
 use deno_runtime::deno_os::WatcherExitHandle;
 use deno_runtime::deno_os::WatcherExited;
 use deno_runtime::ops::runtime::TestReport;
@@ -370,19 +371,27 @@ async fn run_file(
   filter: Option<&str>,
   stage: &mut &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
-  // `Deno.test` must collect the tests before the file registers them.
-  worker.js_runtime.execute_script(
-    "[de:test-install]",
-    "Deno[Deno.internal].testRunner.install()",
-  )?;
-  worker.execute_main_module(main_module).await?;
-  *stage = "running the tests";
-  let call = format!(
-    "Deno[Deno.internal].testRunner.run({})",
+  // `Deno.test` must collect the tests before the file registers them. The
+  // runner hands back the function that runs them: it is kept here, so the file
+  // cannot replace it, and removes itself from `Deno[Deno.internal]` so that
+  // the file cannot reach it (see runtime/js/40_test.ts).
+  let install = format!(
+    "Deno[Deno.internal].testRunner({})",
     serde_json::to_string(&filter)?,
   );
-  let promise = worker.js_runtime.execute_script("[de:test-run]", call)?;
-  let settled = worker.js_runtime.resolve(promise);
+  let run = worker
+    .js_runtime
+    .execute_script("[de:test-install]", install)?;
+  let run: v8::Global<v8::Function> = {
+    deno_core::scope!(scope, &mut worker.js_runtime);
+    let run = v8::Local::new(scope, run);
+    let run = v8::Local::<v8::Function>::try_from(run)
+      .map_err(|_| "the test runner did not return a function")?;
+    v8::Global::new(scope, run)
+  };
+  worker.execute_main_module(main_module).await?;
+  *stage = "running the tests";
+  let settled = worker.js_runtime.call(&run);
   worker
     .js_runtime
     .with_event_loop_promise(Box::pin(settled), PollEventLoopOptions::default())

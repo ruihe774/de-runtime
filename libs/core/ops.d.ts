@@ -494,6 +494,7 @@ export declare function op_test_bigint_i64_as_number(...args: any[]): any;
 export declare function op_test_bigint_u64(...args: any[]): any;
 export declare function op_test_bool(...args: any[]): any;
 export declare function op_test_bool_result(...args: any[]): any;
+export declare function op_test_enabled(...args: any[]): any;
 export declare function op_test_fail(...args: any[]): any;
 export declare function op_test_float(...args: any[]): any;
 export declare function op_test_float_result(...args: any[]): any;

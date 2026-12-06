@@ -6,7 +6,13 @@ use deno_core::op2;
 
 deno_core::extension!(
   deno_runtime,
-  ops = [op_main_module, op_ppid, op_internal_log, op_test_report],
+  ops = [
+    op_main_module,
+    op_ppid,
+    op_internal_log,
+    op_test_enabled,
+    op_test_report,
+  ],
   options = { main_module: ModuleSpecifier },
   state = |state, options| {
     state.put::<ModuleSpecifier>(options.main_module);
@@ -17,6 +23,14 @@ deno_core::extension!(
 /// (runtime/js/40_test.ts). The embedder puts it in the `OpState`; without
 /// one the events are dropped.
 pub struct TestReport(pub std::rc::Rc<dyn Fn(deno_core::serde_json::Value)>);
+
+/// Whether this worker was started to run tests, which is whether the embedder
+/// gave it a `TestReport`. `de-runtime test` only does for its main worker: the
+/// test runner (runtime/js/40_test.ts) refuses to start otherwise.
+#[op2(fast)]
+fn op_test_enabled(state: &mut OpState) -> bool {
+  state.has::<TestReport>()
+}
 
 #[op2]
 fn op_test_report(

@@ -33,7 +33,8 @@ struct NextToken(u64);
 /// permissions in effect, but restoring brings back the set from before the
 /// pledge, so code that pledged before a `Deno.permissions.revoke()` could undo
 /// the revocation, and the tokens are sequential. That is why only the test
-/// runner (which imports the ops) and the conformance tests (under
+/// runner (which imports the ops, and does not start outside `de-runtime test`:
+/// see `op_test_enabled`) and the conformance tests (under
 /// `--enable-testing-features-do-not-use`) can call them: see `removeImportedOps`
 /// in `runtime/js/99_main.ts`.
 #[op2]
