@@ -18,6 +18,8 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
   [docs/deno-x.md](docs/deno-x.md#denoxcryptocryptohasher).
 - `Deno.x.crypto.timingSafeEqual(a, b)`: constant-time comparison of two `BufferSource`s (aws-lc `CRYPTO_memcmp`, a V8 fast
   call); a `RangeError` when the lengths differ (as in Node and Bun).
+- `Deno.x.hash.crc32(data, seed?)` and `Deno.x.hash.adler32(data, seed?)`: CRC-32 (`crc32fast`) and Adler-32 (`simd-adler32`) of a
+  `BufferSource` as a `number`, V8 fast calls; `seed` is the checksum of the preceding data. See [docs/deno-x.md](docs/deno-x.md#denoxhash).
 - `Deno.x.symbols.v8BreakIterator`: `Intl[Deno.x.symbols.v8BreakIterator]` is the non-standard `Intl.v8BreakIterator`, which is
   otherwise removed.
 - `de-runtime test [OPTIONS] <FILE|DIR>...`: runs the `Deno.test` cases of each file in a fresh worker, with one report and

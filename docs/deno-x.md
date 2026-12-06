@@ -113,6 +113,17 @@ Compares the bytes of `a` and `b` (same input rules as `CryptoHasher`; anything 
 on their length, for MACs and tokens (aws-lc `CRYPTO_memcmp`). Different lengths throw a `RangeError` at once, like Node and
 Bun: the length is not treated as secret. Empty inputs are equal.
 
+### `Deno.x.hash`
+
+```ts
+function crc32(data: ArrayBufferLike | ArrayBufferView<ArrayBufferLike>, seed?: number): number;
+function adler32(data: ArrayBufferLike | ArrayBufferView<ArrayBufferLike>, seed?: number): number;
+```
+
+Non-cryptographic checksums (never use them for authentication): CRC-32/IEEE (`crc32fast`) and Adler-32 (`simd-adler32`), as
+unsigned 32-bit numbers. Input rules are those of `CryptoHasher`. `seed` is the checksum of the data before, to checksum in
+chunks: `crc32(b, crc32(a))` equals `crc32(a ++ b)`. It defaults to `0` for CRC-32 and `1` for Adler-32, and is taken modulo 2**32.
+
 ### `Deno.x.symbols`
 
 A frozen object of symbols. A symbol names an *operation*, not a class: any class that gains the operation implements the

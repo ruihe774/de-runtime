@@ -16,6 +16,7 @@ use rand::rngs::StdRng;
 use serde::Deserialize;
 
 mod algorithm;
+mod checksum;
 mod crypto;
 mod crypto_key;
 mod decrypt;
@@ -80,6 +81,8 @@ deno_core::extension!(deno_crypto,
     crypto::op_crypto_random_uuid_batch,
     op_crypto_is_seeded,
     hasher::op_crypto_timing_safe_equal,
+    checksum::op_hash_crc32,
+    checksum::op_hash_adler32,
   ],
   objects = [
     crypto::Crypto,

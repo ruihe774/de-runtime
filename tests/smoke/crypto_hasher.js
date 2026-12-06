@@ -574,4 +574,38 @@ Deno.inspect(CryptoHasher.prototype); // does not throw
   throws("array", () => tse(a, [1]));
   throws("no args", () => tse());
 }
+// Deno.x.hash
+{
+  const { crc32, adler32 } = Deno.x.hash;
+  const w = enc.encode("Wikipedia");
+  eq(crc32(enc.encode("123456789")), 0xcbf43926, "crc32 check value");
+  eq(adler32(w), 0x11e60398, "adler32 Wikipedia");
+  eq(crc32(new ArrayBuffer(0)), 0, "crc32 empty");
+  eq(adler32(new Uint8Array(0)), 1, "adler32 empty");
+  const whole = enc.encode("hello, world");
+  eq(
+    crc32(whole.subarray(5), crc32(whole.subarray(0, 5))),
+    crc32(whole),
+    "crc32 seed",
+  );
+  eq(
+    adler32(whole.subarray(5), adler32(whole.subarray(0, 5))),
+    adler32(whole),
+    "adler32 seed",
+  );
+  eq(crc32(whole.buffer), crc32(new DataView(whole.buffer)), "buffer vs view");
+  eq(
+    adler32(new Uint16Array(whole.buffer.slice(0, 4))),
+    adler32(whole.subarray(0, 4)),
+    "typed array bytes",
+  );
+  eq(
+    crc32(new Uint8Array(1000).fill(7)) >>> 0,
+    crc32(new Uint8Array(1000).fill(7)),
+    "large",
+  );
+  throws("string", () => crc32("abc"));
+  throws("array", () => adler32([1]));
+  throws("no args", () => crc32());
+}
 console.log("ok");

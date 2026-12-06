@@ -92,6 +92,7 @@ chrono = { version = "0.4", default-features = false, features = [
 ] }
 color-print = "0.3.5"
 cooked-waker = "5"
+crc32fast = "1.5.6"
 dashmap = "6"
 data-url = "=0.3.2"
 der = { version = "0.8.3", features = ["alloc", "derive", "oid", "std"] }
@@ -168,6 +169,9 @@ serde = { version = "1.0.149", features = ["derive"] }
 serde_bytes = "0.11"
 serde_json = { version = "1.0.85", features = ["raw_value"] }
 signal-hook = "0.4"
+simd-adler32 = { version = "0.3.10", default-features = false, features = [
+  "std",
+] }
 smallvec = "1.8"
 socket2 = { version = "0.6", features = ["all"] }
 sourcemap = "9.1.2"

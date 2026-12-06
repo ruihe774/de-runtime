@@ -234,6 +234,8 @@ export declare function op_get_promise_details(...args: any[]): any;
 export declare function op_get_proxy_details(...args: any[]): any;
 export declare function op_get_shared_array_buffer_constructor(...args: any[]): any;
 export declare function op_gid(...args: any[]): any;
+export declare function op_hash_adler32(...args: any[]): any;
+export declare function op_hash_crc32(...args: any[]): any;
 export declare function op_host_post_message(...args: any[]): any;
 export declare function op_host_post_message_raw(...args: any[]): any;
 export declare function op_host_recv_ctrl(...args: any[]): any;

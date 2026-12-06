@@ -21,6 +21,8 @@ import {
   op_crypto_is_seeded,
   op_crypto_random_uuid_batch,
   op_crypto_timing_safe_equal,
+  op_hash_adler32,
+  op_hash_crc32,
   SubtleCrypto,
 } from "ext:core/ops";
 const {
@@ -336,6 +338,16 @@ function timingSafeEqual(a: unknown, b: unknown): boolean {
   );
 }
 
+// `Deno.x.hash.crc32` / `adler32`: the seed is the checksum of the data before
+// (CRC-32 starts at 0, Adler-32 at 1); it is taken modulo 2**32.
+function crc32(data: unknown, seed?: number): number {
+  return op_hash_crc32(bufferSourceAsUint8Array(data), (seed ?? 0) >>> 0);
+}
+
+function adler32(data: unknown, seed?: number): number {
+  return op_hash_adler32(bufferSourceAsUint8Array(data), (seed ?? 1) >>> 0);
+}
+
 // Hands the native hasher of `copy()` to the constructor.
 let adopting: unknown;
 
@@ -465,6 +477,8 @@ function importCryptoKeySync(
 }
 
 export {
+  adler32,
+  crc32,
   Crypto,
   CryptoHasher,
   CryptoKey,
