@@ -2847,30 +2847,6 @@ fn direct_response_headers_from_v8<'s>(
 }
 
 #[op2(fast)]
-pub fn op_http_new_response_native_static<'s>(
-  scope: &mut v8::PinScope<'s, '_>,
-  body: v8::Local<'s, v8::Value>,
-  status: u16,
-  #[smi] header_kind: u32,
-  #[string(onebyte)] content_type: Cow<'_, [u8]>,
-) -> *const c_void {
-  let Some(body) = direct_response_body_from_v8(scope, body) else {
-    return std::ptr::null();
-  };
-  let headers = match header_kind {
-    0 => DirectResponseHeaders::None,
-    1 => DirectResponseHeaders::DefaultText,
-    2 => DirectResponseHeaders::ContentType(content_type.into_owned()),
-    _ => return std::ptr::null(),
-  };
-  NativeResponseCell::new(DirectResponse {
-    status,
-    headers,
-    body,
-  })
-}
-
-#[op2(fast)]
 pub fn op_http_new_response_native_headers<'s>(
   scope: &mut v8::PinScope<'s, '_>,
   body: v8::Local<'s, v8::Value>,

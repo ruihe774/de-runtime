@@ -227,7 +227,6 @@ export declare function op_http_get_request_url(...args: any[]): any;
 export declare function op_http_headers(...args: any[]): any;
 export declare function op_http_is_raw_request(...args: any[]): any;
 export declare function op_http_new_response_native_headers(...args: any[]): any;
-export declare function op_http_new_response_native_static(...args: any[]): any;
 export declare function op_http_notify_serving(...args: any[]): any;
 export declare function op_http_read_request_body(...args: any[]): any;
 export declare function op_http_request_on_cancel(...args: any[]): any;
