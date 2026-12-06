@@ -77,7 +77,7 @@ pub fn json_without_attribute(
 /// not run).
 pub fn expected_json(
   specifier: &ModuleSpecifier,
-  media_type: deno_ast::MediaType,
+  media_type: de_transpile::MediaType,
   referrer: Option<&ModuleLoadReferrer>,
 ) -> String {
   with_at(
