@@ -56,7 +56,15 @@ await Deno.remove(dir, { recursive: true });
 assertEquals(output.code, 0);
 const result = JSON.parse(new TextDecoder().decode(output.stdout));
 
-assertEquals(result.signals, ["ok", "NotCapable", "NotCapable", "ok"]);
+assertEquals(result.signals, [
+  "ok",
+  "NotCapable",
+  "NotCapable",
+  "ok",
+  "TypeError",
+  "NotCapable",
+  "NotCapable",
+]);
 const run = requests.filter((r) => r.permission === "run");
 assert(run.every((r) => r.v === 1 && r.value === null));
 assertEquals(
@@ -68,6 +76,9 @@ assertEquals(
     { targetPid: 2147483647, signal: "SIGABRT", child: false },
     undefined,
     { targetPid: result.second, signal: "0", child: true },
+    { targetPid: result.second, signal: "SIGFOO", child: true },
+    { targetPid: 0, signal: "0", child: false },
+    { targetPid: -1, signal: "0", child: false },
   ],
 );
 console.log("ok");

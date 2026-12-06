@@ -26,6 +26,11 @@ const second = spawn();
 result.second = second.pid;
 // Signal 0 has no name.
 result.signals.push(attempt(second.pid, 0));
+// A name that is not a signal is sent as written; the kill fails after the broker allowed it.
+result.signals.push(attempt(second.pid, "SIGFOO"));
+// Process groups: the caller's own (0) and every process (-1). Signal 0 only: nothing is sent.
+result.signals.push(attempt(0, 0));
+result.signals.push(attempt(-1, 0));
 second.kill();
 await second.status;
 console.log(JSON.stringify(result));

@@ -52,11 +52,17 @@ one with `kill` is a signal. A broker that ignores `kill` (one written for
 upstream) sees a null `run` request either way and has to allow it for
 signals to work, which also allows every spawn.
 
-- `targetPid`: the pid signalled; negative for a process group.
+- `targetPid`: the pid signalled. Negative: the process group of that id.
+  `0` is the caller's own process group and `-1` is every process the caller
+  may signal. A group is never a child (`child` is `false`), not even the
+  group of a child that leads one.
 - `signal`: the canonical name (`SIGTERM`; the alias `SIGIOT` is
-  `SIGABRT`), the same on every platform, unlike the numbers. A signal with
+  `SIGABRT`), the same on every platform, unlike the numbers. A number with
   no name on the platform (`Deno.kill(pid, 0)`, the aliveness check, or an
-  invalid one) is its decimal number as a string: `"0"`.
+  invalid number) is its decimal string: `"0"`, `"9999"`. A name that is not
+  a signal (`"SIGFOO"`, or `"sigterm"`: names are case sensitive) is sent as
+  written. Such a signal is asked about anyway, as in upstream, and fails with
+  a `TypeError` or `EINVAL` after the broker allowed it.
 - `child`: whether the target is a live child of the requesting worker, that
   is, spawned by it and not yet waited for. The pid of a child that has been
   waited for is not one, so a reused pid is not mistaken for it.

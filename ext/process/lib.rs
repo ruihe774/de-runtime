@@ -1704,9 +1704,10 @@ enum SignalArg {
 }
 
 /// The signal as a permission broker sees it: the canonical name, which is
-/// the same on every platform (the numbers are not), or the decimal number
-/// when it has no name here (`0`, or invalid: the kill fails after the
-/// check).
+/// the same on every platform (the numbers are not); the decimal number when
+/// a number has no name here (`0`, or invalid); or, for a name that is not a
+/// signal, the name as the caller wrote it. An invalid signal is still asked
+/// about, as upstream does, and the kill fails after the check.
 fn signal_name(signal: &SignalArg) -> String {
   let signo = match signal {
     SignalArg::Int(n) => Ok(*n),
@@ -2098,11 +2099,11 @@ mod deprecated {
   ) -> Result<(), ProcessError> {
     if pid != std::process::id() as i32 {
       let child = LiveChildren::of(state).contains(pid);
-      let signal_name = signal_name(&signal);
+      let name = signal_name(&signal);
       state.borrow_mut::<PermissionsContainer>().check_run_kill(
         &deno_permissions::BrokerKill {
           target_pid: pid,
-          signal: &signal_name,
+          signal: &name,
           child,
         },
         &api_name,
