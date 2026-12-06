@@ -123,8 +123,16 @@ The `spawn` object says how the program will be run. This is de-runtime's additi
 | field  | meaning                                                                                                                  |
 | ------ | ------------------------------------------------------------------------------------------------------------------------ |
 | `args` | the arguments, without the program itself (`Deno.Command`'s `args`)                                                        |
-| `env`  | the environment the program will get, resolved: the runtime's own environment (including what the script changed with `Deno.env.set()`; nothing at all with `clearEnv`) with the `env` option applied. The broker needs no state to see it. It may hold secrets, so treat the broker's log like the environment itself. Text that is not UTF-8 is converted lossily |
+| `env`  | the environment the program will get, resolved: the runtime's own environment (including what the script changed with `Deno.env.set()`; nothing at all with `clearEnv`) with the `env` option applied. The broker needs no state to see it. It may hold secrets, so treat the broker's log like the environment itself. Text that is not UTF-8 is converted lossily, see below |
 | `cwd`  | the absolute, normalized working directory the program starts in (the `cwd` option, or the runtime's)                      |
+
+Bytes that are not valid UTF-8 in a name or a value are replaced with U+FFFD, so the broker sees text that differs from what
+the child gets. For a value that is all that changes. For a name there is a second effect, a collision: two names that differ
+only in their invalid bytes become the same string, and the broker sees one entry where the child gets two.
+
+Only a variable inherited from the process's own environment can be affected: a script can only set names and values that are
+valid UTF-8, and it cannot override or delete an inherited one it cannot spell. The environment's author is the party that
+launched de-runtime, usually the one that set up the broker, so a script cannot use this to hide a variable.
 
 The null question never carries `spawn`: it asks whether running everything is allowed, and a broker that allows it is never
 asked about the program, its arguments or its environment. `Deno.run()` sends the same object (its `cmd` minus the first
