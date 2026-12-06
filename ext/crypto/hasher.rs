@@ -301,7 +301,9 @@ fn consumed() -> JsErrorBox {
 /// # Safety
 ///
 /// The slice must not outlive the call that received the value, and no JS
-/// may run while it is alive.
+/// may run while it is alive. The bytes of a `SharedArrayBuffer` may change
+/// concurrently on another thread; that is accepted because the slice is only
+/// copied to or from aws-lc, so a race yields unspecified bytes, nothing more.
 unsafe fn uint8_bytes<'a>(
   value: v8::Local<'_, v8::Value>,
   what: &str,

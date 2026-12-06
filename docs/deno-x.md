@@ -76,6 +76,8 @@ const mac = new CryptoHasher("sha256", key).update(data).digest();
   `SharedArrayBuffer`, a typed array of any element type or a `DataView`, at any offset. Its bytes are used as they are (no copy; a
   `Uint32Array` counts 4 bytes per element). Anything else (a string, a number, a plain array) is a `TypeError`. `hmacKey` may be
   empty (a valid HMAC key); `undefined` means "no HMAC".
+  Bytes in a `SharedArrayBuffer` are read and written without synchronization: if another thread modifies them concurrently, the
+  digest is of unspecified bytes (no memory-safety impact).
 - **`digest()`** returns a fresh `Uint8Array` over its own `ArrayBuffer`. `digest(hashInto)` writes the first `byteLength`
   bytes at the start of `hashInto` (of its viewed range) and returns `hashInto` itself. A `hashInto` shorter than `byteLength` is a
   `TypeError`, thrown before anything is finalized.
