@@ -665,11 +665,12 @@ pub fn spawn(options: &SpawnOptions) -> Result<ChildProcess, std::io::Error> {
   {
     // Avoid creating console window if stdio is not inherited
     let mut can_hide = true;
-    for i in 0..options.stdio.len() {
-      if matches!(options.stdio[i], StdioContainer::InheritFd(_)) {
-        can_hide = false;
-        break;
-      }
+    if options
+      .stdio
+      .iter()
+      .any(|s| matches!(s, StdioContainer::InheritFd(_)))
+    {
+      can_hide = false;
     }
     if can_hide {
       process_flags |= CREATE_NO_WINDOW;
