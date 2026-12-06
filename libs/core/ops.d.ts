@@ -595,6 +595,7 @@ export declare const CSSRule: any;
 export declare const CSSStyleSheet: any;
 export declare const Console: any;
 export declare const Crypto: any;
+export declare const CryptoHasher: any;
 export declare const CryptoKey: any;
 export declare const DOMMatrix: any;
 export declare const DOMMatrixReadOnly: any;

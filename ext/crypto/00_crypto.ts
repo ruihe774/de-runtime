@@ -16,6 +16,7 @@
 import { core, primordials } from "ext:core/mod.js";
 import {
   Crypto,
+  CryptoHasher,
   CryptoKey,
   op_crypto_is_seeded,
   op_crypto_random_uuid_batch,
@@ -24,6 +25,7 @@ import {
 const {
   FunctionPrototypeCall,
   ObjectAssign,
+  ObjectFreeze,
   ObjectDefineProperty,
   ObjectPrototypeIsPrototypeOf,
   SafeArrayIterator,
@@ -311,6 +313,33 @@ function getCryptoSingleton() {
   return cryptoSingleton;
 }
 
+// `Deno.x.crypto.CryptoHasher` (`ext/crypto/hasher.rs`). The supported
+// algorithms are the table `ALGORITHMS` there; the smoke test
+// `tests/smoke/crypto_hasher.js` checks that the two agree.
+ObjectDefineProperty(CryptoHasher, "algorithms", {
+  __proto__: null,
+  value: ObjectFreeze([
+    "md5",
+    "sha1",
+    "sha224",
+    "sha256",
+    "sha384",
+    "sha512",
+    "sha512-256",
+    "sha3-224",
+    "sha3-256",
+    "sha3-384",
+    "sha3-512",
+    "ripemd160",
+    "blake2b256",
+    "shake128",
+    "shake256",
+  ]),
+  writable: false,
+  enumerable: false,
+  configurable: false,
+});
+
 // Bridge functions for Node.js KeyObject interop -- thin trampolines onto
 // the cppgc static methods declared on the `CryptoKey` class in
 // `ext/crypto/crypto_key.rs` (which delegate to `node_interop.rs`).
@@ -330,6 +359,7 @@ function importCryptoKeySync(
 
 export {
   Crypto,
+  CryptoHasher,
   CryptoKey,
   cryptoKeyExportNodeKeyMaterial,
   getCryptoSingleton,

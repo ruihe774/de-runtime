@@ -11,6 +11,10 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 - `Deno.x.serialize(value)` (returns a `Uint8Array`) and `Deno.x.deserialize(buffer)`: V8's structured serialization
   (`core.serialize`/`core.deserialize`). `deserialize` accepts an `ArrayBuffer`, `SharedArrayBuffer`, typed array or
   `DataView` and throws a `TypeError` for anything else.
+- `Deno.x.crypto.CryptoHasher`: a streaming hash and HMAC (`update`, `copy`, `digest`, `digest(hashInto)`, `static hash`) over
+  aws-lc: md5, sha1, sha224/256/384/512, sha512-256, sha3-*, ripemd160, blake2b256, shake128/256. A plain hasher resets on
+  `digest()`; an HMAC hasher is consumed (its context is zeroed and freed at once). See
+  [docs/deno-x.md](docs/deno-x.md#denoxcryptocryptohasher).
 - `Deno.x.symbols.v8BreakIterator`: `Intl[Deno.x.symbols.v8BreakIterator]` is the non-standard `Intl.v8BreakIterator`, which is
   otherwise removed.
 - `de-runtime test [OPTIONS] <FILE|DIR>...`: runs the `Deno.test` cases of each file in a fresh worker, with one report and
@@ -21,7 +25,7 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
   `--parallel`, `--fail-fast`, `--inspect*` and `Deno.bench` are not supported. See the `test` rows of the README.
 - Docs: [docs/deno-x.md](docs/deno-x.md) (the fork's `Deno.x` APIs and every other difference from upstream's API) and
   [docs/permission-broker.md](docs/permission-broker.md) (the permission broker protocol, including the `kill` and `spawn` objects below).
-- Smoke tests: `v8_serialize`, `v8_break_iterator`, `perm_broker`, `perm_broker_spawn` and the `test` cases.
+- Smoke tests: `crypto_hasher`, `v8_serialize`, `v8_break_iterator`, `perm_broker`, `perm_broker_spawn` and the `test` cases.
 
 ### Changed
 

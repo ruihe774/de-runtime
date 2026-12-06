@@ -27,6 +27,77 @@ as do cycles.
   unless the data format is acceptable to you: the wire format is V8's and may change between V8 versions, so do not persist it
   across runtime upgrades.
 
+### `Deno.x.crypto.CryptoHasher`
+
+A streaming hash or HMAC (aws-lc `EVP_MD_CTX` / `HMAC_CTX`), which `SubtleCrypto.digest` (one-shot, four SHA algorithms) cannot
+be. `Deno.x.crypto` is a frozen, null-prototype namespace like `Deno.x`. It needs no permission.
+
+```ts
+type SupportedCryptoAlgorithms =
+  | "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512" | "sha512-256"
+  | "sha3-224" | "sha3-256" | "sha3-384" | "sha3-512"
+  | "ripemd160" | "blake2b256" | "shake128" | "shake256";
+
+/** A buffer, or any view over one, `SharedArrayBuffer` included. (The DOM `BufferSource` only admits `ArrayBuffer`-backed views.) */
+type CryptoInput = ArrayBufferLike | ArrayBufferView<ArrayBufferLike>;
+
+class CryptoHasher {
+  readonly algorithm: SupportedCryptoAlgorithms;
+  /** Length of the digest in bytes. */
+  readonly byteLength: number;
+
+  constructor(algorithm: SupportedCryptoAlgorithms, hmacKey?: CryptoInput);
+
+  update(input: CryptoInput): this;
+  copy(): CryptoHasher;
+
+  digest(): Uint8Array<ArrayBuffer>;
+  digest<T extends ArrayBufferView<ArrayBufferLike>>(hashInto: T): T;
+
+  static hash(algorithm: SupportedCryptoAlgorithms, input: CryptoInput): Uint8Array<ArrayBuffer>;
+  static hash<T extends ArrayBufferView<ArrayBufferLike>>(
+    algorithm: SupportedCryptoAlgorithms,
+    input: CryptoInput,
+    hashInto: T,
+  ): T;
+
+  static readonly algorithms: readonly SupportedCryptoAlgorithms[];
+}
+```
+
+```ts
+const { CryptoHasher } = Deno.x.crypto;
+const hasher = new CryptoHasher("sha256");
+for await (const chunk of file.readable) hasher.update(chunk);
+const digest = hasher.digest(); // Uint8Array(32)
+
+const mac = new CryptoHasher("sha256", key).update(data).digest();
+```
+
+- **Names** are exact and lowercase (`CryptoHasher.algorithms`, a frozen array); anything else (`"SHA-256"`, `"SHA256"`) is a
+  `TypeError`. `update`, `hmacKey` and the input of `static hash` take an `ArrayBuffer`, a `SharedArrayBuffer` or any view over one (the whole buffer, or the view's bytes); anything else, strings included, is a `TypeError`. `hmacKey` may be empty (a valid HMAC key); `undefined` means "no HMAC".
+- **`digest()`** returns a fresh `Uint8Array` over its own `ArrayBuffer`. `digest(hashInto)` writes the first `byteLength`
+  bytes at the start of `hashInto` as raw bytes (the size is `hashInto.byteLength`, whatever the element size) and returns
+  `hashInto` itself. Like `crypto.getRandomValues`, the type is loose (any `ArrayBufferView`) and the runtime checks: `hashInto` must be an integer-based typed array, the kinds `crypto.getRandomValues` takes (`Int8Array`,
+  `Uint8Array`, `Uint8ClampedArray`, `Int16Array`, `Uint16Array`, `Int32Array`, `Uint32Array`, `BigInt64Array`,
+  `BigUint64Array`; over an `ArrayBuffer` or a `SharedArrayBuffer`): a `DataView`, a floating-point array or anything else is a
+  `TypeError`, and so is one shorter than `byteLength`. Both are thrown before anything is finalized.
+  `hashInto === undefined` means "allocate". `static hash` is the same without a hasher object.
+- **A plain hasher is reusable**: `digest()` resets it to its initial state (it does not continue: after
+  `update("Hello!").digest()`, `update("World!").digest()` is the hash of `"World!"`), like `Bun.CryptoHasher`.
+- **An HMAC hasher is consumed by `digest()`**: the context, which holds key-derived state, is zeroed and freed on the spot
+  instead of when the garbage collector runs, and later `update`, `copy` and `digest` throw a `TypeError` (`HMAC has been
+  consumed and is no longer usable`). `algorithm` and `byteLength` keep working. A `copy()` made before `digest()` is
+  independent and unaffected. A `digest(hashInto)` that throws (`hashInto` too small) does not consume the HMAC.
+  The runtime cannot zero the caller's own key buffer.
+- **`copy()`** is a deep copy of the current state; `update` returns `this` for chaining.
+- **XOFs**: `shake128` and `shake256` produce their default length, 16 and 32 bytes (what OpenSSL and Node use); `byteLength`
+  is that length and there is no way to ask for another one yet.
+- **HMAC is not available** for `ripemd160` and `blake2b256` (aws-lc's HMAC does not accept them) nor for the XOFs: the
+  constructor throws a `TypeError`. They work as plain hashes.
+- There is no BLAKE2b-512 (aws-lc has none) and no `SHA-512/224`.
+- Calls are synchronous; hash a large input in chunks to leave the event loop free.
+
 ### `Deno.x.symbols`
 
 A frozen object of symbols. A symbol names an *operation*, not a class: any class that gains the operation implements the

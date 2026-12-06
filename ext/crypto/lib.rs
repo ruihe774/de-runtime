@@ -26,6 +26,7 @@ mod evp;
 mod export_key;
 mod formats;
 mod generate_key;
+mod hasher;
 mod import_key;
 mod key;
 mod key_store;
@@ -83,6 +84,7 @@ deno_core::extension!(deno_crypto,
     crypto::Crypto,
     subtle_crypto::SubtleCrypto,
     crypto_key::CryptoKey,
+    hasher::CryptoHasher,
   ],
   esm = [ "ext:deno_crypto/00_crypto.js" = "00_crypto.ts" ],
   options = {
