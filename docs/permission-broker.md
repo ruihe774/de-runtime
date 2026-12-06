@@ -6,8 +6,8 @@ the `--allow-*`/`--deny-*` flags and the terminal prompt decide; with one, the b
 every access.
 
 The mechanism comes from upstream Deno (`DENO_PERMISSION_BROKER_PATH`, unstable there). The wire format is upstream's, with
-one addition, the `kill` object of signal requests (see [Signals](#signals)). A broker written for upstream Deno works
-unchanged.
+two additions, the `kill` object of signal requests (see [Signals](#signals)) and the `spawn` object of spawn requests
+(see [Subprocesses](#subprocesses)). A broker written for upstream Deno works unchanged.
 
 ## Activation
 
@@ -60,6 +60,7 @@ one request outstanding per connection and responses need no reordering. The bro
 | `permission` | string         | what kind of access, see below                                                  |
 | `value`      | string or null | what is accessed, or `null` for "everything of this kind" (the "all" question)   |
 | `kill`       | object         | only on a signal, see [Signals](#signals); absent otherwise                     |
+| `spawn`      | object         | only on the request that names a program to spawn, see [Subprocesses](#subprocesses); absent otherwise |
 
 `permission` is one of `read`, `write`, `net`, `env`, `sys`, `run` and `import`. (There is no `ffi`: FFI is not part of de-runtime.)
 
@@ -108,9 +109,26 @@ JSON Schemas of both messages are published by upstream at `cli/schemas/permissi
    `DYLD_*` environment variables unless run is fully allowed.)
 2. If the broker denies it, a spawn whose environment sets an `LD_*` or `DYLD_*` variable (they can make a program load
    arbitrary code) is refused with `NotCapable` and no further question is asked. Otherwise the runtime asks `run` with the
-   program (`value: "/bin/true"`); denying that fails the spawn.
+   program (`value: "/bin/true"`) and a `spawn` object; denying that fails the spawn.
 
 A broker that wants per-program control therefore denies the null question and decides on the named request.
+
+The `spawn` object says how the program will be run. This is de-runtime's addition:
+
+```json
+{"v":1,"pid":4242,"id":8,"datetime":"…","permission":"run","value":"/bin/echo",
+ "spawn":{"args":["a b","--flag"],"cwd":"/","env":{"HOME":"/home/me","PATH":"/usr/bin"}}}
+```
+
+| field  | meaning                                                                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `args` | the arguments, without the program itself (`Deno.Command`'s `args`)                                                        |
+| `env`  | the environment the program will get, resolved: the runtime's own environment (including what the script changed with `Deno.env.set()`; nothing at all with `clearEnv`) with the `env` option applied. The broker needs no state to see it. It may hold secrets, so treat the broker's log like the environment itself. Text that is not UTF-8 is converted lossily |
+| `cwd`  | the absolute, normalized working directory the program starts in (the `cwd` option, or the runtime's)                      |
+
+The null question never carries `spawn`: it asks whether running everything is allowed, and a broker that allows it is never
+asked about the program, its arguments or its environment. `Deno.run()` sends the same object (its `cmd` minus the first
+element as `args`).
 
 ## Signals
 

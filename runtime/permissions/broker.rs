@@ -42,6 +42,24 @@ struct PermissionBrokerRequest<'a> {
   /// unknown keys, so they see the usual `run` request with a null value.
   #[serde(skip_serializing_if = "Option::is_none")]
   kill: Option<&'a BrokerKill<'a>>,
+  /// Present only on the `run` request that names the program of a
+  /// subprocess about to be spawned. Ignored by brokers written for upstream.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  spawn: Option<&'a BrokerSpawn<'a>>,
+}
+
+/// What a spawn request tells the broker about the subprocess.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrokerSpawn<'a> {
+  /// The arguments, without the program (argv[0]).
+  pub args: &'a [String],
+  /// The environment the subprocess will get, resolved: the process's
+  /// environment (or nothing with `clearEnv`) with the script's variables
+  /// applied. Non-UTF-8 text is converted lossily.
+  pub env: std::collections::BTreeMap<String, String>,
+  /// The working directory the subprocess will start in, absolute.
+  pub cwd: String,
 }
 
 /// What a signal request tells the broker about its target.
@@ -91,6 +109,7 @@ impl PermissionBroker {
     permission: &str,
     stringified_value: Option<String>,
     kill: Option<&BrokerKill<'_>>,
+    spawn: Option<&BrokerSpawn<'_>>,
   ) -> std::io::Result<BrokerResponse> {
     let mut stream = self.stream.lock();
     let id = self
@@ -105,6 +124,7 @@ impl PermissionBroker {
       permission,
       value: stringified_value,
       kill,
+      spawn,
     };
 
     let msg = format!("{}\n", serde_json::to_string(&request).unwrap());
@@ -150,7 +170,7 @@ pub fn maybe_check_with_broker(
 ) -> Option<BrokerResponse> {
   let broker = PERMISSION_BROKER.get()?;
 
-  let resp = match broker.check(name, stringified_value_fn(), None) {
+  let resp = match broker.check(name, stringified_value_fn(), None, None) {
     Ok(resp) => resp,
     Err(err) => {
       log::error!("{:?}", err);
@@ -167,7 +187,25 @@ pub fn maybe_check_kill_with_broker(
 ) -> Option<BrokerResponse> {
   let broker = PERMISSION_BROKER.get()?;
 
-  let resp = match broker.check("run", None, Some(kill)) {
+  let resp = match broker.check("run", None, Some(kill), None) {
+    Ok(resp) => resp,
+    Err(err) => {
+      log::error!("{:?}", err);
+      std::process::exit(BROKER_EXIT_CODE);
+    }
+  };
+  Some(resp)
+}
+
+/// Asks the broker whether a program may be spawned: a `run` request naming
+/// the program, with the `spawn` details.
+pub fn maybe_check_spawn_with_broker(
+  program: String,
+  spawn: &BrokerSpawn<'_>,
+) -> Option<BrokerResponse> {
+  let broker = PERMISSION_BROKER.get()?;
+
+  let resp = match broker.check("run", Some(program), None, Some(spawn)) {
     Ok(resp) => resp,
     Err(err) => {
       log::error!("{:?}", err);

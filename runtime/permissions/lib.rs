@@ -54,8 +54,10 @@ pub enum BrokerResponse {
 }
 
 pub use self::broker::BrokerKill;
+pub use self::broker::BrokerSpawn;
 use self::broker::has_broker;
 use self::broker::maybe_check_kill_with_broker;
+use self::broker::maybe_check_spawn_with_broker;
 use self::broker::maybe_check_with_broker;
 
 pub type OtelAuditFn =
@@ -4652,6 +4654,27 @@ impl PermissionsContainer {
   ) -> Result<(), PermissionCheckError> {
     self.inner.lock().run.check_all(Some(api_name))?;
     Ok(())
+  }
+
+  /// Checks a program about to be spawned. A permission broker is asked
+  /// with the program and the arguments, environment and working directory
+  /// (see [`BrokerSpawn`]) and decides alone; otherwise this is
+  /// `check_run`.
+  pub fn check_run_spawn(
+    &self,
+    cmd: &RunQueryDescriptor,
+    spawn: &BrokerSpawn<'_>,
+    api_name: &str,
+  ) -> Result<(), PermissionCheckError> {
+    if let Some(resp) =
+      maybe_check_spawn_with_broker(cmd.display_name().into_owned(), spawn)
+    {
+      PermissionState::broker_result("run", resp, || {
+        Some(format_display_name(cmd.display_name()).into_owned())
+      })?;
+      return Ok(());
+    }
+    self.check_run(cmd, api_name)
   }
 
   /// Checks a signal sent to another process. A permission broker is asked

@@ -50,6 +50,7 @@ use deno_io::ChildStderrResource;
 use deno_io::ChildStdinResource;
 use deno_io::ChildStdoutResource;
 use deno_os::SignalError;
+use deno_permissions::BrokerSpawn;
 use deno_permissions::PathQueryDescriptor;
 use deno_permissions::PermissionsContainer;
 use deno_permissions::RunQueryDescriptor;
@@ -625,6 +626,7 @@ fn create_command(
 ) -> Result<CreateCommand, ProcessError> {
   let (cmd, run_env) = compute_run_cmd_and_check_permissions(
     &args.cmd,
+    &args.args,
     args.cwd.as_deref(),
     &args.env,
     args.clear_env,
@@ -1060,6 +1062,7 @@ fn spawn_child(
 
 fn compute_run_cmd_and_check_permissions(
   arg_cmd: &str,
+  arg_args: &[String],
   arg_cwd: Option<&str>,
   arg_envs: &[(String, String)],
   arg_clear_env: bool,
@@ -1084,6 +1087,7 @@ fn compute_run_cmd_and_check_permissions(
       PathQueryDescriptor::new_known_absolute(Cow::Borrowed(&cmd))
         .with_requested(arg_cmd.to_string()),
     ),
+    arg_args,
     &run_env,
     api_name,
   )?;
@@ -1258,6 +1262,7 @@ pub enum CheckRunPermissionError {
 fn check_run_permission(
   state: &mut OpState,
   cmd: &RunQueryDescriptor,
+  args: &[String],
   run_env: &RunEnv,
   api_name: &str,
 ) -> Result<(), CheckRunPermissionError> {
@@ -1282,7 +1287,21 @@ fn check_run_permission(
         ),
       )));
     }
-    permissions.check_run(cmd, api_name)?;
+    let spawn = BrokerSpawn {
+      args,
+      env: run_env
+        .envs
+        .iter()
+        .map(|(k, v)| {
+          (
+            k.inner.to_string_lossy().into_owned(),
+            v.to_string_lossy().into_owned(),
+          )
+        })
+        .collect(),
+      cwd: run_env.cwd.to_string_lossy().into_owned(),
+    };
+    permissions.check_run_spawn(cmd, &spawn, api_name)?;
   }
   Ok(())
 }
@@ -1817,6 +1836,7 @@ mod deprecated {
     let cmd = args.first().ok_or(ProcessError::MissingCmd)?;
     let (cmd, run_env) = compute_run_cmd_and_check_permissions(
       cmd,
+      &args[1..],
       run_args.cwd.as_deref(),
       &run_args.env,
       /* clear env */ false,
