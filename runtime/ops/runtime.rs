@@ -6,12 +6,28 @@ use deno_core::op2;
 
 deno_core::extension!(
   deno_runtime,
-  ops = [op_main_module, op_ppid, op_internal_log],
+  ops = [op_main_module, op_ppid, op_internal_log, op_test_report],
   options = { main_module: ModuleSpecifier },
   state = |state, options| {
     state.put::<ModuleSpecifier>(options.main_module);
   },
 );
+
+/// Where `op_test_report` sends the events of `de-runtime test`'s runner
+/// (runtime/js/40_test.ts). The embedder puts it in the `OpState`; without
+/// one the events are dropped.
+pub struct TestReport(pub std::rc::Rc<dyn Fn(deno_core::serde_json::Value)>);
+
+#[op2]
+fn op_test_report(
+  state: &mut OpState,
+  #[serde] event: deno_core::serde_json::Value,
+) {
+  let sink = state.try_borrow::<TestReport>().map(|s| s.0.clone());
+  if let Some(sink) = sink {
+    sink(event);
+  }
+}
 
 #[op2]
 #[string]

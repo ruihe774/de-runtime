@@ -10,7 +10,10 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   TS transpile), `worker.rs` (worker construction, event-loop driver), `remote.rs` (remote module fetch + on-disk cache),
   `import_permissions.rs` (`--allow-import` and dynamic-import read checks), `certs.rs` (root cert store from
   `--cert`), `wording.rs` (upstream's module-load error messages), `logger.rs`, `version.rs` (+ `build.rs`, `version.txt`),
-  `test_ops.rs` (ops for the conformance harness, behind `--enable-testing-features-do-not-use`).
+  `test_ops.rs` (ops for the conformance harness, behind `--enable-testing-features-do-not-use`),
+  `test_driver.rs` (`de-runtime test`: the Rust driver calls `Deno[Deno.internal].testRunner.install()`, loads the test file,
+  then calls `.run(filter)`; the runner is `runtime/js/40_test.ts`, in the snapshot, and reports through `op_test_report` into
+  the `TestReport` sink of `runtime/ops/runtime.rs`).
 - `snapshot/` — build script producing the V8 startup snapshot.
 - `runtime/` — `deno_runtime`: worker assembly, bootstrap TS (`runtime/js/*.ts`), permissions.
 - `ext/` — extensions (Rust ops + JS). `ext/telemetry` is an inert stub kept for the crate/extension names.

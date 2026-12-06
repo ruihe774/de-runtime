@@ -775,6 +775,7 @@ dependencies = [
  "log",
  "reqwest",
  "rustls",
+ "serde",
  "sys_traits",
  "tokio",
 ]

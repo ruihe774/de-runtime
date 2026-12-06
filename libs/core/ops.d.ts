@@ -501,6 +501,7 @@ export declare function op_test_get_cppgc_resource_option(...args: any[]): any;
 export declare function op_test_make_cppgc_resource(...args: any[]): any;
 export declare function op_test_make_cppgc_resource_option(...args: any[]): any;
 export declare function op_test_print_debug(...args: any[]): any;
+export declare function op_test_report(...args: any[]): any;
 export declare function op_test_result_primitive_err(...args: any[]): any;
 export declare function op_test_result_primitive_ok(...args: any[]): any;
 export declare function op_test_result_void_err(...args: any[]): any;

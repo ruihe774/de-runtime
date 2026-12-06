@@ -12,6 +12,7 @@ Commands:
 ```
 de-runtime run [OPTIONS] <FILE|URL|-> [ARGS...]
 de-runtime eval [-p] [OPTIONS] <CODE> [ARGS...]
+de-runtime test [OPTIONS] <FILE> [ARGS...]
 ```
 
 Your code:
@@ -65,10 +66,11 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 - Node compatibility: `node:*`, `npm:`, `process`, `Buffer`.
 - WebGPU, canvas, FFI and N-API.
 - CPU profiling: `--cpu-prof` and the runtime's built-in profiler.
-- Everything but `run` and `eval`: no lsp, lint, fmt, test runner, bundler, REPL, type checker or `upgrade`.
+- Everything but `run`, `eval` and `test`: no lsp, lint, fmt, bundler, REPL, type checker or `upgrade`. `test` runs the
+  `Deno.test` cases of one file (no globs, no `--parallel`, no `--inspect*`, no `Deno.bench`).
 - `jsr:` imports, lockfiles and `deno.json` / `package.json` configuration.
-- Test sanitizers: `sanitizeOps` / `sanitizeResources` (and `sanitizeExit`) are accepted by the unit-test
-  harness but not enforced.
+- Test sanitizers: `sanitizeOps` / `sanitizeResources` are accepted by `test` and by the unit-test harness but not
+  enforced (`sanitizeExit` is).
 
 The `--unstable-*` flags of the features above (`--unstable-kv`, `--unstable-cron`, `--unstable-webgpu`,
 `--unstable-detect-cjs`, ...) and the permission flags of a removed capability (`--allow-ffi`,
@@ -81,6 +83,7 @@ CLI features:
 | Feature | Supported |
 | --- | :---: |
 | `run`, `eval` | ✅ |
+| `test` (one file, serial; `--filter`) | ✅ |
 | Permission flags (`-A`, `--allow-*`, `--deny-*`) | ✅ |
 | `--cert` / `DENO_CERT` | ✅ |
 | `--import-map`, `--location`, `--seed`, `--v8-flags`, `--coverage` | ✅ |

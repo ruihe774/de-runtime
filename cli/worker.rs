@@ -412,6 +412,8 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     .eval
     .clone()
     .map(|code| (main_module.clone(), Arc::new(code)));
+  // `test`: the filter.
+  let test = flags.test.as_ref().map(|test| test.filter.clone());
   let config = WorkerConfig::from_flags(&flags)?;
   if let Some(addr) = flags.inspector_address() {
     // The workers created from here on register with it.
@@ -542,8 +544,14 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
     // attached, unless coverage is collected: its own session would keep it
     // waiting.
     let wait_for_inspector = collector.is_none();
-    let code = match drive(&mut worker, &main_module, wait_for_inspector).await
-    {
+    let driven = match &test {
+      Some(filter) => {
+        crate::test_driver::drive(&mut worker, &main_module, filter.as_deref())
+          .await
+      }
+      None => drive(&mut worker, &main_module, wait_for_inspector).await,
+    };
+    let code = match driven {
       Ok(code) => code,
       Err(e) => {
         eprintln!("error: {}", format_error(&*e));
@@ -584,7 +592,7 @@ async fn drive(
 
 /// The report of an error that ended the program: the formatted JavaScript
 /// error (source line, cause chain, hints) when it is one, else its message.
-fn format_error(e: &(dyn std::error::Error + 'static)) -> String {
+pub(crate) fn format_error(e: &(dyn std::error::Error + 'static)) -> String {
   let cwd = std::env::current_dir()
     .ok()
     .and_then(|dir| ModuleSpecifier::from_directory_path(dir).ok());

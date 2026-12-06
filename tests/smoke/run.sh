@@ -151,6 +151,23 @@ worker: op_base64_encode_from_buffer op_set_exit_code" -- run test_ops.js
 check "test ops: exact list with --enable-testing-features-do-not-use" 0 "op_base64_encode_from_buffer op_pledge_test_permissions op_restore_test_permissions op_set_exit_code
 worker: op_base64_encode_from_buffer op_set_exit_code" \
   -- run --enable-testing-features-do-not-use test_ops.js
+check "test: passing file"       0 "ok | 2 passed | 0 failed | 0 ignored" -- test test_cmd/pass_test.ts
+check "test: failures, steps, exit sanitizer" 1 "FAILED | 1 passed | 3 failed | 1 ignored" -- test test_cmd/fail_test.ts
+check "test: failure report"     1 "Error: boom" -- test test_cmd/fail_test.ts
+check "test: exit sanitizer message" 1 "Test case attempted to exit with exit code: 3" -- test test_cmd/fail_test.ts
+check "test: --filter"           0 "running 1 test from" -- test --filter=b test_cmd/pass_test.ts
+check "test: --filter matching nothing" 0 "running 0 tests from" -- test --filter=zzz test_cmd/pass_test.ts
+check "test: no permissions, no prompt" 1 "Requires read access" -- test test_cmd/perm_test.ts
+check "test: --allow-read"       0 "ok | 1 passed" -- test --allow-read test_cmd/perm_test.ts
+check "test: hooks; only fails the run" 1 "afterAll beforeAll,beforeEach,afterEach" -- test test_cmd/hooks_test.ts
+check "test: only fails the run" 1 'Test failed because the "only" option was used' -- test test_cmd/hooks_test.ts
+check "test: sanitizeExit: false exits with the code" 7 "sanitizeExit: false" -- test test_cmd/exit_test.ts
+check "test: a file that does not load" 1 "loading the test file" -- test test_cmd/load_error_test.ts
+check "test: missing file"       1 "Module not found" -- test test_cmd/missing_test.ts
+check "test: no file argument"   1 "missing test file" -- test
+check "test: --inspect is rejected" 1 "does not support the --inspect flags" -- test --inspect test_cmd/pass_test.ts
+check "test: the file is not read from stdin" 1 "does not read the test file from stdin" -- test -
+check "test: Deno.test is a no-op under run" 0 "" -- run test_cmd/fail_test.ts
 check "test harness reports failures" 1 "1 passed, 0 expected failures, 4 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
 check "flags: none"              0 "undefined undefined a,b" -- run flags.js a b
 check "flags: location/unstable" 0 "http://x.test/ function a,b" \

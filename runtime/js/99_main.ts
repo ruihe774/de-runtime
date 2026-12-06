@@ -109,6 +109,8 @@ import {
   unstableIds,
 } from "ext:runtime/90_deno_ns.js";
 import { errors } from "ext:runtime/01_errors.js";
+// Sets `internals.testRunner`, which `de-runtime test` uses; evaluating it does nothing else.
+import "ext:runtime/40_test.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
   DOMException,
