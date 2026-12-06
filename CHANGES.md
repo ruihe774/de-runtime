@@ -14,8 +14,8 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 - `Deno.x.symbols.v8BreakIterator`: `Intl[Deno.x.symbols.v8BreakIterator]` is the non-standard `Intl.v8BreakIterator`, which is
   otherwise removed.
 - Docs: [docs/deno-x.md](docs/deno-x.md) (the fork's `Deno.x` APIs and every other difference from upstream's API) and
-  [docs/permission-broker.md](docs/permission-broker.md) (the permission broker protocol, including the `kill` object below).
-- Smoke tests: `v8_serialize`, `v8_break_iterator` and `perm_broker`.
+  [docs/permission-broker.md](docs/permission-broker.md) (the permission broker protocol, including the `kill` and `spawn` objects below).
+- Smoke tests: `v8_serialize`, `v8_break_iterator`, `perm_broker` and `perm_broker_spawn`.
 
 ### Changed
 
@@ -23,6 +23,11 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
   other than the runtime's own carries a `kill` object (`targetPid`, canonical `signal` name, and `child`, whether the target
   is a live child of the requesting worker). Brokers written for upstream ignore it. A signal to the runtime's own pid and
   `ChildProcess.kill()` are not sent.
+- The permission broker is told what a spawn runs: the `run` request that names the program (the one after the broker denied
+  the allow-all question) carries a `spawn` object (`args`, the resolved `env` the child will get, and the absolute
+  `cwd`). It applies to `Deno.Command`, `outputSync()` and `Deno.run()`. Brokers written for upstream ignore it, and the
+  allow-all question stays bare. Non-UTF-8 text in the environment is converted lossily (see the docs). Nothing changes
+  without a broker.
 - `docs/old-deps.py` and `docs/check_extensions.py` moved to `tools/old-deps.py` and `tools/check-extensions.py`, and the
   records of past reviews and migrations to `docs/records/`.
 
