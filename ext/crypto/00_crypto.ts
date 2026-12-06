@@ -20,6 +20,7 @@ import {
   CryptoKey,
   op_crypto_is_seeded,
   op_crypto_random_uuid_batch,
+  op_crypto_timing_safe_equal,
   SubtleCrypto,
 } from "ext:core/ops";
 const { isAnyArrayBuffer } = core;
@@ -339,6 +340,11 @@ function hasherBytes(value: unknown, what: string): Uint8Array {
   return bufferSourceAsUint8Array(value as ArrayBufferView | ArrayBuffer);
 }
 
+// `Deno.x.crypto.timingSafeEqual`: a fast op over both byte strings.
+function timingSafeEqual(a: unknown, b: unknown): boolean {
+  return op_crypto_timing_safe_equal(hasherBytes(a, "a"), hasherBytes(b, "b"));
+}
+
 // Hands the native hasher of `copy()` to the constructor.
 let adopting: unknown;
 
@@ -475,4 +481,5 @@ export {
   getCryptoSingleton,
   importCryptoKeySync,
   SubtleCrypto,
+  timingSafeEqual,
 };

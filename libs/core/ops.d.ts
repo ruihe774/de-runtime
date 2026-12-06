@@ -111,6 +111,7 @@ export declare function op_console_strip_vt(...args: any[]): any;
 export declare function op_create_worker(...args: any[]): any;
 export declare function op_crypto_is_seeded(...args: any[]): any;
 export declare function op_crypto_random_uuid_batch(...args: any[]): any;
+export declare function op_crypto_timing_safe_equal(...args: any[]): any;
 export declare function op_current_user_call_site(...args: any[]): any;
 export declare function op_decode(...args: any[]): any;
 export declare function op_defer(...args: any[]): any;

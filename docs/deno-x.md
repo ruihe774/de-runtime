@@ -100,6 +100,19 @@ const mac = new CryptoHasher("sha256", key).update(data).digest();
 - There is no BLAKE2b-512 (aws-lc has none) and no `SHA-512/224`.
 - Calls are synchronous; hash a large input in chunks to leave the event loop free.
 
+### `Deno.x.crypto.timingSafeEqual`
+
+```ts
+function timingSafeEqual(
+  a: ArrayBufferLike | ArrayBufferView<ArrayBufferLike>,
+  b: ArrayBufferLike | ArrayBufferView<ArrayBufferLike>,
+): boolean;
+```
+
+Compares the bytes of `a` and `b` (same input rules as `CryptoHasher`; anything else is a `TypeError`) in time that depends only
+on their length, for MACs and tokens (aws-lc `CRYPTO_memcmp`). Different lengths throw a `RangeError` at once, like Node and
+Bun: the length is not treated as secret. Empty inputs are equal.
+
 ### `Deno.x.symbols`
 
 A frozen object of symbols. A symbol names an *operation*, not a class: any class that gains the operation implements the

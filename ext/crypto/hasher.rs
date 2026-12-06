@@ -23,6 +23,30 @@ use deno_core::op2;
 use deno_core::v8;
 use deno_error::JsErrorBox;
 
+/// `Deno.x.crypto.timingSafeEqual`: whether two byte strings are equal, in
+/// time that depends only on their length (aws-lc `CRYPTO_memcmp`). Different
+/// lengths throw a `RangeError` at once, as in Node and Bun: lengths are not
+/// secret. The JS wrapper passes
+/// `Uint8Array`s (a fast call's `#[buffer]` does not check the element type).
+#[op2(fast)]
+pub fn op_crypto_timing_safe_equal(
+  #[buffer] a: &[u8],
+  #[buffer] b: &[u8],
+) -> Result<bool, JsErrorBox> {
+  if a.len() != b.len() {
+    return Err(JsErrorBox::range_error(
+      "Input buffers must have the same byte length",
+    ));
+  }
+  if a.is_empty() {
+    return Ok(true);
+  }
+  // SAFETY: both slices are valid for `a.len()` bytes.
+  unsafe {
+    Ok(sys::CRYPTO_memcmp(a.as_ptr().cast(), b.as_ptr().cast(), a.len()) == 0)
+  }
+}
+
 /// `EVP_MAX_MD_SIZE`: the largest digest (and the largest XOF default) here.
 const MAX_OUTPUT: usize = 64;
 

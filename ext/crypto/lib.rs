@@ -79,6 +79,7 @@ deno_core::extension!(deno_crypto,
   ops = [
     crypto::op_crypto_random_uuid_batch,
     op_crypto_is_seeded,
+    hasher::op_crypto_timing_safe_equal,
   ],
   objects = [
     crypto::Crypto,

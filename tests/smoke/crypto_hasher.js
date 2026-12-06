@@ -540,4 +540,38 @@ Deno.inspect(CryptoHasher.prototype); // does not throw
   }
   globalThis.gc?.();
 }
+// timingSafeEqual
+{
+  const { timingSafeEqual: tse } = Deno.x.crypto;
+  const a = enc.encode("secret-value");
+  const run = () => {
+    eq(tse(a, enc.encode("secret-value")), true, "equal");
+    eq(tse(a, enc.encode("secret-valuf")), false, "last byte differs");
+    eq(tse(a, enc.encode("Xecret-value")), false, "first byte differs");
+    eq(tse(new ArrayBuffer(0), new Uint8Array(0)), true, "empty");
+    eq(tse(a.buffer, new DataView(a.buffer)), true, "buffer vs view");
+    eq(
+      tse(
+        new Uint8Array([0, 1, 2, 3, 4]).subarray(1, 4),
+        new Uint8Array([1, 2, 3]),
+      ),
+      true,
+      "offsets",
+    );
+    eq(
+      tse(new Uint16Array([1, 2]), new Uint8Array([1, 0, 2, 0])),
+      true,
+      "typed array bytes",
+    );
+    eq(tse(new SharedArrayBuffer(4), new Uint8Array(4)), true, "sab");
+  };
+  run();
+  for (let i = 0; i < 50000; i++) run();
+  throws("length differs", () => tse(a, a.subarray(1)), RangeError);
+  throws("length differs (empty)", () => tse(a, new Uint8Array(0)), RangeError);
+  throws("string a", () => tse("a", a));
+  throws("number b", () => tse(a, 1));
+  throws("array", () => tse(a, [1]));
+  throws("no args", () => tse());
+}
 console.log("ok");

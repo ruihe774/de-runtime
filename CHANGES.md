@@ -16,6 +16,8 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
   `digest()`; an HMAC hasher is consumed (its context is zeroed and freed at once). Every input and `hashInto` is a `BufferSource` (`ArrayBuffer`, `SharedArrayBuffer`, any view), turned into a
   `Uint8Array` by the JS class so that the native `update` is a V8 fast call. See
   [docs/deno-x.md](docs/deno-x.md#denoxcryptocryptohasher).
+- `Deno.x.crypto.timingSafeEqual(a, b)`: constant-time comparison of two `BufferSource`s (aws-lc `CRYPTO_memcmp`, a V8 fast
+  call); a `RangeError` when the lengths differ (as in Node and Bun).
 - `Deno.x.symbols.v8BreakIterator`: `Intl[Deno.x.symbols.v8BreakIterator]` is the non-standard `Intl.v8BreakIterator`, which is
   otherwise removed.
 - `de-runtime test [OPTIONS] <FILE|DIR>...`: runs the `Deno.test` cases of each file in a fresh worker, with one report and
