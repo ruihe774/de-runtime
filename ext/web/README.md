@@ -127,8 +127,7 @@ Where:
 
 Following ops are provided, which can be accessed through `Deno.ops`:
 
-- op_base64_atob
-- op_base64_btoa
+- op_decode_binary_string
 - op_encoding_normalize_label
 - op_encoding_decode_single
 - op_encoding_decode_utf8

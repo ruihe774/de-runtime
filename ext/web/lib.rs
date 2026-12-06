@@ -25,7 +25,6 @@ pub use blob::BlobError;
 pub use compression::CompressionError;
 pub use css_stylesheet::create_css_style_sheet;
 use deno_core::U16String;
-use deno_core::convert::ByteString;
 use deno_core::op2;
 use deno_core::url::Url;
 use deno_core::v8;
@@ -77,8 +76,7 @@ deno_core::extension!(deno_web,
   ops = [
     inspector_network::op_inspector_network_enabled,
     inspector_network::op_inspector_emit_network_event,
-    op_base64_atob,
-    op_base64_btoa,
+    op_decode_binary_string,
     op_encoding_normalize_label,
     op_encoding_decode_single,
     op_encoding_decode_utf8,
@@ -213,9 +211,6 @@ deno_core::extension!(deno_web,
 
 #[derive(Debug, thiserror::Error, deno_error::JsError)]
 pub enum WebError {
-  #[class("DOMExceptionInvalidCharacterError")]
-  #[error("Failed to decode base64")]
-  Base64Decode,
   #[class(range)]
   #[error("The encoding label provided ('{0}') is invalid.")]
   InvalidEncodingLabel(String),
@@ -236,203 +231,19 @@ pub enum WebError {
   DataError(#[from] v8::DataError),
 }
 
-/// The alphabet of every base64 op: standard, padded on encode.
-const BASE64_ALPHABET: v8::simdutf::Base64Options =
-  v8::simdutf::Base64Options::Default;
-
-/// Base64 decode (standard alphabet) using simdutf, into a new Vec. Loose
-/// last-chunk handling: accepts padded and unpadded input and strips ASCII
-/// whitespace.
-#[inline]
-fn simdutf_base64_decode_to_vec(input: &[u8]) -> Result<Vec<u8>, WebError> {
-  use v8::simdutf;
-  let max_len = simdutf::maximal_binary_length_from_base64(input);
-  let mut output = Vec::with_capacity(max_len);
-  // Safety: output has max_len bytes of capacity which is >= decoded size.
-  // ffi_base64_to_binary writes into the buffer without reading uninitialized data.
-  let result = unsafe {
-    ffi_base64_to_binary(
-      input.as_ptr(),
-      input.len(),
-      output.as_mut_ptr(),
-      simdutf::Base64Options::Default as u64,
-      simdutf::LastChunkHandling::Loose as u64,
-    )
-  };
-  // error == 0 means success (simdutf error_code::SUCCESS)
-  if result.error != 0 {
-    return Err(WebError::Base64Decode);
-  }
-  // Safety: base64_to_binary wrote result.count bytes.
-  unsafe { output.set_len(result.count) };
-  Ok(output)
-}
-
-/// Base64 decode into an existing buffer using simdutf.
-/// Returns the number of bytes written, or None on invalid input.
-#[inline]
-fn simdutf_base64_decode_into(
-  input: &[u8],
-  output: &mut [u8],
-  last_chunk: v8::simdutf::LastChunkHandling,
-) -> Option<usize> {
-  use v8::simdutf;
-  // simdutf may write up to the maximal decoded length before detecting an
-  // error, so an undersized output is memory-unsafe, not just wrong.
-  assert!(output.len() >= simdutf::maximal_binary_length_from_base64(input));
-  // Safety: output capacity checked above.
-  let result = unsafe {
-    simdutf::base64_to_binary(
-      input,
-      output,
-      simdutf::Base64Options::Default,
-      last_chunk,
-    )
-  };
-  if result.is_ok() {
-    Some(result.count)
-  } else {
-    None
-  }
-}
-
-// Re-declare simdutf FFI functions to allow passing raw pointers
-// without constructing &mut [u8] from uninitialized memory (which is UB).
-#[repr(C)]
-struct SimdutfFfiResult {
-  error: i32,
-  count: usize,
-}
-
-unsafe extern "C" {
-  #[link_name = "simdutf__binary_to_base64"]
-  fn ffi_binary_to_base64(
-    input: *const u8,
-    length: usize,
-    output: *mut u8,
-    options: u64,
-  ) -> usize;
-
-  #[link_name = "simdutf__base64_to_binary"]
-  fn ffi_base64_to_binary(
-    input: *const u8,
-    length: usize,
-    output: *mut u8,
-    options: u64,
-    last_chunk_options: u64,
-  ) -> SimdutfFfiResult;
-}
-
-/// Encode binary to base64 (standard alphabet, padded) using simdutf. Returns
-/// the encoded length.
-///
-/// # Safety
-/// `output` must point to at least
-/// `base64_length_from_binary(input.len(), Default)` writable bytes. The
-/// bytes do not need to be initialized.
-#[inline]
-unsafe fn simdutf_base64_encode(
-  input: &[u8],
-  output: *mut u8,
-  output_len: usize,
-) -> usize {
-  debug_assert!(
-    output_len
-      >= v8::simdutf::base64_length_from_binary(input.len(), BASE64_ALPHABET)
-  );
-  // Safety: caller guarantees output has sufficient capacity.
-  unsafe {
-    ffi_binary_to_base64(
-      input.as_ptr(),
-      input.len(),
-      output,
-      BASE64_ALPHABET as u64,
-    )
-  }
-}
-
-#[op2]
-fn op_base64_atob(#[scoped] mut s: ByteString) -> Result<ByteString, WebError> {
-  // Decode into a temporary buffer — simdutf requires non-overlapping buffers.
-  let max_len = v8::simdutf::maximal_binary_length_from_base64(&s);
-  const STACK_BUF_SIZE: usize = 8192;
-  if max_len <= STACK_BUF_SIZE {
-    let mut buf = std::mem::MaybeUninit::<[u8; STACK_BUF_SIZE]>::uninit();
-    // Safety: simdutf writes into buf without reading uninitialized data.
-    let decoded_len = simdutf_base64_decode_into(
-      &s,
-      unsafe {
-        std::slice::from_raw_parts_mut(
-          buf.as_mut_ptr() as *mut u8,
-          STACK_BUF_SIZE,
-        )
-      },
-      v8::simdutf::LastChunkHandling::Loose,
-    )
-    .ok_or(WebError::Base64Decode)?;
-    // Safety: decoded_len bytes were written by simdutf.
-    s[..decoded_len].copy_from_slice(unsafe {
-      std::slice::from_raw_parts(buf.as_ptr() as *const u8, decoded_len)
-    });
-    s.truncate(decoded_len);
-    Ok(s)
-  } else {
-    // Return the freshly decoded bytes directly rather than copying them back
-    // into the (larger) input string's buffer and truncating -- this saves a
-    // full-size memcpy of the output on every large `atob` call.
-    Ok(simdutf_base64_decode_to_vec(&s)?.into())
-  }
-}
-
-/// Encode bytes to base64 and create a V8 one-byte string directly.
-/// Stack-allocates for outputs <= 8KB; hands ownership to V8 via an external
-/// string for large outputs to avoid copying.
-#[inline]
-fn base64_encode_to_v8_string<'a>(
-  scope: &mut v8::PinScope<'a, '_>,
-  src: &[u8],
-) -> Result<v8::Local<'a, v8::String>, WebError> {
-  let b64_len =
-    v8::simdutf::base64_length_from_binary(src.len(), BASE64_ALPHABET);
-
-  const STACK_BUF_SIZE: usize = 8192;
-  if b64_len <= STACK_BUF_SIZE {
-    let mut buf = std::mem::MaybeUninit::<[u8; STACK_BUF_SIZE]>::uninit();
-    // Safety: buf has STACK_BUF_SIZE >= b64_len bytes.
-    // simdutf writes `written` bytes without reading uninitialized data.
-    let written = unsafe {
-      simdutf_base64_encode(src, buf.as_mut_ptr() as *mut u8, b64_len)
-    };
-    v8::String::new_from_one_byte(
-      scope,
-      // Safety: written <= b64_len <= STACK_BUF_SIZE, all initialized.
-      unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, written) },
-      v8::NewStringType::Normal,
-    )
-    .ok_or(WebError::BufferTooLong)
-  } else {
-    // Encode into a boxed slice and hand ownership to V8 via external string.
-    // This avoids a copy — V8 will free the buffer when the string is GC'd.
-    let mut buf = Vec::with_capacity(b64_len);
-    // Safety: buf has b64_len bytes of capacity.
-    // binary_to_base64 writes exactly b64_len bytes without reading.
-    let written =
-      unsafe { simdutf_base64_encode(src, buf.as_mut_ptr(), b64_len) };
-    // A shorter write would make into_boxed_slice reallocate and copy.
-    debug_assert_eq!(written, b64_len);
-    // Safety: written bytes are initialized by binary_to_base64.
-    unsafe { buf.set_len(written) };
-    let buf = buf.into_boxed_slice();
-    v8::String::new_external_onebyte(scope, buf).ok_or(WebError::BufferTooLong)
-  }
-}
-
-#[op2]
-fn op_base64_btoa<'a>(
-  scope: &mut v8::PinScope<'a, '_>,
-  #[scoped] s: ByteString,
-) -> Result<v8::Local<'a, v8::String>, WebError> {
-  base64_encode_to_v8_string(scope, s.as_ref())
+/// Writes the bytes of a binary string (a string of code points below U+0100)
+/// into `out`: the inverse of `op_encode_binary_string`. `out` must hold the
+/// whole string. A string with a code point above U+00FF is a `TypeError`.
+#[op2(fast)]
+fn op_decode_binary_string(
+  #[string(onebyte)] s: Cow<[u8]>,
+  #[buffer] out: &mut [u8],
+) -> Result<(), WebError> {
+  out
+    .get_mut(..s.len())
+    .ok_or(WebError::BufferTooSmall)?
+    .copy_from_slice(&s);
+  Ok(())
 }
 
 #[op2]
@@ -749,82 +560,8 @@ pub struct Location(pub Url);
 
 #[cfg(test)]
 mod tests {
-  use v8::simdutf::Base64Options;
-  use v8::simdutf::LastChunkHandling;
-
   use super::WebError;
-  use super::simdutf_base64_decode_into;
-  use super::simdutf_base64_encode;
-  use super::v8;
   use super::write_encode_into_result;
-
-  /// Test helper: encode to a base64 String. The
-  /// production encode path (base64_encode_to_v8_string) needs a V8 scope;
-  /// this exercises the same FFI encode underneath.
-  fn encode_to_string(s: &[u8]) -> String {
-    let b64_len =
-      v8::simdutf::base64_length_from_binary(s.len(), Base64Options::Default);
-    let mut buf = Vec::with_capacity(b64_len);
-    // Safety: buf has b64_len bytes of capacity; simdutf output is ASCII.
-    unsafe {
-      let written = simdutf_base64_encode(s, buf.as_mut_ptr(), b64_len);
-      buf.set_len(written);
-      String::from_utf8_unchecked(buf)
-    }
-  }
-
-  #[test]
-  fn base64_std_encode_padded_standard_alphabet() {
-    // The standard alphabet pads and keeps `+`/`/`.
-    assert_eq!(encode_to_string(&[0xfb, 0xff]), "+/8=");
-    assert_eq!(encode_to_string(b"f"), "Zg==");
-    assert_eq!(encode_to_string(b"foobar"), "Zm9vYmFy");
-  }
-
-  #[test]
-  fn base64_std_decode_into_strict_and_loose() {
-    // Strict accepts only clean padded input; Loose additionally accepts
-    // missing padding. Both reject the url alphabet.
-    let mut buf = [0u8; 8];
-    assert_eq!(
-      simdutf_base64_decode_into(
-        b"Zm9vYg==",
-        &mut buf,
-        LastChunkHandling::Strict,
-      ),
-      Some(4)
-    );
-    assert_eq!(&buf[..4], b"foob");
-    assert!(
-      simdutf_base64_decode_into(
-        b"Zm9vYg",
-        &mut buf,
-        LastChunkHandling::Strict,
-      )
-      .is_none()
-    );
-    assert_eq!(
-      simdutf_base64_decode_into(b"Zm9vYg", &mut buf, LastChunkHandling::Loose,),
-      Some(4)
-    );
-    assert!(
-      simdutf_base64_decode_into(b"-_8", &mut buf, LastChunkHandling::Loose,)
-        .is_none()
-    );
-  }
-
-  #[test]
-  #[should_panic]
-  fn base64_decode_into_asserts_output_capacity() {
-    // The capacity assert is a memory-safety guard: simdutf may write up to
-    // the maximal decoded length before detecting an error.
-    let mut small = [0u8; 1];
-    let _ = simdutf_base64_decode_into(
-      b"Zm9vYg==",
-      &mut small,
-      LastChunkHandling::Loose,
-    );
-  }
 
   #[test]
   fn encode_into_result_rejects_undersized_output_buffer() {
