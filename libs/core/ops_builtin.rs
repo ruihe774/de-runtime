@@ -37,9 +37,9 @@ use crate::runtime::JsRealm;
 use crate::runtime::v8_static_strings;
 
 macro_rules! builtin_ops {
-  ( $($op:ident $(:: $sub:ident)*),* ) => {
+  ( $($(#[$meta:meta])* $op:ident $(:: $sub:ident)*),* ) => {
     pub const BUILTIN_OPS: &'static [OpDecl] = &[
-      $( $op $(:: $sub) * () ),*
+      $( $(#[$meta])* $op $(:: $sub) * () ),*
     ];
   }
 }
@@ -52,13 +52,15 @@ builtin_ops! {
   op_resources,
   op_wasm_streaming_feed,
   op_wasm_streaming_set_url,
+  // Used by the tests only.
+  #[cfg(test)]
   op_void_sync,
-  op_error_async,
-  op_error_async_deferred,
+  #[cfg(test)]
   op_void_async,
+  #[cfg(test)]
   op_void_async_deferred,
+  #[cfg(test)]
   op_add,
-  op_add_async,
   op_read,
   op_read_all,
   op_write,
@@ -69,7 +71,6 @@ builtin_ops! {
   op_write_type_error,
   op_shutdown,
   op_str_byte_length,
-  op_panic,
   op_cancel_handle,
   op_encode_binary_string,
   op_is_terminal,
@@ -144,15 +145,6 @@ builtin_ops! {
   ops_builtin_v8::op_get_ext_import_meta_proto
 }
 
-#[op2(fast)]
-pub fn op_panic(#[string] message: String) {
-  #[allow(clippy::print_stderr, reason = "intentional panic output")]
-  {
-    eprintln!("JS PANIC: {}", message);
-  }
-  panic!("JS PANIC: {}", message);
-}
-
 /// Return map of resources with id as key
 /// and string representation as value.
 #[op2]
@@ -164,36 +156,22 @@ pub fn op_resources(state: &mut OpState) -> Vec<(ResourceId, String)> {
     .collect()
 }
 
+#[cfg(test)]
 #[op2(fast)]
 fn op_add(a: i32, b: i32) -> i32 {
   a + b
 }
 
-#[allow(clippy::unused_async, reason = "intentially async")]
-#[op2]
-pub async fn op_add_async(a: i32, b: i32) -> i32 {
-  a + b
-}
-
+#[cfg(test)]
 #[op2(fast)]
 pub fn op_void_sync() {}
 
+#[cfg(test)]
 #[allow(clippy::unused_async, reason = "intentially async")]
 #[op2]
 pub async fn op_void_async() {}
 
-#[allow(clippy::unused_async, reason = "intentially async")]
-#[op2]
-pub async fn op_error_async() -> Result<(), JsErrorBox> {
-  Err(JsErrorBox::generic("error"))
-}
-
-#[allow(clippy::unused_async, reason = "intentially async")]
-#[op2(async(deferred), fast)]
-pub async fn op_error_async_deferred() -> Result<(), JsErrorBox> {
-  Err(JsErrorBox::generic("error"))
-}
-
+#[cfg(test)]
 #[allow(clippy::unused_async, reason = "intentially async")]
 #[op2(async(deferred), fast)]
 pub async fn op_void_async_deferred() {}

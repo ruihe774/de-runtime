@@ -4,8 +4,6 @@
 // deno-lint-ignore-file no-explicit-any
 
 export declare function op_abort_wasm_streaming(...args: any[]): any;
-export declare function op_add(...args: any[]): any;
-export declare function op_add_async(...args: any[]): any;
 export declare function op_add_main_module_handler(...args: any[]): any;
 export declare function op_arraybuffer_slice(...args: any[]): any;
 export declare function op_async_add(...args: any[]): any;
@@ -118,8 +116,6 @@ export declare function op_encoding_encode_into_fast(...args: any[]): any;
 export declare function op_encoding_new_decoder(...args: any[]): any;
 export declare function op_encoding_normalize_label(...args: any[]): any;
 export declare function op_env(...args: any[]): any;
-export declare function op_error_async(...args: any[]): any;
-export declare function op_error_async_deferred(...args: any[]): any;
 export declare function op_eval_context(...args: any[]): any;
 export declare function op_event_loop_has_more_work(...args: any[]): any;
 export declare function op_exec_path(...args: any[]): any;
@@ -366,7 +362,6 @@ export declare function op_number_to_from_v8(...args: any[]): any;
 export declare function op_op_names(...args: any[]): any;
 export declare function op_os_release(...args: any[]): any;
 export declare function op_os_uptime(...args: any[]): any;
-export declare function op_panic(...args: any[]): any;
 export declare function op_pipe(...args: any[]): any;
 export declare function op_pledge_test_permissions(...args: any[]): any;
 export declare function op_ppid(...args: any[]): any;
@@ -529,9 +524,6 @@ export declare function op_url_stringify_search_params(...args: any[]): any;
 export declare function op_urlpattern_parse(...args: any[]): any;
 export declare function op_urlpattern_process_match_input(...args: any[]): any;
 export declare function op_utf8_to_byte_string(...args: any[]): any;
-export declare function op_void_async(...args: any[]): any;
-export declare function op_void_async_deferred(...args: any[]): any;
-export declare function op_void_sync(...args: any[]): any;
 export declare function op_wasm_streaming_feed(...args: any[]): any;
 export declare function op_wasm_streaming_set_url(...args: any[]): any;
 export declare function op_webtransport_accept(...args: any[]): any;
