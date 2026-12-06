@@ -15,7 +15,7 @@ exclude = ["vendor"]
 [workspace.package]
 authors = ["the Deno authors"]
 edition = "2024"
-license = "MIT"
+license = "MIT AND Apache-2.0"
 repository = "https://github.com/denoland/deno"
 
 [workspace.dependencies]
@@ -98,10 +98,7 @@ der = { version = "0.8.3", features = ["alloc", "derive", "oid", "std"] }
 encoding_rs = "=0.8.44"
 error_reporter = "1"
 fast-socks5 = "0.9.6"
-fastwebsockets = { version = "^0.8.1", features = [
-  "upgrade",
-  "unstable-split",
-] }
+fastwebsockets = { version = "0.8.1", path = "./libs/fastwebsockets" }
 filetime = "0.2.16"
 flate2 = { version = "1.0.30", default-features = false }
 fqdn = "0.5"
@@ -168,6 +165,7 @@ serde = { version = "1.0.149", features = ["derive"] }
 serde_bytes = "0.11"
 serde_json = { version = "1.0.85", features = ["raw_value"] }
 signal-hook = "0.4"
+simdutf8 = "0.1.5"
 smallvec = "1.8"
 socket2 = { version = "0.6", features = ["all"] }
 sourcemap = "9.1.2"
@@ -265,7 +263,6 @@ deno_media_type = { path = "vendor/deno_media_type" }
 deno_path_util = { path = "vendor/deno_path_util" }
 deno_terminal = { path = "vendor/deno_terminal" }
 deno_unsync = { path = "vendor/deno_unsync" }
-fastwebsockets = { path = "vendor/fastwebsockets" }
 import_map = { path = "vendor/import_map" }
 rustls-tokio-stream = { path = "vendor/rustls-tokio-stream" }
 urlpattern = { path = "vendor/urlpattern" }

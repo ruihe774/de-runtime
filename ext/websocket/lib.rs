@@ -35,7 +35,6 @@ use deno_net::raw::NetworkStream;
 use deno_permissions::PermissionCheckError;
 use deno_permissions::PermissionsContainer;
 use deno_tls::SocketUse;
-use fastwebsockets::CloseCode;
 use fastwebsockets::FragmentCollectorRead;
 use fastwebsockets::Frame;
 use fastwebsockets::OpCode;
@@ -1069,13 +1068,10 @@ pub async fn op_ws_next_event(
           resource.set_error(None);
           MessageKind::ClosedDefault as u16
         } else {
-          let close_code = CloseCode::from(u16::from_be_bytes([
-            val.payload[0],
-            val.payload[1],
-          ]));
+          let close_code = u16::from_be_bytes([val.payload[0], val.payload[1]]);
           let reason = String::from_utf8(val.payload[2..].to_vec()).ok();
           resource.set_error(reason);
-          close_code.into()
+          close_code
         }
       }
       OpCode::Pong => MessageKind::Pong as u16,
