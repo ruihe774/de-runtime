@@ -1,0 +1,11 @@
+{
+  "name": "babel-dec",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "Spike helper: transpile decorators/probe2.mjs with Babel at a chosen proposal version (docs/swc-oxc-spike.md).",
+  "devDependencies": {
+    "@babel/core": "7.29.16",
+    "@babel/plugin-proposal-decorators": "7.29.7"
+  }
+}

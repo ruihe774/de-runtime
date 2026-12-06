@@ -1,0 +1,14 @@
+[package]
+name = "only_swc"
+version = "0.0.0"
+edition = "2021"
+
+# Standalone spike crate: dependency-tree / clean-build size of the current
+# swc stack via deno_ast (docs/swc-oxc-spike.md). Detached from the workspace.
+[workspace]
+
+[dependencies]
+deno_ast = { path = "../../../vendor/deno_ast", features = [
+  "transpiling",
+  "visit",
+] }

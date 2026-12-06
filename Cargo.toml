@@ -19,7 +19,6 @@ license = "MIT AND Apache-2.0"
 repository = "https://github.com/denoland/deno"
 
 [workspace.dependencies]
-deno_ast = { version = "0.53.3", features = ["transpiling"] }
 deno_error = "0.7.3"
 deno_media_type = { version = "0.4.0", features = ["module_specifier"] }
 deno_path_util = "0.6.4"
@@ -254,7 +253,6 @@ windows-sys = { version = "0.59.0", features = [
 # tree does not depend on those external repositories.
 [patch.crates-io]
 boxed_error = { path = "vendor/boxed_error" }
-deno_ast = { path = "vendor/deno_ast" }
 deno_error = { path = "vendor/deno_error" }
 deno_error_macro = { path = "vendor/deno_error_macro" }
 deno_media_type = { path = "vendor/deno_media_type" }

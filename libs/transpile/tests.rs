@@ -29,8 +29,7 @@ fn ecma(text: &str) -> Result<Transpiled, TranspileError> {
 
 /// The output must be plain JavaScript.
 fn assert_js(code: &str) {
-  let allocator = Allocator::default();
-  parse(&allocator, "file:///out.js", code, MediaType::JavaScript)
+  dynamic_imports("file:///out.js", code, MediaType::JavaScript)
     .unwrap_or_else(|e| panic!("emitted code does not parse: {e}\n{code}"));
 }
 
@@ -157,13 +156,72 @@ fn jsx_pragmas() {
 fn jsx_import_source_implies_automatic() {
   let code =
     tsx("/** @jsxImportSource preact */\nexport const el = <div>{1}</div>;\n");
-  assert!(code.contains("\"preact/jsx-runtime\""), "{code}");
+  assert!(code.contains("from \"preact/jsx-runtime\""), "{code}");
+  assert!(!code.contains("require"), "{code}");
   assert!(!code.contains("createElement"), "{code}");
+
+  // Without `import`/`export` the file is still an ES module.
+  let code = tsx("/** @jsxImportSource preact */\nconsole.log(<div />);\n");
+  assert!(code.contains("from \"preact/jsx-runtime\""), "{code}");
+  assert!(!code.contains("require"), "{code}");
 
   let code = tsx(
     "/** @jsxImportSource preact @jsxRuntime classic */\nexport const el = <div />;\n",
   );
   assert!(code.contains("React.createElement"), "{code}");
+}
+
+#[test]
+fn jsx_factory_pragmas_contradict_import_source() {
+  for (pragma, message) in [
+    (
+      "@jsxFrag null",
+      "pragmaFrag cannot be set when runtime is automatic",
+    ),
+    ("@jsx h", "pragma cannot be set when runtime is automatic"),
+  ] {
+    let error = transpile(
+      "file:///app.tsx",
+      &format!("/** @jsxImportSource preact */\n/** {pragma} */\n"),
+      MediaType::Tsx,
+      &Options::default(),
+    )
+    .unwrap_err()
+    .to_string();
+    assert_eq!(error, format!("{message} at file:///app.tsx:2:1"));
+  }
+  // With the classic runtime they are fine.
+  tsx(
+    "/** @jsxImportSource preact @jsxRuntime classic @jsxFrag F */\n<></>;\n",
+  );
+}
+
+#[test]
+fn indents_with_two_spaces() {
+  let code = ts("function f() {\n\treturn 1;\n}\n").code;
+  assert!(code.contains("\n  return 1;"), "{code:?}");
+}
+
+#[test]
+fn finds_literal_dynamic_imports() {
+  let text = "export async function f(x: string) {\n\
+       await import('./a.ts');\n\
+       await import(`./b.ts`);\n\
+       await import(`./${x}.ts`);\n\
+       await import(x);\n\
+       return import(import.meta.resolve('./c.ts'));\n\
+     }\n";
+  let mut found = ts(text).dynamic_imports;
+  found.sort();
+  assert_eq!(found, ["./a.ts", "./b.ts"]);
+  let mut found = dynamic_imports(
+    "file:///m.js",
+    "import('./a.js'); import(`./b.js`);",
+    MediaType::JavaScript,
+  )
+  .unwrap();
+  found.sort();
+  assert_eq!(found, ["./a.js", "./b.js"]);
 }
 
 #[test]
@@ -192,8 +250,48 @@ fn rejects_ecma_decorators_with_position() {
     assert!(error.contains("oxc-project/oxc#9170"), "{error}");
     assert!(error.contains(&at), "{text:?}: expected {at} in {error}");
   }
+  // The first one in the source is reported, whatever the traversal order.
+  let error =
+    ecma("declare const d: any;\n@d class A { @d m(@d x: number) {} }\n")
+      .err()
+      .unwrap()
+      .to_string();
+  assert!(error.contains(&format!("{SPEC}:2:1")), "{error}");
   // No decorators, no error; an `@` elsewhere is no decorator.
   ecma("export const s = '@dec'; /* @dec */ export class A {}\n").unwrap();
+}
+
+#[test]
+fn rejects_ecma_auto_accessors_with_position() {
+  for (text, line, column) in [
+    ("class A {\n  accessor a = 3;\n}", 2, 3),
+    ("class A {\n  static accessor x = 1;\n}", 2, 3),
+    ("class A {\n  x = 1;\n  accessor #p = 2;\n}", 3, 3),
+  ] {
+    let error = ecma(text)
+      .err()
+      .unwrap_or_else(|| panic!("no error for {text:?}"))
+      .to_string();
+    assert!(
+      error.starts_with("Auto-accessors (`accessor` fields"),
+      "{error}"
+    );
+    assert!(
+      error.contains(&format!("{SPEC}:{line}:{column}")),
+      "{error}"
+    );
+  }
+  // A decorated accessor is reported as a decorator.
+  let error = ecma("declare const d: any;\nclass A { @d accessor z = 1 }\n")
+    .err()
+    .unwrap()
+    .to_string();
+  assert!(
+    error.starts_with("TC39 decorators are not supported"),
+    "{error}"
+  );
+  // `accessor` as a plain field name is fine.
+  ecma("export class A { accessor = 1; accessor2() {} }\n").unwrap();
 }
 
 #[test]
