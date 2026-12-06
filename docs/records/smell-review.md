@@ -1,7 +1,7 @@
 > Record of the smell review of the fork's own code, run on branch `smell-review` on 2026-12-01 and shipped in
 > 2.9.8+post.3. It consolidates the review's scope, findings register and evidence log; the branch's commits are
 > the implementation record. The extension-invariant checker written for the review is kept as
-> [check_extensions.py](check_extensions.py).
+> [tools/check-extensions.py](../../tools/check-extensions.py) (then `docs/check_extensions.py`).
 
 # Smell review
 
@@ -126,7 +126,7 @@ Confirmed by removal (were suspect):
 
 - **Flag ledger:** every `RunFlags` field is read outside `cli/flags.rs` (four via accessor or dot-access:
   `import_map`, `location`, `coverage_dir`, `inspect`). No parsed-but-ignored fields found.
-- **Extension invariants:** pass. [check_extensions.py](check_extensions.py) verifies struct↔`into_vec` set
+- **Extension invariants:** pass. [tools/check-extensions.py](../../tools/check-extensions.py) verifies struct↔`into_vec` set
   equality, all four construction sites, lazy-init/args order, and `shared.rs` deps-before-use.
 - **No user-reachable panic found in Phase 1.** `runtime/transpile.rs:35` `panic!` runs only on build-time
   snapshot extension sources, not user modules; `runtime/worker.rs:280` `unimplemented!` is the library default

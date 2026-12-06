@@ -15,6 +15,7 @@ de-runtime: a minimal JavaScript/TypeScript runtime
 USAGE:
     de-runtime run [OPTIONS] <FILE|URL|-> [ARGS...]     (`-` reads the script from stdin)
     de-runtime eval [-p] [OPTIONS] <CODE> [ARGS...]    (all permissions allowed)
+    de-runtime test [OPTIONS] <FILE|DIR>...            (runs the Deno.test cases; no prompts)
 
 OPTIONS:
     -A, --allow-all              Allow all permissions
@@ -73,6 +74,7 @@ OPTIONS:
     -q, --quiet                  Suppress informational output (log level: error)
     -L, --log-level <LEVEL>      Log level: trace, debug, info, warn or error
     -p, --print                  (eval) Print the result of the expression
+        --filter=<TEXT|/REGEX/>  (test) Run the tests whose name contains TEXT or matches REGEX
     -h, --help                   Print help
     -V, -v, --version            Print version
 
@@ -120,8 +122,19 @@ const REMOVED_UNSTABLE_FEATURES: &[(&str, &str)] = &[
   ("webgpu", "WebGPU"),
 ];
 
+/// The options of `test`.
+#[derive(Default)]
+pub struct TestFlags {
+  /// `--filter`: run the tests whose name contains it (or matches it, as `/regex/`).
+  pub filter: Option<String>,
+  /// The test files, URLs and directories (searched for test modules).
+  pub files: Vec<String>,
+}
+
 pub struct RunFlags {
   pub entry: String,
+  /// `test`: run the `Deno.test` cases of `entry`.
+  pub test: Option<TestFlags>,
   pub script_args: Vec<String>,
   pub import_map: Option<String>,
   pub allow_all: bool,
@@ -194,17 +207,20 @@ fn parse_with_env(
     return Ok(Command::Help);
   }
   let mut is_eval = false;
+  let mut is_test = false;
   let mut print = false;
   match args.remove(0).as_str() {
     "-h" | "--help" | "help" => return Ok(Command::Help),
     "-V" | "-v" | "--version" | "version" => return Ok(Command::Version),
     "run" => {}
     "eval" => is_eval = true,
+    "test" => is_test = true,
     other => return Err(format!("unknown subcommand `{other}`")),
   }
 
   let mut flags = RunFlags {
     entry: String::new(),
+    test: is_test.then(TestFlags::default),
     script_args: Vec::new(),
     import_map: None,
     // Like `deno eval`, `eval` runs with all permissions.
@@ -212,7 +228,8 @@ fn parse_with_env(
     permissions: PermissionsOptions {
       // Prompt for missing permissions on a terminal (`--no-prompt` and
       // `DENO_NO_PROMPT=1` turn that off); without one they are denied.
-      prompt: env("DENO_NO_PROMPT").as_deref() != Some("1"),
+      // `test` never prompts: a test must not wait for an answer.
+      prompt: !is_test && env("DENO_NO_PROMPT").as_deref() != Some("1"),
       ..PermissionsOptions::default()
     },
     location: None,
@@ -259,6 +276,9 @@ fn parse_with_env(
       print = true;
     } else if arg == "--allow-all" {
       allow_all_flag = true;
+    } else if is_test && let Some(filter) = value(&arg, "--filter", &mut args)?
+    {
+      flags.test.get_or_insert_default().filter = Some(filter);
     } else if let Some(path) = value(&arg, "--import-map", &mut args)? {
       flags.import_map = Some(path);
     } else if let Some(url) = value(&arg, "--location", &mut args)? {
@@ -386,6 +406,13 @@ fn parse_with_env(
       return Err(format!("unknown flag `{arg}`"));
     }
   }
+  if is_test
+    && (flags.inspect.is_some()
+      || flags.inspect_brk.is_some()
+      || flags.inspect_wait.is_some())
+  {
+    return Err("`test` does not support the --inspect flags".to_string());
+  }
   if allow_all_flag {
     if !is_eval && let Some(flag) = first_allow_flag(&flags.permissions) {
       // As upstream: `-A` and `--allow-<kind>` contradict each other.
@@ -402,13 +429,28 @@ fn parse_with_env(
     return Err(
       if is_eval {
         "missing code to evaluate"
+      } else if is_test {
+        "missing test file"
       } else {
         "missing script to run"
       }
       .to_string(),
     );
   }
-  flags.entry = args.remove(0);
+  if is_test {
+    // Every argument is a test file or directory; flags go before them.
+    if let Some(flag) = args.iter().find(|a| a.starts_with('-')) {
+      return Err(if flag == "-" {
+        "`test` does not read the test file from stdin".to_string()
+      } else {
+        format!("unknown flag `{flag}` (flags go before the test files)")
+      });
+    }
+    flags.entry.clone_from(&args[0]);
+    flags.test.get_or_insert_default().files = std::mem::take(&mut args);
+  } else {
+    flags.entry = args.remove(0);
+  }
   if !is_eval && flags.entry == "-" {
     // `run -`: the program comes from stdin.
     let mut code = String::new();
@@ -1106,5 +1148,28 @@ mod tests {
     let f =
       parse_env(&["run", "m.js"], &[("NODE_V8_COVERAGE", "node")]).unwrap();
     assert_eq!(f.coverage_dir, None);
+  }
+
+  #[test]
+  fn test_subcommand() {
+    let f = run(&["test", "--filter=x", "-R", "a_test.ts", "arg"]).unwrap();
+    let test = f.test.as_ref().expect("test flags");
+    assert_eq!(test.filter.as_deref(), Some("x"));
+    assert_eq!(f.entry, "a_test.ts");
+    assert_eq!(f.test.as_ref().unwrap().files, ["a_test.ts", "arg"]);
+    assert!(f.script_args.is_empty());
+    // A test never waits for an answer on the terminal.
+    assert!(!f.permissions.prompt);
+    let f = run(&["test", "--filter", "y", "a_test.ts"]).unwrap();
+    assert_eq!(f.test.unwrap().filter.as_deref(), Some("y"));
+    assert!(run(&["run", "m.js"]).unwrap().test.is_none());
+    // `--filter` is a flag of `test` only.
+    assert!(run(&["run", "--filter=x", "m.js"]).is_err());
+    assert_eq!(run(&["test"]).err().as_deref(), Some("missing test file"));
+    assert!(run(&["test", "--inspect", "a_test.ts"]).is_err());
+    assert!(run(&["test", "-"]).is_err());
+    // Flags go before the files.
+    let err = run(&["test", "a_test.ts", "--filter=x"]).err();
+    assert!(err.unwrap().contains("flags go before the test files"));
   }
 }

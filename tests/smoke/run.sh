@@ -151,6 +151,52 @@ worker: op_base64_encode_from_buffer op_set_exit_code" -- run test_ops.js
 check "test ops: exact list with --enable-testing-features-do-not-use" 0 "op_base64_encode_from_buffer op_pledge_test_permissions op_restore_test_permissions op_set_exit_code
 worker: op_base64_encode_from_buffer op_set_exit_code" \
   -- run --enable-testing-features-do-not-use test_ops.js
+check "test: passing file"       0 "ok | 2 passed | 0 failed | 0 ignored" -- test test_cmd/pass_test.ts
+check "test: failures, steps, exit sanitizer" 1 "FAILED | 1 passed | 3 failed | 1 ignored" -- test test_cmd/fail_test.ts
+check "test: failure report"     1 "Error: boom" -- test test_cmd/fail_test.ts
+check "test: exit sanitizer message" 1 "Test case attempted to exit with exit code: 3" -- test test_cmd/fail_test.ts
+check "test: --filter"           0 "running 1 test from" -- test --filter=b test_cmd/pass_test.ts
+check "test: --filter matching nothing" 0 "running 0 tests from" -- test --filter=zzz test_cmd/pass_test.ts
+check "test: no permissions, no prompt" 1 "Requires read access" -- test test_cmd/perm_test.ts
+check "test: --allow-read"       0 "ok | 1 passed" -- test --allow-read test_cmd/perm_test.ts
+check "test: the permissions option narrows, and is restored" 0 "ok | 4 passed" -- test --allow-read test_cmd/permissions_option_test.ts
+check "test: the permissions option cannot ask for more" 1 "FAILED | 0 passed | 1 failed" -- test --allow-read test_cmd/permissions_escalate_test.ts
+check "test: test code cannot reach the permission ops" 0 "ok | 1 passed" -- test test_cmd/hidden_ops_test.ts
+check "test: the runner refuses to start under run" 0 "refused: The test runner is only available to de-runtime test" -- run test_runner_hidden.js
+check "test: test code cannot reach the runner" 0 "ok | 1 passed" -- test test_cmd/hidden_runner_test.ts
+check "test: Deno.test.each, .only.each, .ignore.each" 0 "ok | 4 passed | 0 failed | 1 ignored" -- test test_cmd/each_test.ts
+check "test: each names the cases" 0 "adds 2 + 3 = 5 ... ok" -- test test_cmd/each_test.ts
+check "test: each names the cases from an object row" 0 "object y #1 ... ok" -- test test_cmd/each_test.ts
+check "test: afterEach runs after a failed test, in reverse" 1 "FAILED | 1 passed | 1 failed | 0 ignored" -- test test_cmd/after_each_test.ts
+check "test: afterEach runs when beforeEach fails" 1 "cleaned 1" -- test test_cmd/before_each_fail_test.ts
+check "test: a failed beforeEach fails the test" 1 "setup failed" -- test test_cmd/before_each_fail_test.ts
+check "test: only on a test that --filter leaves out" 0 "ok | 1 passed | 0 failed | 0 ignored" -- test --filter=other test_cmd/only_filter_test.ts
+check "test: --filter=/regex/" 0 "running 1 test from" -- test '--filter=/^a$/' test_cmd/pass_test.ts
+check "test: --filter=/regex/ selects what matches" 0 "a ... ok" -- test '--filter=/^a$/' test_cmd/pass_test.ts
+check "test: an invalid --filter regex selects nothing" 0 "invalid --filter regular expression" -- test '--filter=/(/' test_cmd/pass_test.ts
+check "test: an invalid --filter regex runs no test" 0 "running 0 tests from" -- test '--filter=/(/' test_cmd/pass_test.ts
+check "test: a directory without test modules fails the whole run" 1 "No test modules found in test_cmd/notests" -- test test_cmd/pass_test.ts test_cmd/notests
+check_absent "test: nothing runs after that error" "running 2 tests" -- test test_cmd/pass_test.ts test_cmd/notests
+check "test: hooks; only fails the run" 1 "afterAll beforeAll,beforeEach,afterEach" -- test test_cmd/hooks_test.ts
+check "test: only fails the run" 1 'Test failed because the "only" option was used' -- test test_cmd/hooks_test.ts
+check "test: Deno.exit() ends the file, not the run" 1 "Deno.exit(7) was called" -- test test_cmd/exit_test.ts
+check "test: nothing runs on after Deno.exit()" 1 "Deno.exit(5) was called" -- test test_cmd/exit_nested_test.ts
+check_absent "test: nothing is reported after Deno.exit()" "ran on after" -- test test_cmd/exit_nested_test.ts
+check "test: Deno.exit() at the top level" 1 "Deno.exit(4) was called" -- test test_cmd/exit_top_test.ts
+check "test: the files after one that exits still run" 1 "| 2 passed |" -- test test_cmd/exit_test.ts test_cmd/exit_top_test.ts test_cmd/pass_test.ts
+check "test: several files, one summary" 1 "FAILED | 3 passed | 3 failed | 1 ignored" -- test test_cmd/pass_test.ts test_cmd/fail_test.ts
+check "test: each file is announced" 1 "running 5 tests from $HERE_URL/test_cmd/fail_test.ts" -- test test_cmd/pass_test.ts test_cmd/fail_test.ts
+check "test: files do not share state or permission changes" 0 "ok | 2 passed" -- test --allow-read test_cmd/iso1_test.ts test_cmd/iso2_test.ts
+check "test: a directory is searched for test modules" 0 "ok | 2 passed" -- test test_cmd/dir
+check "test: a directory without test modules" 1 "No test modules found in test_cmd/notests" -- test test_cmd/notests
+check "test: a file named twice runs once" 0 "ok | 2 passed" -- test test_cmd/pass_test.ts test_cmd/pass_test.ts
+check "test: flags go before the files" 1 "flags go before the test files" -- test test_cmd/pass_test.ts --filter=a
+check "test: a file that does not load" 1 "loading the test file" -- test test_cmd/load_error_test.ts
+check "test: missing file"       1 "Module not found" -- test test_cmd/missing_test.ts
+check "test: no file argument"   1 "missing test file" -- test
+check "test: --inspect is rejected" 1 "does not support the --inspect flags" -- test --inspect test_cmd/pass_test.ts
+check "test: the file is not read from stdin" 1 "does not read the test file from stdin" -- test -
+check "test: Deno.test is a no-op under run" 0 "" -- run test_cmd/fail_test.ts
 check "test harness reports failures" 1 "1 passed, 0 expected failures, 4 unexpected failures" -- run -A ../harness/main.ts --quiet ../harness/fixtures/failing.ts
 check "flags: none"              0 "undefined undefined a,b" -- run flags.js a b
 check "flags: location/unstable" 0 "http://x.test/ function a,b" \
@@ -219,6 +265,8 @@ check "Intl[Deno.x.symbols.v8BreakIterator]" 0 "ok" -- run v8_break_iterator.js
 check "Deno.x.serialize/deserialize" 0 "ok" -- run v8_serialize.js
 # Native-API ports of upstream's node:-based permission specs (tests/specs/permission, skipped by the specs runner).
 check "perm: kill(self, 0) needs no --allow-run" 0 "ok" -- run perm_kill_self.js
+unix_only check "perm broker: signals carry their target" 0 "ok" -- run -A perm_broker.ts
+unix_only check "perm broker: spawns carry argv, env and cwd" 0 "ok" -- run -A perm_broker_spawn.ts
 unix_only check "perm: unix socket needs --allow-net (--deny-net)" 0 "ok" \
   -- run --allow-read --allow-write --deny-net unix_net_perm.js deny-net "$DE_RUNTIME_DIR"
 unix_only check "perm: unix socket needs fs access (no permissions)" 0 "ok" \
@@ -334,6 +382,14 @@ for mode in "" exit; do
   check "coverage: ${mode:-normal end} output" 0 "unused" -- eval -A \
     "for (const f of Deno.readDirSync('$cov')) if (f.isFile) console.log(Deno.readTextFileSync('$cov/' + f.name))"
 done
+# test: a report per script and per worker, so a module that several files import is reported once
+# for each; every test file is covered (also one that calls Deno.exit()), the runner's own inline
+# scripts are not reported.
+test_cov="$DE_RUNTIME_DIR/cov-test"
+check "coverage: test with several files" 1 "FAILED" \
+  -- test --coverage="$test_cov" test_cmd/pass_test.ts test_cmd/fail_test.ts test_cmd/exit_test.ts
+check "coverage: test reports each file and nothing else" 0 '["exit_test.ts","fail_test.ts","pass_test.ts"]' -- eval -A \
+  "const urls = new Set(); for (const f of Deno.readDirSync('$test_cov')) if (f.isFile) { const u = JSON.parse(Deno.readTextFileSync('$test_cov/' + f.name)).url; if (u.startsWith('file:')) urls.add(u.split('/').pop()); } console.log(JSON.stringify([...urls].sort()))"
 # DENO_COVERAGE_DIR is the environment variable (NODE_V8_COVERAGE is not read:
 # Node tools set it for their child processes).
 env_cov="$DE_RUNTIME_DIR/cov-env"

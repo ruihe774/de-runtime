@@ -20,7 +20,7 @@
 // match it, as incomplete.
 //
 // Supported: ignore/only, per-test `permissions` (needs the harness ops from
-// cli/test_ops.rs), steps, the exit sanitizer and the module-level hooks.
+// runtime/ops/permissions.rs), steps, the exit sanitizer and the module-level hooks.
 //
 // NOT enforced: `sanitizeOps` and `sanitizeResources`. They are accepted and
 // ignored; the summary says so. Porting cli/tools/test/sanitizers.rs on top of

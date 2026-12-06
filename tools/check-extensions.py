@@ -6,7 +6,7 @@ The compiler enforces that every construction site fills every field of
 list in `worker.rs`, nor that `shared.rs`'s deps precede their dependent in
 `into_vec`. This script checks those, plus struct/into_vec/site set equality.
 
-Usage: python3 docs/check_extensions.py
+Usage: python3 tools/check-extensions.py
 Exit code 0 = all checks pass.
 """
 

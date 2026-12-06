@@ -10,7 +10,12 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   TS transpile), `worker.rs` (worker construction, event-loop driver), `remote.rs` (remote module fetch + on-disk cache),
   `import_permissions.rs` (`--allow-import` and dynamic-import read checks), `certs.rs` (root cert store from
   `--cert`), `wording.rs` (upstream's module-load error messages), `logger.rs`, `version.rs` (+ `build.rs`, `version.txt`),
-  `test_ops.rs` (ops for the conformance harness, behind `--enable-testing-features-do-not-use`).
+  `test_driver.rs` (`de-runtime test`: one fresh worker per file, `Deno.exit()` ends only that file (the `WatcherExitHandle` of
+  `ext/os`); the Rust driver puts the `TestReport` sink in the `OpState` and calls `Deno[Deno.internal].testRunner(filter)`,
+  which refuses to run without the sink (`op_test_enabled`) and deletes itself from `internals`, and returns the function
+  that runs the tests: the driver keeps it, loads the test file, then calls it, so test code (and `run`) cannot reach the runner
+  or its permission ops; the runner is `runtime/js/40_test.ts`, in the snapshot, and reports through `op_test_report` into
+  the sink, `runtime/ops/runtime.rs`).
 - `snapshot/` — build script producing the V8 startup snapshot.
 - `runtime/` — `deno_runtime`: worker assembly, bootstrap TS (`runtime/js/*.ts`), permissions.
 - `ext/` — extensions (Rust ops + JS). `ext/telemetry` is an inert stub kept for the crate/extension names.
@@ -33,8 +38,9 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
 - `vendor/` — registry crates that would otherwise come from Deno repositories (`deno_ast`, `deno_error`,
   `fastwebsockets`, `import_map`, ...) patched in through `[patch.crates-io]` in `Cargo.toml`; edit them here
   (the directory is excluded from the workspace).
-- `docs/` — `old-deps.py` (dependency report) and `check_extensions.py` (extension invariant checker); the other files are
-  historical notes: verify against the current tree, never cite them as authority.
+- `docs/` — design docs (`permission-broker.md`, `deno-x.md`) and `docs/records/` (records of past reviews and migrations: historical,
+  verify against the current tree, never cite them as authority). `tools/old-deps.py` (dependency report) and
+  `tools/check-extensions.py` (extension invariant checker) are Python 3 scripts.
 - `tests/smoke/` — end-to-end tests: `tests/smoke/run.sh [binary]`.
 - `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
   `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).
@@ -80,8 +86,9 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   runs smoke and harness that way (`DENO_COVERAGE_DIR` set, children inherit it; `inspector_wait` fails by design, as a collecting
   process does not wait for a debugger) and uploads flag `js`. `tests/smoke/run.sh` checks both modes (`DE_RUNTIME_NO_SNAPSHOT=1` for the
   no-snapshot binary). It is a debug-build, line-coverage tool: a line is uncovered when all its code is in ranges V8 counted zero times (the c8 rule), no branch data.
-- `tools/` — JS/TS dev scripts: `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
-  `.prettierignore`; `cargo fmt` owns Rust); all the scripts here run with Bun:
+- `tools/` — dev scripts: the Python 3 ones are `old-deps.py` and `check-extensions.py`, all the others are JS/TS and run with Bun.
+  `tools/format.js [--check]` and `tools/typecheck.js` need `bun` (`bun fmt`; ignores in
+  `.prettierignore`; `cargo fmt` owns Rust):
   `tools/lint.js` (spawns `bun lint`, config in `tools/bun_lint/`: `deno_internal_plugin.ts` is an ESLint plugin for `ext/` and `runtime/`, `.js` and `.ts`; ignores are `// eslint-disable-next-line <rule>`),
   `tools/typecheck.js` (see `ext/`) and `tools/check_import_cycles.js`.
   `tools/check_primordials.js` is the type-aware half of `prefer-primordials` (TypeScript 7 API: globals, built-in prototype
@@ -89,7 +96,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). `tools/lint.js` runs the full pass.
   Format, lint, typecheck, import cycles and the primordials selftest are all CI steps (the triage job).
 - `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
-  (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `docs/old-deps.py` report) and the
+  (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `tools/old-deps.py` report) and the
   `release` job.
 - `--inspect*` start `libs/inspector_server` (`create_inspector_server` in `cli/worker.rs`); `MainWorker` registers with it.
   Web Workers reach the debugger through `WorkerConfig::main_inspector_session_tx`. Upstream's SIGUSR1 activation is left out.

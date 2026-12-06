@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::collections::HashSet;
 #[cfg(unix)]
 use std::ffi::CStr;
 #[cfg(unix)]
@@ -49,6 +50,7 @@ use deno_io::ChildStderrResource;
 use deno_io::ChildStdinResource;
 use deno_io::ChildStdoutResource;
 use deno_os::SignalError;
+use deno_permissions::BrokerSpawn;
 use deno_permissions::PathQueryDescriptor;
 use deno_permissions::PermissionsContainer;
 use deno_permissions::RunQueryDescriptor;
@@ -334,6 +336,51 @@ struct ChildResource {
   child: RefCell<AsyncChild>,
   pid: u32,
   kill_on_drop: Cell<bool>,
+  _live: LiveChild,
+}
+
+/// The pids of the live children of one worker (the ones its resource table
+/// still holds). `Deno.kill()` tells a permission broker whether its target
+/// is one of them. A pid leaves the set when its resource is dropped, which
+/// is when `op_spawn_wait` has reaped the child, so a reused pid is never
+/// taken for a child.
+#[derive(Clone, Default)]
+struct LiveChildren(Rc<RefCell<HashSet<u32>>>);
+
+impl LiveChildren {
+  /// The set of this worker, created on first use.
+  fn of(state: &mut OpState) -> Self {
+    if let Some(children) = state.try_borrow::<Self>() {
+      return children.clone();
+    }
+    let children = Self::default();
+    state.put(children.clone());
+    children
+  }
+
+  fn register(&self, pid: u32) -> LiveChild {
+    self.0.borrow_mut().insert(pid);
+    LiveChild {
+      children: self.clone(),
+      pid,
+    }
+  }
+
+  fn contains(&self, pid: i32) -> bool {
+    u32::try_from(pid).is_ok_and(|pid| self.0.borrow().contains(&pid))
+  }
+}
+
+/// A pid in [`LiveChildren`] for as long as this value lives.
+struct LiveChild {
+  children: LiveChildren,
+  pid: u32,
+}
+
+impl Drop for LiveChild {
+  fn drop(&mut self) {
+    self.children.0.borrow_mut().remove(&self.pid);
+  }
 }
 
 impl Resource for ChildResource {
@@ -579,6 +626,7 @@ fn create_command(
 ) -> Result<CreateCommand, ProcessError> {
   let (cmd, run_env) = compute_run_cmd_and_check_permissions(
     &args.cmd,
+    &args.args,
     args.cwd.as_deref(),
     &args.env,
     args.clear_env,
@@ -994,10 +1042,12 @@ fn spawn_child(
     .collect::<Result<Vec<_>, std::io::Error>>()
     .map_err(ProcessError::Io)?;
 
+  let live = LiveChildren::of(state).register(pid);
   let child_rid = state.resource_table.add(ChildResource {
     child: RefCell::new(child),
     pid,
     kill_on_drop: Cell::new(!detached),
+    _live: live,
   });
 
   Ok(Child {
@@ -1012,6 +1062,7 @@ fn spawn_child(
 
 fn compute_run_cmd_and_check_permissions(
   arg_cmd: &str,
+  arg_args: &[String],
   arg_cwd: Option<&str>,
   arg_envs: &[(String, String)],
   arg_clear_env: bool,
@@ -1036,6 +1087,7 @@ fn compute_run_cmd_and_check_permissions(
       PathQueryDescriptor::new_known_absolute(Cow::Borrowed(&cmd))
         .with_requested(arg_cmd.to_string()),
     ),
+    arg_args,
     &run_env,
     api_name,
   )?;
@@ -1210,6 +1262,7 @@ pub enum CheckRunPermissionError {
 fn check_run_permission(
   state: &mut OpState,
   cmd: &RunQueryDescriptor,
+  args: &[String],
   run_env: &RunEnv,
   api_name: &str,
 ) -> Result<(), CheckRunPermissionError> {
@@ -1234,7 +1287,24 @@ fn check_run_permission(
         ),
       )));
     }
-    permissions.check_run(cmd, api_name)?;
+    permissions.check_run_spawn(
+      cmd,
+      || BrokerSpawn {
+        args,
+        env: run_env
+          .envs
+          .iter()
+          .map(|(k, v)| {
+            (
+              k.inner.to_string_lossy().into_owned(),
+              v.to_string_lossy().into_owned(),
+            )
+          })
+          .collect(),
+        cwd: run_env.cwd.to_string_lossy().into_owned(),
+      },
+      api_name,
+    )?;
   }
   Ok(())
 }
@@ -1655,6 +1725,25 @@ enum SignalArg {
   Int(i32),
 }
 
+/// The signal as a permission broker sees it: the canonical name, which is
+/// the same on every platform (the numbers are not); the decimal number when
+/// a number has no name here (`0`, or invalid); or, for a name that is not a
+/// signal, the name as the caller wrote it. An invalid signal is still asked
+/// about, as upstream does, and the kill fails after the check.
+fn signal_name(signal: &SignalArg) -> String {
+  let signo = match signal {
+    SignalArg::Int(n) => Ok(*n),
+    SignalArg::String(s) => {
+      deno_signals::signal_str_to_int(s).map_err(|_| s.clone())
+    }
+  };
+  match signo {
+    Ok(n) => deno_signals::signal_int_to_str(n)
+      .map_or_else(|_| n.to_string(), str::to_string),
+    Err(raw) => raw,
+  }
+}
+
 #[op2(stack_trace)]
 fn op_spawn_kill(
   state: &mut OpState,
@@ -1716,6 +1805,7 @@ mod deprecated {
 
   struct ChildResource {
     child: AsyncRefCell<Child>,
+    _live: Option<LiveChild>,
   }
 
   impl Resource for ChildResource {
@@ -1749,6 +1839,7 @@ mod deprecated {
     let cmd = args.first().ok_or(ProcessError::MissingCmd)?;
     let (cmd, run_env) = compute_run_cmd_and_check_permissions(
       cmd,
+      &args[1..],
       run_args.cwd.as_deref(),
       &run_args.env,
       /* clear env */ false,
@@ -1832,8 +1923,10 @@ mod deprecated {
       None => None,
     };
 
+    let live = pid.map(|pid| LiveChildren::of(state).register(pid));
     let child_resource = ChildResource {
       child: AsyncRefCell::new(child),
+      _live: live,
     };
     let child_rid = state.resource_table.add(child_resource);
 
@@ -2028,9 +2121,16 @@ mod deprecated {
     #[string] api_name: String,
   ) -> Result<(), ProcessError> {
     if pid != std::process::id() as i32 {
-      state
-        .borrow_mut::<PermissionsContainer>()
-        .check_run_all(&api_name)?;
+      let child = LiveChildren::of(state).contains(pid);
+      let name = signal_name(&signal);
+      state.borrow_mut::<PermissionsContainer>().check_run_kill(
+        &deno_permissions::BrokerKill {
+          target_pid: pid,
+          signal: &name,
+          child,
+        },
+        &api_name,
+      )?;
     }
     kill(pid, &signal)
   }

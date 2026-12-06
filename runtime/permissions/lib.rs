@@ -53,7 +53,11 @@ pub enum BrokerResponse {
   Deny { message: Option<String> },
 }
 
+pub use self::broker::BrokerKill;
+pub use self::broker::BrokerSpawn;
 use self::broker::has_broker;
+use self::broker::maybe_check_kill_with_broker;
+use self::broker::maybe_check_spawn_with_broker;
 use self::broker::maybe_check_with_broker;
 
 pub type OtelAuditFn =
@@ -493,6 +497,26 @@ impl PermissionState {
     }
   }
 
+  /// The outcome of a check the permission broker decided.
+  fn broker_result(
+    name: &'static str,
+    resp: BrokerResponse,
+    info: impl Fn() -> Option<String>,
+  ) -> Result<(), PermissionDeniedError> {
+    match resp {
+      BrokerResponse::Allow => {
+        Self::log_perm_access(name, info);
+        Ok(())
+      }
+      BrokerResponse::Deny { message } => Err(PermissionDeniedError {
+        access: Self::fmt_access(name, info().as_deref()),
+        name,
+        custom_message: message,
+        state: PermissionState::Denied,
+      }),
+    }
+  }
+
   fn fmt_access(name: &'static str, info: Option<&str>) -> String {
     format!(
       "{} access{}",
@@ -554,24 +578,7 @@ impl PermissionState {
     prompt: bool,
   ) -> (Result<(), PermissionDeniedError>, bool, bool) {
     if let Some(resp) = maybe_check_with_broker(name, &stringify_value_fn) {
-      match resp {
-        BrokerResponse::Allow => {
-          Self::log_perm_access(name, info);
-          return (Ok(()), false, false);
-        }
-        BrokerResponse::Deny { message } => {
-          return (
-            Err(PermissionDeniedError {
-              access: Self::fmt_access(name, info().as_deref()),
-              name,
-              custom_message: message,
-              state: PermissionState::Denied,
-            }),
-            false,
-            false,
-          );
-        }
-      }
+      return (Self::broker_result(name, resp, info), false, false);
     }
 
     match self {
@@ -4647,6 +4654,43 @@ impl PermissionsContainer {
   ) -> Result<(), PermissionCheckError> {
     self.inner.lock().run.check_all(Some(api_name))?;
     Ok(())
+  }
+
+  /// Checks a program about to be spawned. A permission broker is asked
+  /// with the program and the arguments, environment and working directory
+  /// (see [`BrokerSpawn`]) and decides alone; otherwise this is
+  /// `check_run`. `spawn` builds the details and is only called when there
+  /// is a broker.
+  pub fn check_run_spawn<'a>(
+    &self,
+    cmd: &RunQueryDescriptor,
+    spawn: impl FnOnce() -> BrokerSpawn<'a>,
+    api_name: &str,
+  ) -> Result<(), PermissionCheckError> {
+    if let Some(resp) =
+      maybe_check_spawn_with_broker(&cmd.display_name(), spawn)
+    {
+      PermissionState::broker_result("run", resp, || {
+        Some(format_display_name(cmd.display_name()).into_owned())
+      })?;
+      return Ok(());
+    }
+    self.check_run(cmd, api_name)
+  }
+
+  /// Checks a signal sent to another process. A permission broker is asked
+  /// with the target (see [`BrokerKill`]) and decides alone, as for every
+  /// check; otherwise this needs the same permission as `check_run_all`.
+  pub fn check_run_kill(
+    &mut self,
+    kill: &BrokerKill<'_>,
+    api_name: &str,
+  ) -> Result<(), PermissionCheckError> {
+    if let Some(resp) = maybe_check_kill_with_broker(kill) {
+      PermissionState::broker_result("run", resp, || None)?;
+      return Ok(());
+    }
+    self.check_run_all(api_name)
   }
 
   #[inline(always)]

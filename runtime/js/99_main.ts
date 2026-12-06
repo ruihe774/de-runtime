@@ -109,6 +109,8 @@ import {
   unstableIds,
 } from "ext:runtime/90_deno_ns.js";
 import { errors } from "ext:runtime/01_errors.js";
+// Sets `internals.testRunner`, which `de-runtime test` uses; evaluating it does nothing else.
+import "ext:runtime/40_test.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
   DOMException,
@@ -630,18 +632,25 @@ function exposeUnstableFeaturesForWindowOrWorkerGlobalScope(
 
 // NOTE(bartlomieju): remove all the ops that have already been imported using
 // "virtual op module" (`ext:core/ops`).
-const NOT_IMPORTED_OPS = [
-  "op_base64_encode_from_buffer",
+const NOT_IMPORTED_OPS = ["op_base64_encode_from_buffer", "op_set_exit_code"];
+
+// The ops of the per-test `permissions` option. The runner of `de-runtime test`
+// (40_test.ts) imports them; only the conformance tests, which run under
+// `--enable-testing-features-do-not-use`, reach them through `core.ops`: any other
+// code could undo a permission revocation with them.
+const TEST_PERMISSION_OPS = [
   "op_restore_test_permissions",
   "op_pledge_test_permissions",
-  "op_set_exit_code",
 ];
 
-function removeImportedOps() {
+function removeImportedOps(testingFeatures: boolean) {
   const allOpNames = ObjectKeys(ops);
   for (let i = 0; i < allOpNames.length; i++) {
     const opName = allOpNames[i]!;
-    if (!ArrayPrototypeIncludes(NOT_IMPORTED_OPS, opName)) {
+    if (
+      !ArrayPrototypeIncludes(NOT_IMPORTED_OPS, opName) &&
+      !(testingFeatures && ArrayPrototypeIncludes(TEST_PERMISSION_OPS, opName))
+    ) {
       delete ops[opName];
     }
   }
@@ -778,13 +787,14 @@ function bootstrapMainRuntime(
       0: denoVersion,
       1: location_,
       2: unstableFeatures,
+      4: testingFeatures,
       8: standalone,
     } = runtimeOptions!;
 
     (denoNs.build as unknown as { standalone: unknown }).standalone =
       standalone;
 
-    removeImportedOps();
+    removeImportedOps(testingFeatures);
 
     performance.setTimeOrigin();
     globalThis_ = globalScope;
@@ -882,7 +892,8 @@ function bootstrapWorkerRuntime(
 
     closeOnIdle = runtimeOptions![7];
 
-    removeImportedOps();
+    // Workers never get the testing ops.
+    removeImportedOps(false);
 
     performance.setTimeOrigin();
     globalThis_ = globalScope;
@@ -975,7 +986,9 @@ event.defineEventHandler(globalThis, "unhandledrejection");
 // Nothing listens to this, but it warms up the code paths for event dispatch
 new event.EventTarget().dispatchEvent(new event.Event("warmup"));
 
-removeImportedOps();
+// The snapshot keeps every op: the main runtime drops the testing ones unless it
+// was started with the testing features.
+removeImportedOps(true);
 
 // Run the warmup path through the runtime/worker bootstrap functions
 bootstrapMainRuntime(undefined, true);

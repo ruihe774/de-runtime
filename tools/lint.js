@@ -56,7 +56,7 @@ function printRules() {
     boot.filter((l) => !base.includes(l)),
   );
   console.log(
-    "\nDeno rules dropped, no Bun counterpart (see docs/bun-lint.md):\n  " +
+    "\nDeno rules dropped, no Bun counterpart (see docs/records/bun-lint.md):\n  " +
       [...UNMAPPED].filter((rule) => rule !== "ban-unused-ignore").join(", ") +
       "\n\nAlso an error: unused eslint-disable comments (Deno's ban-unused-ignore).",
   );

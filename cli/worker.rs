@@ -47,6 +47,7 @@ use crate::import_permissions::ImportPermissions;
 use crate::import_permissions::apply_import_defaults;
 use crate::loader::Loader;
 use crate::remote;
+use crate::test_driver::Reporter;
 use crate::version::DENO_VERSION;
 use crate::version::USER_AGENT;
 
@@ -83,7 +84,9 @@ fn cache_dir() -> Result<PathBuf, String> {
 
 /// A path (made absolute and normalized against the working directory, without
 /// resolving symlinks) or a URL, as upstream's `resolve_url_or_path`.
-fn resolve_url_or_path(specifier: &str) -> Result<ModuleSpecifier, String> {
+pub(crate) fn resolve_url_or_path(
+  specifier: &str,
+) -> Result<ModuleSpecifier, String> {
   let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
   deno_core::resolve_url_or_path(specifier, &cwd)
     .map_err(|e| format!("{specifier}: {e}"))
@@ -292,6 +295,19 @@ impl WorkerConfig {
     })
   }
 
+  /// The same settings with the stores that the workers share empty: for a
+  /// program that must not see what an earlier one left in them.
+  fn fresh(&self) -> Self {
+    Self {
+      main_inspector_session_tx: MainInspectorSessionChannel::new(),
+      blob_store: Arc::new(BlobStore::default()),
+      broadcast_channel: Default::default(),
+      shared_array_buffer_store: Default::default(),
+      compiled_wasm_module_store: Default::default(),
+      ..self.clone()
+    }
+  }
+
   fn loader(
     &self,
     eval_source: Option<(ModuleSpecifier, Arc<String>)>,
@@ -397,21 +413,34 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
   })
 }
 
-/// Runs the script and returns the process exit code.
+/// What a worker is for: running a program, or the tests of a file.
+enum Job {
+  Run,
+  Test {
+    filter: Option<String>,
+    reporter: Rc<RefCell<Reporter>>,
+  },
+}
+
+/// Runs the script (or the tests) and returns the process exit code.
 pub fn run(flags: RunFlags) -> Result<i32, String> {
-  let main_module = if flags.eval.is_some() {
+  // The programs to run: one for `run` and `eval`, a file each for `test`.
+  let modules = if let Some(test) = &flags.test {
+    crate::test_driver::collect_modules(&test.files)?
+  } else if flags.eval.is_some() {
     // A virtual module next to the working directory, as `deno eval` does.
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    ModuleSpecifier::from_file_path(cwd.join(&flags.entry))
-      .map_err(|_| "bad working directory".to_string())?
+    vec![
+      ModuleSpecifier::from_file_path(cwd.join(&flags.entry))
+        .map_err(|_| "bad working directory".to_string())?,
+    ]
   } else {
     // A missing file is reported by the loader as `Module not found "<url>"`.
-    resolve_url_or_path(&flags.entry)?
+    vec![resolve_url_or_path(&flags.entry)?]
   };
-  let eval_source = flags
-    .eval
-    .clone()
-    .map(|code| (main_module.clone(), Arc::new(code)));
+  let eval_source = flags.eval.clone();
+  // `test`: the filter.
+  let test = flags.test.as_ref().map(|test| test.filter.clone());
   let config = WorkerConfig::from_flags(&flags)?;
   if let Some(addr) = flags.inspector_address() {
     // The workers created from here on register with it.
@@ -424,140 +453,192 @@ pub fn run(flags: RunFlags) -> Result<i32, String> {
   let inspect_brk = flags.inspect_brk.is_some();
   let inspect_wait = flags.inspect_wait.is_some();
 
-  let mut flags = flags;
-  apply_import_defaults(&mut flags.permissions, &main_module);
+  // Each program has permissions of its own: a file's `Deno.permissions`
+  // changes do not reach the next one.
   let parser = Arc::new(RuntimePermissionDescriptorParser::new(Sys::default()));
-  let permissions = if flags.allow_all {
-    PermissionsContainer::allow_all(parser)
-  } else {
-    let permissions =
-      Permissions::from_options(parser.as_ref(), &flags.permissions)
-        .map_err(|e| e.to_string())?;
-    PermissionsContainer::new(parser, permissions)
-  };
+  let permissions = modules
+    .iter()
+    .map(|module| {
+      let mut options = flags.permissions.clone();
+      apply_import_defaults(&mut options, module);
+      if flags.allow_all {
+        Ok(PermissionsContainer::allow_all(parser.clone()))
+      } else {
+        let permissions = Permissions::from_options(parser.as_ref(), &options)
+          .map_err(|e| e.to_string())?;
+        Ok(PermissionsContainer::new(parser.clone(), permissions))
+      }
+    })
+    .collect::<Result<Vec<_>, String>>()?;
 
   // Upstream's runtime: at most 32 blocking threads, a bigger stack for them
   // in debug builds, the `DENO_TOKIO_*` settings. It is shut down without
   // waiting for blocking tasks, such as a read on a FIFO that nothing will
   // ever write to, which would hang the exit.
   let code = create_and_run_current_thread_with_maybe_metrics(async move {
-    let services = WorkerServiceOptions {
-      blob_store: config.blob_store.clone(),
-      broadcast_channel: config.broadcast_channel.clone(),
-      feature_checker: config.feature_checker.clone(),
-      fs: Arc::new(RealFs),
-      module_loader: Rc::new(config.loader(
+    let reporter = Rc::new(RefCell::new(Reporter::new()));
+    let mut code = 0;
+    for (module, permissions) in modules.into_iter().zip(permissions) {
+      let eval_source = eval_source
+        .clone()
+        .map(|code| (module.clone(), Arc::new(code)));
+      let (config, job) = match &test {
+        // A file must not see what the previous one left in the stores the
+        // workers share (blob URLs, broadcast channels, ...).
+        Some(filter) => (
+          config.fresh(),
+          Job::Test {
+            filter: filter.clone(),
+            reporter: reporter.clone(),
+          },
+        ),
+        None => (config.clone(), Job::Run),
+      };
+      code = run_worker(
+        &config,
+        &module,
         eval_source,
-        None,
-        ImportPermissions::new(permissions.clone(), None),
-        config.http_client.clone(),
-      )),
-      permissions,
-      root_cert_store_provider: Some(config.cert_store.clone()),
-      fetch_dns_resolver: Default::default(),
-      shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
-      compiled_wasm_module_store: Some(
-        config.compiled_wasm_module_store.clone(),
-      ),
-      v8_code_cache: None,
-    };
-    let options = WorkerOptions {
-      bootstrap: BootstrapOptions {
-        args: config.args.clone(),
-        deno_version: DENO_VERSION.to_string(),
-        user_agent: USER_AGENT.to_string(),
-        location: config.location.clone(),
-        enable_testing_features: config.enable_testing_features,
-        unstable_features: config.unstable_features.clone(),
-        no_legacy_abort: config.no_legacy_abort,
-        locale: deno_core::v8::icu::get_language_tag(),
-        log_level: config.log_level,
-        ..Default::default()
-      },
-      seed: config.seed,
-      unsafely_ignore_certificate_errors: config
-        .unsafely_ignore_certificate_errors
-        .clone(),
-      startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
-      create_params: create_params(config.heap_memory_limit),
-      create_web_worker_cb: create_web_worker_callback(config.clone()),
-      // The conformance tests' per-test permissions (see `test_ops.rs`).
-      extensions: if config.enable_testing_features {
-        vec![crate::test_ops::de_test_harness::init()]
-      } else {
-        vec![]
-      },
-      enable_raw_imports: config.enable_raw_imports,
-      enable_stack_trace_arg_in_ops: config.trace_permissions,
-      maybe_coverage_dir: config.coverage_dir.clone(),
-      // Handed down to the Web Workers, which print their uncaught errors.
-      format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
-      should_break_on_first_statement: inspect_brk,
-      should_wait_for_inspector_session: inspect_wait,
-      ..Default::default()
-    };
-    let mut worker =
-      MainWorker::bootstrap_from_options(&main_module, services, options);
-    let inspector = worker.js_runtime.inspector();
-    config
-      .main_inspector_session_tx
-      .set(inspector.get_session_sender());
-    // Shared with the `Deno.exit()` hook, which skips the code below.
-    let collector = config.coverage_dir.clone().map(|dir| {
-      // A runtime without a startup snapshot (the `no-snapshot` feature) is
-      // already collecting, from before its own JS ran.
-      let c =
-        take_early_collector(&mut worker.js_runtime).unwrap_or_else(|| {
-          let mut c =
-            CoverageCollector::new(&mut worker.js_runtime, dir, false);
-          c.start_collecting();
-          c
-        });
-      Rc::new(RefCell::new(c))
-    });
-    let mut callbacks = OpExitCallbacks::default();
-    if let Some(c) = &collector {
-      let c = c.clone();
-      callbacks.push(Box::new(move || {
-        let _ = c.borrow_mut().stop_collecting();
-      }));
+        permissions,
+        (inspect_brk, inspect_wait),
+        job,
+      )
+      .await;
     }
-    // As upstream: on `Deno.exit()`, which skips the shutdown that tells the
-    // debugger the context is gone, a debugger that asked to be told
-    // (`NodeRuntime.notifyWhenWaitingForDisconnect`) is, and the exit waits
-    // for it to disconnect.
+    if test.is_some() {
+      code = reporter.borrow().summary();
+    }
+    code
+  });
+  Ok(code)
+}
+
+/// Runs `main_module` in a new worker, until the program is done, and returns
+/// its exit code (always 0 for a `Job::Test`: the reporter has the results).
+async fn run_worker(
+  config: &WorkerConfig,
+  main_module: &ModuleSpecifier,
+  eval_source: Option<(ModuleSpecifier, Arc<String>)>,
+  permissions: PermissionsContainer,
+  (inspect_brk, inspect_wait): (bool, bool),
+  job: Job,
+) -> i32 {
+  let services = WorkerServiceOptions {
+    blob_store: config.blob_store.clone(),
+    broadcast_channel: config.broadcast_channel.clone(),
+    feature_checker: config.feature_checker.clone(),
+    fs: Arc::new(RealFs),
+    module_loader: Rc::new(config.loader(
+      eval_source,
+      None,
+      ImportPermissions::new(permissions.clone(), None),
+      config.http_client.clone(),
+    )),
+    permissions,
+    root_cert_store_provider: Some(config.cert_store.clone()),
+    fetch_dns_resolver: Default::default(),
+    shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
+    compiled_wasm_module_store: Some(config.compiled_wasm_module_store.clone()),
+    v8_code_cache: None,
+  };
+  let options = WorkerOptions {
+    bootstrap: BootstrapOptions {
+      args: config.args.clone(),
+      deno_version: DENO_VERSION.to_string(),
+      user_agent: USER_AGENT.to_string(),
+      location: config.location.clone(),
+      enable_testing_features: config.enable_testing_features,
+      unstable_features: config.unstable_features.clone(),
+      no_legacy_abort: config.no_legacy_abort,
+      locale: deno_core::v8::icu::get_language_tag(),
+      log_level: config.log_level,
+      ..Default::default()
+    },
+    seed: config.seed,
+    unsafely_ignore_certificate_errors: config
+      .unsafely_ignore_certificate_errors
+      .clone(),
+    startup_snapshot: deno_snapshots::CLI_SNAPSHOT,
+    create_params: create_params(config.heap_memory_limit),
+    create_web_worker_cb: create_web_worker_callback(config.clone()),
+    enable_raw_imports: config.enable_raw_imports,
+    enable_stack_trace_arg_in_ops: config.trace_permissions,
+    maybe_coverage_dir: config.coverage_dir.clone(),
+    // Handed down to the Web Workers, which print their uncaught errors.
+    format_js_error_fn: Some(Arc::new(|e| format_js_error(e, None))),
+    should_break_on_first_statement: inspect_brk,
+    should_wait_for_inspector_session: inspect_wait,
+    ..Default::default()
+  };
+  let mut worker =
+    MainWorker::bootstrap_from_options(main_module, services, options);
+  let inspector = worker.js_runtime.inspector();
+  config
+    .main_inspector_session_tx
+    .set(inspector.get_session_sender());
+  // Shared with the `Deno.exit()` hook, which skips the code below.
+  let collector = config.coverage_dir.clone().map(|dir| {
+    // A runtime without a startup snapshot (the `no-snapshot` feature) is
+    // already collecting, from before its own JS ran.
+    let c = take_early_collector(&mut worker.js_runtime).unwrap_or_else(|| {
+      let mut c = CoverageCollector::new(&mut worker.js_runtime, dir, false);
+      c.start_collecting();
+      c
+    });
+    Rc::new(RefCell::new(c))
+  });
+  let mut callbacks = OpExitCallbacks::default();
+  if let Some(c) = &collector {
+    let c = c.clone();
     callbacks.push(Box::new(move || {
-      if inspector
-        .sessions_state()
-        .has_nonblocking_wait_for_disconnect
-      {
-        inspector.broadcast_context_destroyed();
-        inspector.broadcast_waiting_for_disconnect();
-        log::info!("Waiting for the debugger to disconnect...");
-        inspector.wait_for_sessions_disconnect();
-      }
+      let _ = c.borrow_mut().stop_collecting();
     }));
-    worker.js_runtime.op_state().borrow_mut().put(callbacks);
-    // As upstream, the end of the program waits for a debugger that is still
-    // attached, unless coverage is collected: its own session would keep it
-    // waiting.
-    let wait_for_inspector = collector.is_none();
-    let code = match drive(&mut worker, &main_module, wait_for_inspector).await
+  }
+  // As upstream: on `Deno.exit()`, which skips the shutdown that tells the
+  // debugger the context is gone, a debugger that asked to be told
+  // (`NodeRuntime.notifyWhenWaitingForDisconnect`) is, and the exit waits
+  // for it to disconnect.
+  callbacks.push(Box::new(move || {
+    if inspector
+      .sessions_state()
+      .has_nonblocking_wait_for_disconnect
+    {
+      inspector.broadcast_context_destroyed();
+      inspector.broadcast_waiting_for_disconnect();
+      log::info!("Waiting for the debugger to disconnect...");
+      inspector.wait_for_sessions_disconnect();
+    }
+  }));
+  worker.js_runtime.op_state().borrow_mut().put(callbacks);
+  // As upstream, the end of the program waits for a debugger that is still
+  // attached, unless coverage is collected: its own session would keep it
+  // waiting.
+  let wait_for_inspector = collector.is_none();
+  let code = match job {
+    Job::Run => match drive(&mut worker, main_module, wait_for_inspector).await
     {
       Ok(code) => code,
       Err(e) => {
         eprintln!("error: {}", format_error(&*e));
         1
       }
-    };
-    if let Some(c) = &collector
-      && let Err(e) = c.borrow_mut().stop_collecting()
-    {
-      eprintln!("error: writing coverage: {e}");
+    },
+    Job::Test { filter, reporter } => {
+      crate::test_driver::drive(
+        &mut worker,
+        main_module,
+        filter.as_deref(),
+        &reporter,
+      )
+      .await;
+      0
     }
-    code
-  });
-  Ok(code)
+  };
+  if let Some(c) = &collector
+    && let Err(e) = c.borrow_mut().stop_collecting()
+  {
+    eprintln!("error: writing coverage: {e}");
+  }
+  code
 }
 
 /// Loads and evaluates the main module, drives the event loop until the
@@ -584,7 +665,7 @@ async fn drive(
 
 /// The report of an error that ended the program: the formatted JavaScript
 /// error (source line, cause chain, hints) when it is one, else its message.
-fn format_error(e: &(dyn std::error::Error + 'static)) -> String {
+pub(crate) fn format_error(e: &(dyn std::error::Error + 'static)) -> String {
   let cwd = std::env::current_dir()
     .ok()
     .and_then(|dir| ModuleSpecifier::from_directory_path(dir).ok());

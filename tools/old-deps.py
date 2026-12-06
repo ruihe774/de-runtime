@@ -2,7 +2,7 @@
 """List external (crates.io) dependencies, direct or transitive, whose locked
 version was released more than a given age ago (default: 1 year).
 
-Usage: docs/old-deps.py [--days N] [--cache FILE] [--lock Cargo.lock] [--all]
+Usage: tools/old-deps.py [--days N] [--cache FILE] [--lock Cargo.lock] [--all]
 
 Reads Cargo.lock, so it covers every workspace member (including ones that are
 not default members). Packages without a `source` (workspace members and the

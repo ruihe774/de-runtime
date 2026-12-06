@@ -34,7 +34,6 @@
       "inspector_repl_runtime_evaluate_replmode_under_gc": "needs `deno repl` (de-runtime has `run` and `eval` only)",
       "inspector_runtime_evaluate_does_not_crash": "needs `deno repl` (de-runtime has `run` and `eval` only)",
       "inspector_starts_on_sigusr1": "starting the inspector on SIGUSR1 is not included",
-      "inspector_test_coverage_does_not_block_shutdown": "needs `deno test` (de-runtime has `run` and `eval` only)",
       "inspector_test_waits_for_debugger_disconnect": "needs `deno test` (de-runtime has `run` and `eval` only)",
       "inspector_with_ts_files": "passes --check (de-runtime has no type checker); passes without it"
     },

@@ -6,7 +6,7 @@ mod import_permissions;
 mod loader;
 mod logger;
 mod remote;
-mod test_ops;
+mod test_driver;
 mod version;
 mod wording;
 mod worker;

@@ -33,4 +33,5 @@ log.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 sys_traits = { workspace = true, features = ["real"] }
+serde.workspace = true
 tokio.workspace = true
