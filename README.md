@@ -66,9 +66,7 @@ layout match upstream so fixes can still be merged from `denoland/deno`.
 - Node compatibility: `node:*`, `npm:`, `process`, `Buffer`.
 - WebGPU, canvas, FFI and N-API.
 - CPU profiling: `--cpu-prof` and the runtime's built-in profiler.
-- Everything but `run`, `eval` and `test`: no lsp, lint, fmt, bundler, REPL, type checker or `upgrade`. `test` runs the
-  `Deno.test` cases of files and directories, one after another, each in a fresh runtime (no globs of its own, no `--parallel`,
-  `--fail-fast`, `--inspect*` or `Deno.bench`).
+- Everything but `run`, `eval` and `test`: no lsp, lint, fmt, bundler, REPL, type checker or `upgrade`.
 - `jsr:` imports, lockfiles and `deno.json` / `package.json` configuration.
 - Test sanitizers: `sanitizeOps` / `sanitizeResources` are accepted by `test` and by the unit-test harness but not
   enforced (`sanitizeExit` is).
@@ -84,7 +82,6 @@ CLI features:
 | Feature | Supported |
 | --- | :---: |
 | `run`, `eval` | ✅ |
-| `test` (files and directories, serial; `--filter`) | ✅ |
 | Permission flags (`-A`, `--allow-*`, `--deny-*`) | ✅ |
 | `--cert` / `DENO_CERT` | ✅ |
 | `--import-map`, `--location`, `--seed`, `--v8-flags`, `--coverage` | ✅ |
@@ -93,6 +90,7 @@ CLI features:
 | `--no-lock`, `--no-config`, `--no-check` (accepted, no effect) | ✅ |
 | `--inspect`, `--inspect-brk`, `--inspect-wait` | ✅ |
 | `file:`, `http(s):`, `data:` imports; TS/TSX/JSX, JSON, Wasm | ✅ |
+| `test` (files and directories, serial; `--filter`) | ✅ (no globs, no `--parallel`, `--fail-fast`, `--inspect*` or `Deno.bench`) |
 | `--cpu-prof` | ❌ Use `--inspect` and CDP profiling instead. |
 | `jsr:`, `npm:`, `node:` imports | ❌ Use import maps or https://esm.sh/ instead. |
 | `--lock`, `--config`, `--node-modules-dir`; lockfiles and `deno.json` / `package.json` | ❌ Use whatever package manager you prefer instead (`npm`, `pnpm`, `yarn`, `bun`) and configure an import map. |
