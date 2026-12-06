@@ -1239,62 +1239,6 @@ pub fn op_get_proxy_details<'s, 'i>(
   out_array.into()
 }
 
-#[op2]
-pub fn op_get_non_index_property_names<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  obj: v8::Local<'s, v8::Value>,
-  filter: u32,
-) -> Option<v8::Local<'s, v8::Value>> {
-  let obj = match v8::Local::<v8::Object>::try_from(obj) {
-    Ok(proxy) => proxy,
-    Err(_) => return None,
-  };
-
-  let mut property_filter = v8::PropertyFilter::ALL_PROPERTIES;
-  if filter & 1 == 1 {
-    property_filter = property_filter | v8::PropertyFilter::ONLY_WRITABLE
-  }
-  if filter & 2 == 2 {
-    property_filter = property_filter | v8::PropertyFilter::ONLY_ENUMERABLE
-  }
-  if filter & 4 == 4 {
-    property_filter = property_filter | v8::PropertyFilter::ONLY_CONFIGURABLE
-  }
-  if filter & 8 == 8 {
-    property_filter = property_filter | v8::PropertyFilter::SKIP_STRINGS
-  }
-  if filter & 16 == 16 {
-    property_filter = property_filter | v8::PropertyFilter::SKIP_SYMBOLS
-  }
-
-  let maybe_names = obj.get_property_names(
-    scope,
-    v8::GetPropertyNamesArgs {
-      mode: v8::KeyCollectionMode::OwnOnly,
-      property_filter,
-      index_filter: v8::IndexFilter::SkipIndices,
-      ..Default::default()
-    },
-  );
-
-  maybe_names.map(|names| names.into())
-}
-
-#[op2]
-#[string]
-pub fn op_get_constructor_name<'s, 'i>(
-  scope: &mut v8::PinScope<'s, 'i>,
-  obj: v8::Local<'s, v8::Value>,
-) -> Option<String> {
-  let obj = match v8::Local::<v8::Object>::try_from(obj) {
-    Ok(proxy) => proxy,
-    Err(_) => return None,
-  };
-
-  let name = obj.get_constructor_name().to_rust_string_lossy(scope);
-  Some(name)
-}
-
 // HeapStats stores values from a isolate.get_heap_statistics() call
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

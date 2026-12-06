@@ -43,7 +43,6 @@ pub(crate) use map::ModuleMap;
 pub(crate) use map::script_origin;
 pub(crate) use map::synthetic_module_evaluation_steps;
 pub(crate) use module_map_data::ModuleMapSnapshotData;
-pub(crate) use recursive_load::SideModuleKind;
 
 pub type ModuleId = usize;
 pub(crate) type ModuleLoadId = i32;

@@ -44,8 +44,6 @@ pub enum ModuleLoadResponse {
 
 pub struct ModuleLoadOptions {
   pub is_dynamic_import: bool,
-  /// If this is a synchronous ES module load.
-  pub is_synchronous: bool,
   pub requested_module_type: RequestedModuleType,
   /// The module whose static import (or Wasm import) this load is, by its
   /// own (post-redirect) URL. `None` for the root of a load: the main

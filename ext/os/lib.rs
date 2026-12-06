@@ -95,7 +95,6 @@ deno_core::extension!(
     op_exit,
     op_delete_env,
     op_get_env,
-    op_get_env_no_permission_check,
     op_gid,
     op_hostname,
     op_loadavg,
@@ -391,14 +390,6 @@ fn get_env_var(key: &str) -> Result<Option<String>, OsError> {
     v => Some(v?),
   };
   Ok(r)
-}
-
-#[op2]
-#[string]
-fn op_get_env_no_permission_check(
-  #[string] key: &str,
-) -> Result<Option<String>, OsError> {
-  get_env_var(key)
 }
 
 #[op2(stack_trace)]

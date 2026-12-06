@@ -42,12 +42,6 @@ type ModuleLoadFuture = dyn Future<
   Output = Result<Option<(ModuleRequest, ModuleSource)>, ModuleLoaderError>,
 >;
 
-#[derive(Debug, Copy, Clone)]
-pub enum SideModuleKind {
-  Async,
-  Sync,
-}
-
 /// Describes the entrypoint of a recursive module load.
 #[derive(Debug)]
 enum LoadInit {
@@ -56,7 +50,6 @@ enum LoadInit {
   /// Module specifier for side module.
   Side {
     specifier: String,
-    kind: SideModuleKind,
     code: Option<String>,
   },
   /// Dynamic import specifier with referrer and expected
@@ -113,17 +106,9 @@ impl RecursiveModuleLoad {
   pub(crate) async fn side(
     specifier: String,
     module_map_rc: Rc<ModuleMap>,
-    kind: SideModuleKind,
     code: Option<String>,
   ) -> Result<Self, CoreError> {
-    let mut load = Self::new(
-      LoadInit::Side {
-        specifier,
-        kind,
-        code,
-      },
-      module_map_rc,
-    );
+    let mut load = Self::new(LoadInit::Side { specifier, code }, module_map_rc);
     load.prepare().await?;
     Ok(load)
   }
@@ -230,23 +215,16 @@ impl RecursiveModuleLoad {
         unreachable!("root specifier is resolved in RecursiveModuleLoad::new")
       }
     };
-    let (maybe_referrer, maybe_code, requested_module_type, is_synchronous) =
+    let (maybe_referrer, maybe_code, requested_module_type) =
       match &mut self.init {
-        LoadInit::Main(_) => (None, None, RequestedModuleType::None, false),
-        LoadInit::Side { kind, code, .. } => (
-          None,
-          code.take(),
-          RequestedModuleType::None,
-          match kind {
-            SideModuleKind::Async => false,
-            SideModuleKind::Sync => true,
-          },
-        ),
+        LoadInit::Main(_) => (None, None, RequestedModuleType::None),
+        LoadInit::Side { code, .. } => {
+          (None, code.take(), RequestedModuleType::None)
+        }
         LoadInit::DynamicImport(_, referrer, requested_module_type, _) => (
           Some(referrer.to_string()),
           None,
           requested_module_type.clone(),
-          false,
         ),
       };
 
@@ -257,7 +235,6 @@ impl RecursiveModuleLoad {
         maybe_referrer,
         maybe_code,
         ModuleLoadOptions {
-          is_synchronous,
           is_dynamic_import: self.is_dynamic_import(),
           requested_module_type,
           importer: None,
@@ -275,16 +252,6 @@ impl RecursiveModuleLoad {
 
   fn is_dynamic_import(&self) -> bool {
     matches!(self.init, LoadInit::DynamicImport(..))
-  }
-
-  fn is_synchronous(&self) -> bool {
-    matches!(
-      self.init,
-      LoadInit::Side {
-        kind: SideModuleKind::Sync,
-        ..
-      }
-    )
   }
 
   pub(crate) fn register_and_recurse(
@@ -466,7 +433,6 @@ impl RecursiveModuleLoad {
         });
         let loader = self.loader.clone();
         let is_dynamic_import = self.is_dynamic_import();
-        let is_synchronous = self.is_synchronous();
         let requested_module_type =
           request.reference.requested_module_type.clone();
         let importer = referrer.clone();
@@ -492,7 +458,6 @@ impl RecursiveModuleLoad {
               referrer_info.as_ref(),
               ModuleLoadOptions {
                 is_dynamic_import,
-                is_synchronous,
                 requested_module_type,
                 importer: Some(importer),
               },
@@ -603,7 +568,6 @@ impl RecursiveModuleLoad {
     } else {
       let loader = inner.loader.clone();
       let is_dynamic_import = inner.is_dynamic_import();
-      let is_synchronous = inner.is_synchronous();
       let requested_module_type = requested_module_type.clone();
       async move {
         let load_response = loader.load(
@@ -611,7 +575,6 @@ impl RecursiveModuleLoad {
           None,
           ModuleLoadOptions {
             is_dynamic_import,
-            is_synchronous,
             requested_module_type,
             importer: None,
           },

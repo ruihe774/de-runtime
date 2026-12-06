@@ -577,25 +577,20 @@ impl JsRealm {
         .map_err(|e| e.into_error(scope, false, false))?;
     }
 
-    let root_id = RecursiveModuleLoad::side(
-      specifier,
-      module_map_rc,
-      crate::modules::SideModuleKind::Async,
-      None,
-    )
-    .await?
-    .run_to_completion(|load, step| {
-      context_scope!(scope, self, isolate);
-      match step {
-        crate::modules::recursive_load::RegisterStep::Register {
-          request,
-          source,
-        } => load
-          .register_and_recurse(scope, request, source)
-          .map_err(|e| e.into_error(scope, false, false)),
-      }
-    })
-    .await?;
+    let root_id = RecursiveModuleLoad::side(specifier, module_map_rc, None)
+      .await?
+      .run_to_completion(|load, step| {
+        context_scope!(scope, self, isolate);
+        match step {
+          crate::modules::recursive_load::RegisterStep::Register {
+            request,
+            source,
+          } => load
+            .register_and_recurse(scope, request, source)
+            .map_err(|e| e.into_error(scope, false, false)),
+        }
+      })
+      .await?;
     context_scope!(scope, self, isolate);
     self.instantiate_module(scope, root_id).map_err(|e| {
       let exception = v8::Local::new(scope, e);
