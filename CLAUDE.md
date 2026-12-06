@@ -33,8 +33,9 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
 - `vendor/` — registry crates that would otherwise come from Deno repositories (`deno_ast`, `deno_error`,
   `fastwebsockets`, `import_map`, ...) patched in through `[patch.crates-io]` in `Cargo.toml`; edit them here
   (the directory is excluded from the workspace).
-- `docs/` — `old-deps.py` (dependency report) and `check_extensions.py` (extension invariant checker); the other files are
-  historical notes: verify against the current tree, never cite them as authority.
+- `docs/` — design docs (`permission-broker.md`, `deno-x.md`) and `docs/records/` (records of past reviews and migrations: historical,
+  verify against the current tree, never cite them as authority). `tools/old-deps.py` (dependency report) and
+  `tools/check-extensions.py` (extension invariant checker) are Python 3 scripts.
 - `tests/smoke/` — end-to-end tests: `tests/smoke/run.sh [binary]`.
 - `tests/unit`, `tests/testdata` — upstream conformance tests, kept unchanged (do not edit them; skip via a manifest).
   `tests/harness/` runs them: `tests/harness/run.sh [--filter=x] [files]` (needs `cargo build -p test_server`).

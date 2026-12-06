@@ -177,7 +177,7 @@ Security fixes cherry-picked from upstream, CDP Network profiling for the inspec
 ## 2.9.8+post.3 - 2026-12-01
 
 Maintenance release from a review of the fork's own code, recorded in
-[docs/smell-review.md](docs/smell-review.md). Removed code that only served deleted features, fixed the
+[docs/records/smell-review.md](docs/records/smell-review.md). Removed code that only served deleted features, fixed the
 worker configuration gaps the review found, and vendored the registry crates developed in Deno repositories.
 
 ### Fixed
@@ -249,7 +249,7 @@ worker configuration gaps the review found, and vendored the registry crates dev
 WebCrypto now runs entirely on AWS-LC. `ext/crypto` and every other first-party crate no longer depend on a
 RustCrypto implementation crate: `aws-lc-rs` (with `aws-lc-sys` for the cases its safe API cannot express) is
 the only crypto implementation in the tree. TLS and QUIC are unchanged. The migration is recorded in
-[docs/go-aws-lc.md](docs/go-aws-lc.md).
+[docs/records/go-aws-lc.md](docs/records/go-aws-lc.md).
 
 To make the port tractable, WebCrypto is reduced to what the WebCrypto spec requires, as evidenced by
 non-tentative WPT coverage.

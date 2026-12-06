@@ -179,7 +179,7 @@ runtime/    worker assembly, bootstrap JS, permissions
 ext/        extensions: web, fetch, net, http, fs, io, os, process, crypto, ...
 libs/       deno_core, deno_ops, serde_v8, ...
 tests/      smoke tests, upstream unit tests, harness and test utilities
-docs/       design notes
+docs/       design notes; docs/records/ holds records of past reviews and migrations
 ```
 
 ## License
