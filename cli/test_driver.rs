@@ -372,7 +372,7 @@ async fn run_file(
 ) -> Result<(), Box<dyn std::error::Error>> {
   // `Deno.test` must collect the tests before the file registers them.
   worker.js_runtime.execute_script(
-    "de:test-install",
+    "[de:test-install]",
     "Deno[Deno.internal].testRunner.install()",
   )?;
   worker.execute_main_module(main_module).await?;
@@ -381,7 +381,7 @@ async fn run_file(
     "Deno[Deno.internal].testRunner.run({})",
     serde_json::to_string(&filter)?,
   );
-  let promise = worker.js_runtime.execute_script("de:test-run", call)?;
+  let promise = worker.js_runtime.execute_script("[de:test-run]", call)?;
   let settled = worker.js_runtime.resolve(promise);
   worker
     .js_runtime
