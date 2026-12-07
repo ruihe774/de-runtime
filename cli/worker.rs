@@ -48,6 +48,7 @@ use crate::import_permissions::apply_import_defaults;
 use crate::loader::Loader;
 use crate::remote;
 use crate::test_driver::Reporter;
+use crate::version::DE_RUNTIME_VERSION;
 use crate::version::DENO_VERSION;
 use crate::version::USER_AGENT;
 
@@ -381,6 +382,7 @@ fn create_web_worker_callback(config: WorkerConfig) -> Arc<CreateWebWorkerCb> {
         location: Some(args.main_module),
         mode: WorkerExecutionMode::Worker,
         deno_version: DENO_VERSION.to_string(),
+        de_runtime_version: DE_RUNTIME_VERSION.to_string(),
         user_agent: USER_AGENT.to_string(),
         enable_testing_features: config.enable_testing_features,
         unstable_features: config.unstable_features.clone(),
@@ -544,6 +546,7 @@ async fn run_worker(
     bootstrap: BootstrapOptions {
       args: config.args.clone(),
       deno_version: DENO_VERSION.to_string(),
+      de_runtime_version: DE_RUNTIME_VERSION.to_string(),
       user_agent: USER_AGENT.to_string(),
       location: config.location.clone(),
       enable_testing_features: config.enable_testing_features,

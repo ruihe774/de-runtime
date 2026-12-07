@@ -30,7 +30,7 @@ fn setup_panic_hook() {
     );
     eprintln!(
       "Version: {} (implements deno {})",
-      env!("CARGO_PKG_VERSION"),
+      version::DE_RUNTIME_VERSION,
       version::DENO_VERSION
     );
     eprintln!("Args: {:?}", std::env::args().collect::<Vec<_>>());
@@ -57,7 +57,7 @@ fn main() {
     Ok(flags::Command::Version) => {
       println!(
         "de-runtime {} (implements deno {})",
-        env!("CARGO_PKG_VERSION"),
+        version::DE_RUNTIME_VERSION,
         version::DENO_VERSION
       );
       return;

@@ -68,6 +68,7 @@ interface RuntimeOptions {
   4: boolean; // testing features
   7: boolean; // close on idle (workers)
   8: boolean; // standalone
+  9: string; // de-runtime version
   [index: number]: unknown;
 }
 
@@ -546,11 +547,12 @@ function runtimeStart(
   v8Version: string,
   tsVersion: string,
   target: string,
+  deRuntimeVersion: string,
 ) {
   core.setWasmStreamingCallback(fetchMod.handleWasmStreaming);
   core.setReportExceptionCallback(event.reportException);
   op_set_format_exception_callback(formatException);
-  version.setVersions(denoVersion, v8Version, tsVersion);
+  version.setVersions(denoVersion, v8Version, tsVersion, deRuntimeVersion);
   core.setBuildInfo(target);
 }
 
@@ -789,6 +791,7 @@ function bootstrapMainRuntime(
       2: unstableFeatures,
       4: testingFeatures,
       8: standalone,
+      9: deRuntimeVersion,
     } = runtimeOptions!;
 
     (denoNs.build as unknown as { standalone: unknown }).standalone =
@@ -843,7 +846,7 @@ function bootstrapMainRuntime(
     event.defineEventHandler(globalThis, "beforeunload");
     event.defineEventHandler(globalThis, "unload");
 
-    runtimeStart(denoVersion, v8Version, tsVersion, target);
+    runtimeStart(denoVersion, v8Version, tsVersion, target, deRuntimeVersion);
 
     for (let i = 0; i <= unstableFeatures.length; i++) {
       const id = unstableFeatures[i]!;
@@ -885,6 +888,7 @@ function bootstrapWorkerRuntime(
       2: unstableFeatures,
       4: enableTestingFeaturesFlag,
       8: standalone,
+      9: deRuntimeVersion,
     } = runtimeOptions!;
 
     (denoNs.build as unknown as { standalone: unknown }).standalone =
@@ -936,6 +940,7 @@ function bootstrapWorkerRuntime(
       v8Version,
       tsVersion,
       target,
+      deRuntimeVersion,
       internalName ?? name,
     );
 

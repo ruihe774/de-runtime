@@ -81,6 +81,8 @@ impl From<log::Level> for WorkerLogLevel {
 #[derive(Clone)]
 pub struct BootstrapOptions {
   pub deno_version: String,
+  /// The de-runtime release, `Deno.version.deRuntime`.
+  pub de_runtime_version: String,
   /// Sets `Deno.args` in JS runtime.
   pub args: Vec<String>,
   pub cpu_count: usize,
@@ -113,6 +115,7 @@ impl Default for BootstrapOptions {
 
     Self {
       deno_version: runtime_version.to_string(),
+      de_runtime_version: runtime_version.to_string(),
       user_agent,
       cpu_count,
       enable_testing_features: false,
@@ -160,6 +163,8 @@ struct BootstrapV8<'a>(
   bool,
   // is_standalone
   bool,
+  // de-runtime version
+  &'a str,
 );
 
 impl BootstrapOptions {
@@ -181,6 +186,7 @@ impl BootstrapOptions {
       self.otel_config.as_v8(),
       self.close_on_idle,
       self.is_standalone,
+      &self.de_runtime_version,
     );
 
     bootstrap.serialize(ser).unwrap()

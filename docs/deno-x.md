@@ -161,6 +161,8 @@ Because it is a symbol key, `Object.keys(Intl)` stays empty.
 - **`BufferSource` reads.** `Conn.read`, `Stdin.read`, `FsFile.read` and `FsFile.readSync` accept any `BufferSource` (typed
   array, `DataView` or `ArrayBuffer`), where upstream takes a `Uint8Array`, so part of a buffer can be filled without a copy.
   The `Reader` and `ReaderSync` interfaces still take `Uint8Array`.
+- **`Deno.version.deRuntime`** is the de-runtime release (`cli/Cargo.toml`, e.g. `2.9.8+post.8`); `Deno.version.deno` stays the
+  upstream version the fork implements.
 - **`navigator.language` and `navigator.languages`** follow V8's locale (the OS or environment locale), in the main worker and
   in Web Workers, instead of always being `en`.
 - **Runtime-level.** A V8 startup snapshot evaluates every extension script, so all globals and `Deno.*` members are plain data

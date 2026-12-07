@@ -296,6 +296,9 @@ STDIN='console.log("stdin", Deno.args.join())' check "run from stdin" 0 "stdin x
 check "version: Deno.version.deno" 0 "$VERSION"      -- eval -p "Deno.version.deno"
 check "version: user agent"      0 "Deno/$VERSION"    -- eval -p "navigator.userAgent"
 check "version: worker"          0 "Deno/$VERSION $VERSION" -- eval "new Worker('data:text/javascript,postMessage(navigator.userAgent+\" \"+Deno.version.deno)',{type:'module'}).onmessage=e=>{console.log(e.data);Deno.exit(0)}"
+DERT=$(sed -n 's/^version = "\(.*\)"/\1/p' ../../cli/Cargo.toml | head -1)
+check "version: Deno.version.deRuntime" 0 "$DERT" -- eval -p "Deno.version.deRuntime"
+check "version: worker deRuntime" 0 "$DERT" -- eval "new Worker('data:text/javascript,postMessage(Deno.version.deRuntime)',{type:'module'}).onmessage=e=>{console.log(e.data);Deno.exit(0)}"
 check "version: --version"       0 "implements deno $VERSION" -- --version
 check "loader: text/redirect/content type" 0 "ok" -- run -A loader.ts
 check "import permissions"       0 "ok"            -- run -A import_permissions.ts
