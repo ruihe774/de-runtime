@@ -58,7 +58,7 @@ dependencies:
         repo_id: 298565987
     'taiki-e/install-action@v2':
         ref: 'v2'
-        commit: 'sha1-b581dad4aab2de49d9f6c9a8dfadeeef765c8960'
+        commit: 'sha1-ba5e746c23a7afe3397118297613968c6e2d46e6'
         owner_id: 43724913
         repo_id: 442947557
     'zed-industries/setup-zig@node24':

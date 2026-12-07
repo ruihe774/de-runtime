@@ -74,7 +74,7 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   to workspace crates only; instrumenting registry crates made RSA keygen 10-25x slower. Don't set `RUSTFLAGS`: it replaces
   the rustflags of `.cargo/config.toml`, e.g. `--cfg tokio_unstable`), the smoke/harness/specs/wpt jobs run that binary with
   `LLVM_PROFILE_FILE=$PWD/target/profraw/%p-%m.profraw`, and `report.sh` (needs `rustup component add llvm-tools`) turns the
-  profiles into `target/coverage/<suite>.lcov`, uploaded to Codecov with the suite as flag. `rust-tests` uses the same wrapper
+  profiles into `target/coverage/<suite>.lcov`, uploaded to Codecov with the suite as flag. the `Test` step of `build-debug` uses the same wrapper
   with `cargo test` and `report.sh rust [deps-directory]` (default `target/debug/deps`). `codecov.yml` carries `wpt` (PR-only)
   forward. Locally: build with that env var, run a suite with `LLVM_PROFILE_FILE` set, then `report.sh <suite>`. The runtime also has
   `--coverage[=<dir>]`/`DENO_COVERAGE_DIR` for V8 JS coverage of user scripts. The runtime's own JS/TS (`ext:`) is baked into the
@@ -96,9 +96,9 @@ goal of staying mergeable. The `upstream` remote, if configured, points to `deno
   members and iteration the checker resolves to the lib, unless the receiver is a `Safe*` type from `libs/core/core.d.ts`);
   `--selftest` runs it on `tools/bun_lint/fixtures/primordials/` (a CI step). `tools/lint.js` runs the full pass.
   Format, lint, typecheck, import cycles and the primordials selftest are all CI steps (the triage job).
-- `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (smoke, rust-tests, harness, specs, wpt), lint
-  (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `tools/old-deps.py` report) and the
-  `release` job.
+- `.github/workflows/CI.yml` — Linux/Windows/macOS builds and tests (`cargo test`, smoke, harness, specs, wpt), lint
+  (`cargo fmt --check`, `cargo clippy --workspace -D warnings`, plus a non-blocking `tools/old-deps.py` report; these and `cargo test` run
+  inside the `build-debug*` jobs, there are no separate `lint`/`rust-tests` jobs) and the `release` job.
 - `--inspect*` start `libs/inspector_server` (`create_inspector_server` in `cli/worker.rs`); `MainWorker` registers with it.
   Web Workers reach the debugger through `WorkerConfig::main_inspector_session_tx`. Upstream's SIGUSR1 activation is left out.
 

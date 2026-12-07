@@ -56,7 +56,6 @@ jobs:
     outputs:
       full_build: ${{ steps.step1.outputs.full_build }}
       matrix_config: ${{ steps.step2.outputs.matrix_config }}
-      lint_matrix_config: ${{ steps.step2.outputs.lint_matrix_config }}
     steps:
       - id: step1
         run: |
@@ -67,10 +66,8 @@ jobs:
           if [[ ${{ steps.step1.outputs.full_build }} = 1 ]]
           then
             echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}, {"target": "aarch64-unknown-linux-gnu", "runner": "ubuntu-26.04-arm"}]' >> "$GITHUB_OUTPUT"
-            echo 'lint_matrix_config=[{"runner": "ubuntu-26.04"}, {"runner": "macos-15"}, {"runner": "windows-2025-vs2026"}]' >> "$GITHUB_OUTPUT"
           else 
             echo 'matrix_config=[{"target": "x86_64-unknown-linux-gnu", "runner": "ubuntu-26.04"}]' >> "$GITHUB_OUTPUT"
-            echo 'lint_matrix_config=[{"runner": "ubuntu-26.04"}]' >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/checkout@v7
@@ -140,9 +137,7 @@ jobs:
 
   build-release:
     name: Build release (${{ matrix.target }})
-    needs:
-      - triage
-      - rust-tests
+    needs: triage
     # Slow: pull requests, manual runs and tags (releases) only.
     if: needs.triage.outputs.full_build == '1'
     runs-on: ${{ matrix.runner }}
@@ -220,9 +215,7 @@ jobs:
 
   build-release-win:
     name: Build release (x86_64-pc-windows-msvc)
-    needs:
-      - triage
-      - rust-tests-win
+    needs: triage
     # Slow: pull requests, manual runs and tags (releases) only.
     if: needs.triage.outputs.full_build == '1'
     runs-on: windows-2025-vs2026
@@ -246,9 +239,7 @@ jobs:
 
   build-release-mac:
     name: Build release (aarch64-apple-darwin)
-    needs:
-      - triage
-      - rust-tests-mac
+    needs: triage
     # Slow: pull requests, manual runs and tags (releases) only.
     if: needs.triage.outputs.full_build == '1'
     runs-on: macos-15
@@ -282,9 +273,7 @@ jobs:
 
   build-debug:
     name: Build debug (${{ matrix.target }})
-    needs:
-      - triage
-      - rust-tests
+    needs: triage
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -293,8 +282,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Rust target
-        run: rustup target add ${{ matrix.target }}
+      - name: Set up Rust
+        run: rustup component add llvm-tools
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -308,7 +297,42 @@ jobs:
       - name: Invalidate cached V8 build if its archive is missing
         run: .github/scripts/invalidate-cached-v8.sh target
 
-      - run: rustup component add llvm-tools
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
+
+      - name: List old deps
+        run: |
+          tools/old-deps.py --kinds normal,build | { grep -E '[[:space:]]workspace(\+vendor)?$' || true; } | awk 'NR==FNR { allowed[$1]; next } !($1 in allowed)' docs/old-deps-allowed.txt - | tee '${{ runner.temp }}/old-deps.txt'
+          [[ `wc -l '${{ runner.temp }}/old-deps.txt' | cut -f 1 -d' '` = 0 ]]
+        continue-on-error: true
+
+      # Instrument workspace crates with the same wrapper as the Build step below; tests run in the
+      # normal Cargo target directory (the Build step uses `--target`, so its output is in target/<triple>/).
+      - name: Test
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/tests/coverage/rustc-wrapper.sh
+          LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
+        run: |
+          cargo test --workspace --locked --no-fail-fast --exclude deno_core
+          # deno_core's tests create V8 isolates and snapshots concurrently,
+          # which crashes V8 (and races on fd numbers) unless run serially.
+          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
+
+      - name: Coverage report
+        if: ${{ !cancelled() }}
+        run: tests/coverage/report.sh rust
+
+      - uses: codecov/codecov-action@v7
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: target/coverage/rust.lcov
+          flags: rust
+          name: rust-${{ matrix.target }}
+          fail_ci_if_error: false
 
       # The debug binary is instrumented for source-based coverage, so every job that
       # runs it (smoke, harness, specs, wpt) also measures coverage. Only workspace crates
@@ -356,7 +380,7 @@ jobs:
   # Linux jobs), so there is no coverage report or Codecov upload here.
   build-debug-win:
     name: Build debug (x86_64-pc-windows-msvc)
-    needs: rust-tests-win
+    needs: triage
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
@@ -371,6 +395,24 @@ jobs:
 
       - name: Invalidate cached V8 build if its archive is missing
         run: .github/scripts/invalidate-cached-v8.sh target
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
+
+      - name: List old deps
+        run: |
+          tools/old-deps.py --kinds normal,build | { grep -E '[[:space:]]workspace(\+vendor)?$' || true; } | awk 'NR==FNR { allowed[$1]; next } !($1 in allowed)' docs/old-deps-allowed.txt - | tee '${{ runner.temp }}/old-deps.txt'
+          [[ `wc -l '${{ runner.temp }}/old-deps.txt' | cut -f 1 -d' '` = 0 ]]
+        continue-on-error: true
+
+      - name: Test
+        run: |
+          cargo test --workspace --locked --no-fail-fast --exclude deno_core
+          # Serial, as on Linux (concurrent V8 isolates and snapshots crash V8).
+          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
 
       - name: Build
         run: cargo build --locked -p de-runtime -p test_server
@@ -391,7 +433,7 @@ jobs:
   # Native aarch64 builds and tests on macOS, without coverage instrumentation.
   build-debug-mac:
     name: Build debug (aarch64-apple-darwin)
-    needs: rust-tests-mac
+    needs: triage
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -413,6 +455,24 @@ jobs:
       - name: Invalidate cached V8 build if its archive is missing
         run: .github/scripts/invalidate-cached-v8.sh target
 
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
+
+      - name: List old deps
+        run: |
+          tools/old-deps.py --kinds normal,build | { grep -E '[[:space:]]workspace(\+vendor)?$' || true; } | awk 'NR==FNR { allowed[$1]; next } !($1 in allowed)' docs/old-deps-allowed.txt - | tee '${{ runner.temp }}/old-deps.txt'
+          [[ `wc -l '${{ runner.temp }}/old-deps.txt' | cut -f 1 -d' '` = 0 ]]
+        continue-on-error: true
+
+      - name: Test
+        run: |
+          cargo test --workspace --locked --no-fail-fast --exclude deno_core
+          # Serial, as on Linux (concurrent V8 isolates and snapshots crash V8).
+          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
+
       - name: Build
         run: cargo build --locked -p de-runtime -p test_server
 
@@ -428,154 +488,6 @@ jobs:
             target/debug/test_server
           if-no-files-found: error
           retention-days: 7
-
-  lint:
-    name: Rust lint (${{ matrix.runner }})
-    needs:
-      - triage
-      - lint-js
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.triage.outputs.lint_matrix_config) }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install LLD
-        run: |
-          brew install lld
-          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
-        if: matrix.runner == 'macos-15'
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: lint
-          cache-on-failure: true
-          cache-bin: false
-          save-if: ${{ github.ref == 'refs/heads/main' && matrix.runner == 'ubuntu-26.04' }}
-
-      - name: Invalidate cached V8 build if its archive is missing
-        run: .github/scripts/invalidate-cached-v8.sh target
-
-      - name: Format
-        run: cargo fmt --all --check
-
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
-
-      - name: List old deps
-        run: |
-          tools/old-deps.py --kinds normal,build | { grep -E '[[:space:]]workspace(\+vendor)?$' || true; } | awk 'NR==FNR { allowed[$1]; next } !($1 in allowed)' docs/old-deps-allowed.txt - | tee '${{ runner.temp }}/old-deps.txt'
-          [[ `wc -l '${{ runner.temp }}/old-deps.txt' | cut -f 1 -d' '` = 0 ]]
-        continue-on-error: true
-
-  rust-tests:
-    name: Rust tests (${{ matrix.target }})
-    needs:
-      - triage
-      - lint
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.triage.outputs.matrix_config) }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: test-cov-${{ matrix.target }}
-          cache-on-failure: true
-          cache-bin: false
-          save-if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && github.ref == 'refs/heads/main' }}
-
-      # rust-cache drops gn_out/, where the v8 build script downloaded the prebuilt
-      # archive; see .github/scripts/invalidate-cached-v8.sh.
-      - name: Invalidate cached V8 build if its archive is missing
-        run: .github/scripts/invalidate-cached-v8.sh target
-
-      - run: rustup component add llvm-tools
-
-      # Instrument workspace crates, as in build-debug, using the normal Cargo target directory.
-      - name: Test
-        env:
-          RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/tests/coverage/rustc-wrapper.sh
-          LLVM_PROFILE_FILE: ${{ env.PROFRAW }}/%p-%m.profraw
-        run: |
-          cargo test --workspace --locked --no-fail-fast --exclude deno_core
-          # deno_core's tests create V8 isolates and snapshots concurrently,
-          # which crashes V8 (and races on fd numbers) unless run serially.
-          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
-
-      - name: Coverage report
-        if: ${{ !cancelled() }}
-        run: tests/coverage/report.sh rust
-
-      - uses: codecov/codecov-action@v7
-        if: ${{ !cancelled() }}
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: target/coverage/rust.lcov
-          flags: rust
-          name: rust-${{ matrix.target }}
-          fail_ci_if_error: false
-
-  # Plain `cargo test`: no coverage on Windows (see build-debug-win).
-  rust-tests-win:
-    name: Rust tests (x86_64-pc-windows-msvc)
-    needs: lint
-    runs-on: windows-2025-vs2026
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: test-win
-          cache-on-failure: true
-          cache-bin: false
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Invalidate cached V8 build if its archive is missing
-        run: .github/scripts/invalidate-cached-v8.sh target
-
-      - name: Test
-        run: |
-          cargo test --workspace --locked --no-fail-fast --exclude deno_core
-          # Serial, as on Linux (concurrent V8 isolates and snapshots crash V8).
-          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
-
-  rust-tests-mac:
-    name: Rust tests (aarch64-apple-darwin)
-    needs: lint
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install LLD
-        run: |
-          brew install lld
-          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: test-mac
-          cache-on-failure: true
-          cache-bin: false
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Invalidate cached V8 build if its archive is missing
-        run: .github/scripts/invalidate-cached-v8.sh target
-
-      - name: Test
-        run: |
-          cargo test --workspace --locked --no-fail-fast --exclude deno_core
-          # Serial, as on Linux (concurrent V8 isolates and snapshots crash V8).
-          cargo test -p deno_core --locked --no-fail-fast -- --test-threads=1
 
   harness:
     name: Harness (${{ matrix.target }})
@@ -761,7 +673,7 @@ jobs:
     name: JS coverage (x86_64-unknown-linux-gnu)
     needs:
       - triage
-      - rust-tests
+      - lint-js
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
@@ -898,6 +810,7 @@ jobs:
       - harness-mac
       - specs
       - wpt
+      - js-coverage
     runs-on: ubuntu-slim
     permissions:
       contents: write # create the release
