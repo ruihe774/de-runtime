@@ -24,6 +24,12 @@ broker that dies takes the supervised process with it.
 The broker is process-wide: the main worker and every Web Worker share the one connection, and requests are serialized by a
 lock. A worker's own `permissions` option does not matter, because the broker decides every check anyway.
 
+Web Workers are not a separate trust domain under a broker: a request carries no worker identity, so the broker cannot tell
+the main worker from a Web Worker, or one Web Worker from another. This is deliberate. Workers share the process, the
+connection and the environment, and a script can run the same code in any of them, so a policy keyed on worker identity
+could be sidestepped. To isolate code, run it in a separate process: its `pid` identifies it. (The only trace of the requesting worker is `child` in [Signals](#signals):
+it is true only for a child spawned by the worker that sends the signal.)
+
 A subprocess started with `Deno.Command` inherits the environment unless the parent changes it. A de-runtime child that
 inherits `DENO_PERMISSION_BROKER_PATH` opens its own connection, so the broker must accept several connections; the `pid`
 field tells the requesters apart. A child started with a different or no `DENO_PERMISSION_BROKER_PATH` is not under this
