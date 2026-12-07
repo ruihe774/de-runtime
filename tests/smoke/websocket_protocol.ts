@@ -191,4 +191,5 @@ assert(c.errored);
 c = await clientSees(() => ACCEPT, []); // the RFC's key, not the client's
 assert(!c.opened, "an Accept for another key fails the handshake");
 
+// eslint-disable-next-line no-console -- the smoke test reports its result on stdout
 console.log("ok");
