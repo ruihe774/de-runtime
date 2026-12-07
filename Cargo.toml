@@ -1,7 +1,7 @@
 # Copyright 2018-2026 the Deno authors. MIT license.
 
 [workspace]
-resolver = "2"
+resolver = "3"
 members = [
   "cli",
   "libs/ops/compile_test_runner",
@@ -15,15 +15,15 @@ exclude = ["vendor"]
 [workspace.package]
 authors = ["the Deno authors"]
 edition = "2024"
-license = "MIT"
+license = "MIT AND Apache-2.0"
 repository = "https://github.com/denoland/deno"
 
 [workspace.dependencies]
-deno_ast = { version = "=0.53.3", features = ["transpiling"] }
-deno_error = "=0.7.3"
-deno_media_type = { version = "=0.4.0", features = ["module_specifier"] }
-deno_path_util = "=0.6.4"
-deno_terminal = "=0.2.3"
+deno_ast = { version = "0.53.3", features = ["transpiling"] }
+deno_error = "0.7.3"
+deno_media_type = { version = "0.4.0", features = ["module_specifier"] }
+deno_path_util = "0.6.4"
+deno_terminal = "0.2.3"
 deno_unsync = { version = "0.4.4", default-features = false }
 v8 = { package = "deno_v8", version = "0.5.0", path = "./libs/deno_v8", default-features = false, features = ["simdutf"] }
 
@@ -71,9 +71,8 @@ serde_v8 = { version = "0.322.0", path = "./libs/serde_v8", default-features = f
 
 # widely used libraries
 anyhow = "1.0.57"
-approx = "0.5.1"
+approx = "0.7.0"
 async-compression = "0.4"
-async-stream = "0.3"
 async-trait = "0.1.73"
 aws-lc-rs = { version = "1.18.2" }
 aws-lc-sys = { version = "0.47.0", features = ["prebuilt-nasm"] }
@@ -91,25 +90,21 @@ chrono = { version = "0.4", default-features = false, features = [
   "serde",
 ] }
 color-print = "0.3.5"
-cooked-waker = "5"
 crc32fast = "1.5.6"
 dashmap = "6"
-data-url = "=0.3.2"
+data-url = "0.3.2"
 der = { version = "0.8.3", features = ["alloc", "derive", "oid", "std"] }
-encoding_rs = "=0.8.44"
+encoding_rs = "0.8.44"
 error_reporter = "1"
-fast-socks5 = "0.9.6"
-fastwebsockets = { version = "^0.8.1", features = [
-  "upgrade",
-  "unstable-split",
-] }
+fast-socks5 = "1.0.0"
+fastwebsockets = { version = "0.8.1", path = "./libs/fastwebsockets" }
 filetime = "0.2.16"
 flate2 = { version = "1.0.30", default-features = false }
 fqdn = "0.5"
 futures = "0.3.31"
 h2 = "0.4.6"
-hickory-proto = "0.25.2"
-hickory-resolver = { version = "0.25.2", features = ["tokio", "serde"] }
+hickory-proto = "0.26"
+hickory-resolver = { version = "0.26", features = ["tokio", "serde"] }
 http = "1.0"
 http-body-util = "0.1.2"
 httparse = "1.8.0"
@@ -136,11 +131,10 @@ libc = "0.2.172"
 log = { version = "0.4.28", features = ["kv"] }
 memchr = "2.7.4"
 mime = "0.3.16"
-netif = "0.1.6"
 notify = "8.2.0"
 num-bigint = "0.5"
 once_cell = "1.17.1"
-os_pipe = { version = "=1.2.3", features = ["io_safety"] }
+os_pipe = { version = "1.2.3", features = ["io_safety"] }
 parking_lot = "0.12.0"
 paste = "1.0"
 percent-encoding = "2.3.0"
@@ -151,18 +145,18 @@ prettyplease = "0.2.31"
 proc-macro2 = "1.0"
 proptest = "1"
 quinn = { version = "0.11.8", default-features = false }
-rand = "=0.8.8"
+rand = "0.10"
 rayon = "1.11.0"
 rstest = "0"
-rustls = { version = "=0.23.46", default-features = false, features = [
+rustls = { version = "0.23.46", default-features = false, features = [
   "logging",
   "std",
   "tls12",
   "aws_lc_rs",
 ] }
-rustls-tokio-stream = "=0.8.1"
+rustls-tokio-stream = "0.8.1"
 rustls-webpki = "0.103.16"
-rustyline = { version = "=17.0.2", features = ["custom-bindings"] }
+rustyline = { version = "19.0.0", features = ["custom-bindings"] }
 same-file = "1.0.6"
 scopeguard = "1.2.0"
 serde = { version = "1.0.149", features = ["derive"] }
@@ -172,6 +166,7 @@ signal-hook = "0.4"
 simd-adler32 = { version = "0.3.10", default-features = false, features = [
   "std",
 ] }
+simdutf8 = "0.1.5"
 smallvec = "1.8"
 socket2 = { version = "0.6", features = ["all"] }
 sourcemap = "9.1.2"
@@ -199,10 +194,10 @@ tower-service = "0.3.2"
 trybuild = "1.0.104"
 twox-hash = { version = "2.1.0", features = ["std", "xxhash64"], default-features = false }
 url = { version = "2.5.9", features = ["serde", "expose_internals"] }
-urlpattern = "=0.4.2"
+urlpattern = "0.4.2"
 uuid = { version = "1.3.0", features = ["v4"] }
 wasm_dep_analyzer = "0.4.0"
-web-transport-proto = "0.2.7"
+web-transport-proto = "0.7.0"
 webpki-roots = "1.0.10"
 which = { version = "8.0.0", default-features = false }
 
@@ -213,28 +208,28 @@ unicode-normalization = "0.1"
 pkcs1 = { version = "0.8.0", features = ["std"] }
 pkcs8 = { version = "0.11.0", features = ["std"] }
 spki = { version = "0.8.1", features = ["std"] }
-x509-parser = "0.15.0"
+x509-parser = "0.18.1"
 
 # geometry
-cssparser = "0.36.0"
+cssparser = "0.38.0"
 
 # macros
 quote = "1"
 syn = { version = "2", features = ["full", "extra-traits"] }
 
 # oxc (released in lockstep: bump them together)
-oxc_allocator = "=0.161.0"
-oxc_ast = "=0.161.0"
-oxc_ast_visit = "=0.161.0"
-oxc_codegen = "=0.161.0"
-oxc_diagnostics = "=0.161.0"
-oxc_parser = "=0.161.0"
-oxc_semantic = "=0.161.0"
-oxc_span = "=0.161.0"
-oxc_transformer = "=0.161.0"
+oxc_allocator = "0.161.0"
+oxc_ast = "0.161.0"
+oxc_ast_visit = "0.161.0"
+oxc_codegen = "0.161.0"
+oxc_diagnostics = "0.161.0"
+oxc_parser = "0.161.0"
+oxc_semantic = "0.161.0"
+oxc_span = "0.161.0"
+oxc_transformer = "0.161.0"
 
 # unix deps
-nix = "=0.30.1"
+nix = "0.31.4"
 tokio-vsock = "0.7"
 
 # windows deps
@@ -269,7 +264,6 @@ deno_media_type = { path = "vendor/deno_media_type" }
 deno_path_util = { path = "vendor/deno_path_util" }
 deno_terminal = { path = "vendor/deno_terminal" }
 deno_unsync = { path = "vendor/deno_unsync" }
-fastwebsockets = { path = "vendor/fastwebsockets" }
 import_map = { path = "vendor/import_map" }
 rustls-tokio-stream = { path = "vendor/rustls-tokio-stream" }
 urlpattern = { path = "vendor/urlpattern" }
