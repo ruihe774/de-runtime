@@ -4,6 +4,113 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## 2.9.9+post.1 - 2026-12-07
+
+Rebased on Deno 2.9.9. This release follows upstream's version bump (`Deno.version.deno` is 2.9.9 and the in-tree crates
+carry upstream's 2.9.9 versions), tightens the WebSocket protocol handling, and removes more code that only the dropped
+Node compatibility used.
+
+### Upstream 2.9.9
+
+Deno 2.9.9 ([release notes](https://github.com/denoland/deno/releases/tag/v2.9.9)) is mostly the type checker, install,
+npm and Node compatibility, which this runtime does not have. Most fixes that apply to the runtime came in with the
+upstream merges of the earlier 2.9.8 post releases. Each upstream change that concerns the runtime, and where it is:
+
+- V8 15.8 (#37269), the read permission to resolve source maps from disk (#37274) and the stream resource sink addressed
+  by resource id (#37272): 2.9.8+post.7, +post.6 and +post.5.
+- Write permission re-checked in fd-based `fchmod`/`fchown` (#37271), path permissions re-checked in fd-based
+  `fstat`/`futimes` (#37243) and stripped internal ops no longer re-exposed by the fast-op upgrade (#37270, where the
+  fork removed the upgrade instead): 2.9.8+post.4.
+- `V8Slice` uses the byte length of the backing store (#37306): new in this release (cherry-picked).
+- The inspection of an uninitialized `AbortSignal`, `AbortController`, `Blob` or `File` prototype no longer throws
+  (#37101), `AbortSignal.any()` validates its input (#36293), the default parameters of `Deno.*`, `WebSocket`,
+  `EventSource` and stream APIs no longer allocate a null-prototype object (#36940), and the `errno` lookup of the
+  TTY code builds on Android (#36890): already in the tree from the upstream merges.
+- Dependencies: `rustls` 0.23.48 (#37059, #37278), `quinn-proto` 0.11.19 (#37060), `url` 2.5.9 (#37250) and `flate2`
+  1.1.11 (#37253) are locked here.
+- Not applicable, because the part is not in the fork: the native `tsc` type check and its reverts, `sync-types` and
+  `--unstable-tsgo` (#35868, #35938, #36102, #36104, #35642, #35894, #35937, #35966, #36171, #36178, #36697, #36883,
+  #35641, #35871, #37057, #37088, #37241); `deno install` and npm (#36907, #36909, #37102); `deno upgrade`
+  (#37051); `deno coverage` (#37128); sloppy imports (#36221); the `deno.json` schema (#36938); N-API (#36895,
+  #36991); `node:*` (#37084, #37273, #37277, #37296); the test harness (#36177).
+
+### Differences from upstream 2.9.9
+
+A summary; every API difference is in [docs/deno-x.md](docs/deno-x.md), every release in this file.
+
+- **Commands.** `de-runtime run`, `eval` and `test` only; no lsp, lint, fmt, bundler, REPL, type checker or
+  `upgrade`. Types are stripped, not checked (`--no-check` is accepted).
+- **Not included.** Node compatibility (`node:*`, `npm:`, `process`, `Buffer`), `jsr:`, lockfiles and
+  `deno.json`/`package.json`, KV, cron, the Cache API, the Deploy tunnel, `Deno.telemetry` (an inert stub),
+  Web Storage, WebGPU, canvas, FFI and N-API, `--cpu-prof`, `Deno.lint` and `Deno.jupyter`.
+  The `--unstable-*` and permission flags of removed features are rejected.
+- **Crypto.** AWS-LC is the only implementation, for WebCrypto, hashing and TLS. WebCrypto is reduced to what the spec
+  requires (the tentative algorithms and `SubtleCrypto` methods are gone).
+- **Additions.** `Deno.x` (`serialize`/`deserialize`, `crypto.CryptoHasher`, `crypto.timingSafeEqual`, `hash.crc32`
+  and `adler32`, `symbols`), `Deno.version.deRuntime`, fd-based chmod/chown on `Deno.FsFile`, `BufferSource` reads,
+  the permission broker (`DENO_PERMISSION_BROKER_PATH`, with the `kill` and `spawn` objects of its `run` requests),
+  `de-runtime test`, and CDP `Network` profiling in the inspector.
+- **Behaviour.** `navigator.language` follows V8's locale; there is no SIGUSR1 inspector activation; a missing
+  permission is denied unless stdin and stderr are terminals; `--allow-import` is enforced by the CLI.
+- **Internals.** The runtime's own JS is type-checked TypeScript evaluated as native ES modules in the startup snapshot
+  (with fast-call ops in it), V8 coverage can include it (`--features no-snapshot`), the registry crates developed in Deno
+  repositories are vendored, `fastwebsockets` is in the tree, and the crate names and layout still match upstream.
+  The tests are upstream's unit tests, a slice of its specs and the WPT suite, plus the smoke and PTY tests.
+
+### Added
+
+- `Deno.version.deRuntime`: the de-runtime release (`2.9.9+post.1`); `Deno.version.deno` stays the upstream version.
+- Smoke tests for the WebSocket protocol (`websocket_protocol`): masking, fragmentation, control frame size and
+  `Sec-WebSocket-Accept` validation, driven with raw sockets against both the server and the client.
+- `tools/unused_ops.js`, which lists the ops that nothing uses, and `docs/old-deps-allowed.txt`, the allowlist of the CI
+  step that reports old dependencies.
+
+### Changed
+
+- `fastwebsockets` moved from `vendor/` to `libs/fastwebsockets` and follows RFC 6455 more closely. The server rejects
+  unmasked client frames and the client rejects masked server frames, a server never masks, every control frame is
+  limited to 125 bytes, data messages may not interleave, and a fragmented message is capped in size (a
+  `MessageTooLarge` error). The client handshake verifies `Sec-WebSocket-Accept` and matches `Connection`/`Upgrade` as
+  token lists; the server validates the method, HTTP version, `Connection`, `Upgrade` and key, and ignores whitespace around
+  `Sec-WebSocket-Version`. A text message that ends inside a character is rejected instead of truncated. It computes
+  `Sec-WebSocket-Accept` with aws-lc and validates UTF-8 with `simdutf8`; its features, axum support, benches and examples
+  are gone, and the workspace license is `MIT AND Apache-2.0`. It sends no Close frame on a protocol error (documented).
+- `atob` and `btoa` use V8's `Uint8Array` base64 methods (`setFromBase64`, `toBase64`) with a shared scratch buffer, and
+  `FileReader.readAsDataURL`, the WebSocket URL credentials and the inspector network events encode with
+  `toBase64`. Results, errors and the WPT base64 tests are unchanged; short inputs are about 2-3x slower
+  (0.05-0.07 us to 0.18 us).
+- Dependencies: `rand` 0.10, `hickory` 0.26, `approx` 0.7, `fast-socks5` 1.0,
+  `x509-parser` 0.18, `cssparser` 0.38, `web-transport-proto` 0.7, `rustyline` 19 and `nix` 0.31.4, all inherited
+  from `[workspace.dependencies]` with no `=` pins; the resolver is version 3. `Deno.resolveDns` with explicit name
+  servers keeps EDNS opt-in (hickory 0.26 enables it by default).
+- The network interface enumeration (`Deno.networkInterfaces()`) is in-tree (`ext/os/net_interfaces.rs`: `getifaddrs` on
+  unix, `GetAdaptersAddresses` on Windows) instead of the `netif` crate, with its caveats documented; `cooked-waker`
+  and `async-stream` are dropped.
+- `tools/old-deps.py` classifies each old package as workspace, vendor or transitive, follows the build edges below the
+  workspace members, and the CI step compares crate names against the allowlist. The CI graph is reordered, lint runs on
+  all OSes (the full matrix only in a full build) and the CI is refactored.
+- `tools/check_primordials.js` uses TypeScript 7.1's `async` and `ast` APIs.
+- `docs/permission-broker.md` says that requests carry no Web Worker identity, so a worker's `permissions` option is
+  ignored; use a separate process for isolation.
+
+### Fixed
+
+- `V8Slice` reads the byte length of the backing store (upstream #37306).
+- The `https_client_auth` test server survives a failed handshake, and the fetch tests use the `fast_socks5` server
+  API of 1.0.
+
+### Removed
+
+- Unused ops and the code only they used: `op_import_sync`, `op_import_sync_with_source`,
+  `op_get_non_index_property_names`, `op_get_constructor_name`, `op_get_env_no_permission_check`,
+  `op_http_new_response_native_static`, `op_net_validate_multicast`, `op_net_get_ips_from_perm_token` (and
+  `NetPermToken`), `op_net_get_system_dns_servers`, `op_node_unstable_net_listen_udp`, `op_bootstrap_color_depth`,
+  `op_bootstrap_unstable_args` (and `BootstrapOptions::color_level`), the base64 ops (`op_base64_atob`,
+  `op_base64_btoa`, `op_base64_encode_from_buffer`, `op_base64_decode`, `op_base64_decode_into`, the three
+  `op_base64url_*`) and the simdutf FFI of `ext/web`, and the core test ops `op_add_async`, `op_error_async`,
+  `op_error_async_deferred` and `op_panic` (the other test ops are compiled under `cfg(test)`, and
+  `libs/core/ops.d.ts` no longer declares them).
+
 ## 2.9.8+post.8 - 2026-12-06
 
 ### Added

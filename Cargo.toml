@@ -25,36 +25,36 @@ deno_media_type = { version = "0.4.0", features = ["module_specifier"] }
 deno_path_util = "0.6.4"
 deno_terminal = "0.2.3"
 deno_unsync = { version = "0.4.4", default-features = false }
-v8 = { package = "deno_v8", version = "0.5.0", path = "./libs/deno_v8", default-features = false, features = ["simdutf"] }
+v8 = { package = "deno_v8", version = "0.6.0", path = "./libs/deno_v8", default-features = false, features = ["simdutf"] }
 
-deno_crypto = { version = "0.274.0", path = "./ext/crypto" }
-deno_fetch = { version = "0.284.0", path = "./ext/fetch" }
-deno_fs = { version = "0.170.0", path = "./ext/fs" }
-deno_http = { version = "0.258.0", path = "./ext/http" }
-deno_io = { version = "0.170.0", path = "./ext/io" }
-deno_net = { version = "0.252.0", path = "./ext/net" }
-deno_os = { version = "0.77.0", path = "./ext/os" }
-deno_process = { version = "0.75.0", path = "./ext/process" }
-deno_signals = { version = "0.51.0", path = "./ext/signals" }
-deno_telemetry = { version = "0.82.0", path = "./ext/telemetry" }
-deno_tls = { version = "0.247.0", path = "./ext/tls" }
-deno_web = { version = "0.291.0", path = "./ext/web" }
-deno_webidl = { version = "0.260.0", path = "./ext/webidl" }
-deno_websocket = { version = "0.265.0", path = "./ext/websocket" }
+deno_crypto = { version = "0.275.0", path = "./ext/crypto" }
+deno_fetch = { version = "0.285.0", path = "./ext/fetch" }
+deno_fs = { version = "0.171.0", path = "./ext/fs" }
+deno_http = { version = "0.259.0", path = "./ext/http" }
+deno_io = { version = "0.171.0", path = "./ext/io" }
+deno_net = { version = "0.253.0", path = "./ext/net" }
+deno_os = { version = "0.78.0", path = "./ext/os" }
+deno_process = { version = "0.76.0", path = "./ext/process" }
+deno_signals = { version = "0.52.0", path = "./ext/signals" }
+deno_telemetry = { version = "0.83.0", path = "./ext/telemetry" }
+deno_tls = { version = "0.248.0", path = "./ext/tls" }
+deno_web = { version = "0.292.0", path = "./ext/web" }
+deno_webidl = { version = "0.261.0", path = "./ext/webidl" }
+deno_websocket = { version = "0.266.0", path = "./ext/websocket" }
 
 # The V8 backend is unconditional; keep the runtime defaults enabled here
 # without relying on deno_core's default features.
-deno_core = { version = "0.413.0", path = "./libs/core", default-features = false, features = ["reactor-tokio", "v8_use_custom_libcxx"] }
-deno_features = { version = "0.57.0", path = "./runtime/features" }
-deno_http_h1 = { version = "0.11.0", path = "./libs/http_h1" }
+deno_core = { version = "0.414.0", path = "./libs/core", default-features = false, features = ["reactor-tokio", "v8_use_custom_libcxx"] }
+deno_features = { version = "0.58.0", path = "./runtime/features" }
+deno_http_h1 = { version = "0.12.0", path = "./libs/http_h1" }
 de_transpile = { version = "0.1.0", path = "./libs/transpile" }
-deno_inspector_server = { version = "0.34.0", path = "./libs/inspector_server" }
-deno_maybe_sync = { version = "0.47.0", path = "./libs/maybe_sync" }
-deno_ops = { version = "0.289.0", path = "./libs/ops" }
-deno_permissions = { version = "0.119.0", path = "./runtime/permissions" }
-deno_runtime = { version = "0.268.0", path = "./runtime" }
-deno_snapshots = { version = "0.75.0", path = "./snapshot" }
-deno_subprocess_windows = { path = "./runtime/subprocess_windows", version = "0.55.0" }
+deno_inspector_server = { version = "0.35.0", path = "./libs/inspector_server" }
+deno_maybe_sync = { version = "0.48.0", path = "./libs/maybe_sync" }
+deno_ops = { version = "0.290.0", path = "./libs/ops" }
+deno_permissions = { version = "0.120.0", path = "./runtime/permissions" }
+deno_runtime = { version = "0.269.0", path = "./runtime" }
+deno_snapshots = { version = "0.76.0", path = "./snapshot" }
+deno_subprocess_windows = { path = "./runtime/subprocess_windows", version = "0.56.0" }
 futures-channel = "0.3.31"
 inventory = "0.3.21"
 # `rustls-tls` implies reqwest's `__rustls-ring`, which enables ring's crypto
@@ -67,7 +67,7 @@ reqwest = { version = "0.12", default-features = false, features = [
   "deflate",
 ] }
 rusty_v8 = { package = "v8", version = "158.0.0", default-features = false }
-serde_v8 = { version = "0.322.0", path = "./libs/serde_v8", default-features = false }
+serde_v8 = { version = "0.323.0", path = "./libs/serde_v8", default-features = false }
 
 # widely used libraries
 anyhow = "1.0.57"

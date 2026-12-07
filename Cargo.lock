@@ -760,7 +760,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "de-runtime"
-version = "2.9.8+post.8"
+version = "2.9.9+post.1"
 dependencies = [
  "aws-lc-rs",
  "deno_ast",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "deno_core"
-version = "0.413.0"
+version = "0.414.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "deno_crypto"
-version = "0.274.0"
+version = "0.275.0"
 dependencies = [
  "aws-lc-rs",
  "aws-lc-sys",
@@ -933,14 +933,14 @@ dependencies = [
 
 [[package]]
 name = "deno_features"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "deno_core",
 ]
 
 [[package]]
 name = "deno_fetch"
-version = "0.284.0"
+version = "0.285.0"
 dependencies = [
  "async-compression",
  "base64 0.23.1",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "deno_fs"
-version = "0.170.0"
+version = "0.171.0"
 dependencies = [
  "async-trait",
  "boxed_error",
@@ -1003,7 +1003,7 @@ dependencies = [
 
 [[package]]
 name = "deno_http"
-version = "0.258.0"
+version = "0.259.0"
 dependencies = [
  "async-compression",
  "async-trait",
@@ -1039,7 +1039,7 @@ dependencies = [
 
 [[package]]
 name = "deno_http_h1"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "httparse",
  "memchr",
@@ -1049,7 +1049,7 @@ dependencies = [
 
 [[package]]
 name = "deno_inspector_server"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "deno_core",
  "deno_error",
@@ -1066,7 +1066,7 @@ dependencies = [
 
 [[package]]
 name = "deno_io"
-version = "0.170.0"
+version = "0.171.0"
 dependencies = [
  "async-trait",
  "deno_core",
@@ -1088,7 +1088,7 @@ dependencies = [
 
 [[package]]
 name = "deno_maybe_sync"
-version = "0.47.0"
+version = "0.48.0"
 dependencies = [
  "dashmap",
  "rustc-hash",
@@ -1105,7 +1105,7 @@ dependencies = [
 
 [[package]]
 name = "deno_net"
-version = "0.252.0"
+version = "0.253.0"
 dependencies = [
  "aws-lc-rs",
  "deno_core",
@@ -1132,7 +1132,7 @@ dependencies = [
 
 [[package]]
 name = "deno_ops"
-version = "0.289.0"
+version = "0.290.0"
 dependencies = [
  "indexmap",
  "pretty_assertions",
@@ -1162,7 +1162,7 @@ dependencies = [
 
 [[package]]
 name = "deno_os"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "deno_core",
  "deno_error",
@@ -1189,7 +1189,7 @@ dependencies = [
 
 [[package]]
 name = "deno_permissions"
-version = "0.119.0"
+version = "0.120.0"
 dependencies = [
  "capacity_builder",
  "chrono",
@@ -1218,7 +1218,7 @@ dependencies = [
 
 [[package]]
 name = "deno_process"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "deno_core",
  "deno_error",
@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "deno_runtime"
-version = "0.268.0"
+version = "0.269.0"
 dependencies = [
  "boxed_error",
  "color-print",
@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "deno_signals"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "libc",
  "signal-hook",
@@ -1299,14 +1299,14 @@ dependencies = [
 
 [[package]]
 name = "deno_snapshots"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "deno_runtime",
 ]
 
 [[package]]
 name = "deno_subprocess_windows"
-version = "0.55.0"
+version = "0.56.0"
 dependencies = [
  "futures-channel",
  "libc",
@@ -1317,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "deno_telemetry"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "deno_core",
 ]
@@ -1332,7 +1332,7 @@ dependencies = [
 
 [[package]]
 name = "deno_tls"
-version = "0.247.0"
+version = "0.248.0"
 dependencies = [
  "deno_core",
  "deno_error",
@@ -1357,14 +1357,14 @@ dependencies = [
 
 [[package]]
 name = "deno_v8"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "v8",
 ]
 
 [[package]]
 name = "deno_web"
-version = "0.291.0"
+version = "0.292.0"
 dependencies = [
  "approx",
  "async-trait",
@@ -1386,14 +1386,14 @@ dependencies = [
 
 [[package]]
 name = "deno_webidl"
-version = "0.260.0"
+version = "0.261.0"
 dependencies = [
  "deno_core",
 ]
 
 [[package]]
 name = "deno_websocket"
-version = "0.265.0"
+version = "0.266.0"
 dependencies = [
  "bytes",
  "deno_core",
@@ -4172,7 +4172,7 @@ dependencies = [
 
 [[package]]
 name = "serde_v8"
-version = "0.322.0"
+version = "0.323.0"
 dependencies = [
  "deno_error",
  "deno_v8",
@@ -4187,7 +4187,7 @@ dependencies = [
 
 [[package]]
 name = "serde_v8_utilities"
-version = "0.29.0"
+version = "0.30.0"
 dependencies = [
  "deno_v8",
 ]
