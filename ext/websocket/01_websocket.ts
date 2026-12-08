@@ -182,12 +182,17 @@ const _inspectorRequestId: unique symbol = Symbol(
   "[[inspectorRequestId]]",
 ) as never;
 
-// The idle timer is a system timer: `clearTimeout` does not know its id, so every path that
-// reaches CLOSED without a close frame cancels it here, or it holds the event loop until it fires.
-function cancelIdleTimeout(ws: WebSocket) {
+// Every path that makes the socket CLOSED cancels its timers here. The idle timer is a refed
+// system timer (`clearTimeout` does not know its id) and would hold the event loop until it fires;
+// the closing-handshake timer is unrefed but would keep the socket reachable for its duration.
+function cancelTimers(ws: WebSocket) {
   if (ws[_idleTimeoutTimeout]) {
     core.cancelTimer(ws[_idleTimeoutTimeout]);
     ws[_idleTimeoutTimeout] = undefined;
+  }
+  if (ws[_closeHandshakeTimeout]) {
+    core.cancelTimer(ws[_closeHandshakeTimeout]);
+    ws[_closeHandshakeTimeout] = undefined;
   }
 }
 
@@ -776,7 +781,7 @@ class WebSocket extends EventTarget {
           this[_closeHandshakeTimeout] = undefined;
           if (this[_readyState] !== CLOSING) return;
           this[_readyState] = CLOSED;
-          cancelIdleTimeout(this);
+          cancelTimers(this);
 
           emitWebSocketClosed(this);
           const closeEv = new CloseEvent("close", {
@@ -795,7 +800,7 @@ class WebSocket extends EventTarget {
       PromisePrototypeCatch(op_ws_close(this[_rid], code, reason), (err) => {
         if (this[_readyState] === CLOSED) return;
         this[_readyState] = CLOSED;
-        cancelIdleTimeout(this);
+        cancelTimers(this);
 
         const errorEv = new ErrorEvent("error", {
           error: err,
@@ -820,7 +825,7 @@ class WebSocket extends EventTarget {
       /* close the connection if read was cancelled, and we didn't get a close frame */
       if (this[_readyState] == CLOSING && kind <= 3 && this[_role] !== CLIENT) {
         this[_readyState] = CLOSED;
-        cancelIdleTimeout(this);
+        cancelTimers(this);
 
         emitWebSocketClosed(this);
         const event = new CloseEvent("close");
@@ -880,7 +885,7 @@ class WebSocket extends EventTarget {
         case 3: {
           /* error */
           this[_readyState] = CLOSED;
-          cancelIdleTimeout(this);
+          cancelTimers(this);
 
           const message = op_ws_get_error(rid);
           emitWebSocketFrameError(this, message);
@@ -903,13 +908,7 @@ class WebSocket extends EventTarget {
           const reason = code == 1005 ? "" : op_ws_get_error(rid);
           const prevState = this[_readyState];
           this[_readyState] = CLOSED;
-          if (this[_idleTimeoutTimeout]) {
-            core.cancelTimer(this[_idleTimeoutTimeout]);
-          }
-          if (this[_closeHandshakeTimeout]) {
-            core.cancelTimer(this[_closeHandshakeTimeout]);
-            this[_closeHandshakeTimeout] = undefined;
-          }
+          cancelTimers(this);
 
           if (prevState === OPEN) {
             try {
