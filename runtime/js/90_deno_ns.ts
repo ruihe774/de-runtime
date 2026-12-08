@@ -21,6 +21,7 @@ import * as version from "ext:runtime/01_version.js";
 import * as permissions from "ext:runtime/10_permissions.js";
 import * as io from "ext:deno_io/12_io.js";
 import * as fs from "ext:deno_fs/30_fs.js";
+import * as workers from "ext:runtime/11_workers.js";
 import {
   adler32,
   CryptoHasher,
@@ -229,6 +230,8 @@ const denoNs = {
       chown: fs.xSymbols.chown,
       chownSync: fs.xSymbols.chownSync,
       v8BreakIterator: v8BreakIteratorSymbol,
+      ref: workers.xSymbols.ref,
+      unref: workers.xSymbols.unref,
     }),
     serialize,
     deserialize,

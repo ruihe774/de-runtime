@@ -104,6 +104,7 @@ import * as url from "ext:deno_web/00_url.js";
 import * as geometry from "ext:deno_web/17_geometry.js";
 import * as fetchMod from "ext:deno_fetch/26_fetch.js";
 import * as messagePort from "ext:deno_web/13_message_port.js";
+import { xSymbols as workerXSymbols } from "ext:runtime/11_workers.js";
 import {
   denoNs,
   denoNsUnstableById,
@@ -276,6 +277,16 @@ function postMessage(
 let isClosing = false;
 let globalDispatchEvent!: (event: unknown) => boolean;
 let closeOnIdle: boolean | undefined;
+// The pending receive of `pollForMessages`, to ref or unref it in place.
+let pendingRecvMessage: Promise<unknown> | undefined;
+
+function setParentPortRef(ref: boolean) {
+  globalScope[messagePort.unrefParentPort] = !ref;
+  if (pendingRecvMessage && !closeOnIdle) {
+    if (ref) core.refOpPromise(pendingRecvMessage);
+    else core.unrefOpPromise(pendingRecvMessage);
+  }
+}
 
 function hasMessageEventListener() {
   // the function name is kind of a misnomer, but we want to behave
@@ -355,10 +366,11 @@ async function pollForMessages() {
   }
   while (!isClosing) {
     const recvMessage = op_worker_recv_message();
-    // In a Node.js worker, unref() the op promise to prevent it from
-    // keeping the event loop alive. This avoids the need to explicitly
-    // call self.close() or worker.terminate().
-    if (closeOnIdle) {
+    pendingRecvMessage = recvMessage;
+    // An unrefed parent port (`self[Deno.x.symbols.unref]()`, or a worker that
+    // closes on idle) must not keep the event loop alive: the worker then
+    // ends once it is idle, without `self.close()` or `worker.terminate()`.
+    if (closeOnIdle || globalScope[messagePort.unrefParentPort]) {
       core.unrefOpPromise(recvMessage);
     }
     const data = await recvMessage;
@@ -948,6 +960,27 @@ function bootstrapWorkerRuntime(
 
     globalScope.pollForMessages = pollForMessages;
     globalScope.hasMessageEventListener = hasMessageEventListener;
+
+    // `self[Deno.x.symbols.unref]()`: the worker ends once it is idle even
+    // though it listens for "message"; `ref` undoes it.
+    ObjectDefineProperty(globalThis, workerXSymbols.unref, {
+      __proto__: null,
+      value() {
+        setParentPortRef(false);
+      },
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+    ObjectDefineProperty(globalThis, workerXSymbols.ref, {
+      __proto__: null,
+      value() {
+        setParentPortRef(true);
+      },
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
 
     for (let i = 0; i <= unstableFeatures.length; i++) {
       const id = unstableFeatures[i]!;

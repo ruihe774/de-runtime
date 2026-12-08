@@ -114,14 +114,20 @@ interface WorkerError {
   fileName?: string;
 }
 
-declare const privateWorkerRefSym: unique symbol;
-const privateWorkerRef: typeof privateWorkerRefSym =
-  Symbol() as unknown as typeof privateWorkerRefSym;
+// `Deno.x.symbols.ref` and `Deno.x.symbols.unref`: the Worker method keys, the
+// `WorkerOptions` key, and the method keys of a worker's own global scope.
+declare const refSym: unique symbol;
+declare const unrefSym: unique symbol;
+const xSymbols = ObjectFreeze({
+  __proto__: null,
+  ref: Symbol("Deno.x.symbols.ref") as unknown as typeof refSym,
+  unref: Symbol("Deno.x.symbols.unref") as unknown as typeof unrefSym,
+});
 
 class Worker extends EventTarget {
   #id = 0;
   #name = "";
-  #refCount = 1;
+  #refed = true;
   #messagePromise: Promise<unknown> | undefined = undefined;
   #controlPromise: Promise<unknown> | undefined = undefined;
 
@@ -137,6 +143,9 @@ class Worker extends EventTarget {
     super();
     let specifier = String(rawSpecifier);
     const { deno, name, type = "classic" } = options;
+    // `ref: false` starts the worker unrefed, before the first poll.
+    const ref = options[xSymbols.ref];
+    this.#refed = ref === undefined ? true : webidl.converters["boolean"](ref);
 
     const workerType = webidl.converters["WorkerType"](type);
 
@@ -190,27 +199,26 @@ class Worker extends EventTarget {
     this.#pollMessages();
   }
 
-  [privateWorkerRef](ref: boolean) {
-    if (ref) {
-      this.#refCount++;
-    } else {
-      this.#refCount--;
-    }
+  /** Lets the event loop of this thread end while the worker still runs. */
+  [xSymbols.unref]() {
+    this.#setRef(false);
+  }
 
-    if (!ref && this.#refCount == 0) {
-      if (this.#controlPromise) {
-        core.unrefOpPromise(this.#controlPromise);
-      }
-      if (this.#messagePromise) {
-        core.unrefOpPromise(this.#messagePromise);
-      }
-    } else if (ref && this.#refCount == 1) {
-      if (this.#controlPromise) {
-        core.refOpPromise(this.#controlPromise);
-      }
-      if (this.#messagePromise) {
-        core.refOpPromise(this.#messagePromise);
-      }
+  /** Undoes `unref`; a worker is refed by default. */
+  [xSymbols.ref]() {
+    this.#setRef(true);
+  }
+
+  #setRef(ref: boolean) {
+    if (this.#refed === ref) return;
+    this.#refed = ref;
+    if (this.#controlPromise) {
+      if (ref) core.refOpPromise(this.#controlPromise);
+      else core.unrefOpPromise(this.#controlPromise);
+    }
+    if (this.#messagePromise) {
+      if (ref) core.refOpPromise(this.#messagePromise);
+      else core.unrefOpPromise(this.#messagePromise);
     }
   }
 
@@ -239,7 +247,7 @@ class Worker extends EventTarget {
     while (this.#status === "RUNNING") {
       const controlPromise = hostRecvCtrl(this.#id);
       this.#controlPromise = controlPromise;
-      if (this.#refCount < 1) {
+      if (!this.#refed) {
         core.unrefOpPromise(controlPromise);
       }
       const { 0: type, 1: data } = (await controlPromise) as [
@@ -319,7 +327,7 @@ class Worker extends EventTarget {
     while (this.#status !== "TERMINATED") {
       const messagePromise = hostRecvMessage(this.#id);
       this.#messagePromise = messagePromise;
-      if (this.#refCount < 1) {
+      if (!this.#refed) {
         core.unrefOpPromise(messagePromise);
       }
       const data = await messagePromise;
@@ -430,4 +438,4 @@ webidl.converters["WorkerType"] = webidl.createEnumConverter("WorkerType", [
   "module",
 ]);
 
-export { Worker };
+export { Worker, xSymbols };

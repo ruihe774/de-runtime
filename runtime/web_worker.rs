@@ -884,10 +884,16 @@ impl WebWorker {
           return Poll::Ready(Err(e));
         }
 
+        // `close_on_idle` workers, and workers that unrefed their parent
+        // port (`self[Deno.x.symbols.unref]()`), end once idle without a
+        // refed "message" listener.
         if self.close_on_idle {
           if self.has_message_event_listener() {
             return Poll::Pending;
           }
+          return Poll::Ready(Ok(()));
+        }
+        if !self.has_message_event_listener() {
           return Poll::Ready(Ok(()));
         }
 

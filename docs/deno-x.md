@@ -136,6 +136,8 @@ same symbol, so code can write `obj[Deno.x.symbols.chmod](mode)` without caring 
 | `Deno.x.symbols.chown`         | `Deno.FsFile`  | `(uid: number \| null, gid: number \| null) => Promise<void>` |
 | `Deno.x.symbols.chownSync`     | `Deno.FsFile`  | `(uid: number \| null, gid: number \| null) => void`        |
 | `Deno.x.symbols.v8BreakIterator` | `Intl` (a property key) | see below                                       |
+| `Deno.x.symbols.ref`           | `Worker`, a worker's global scope, `WorkerOptions` (a key) | `() => void`; `boolean` as an option |
+| `Deno.x.symbols.unref`         | `Worker`, a worker's global scope | `() => void`                              |
 
 ```ts
 using file = await Deno.open("secret.txt", { read: true });
@@ -153,6 +155,31 @@ of the file descriptor, so opening a file read-only and later calling `chmod` on
 `adoptText`, `next`, ...). Upstream removes `Intl.v8BreakIterator` at startup, and so does de-runtime, but captures the
 constructor first and defines it under this symbol key (non-enumerable, writable, configurable) for code that needs it.
 Because it is a symbol key, `Object.keys(Intl)` stays empty.
+
+**Worker `ref` and `unref`** (the `ref`/`unref` of Bun's `Worker`, the unref of `node:worker_threads`) control whether a worker
+keeps the thread that created it alive.
+
+```ts
+const worker = new Worker(url, { type: "module", [Deno.x.symbols.ref]: false }); // starts unrefed
+worker[Deno.x.symbols.unref](); // the parent may exit while the worker runs
+worker[Deno.x.symbols.ref](); // a worker is refed by default
+// inside a worker:
+self[Deno.x.symbols.unref](); // the worker ends once idle, though it listens for "message"
+self[Deno.x.symbols.ref]();
+```
+
+- On a `Worker`, a refed worker (the default) keeps the event loop of its parent running until it ends; an unrefed one does not,
+  so the process ends when nothing else is pending, and the worker with it. ref and unref are a state, not a counter: the last
+  call wins, and repeating one is a no-op. The `WorkerOptions` key takes a boolean (`undefined` means `true`).
+- `unref` on a `Worker` also unrefs its control events (`error`, close), not only its messages. A parent that exits because
+  nothing else is pending never sees an uncaught error of the worker, or the messages it posted that were not yet delivered.
+  Keep the worker refed (or hold the parent open some other way) when the parent must observe how the worker ends.
+- In a worker's own global scope (a non-enumerable property of `globalThis`, workers only), `unref` makes the worker end as soon
+  as it is idle (no timers, requests or other pending work) even if it has a "message" listener, without `self.close()` or
+  `worker.terminate()`. Messages the parent posts after that may be lost. `ref` restores the default.
+- A worker that unrefed its parent port ends with a clean exit once idle, as a Node.js worker does after `parentPort.unref()`
+  (and as upstream Deno's `node:worker_threads` worker does). The "coding error" panic in `runtime/web_worker.rs` that
+  guards a worker loop ending with a refed "message" listener is unchanged.
 
 ## Other additions
 

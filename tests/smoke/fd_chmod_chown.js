@@ -46,7 +46,8 @@ if (mode === "allowed") {
   assert(Object.isFrozen(Deno.x), "Deno.x must be frozen");
   assert(Object.isFrozen(Deno.x.symbols), "Deno.x.symbols must be frozen");
   for (const [name, sym] of Object.entries(Deno.x.symbols)) {
-    if (name === "v8BreakIterator") continue; // a key of Intl, not FsFile
+    // Keys of Intl (v8BreakIterator) and of Worker (ref, unref), not FsFile.
+    if (["v8BreakIterator", "ref", "unref"].includes(name)) continue;
     assert(typeof sym === "symbol", `${name} must be a symbol`);
     const desc = Object.getOwnPropertyDescriptor(Deno.FsFile.prototype, sym);
     assert(typeof desc?.value === "function", `FsFile lacks ${name}`);
