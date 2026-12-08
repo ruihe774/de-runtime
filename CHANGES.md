@@ -6,6 +6,12 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 
 ## Unreleased
 
+### Added
+
+- `Deno.x.symbols.ref` and `Deno.x.symbols.unref`: `worker[Deno.x.symbols.unref]()` and `worker[Deno.x.symbols.ref]()` (and
+  `{ [Deno.x.symbols.ref]: false }` in the `Worker` options) let the parent exit while the worker runs, and
+  `self[Deno.x.symbols.unref]()` in a worker ends the worker once it is idle despite its "message" listener.
+
 ### Changed
 
 - The raw HTTP/1.1 server of `Deno.serve` reads at most 64 KiB of a request body ahead of the handler (see Fixed).
