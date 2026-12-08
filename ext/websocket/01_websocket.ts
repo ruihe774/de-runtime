@@ -983,6 +983,9 @@ class WebSocket extends EventTarget {
                     op_ws_close(this[_rid], 1001, reason),
                     () => {},
                   );
+                  // The event loop may have closed the socket while the close frame was written
+                  // (the peer's close frame, a message in CLOSING, an error) and dispatched "close".
+                  if (this[_readyState] !== CLOSING) return;
                   this[_readyState] = CLOSED;
 
                   const errEvent = new ErrorEvent("error", {
@@ -990,6 +993,7 @@ class WebSocket extends EventTarget {
                   });
                   this.dispatchEvent(errEvent);
 
+                  emitWebSocketClosed(this);
                   const event = new CloseEvent("close", {
                     wasClean: false,
                     code: 1001,
