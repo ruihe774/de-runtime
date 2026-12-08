@@ -4,6 +4,38 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## Unreleased
+
+### Changed
+
+- The raw HTTP/1.1 server of `Deno.serve` reads at most 64 KiB of a request body ahead of the handler (see Fixed).
+  It reads ahead to notice the client going away, which aborts `request.signal` and stops a streamed response. So once
+  64 KiB of an unread body is buffered, a disconnect goes unnoticed until the handler reads the body or the response
+  body fails to write. A handler that ignores a large request body therefore keeps running, with `request.signal` not
+  aborted, until it responds, and a streamed response that rarely writes stops only at its next write after the client
+  is gone. Before, the server buffered the whole body in memory to watch for the disconnect.
+
+### Fixed
+
+- `WebSocket.close()` no longer waits without bound for the peer's close frame: after 5 s the socket is `CLOSED` and
+  `close` fires once with code 1006 and `wasClean` false, in the client and the server role (port of upstream #37089,
+  denoland/deno#27924). The timer is unrefed, so it never delays exit.
+- The idle timer of a server WebSocket (`idleTimeout` of `Deno.upgradeWebSocket`) is cancelled on every path that
+  closes the socket: the closing handshake timeout, a protocol error, a failed close and a peer that ends the connection
+  without a close frame. Before, only a close frame cancelled it (the `close` listeners meant for it called
+  `clearTimeout`, which does not know system timers, and are removed), and the timer delayed exit by up to half of
+  `idleTimeout` (15 s by default).
+- When the idle timeout closes a server WebSocket while the peer's close frame arrives, `close` fires once. It fired a
+  second time, with code 1001 and after an `error` event, once the idle close frame was written. The idle close now also
+  reports the closed socket to the inspector's `Network` domain, like the other close paths.
+- A default reader of a stream backed by a resource (files, `fetch` and `Deno.serve` bodies, TCP connections, child
+  process output) gets a chunk of the exact size after a short read, instead of a view that kept the whole 64 KiB
+  buffer alive (port of upstream #37092, denoland/deno#37063). A short read is copied; BYOB readers keep their buffer.
+- The raw HTTP/1.1 server no longer reads a request body ahead of a slow handler without bound (port of upstream
+  #37222, denoland/deno#37210): while the reader has buffered bytes left, the server does not read more to check for a
+  closed connection, the read-ahead stops at 64 KiB (see Changed), and the read size limit of the body counts the decoded
+  payload, not the chunked framing.
+
 ## 2.9.9+post.1 - 2026-12-07
 
 Rebased on Deno 2.9.9. This release follows upstream's version bump (`Deno.version.deno` is 2.9.9 and the in-tree crates
