@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "jsxlib/jsx-runtime": "./jsxlib/jsx-runtime.ts",
+    "jsxlib/jsx-dev-runtime": "./jsxlib/jsx-runtime.ts"
+  }
+}
