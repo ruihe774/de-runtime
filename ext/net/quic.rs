@@ -1138,8 +1138,8 @@ pub(crate) mod webtransport {
   use rustls::crypto::CryptoProvider;
   use rustls::crypto::verify_tls12_signature;
   use rustls::crypto::verify_tls13_signature;
-  use x509_parser::prelude::FromDer;
-  use x509_parser::prelude::X509Certificate;
+  use x509_cert::Certificate;
+  use x509_cert::der::Decode;
 
   use super::*;
 
@@ -1382,26 +1382,28 @@ pub(crate) mod webtransport {
     end_entity: &rustls::pki_types::CertificateDer<'_>,
     now: rustls::pki_types::UnixTime,
   ) -> Result<(), rustls::Error> {
-    let (remainder, certificate) =
-      X509Certificate::from_der(end_entity.as_ref()).map_err(|_| {
+    // `Decode::from_der` rejects trailing bytes after the certificate.
+    let certificate =
+      Certificate::from_der(end_entity.as_ref()).map_err(|_| {
         rustls::Error::InvalidCertificate(rustls::CertificateError::BadEncoding)
       })?;
-    if !remainder.is_empty() {
-      return Err(rustls::Error::InvalidCertificate(
-        rustls::CertificateError::BadEncoding,
-      ));
-    }
 
     let now = i64::try_from(now.as_secs()).map_err(|_| {
       rustls::Error::InvalidCertificate(rustls::CertificateError::Expired)
     })?;
-    let validity = certificate.validity();
-    if now < validity.not_before.timestamp() {
+    let validity = &certificate.tbs_certificate().validity();
+    let not_before =
+      i64::try_from(validity.not_before.to_unix_duration().as_secs())
+        .unwrap_or(i64::MAX);
+    let not_after =
+      i64::try_from(validity.not_after.to_unix_duration().as_secs())
+        .unwrap_or(i64::MAX);
+    if now < not_before {
       return Err(rustls::Error::InvalidCertificate(
         rustls::CertificateError::NotValidYet,
       ));
     }
-    if now > validity.not_after.timestamp() {
+    if now > not_after {
       return Err(rustls::Error::InvalidCertificate(
         rustls::CertificateError::Expired,
       ));
@@ -1499,10 +1501,13 @@ pub(crate) mod webtransport {
 
     #[test]
     fn fingerprint_certificate_must_be_currently_valid() {
-      let (_, certificate) = X509Certificate::from_der(CERTIFICATE).unwrap();
-      let validity = certificate.validity();
-      let not_before = validity.not_before.timestamp();
-      let not_after = validity.not_after.timestamp();
+      let certificate = Certificate::from_der(CERTIFICATE).unwrap();
+      let validity = certificate.tbs_certificate().validity();
+      let not_before =
+        i64::try_from(validity.not_before.to_unix_duration().as_secs())
+          .unwrap();
+      let not_after =
+        i64::try_from(validity.not_after.to_unix_duration().as_secs()).unwrap();
 
       verify_at(not_before + (not_after - not_before) / 2).unwrap();
       assert!(matches!(

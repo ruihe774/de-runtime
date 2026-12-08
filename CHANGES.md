@@ -26,6 +26,7 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
   `fqdn` (0.5.2 -> 0.5.3), `par-core` (2.0.0 -> 2.1.0), `rustc-hash` (2.1.3 -> 2.1.4),
   `signal-hook-registry` (1.4.8 -> 1.4.9), `sync_wrapper` (1.0.2 -> 1.0.3),
   `v8` (158.0.0 -> 158.1.0), and `reqwest` (0.12.28 -> 0.13.5).
+- `x509-parser` is replaced with `x509-cert`.
 
 ### Fixed
 
