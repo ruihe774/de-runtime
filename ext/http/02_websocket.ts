@@ -133,11 +133,6 @@ function upgradeWebSocket(
         socket.dispatchEvent(event);
 
         socket[_eventLoop]();
-        if (socket[_idleTimeoutDuration]) {
-          socket.addEventListener("close", () =>
-            clearTimeout(socket[_idleTimeoutTimeout]),
-          );
-        }
         socket[_serverHandleIdleTimeout]();
       } catch (error) {
         const event = new ErrorEvent("error", { error });

@@ -368,8 +368,6 @@ function createRespondWith(
       if (ws) {
         const {
           _eventLoop,
-          _idleTimeoutDuration,
-          _idleTimeoutTimeout,
           _protocol,
           _readyState,
           _rid,
@@ -389,11 +387,6 @@ function createRespondWith(
         ws.dispatchEvent(event);
 
         ws[_eventLoop]();
-        if (ws[_idleTimeoutDuration]) {
-          ws.addEventListener("close", () =>
-            clearTimeout(ws[_idleTimeoutTimeout]),
-          );
-        }
         ws[_serverHandleIdleTimeout]();
       }
     } catch (error) {
