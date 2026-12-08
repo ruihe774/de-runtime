@@ -35,6 +35,31 @@ try {
   await Deno.remove(path);
 }
 
+// The unrefable variant (TCP connections, child process stdio) does the same.
+{
+  const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+  const accepted = listener.accept().then(async (conn) => {
+    await conn.write(new Uint8Array([6, 7, 8]));
+    return conn;
+  });
+  using conn = await Deno.connect({
+    hostname: "127.0.0.1",
+    port: (listener.addr as Deno.NetAddr).port,
+  });
+  const reader = conn.readable.getReader();
+  const { value } = await reader.read();
+  assert(value !== undefined);
+  assertEquals(Array.from(value), [6, 7, 8]);
+  assertEquals(
+    value.buffer.byteLength,
+    3,
+    "TCP default reader chunk buffer is compact",
+  );
+  reader.releaseLock();
+  (await accepted).close();
+  listener.close();
+}
+
 // A chunked fetch body is compact too.
 const server = Deno.serve(
   { hostname: "127.0.0.1", port: 0, onListen() {} },
