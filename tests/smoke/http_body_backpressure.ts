@@ -1,6 +1,8 @@
 /* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // A chunked request body is not read ahead of a slow consumer without bound (denoland/deno#37210):
-// the client must not be able to push far more than the handler has consumed.
+// the client must not be able to push far more than the handler has consumed. The handler stops reading
+// for 300 ms: bounded, the client stays about 2 MiB ahead (the socket buffers and the 64 KiB read-ahead);
+// unbounded, it sends the whole 32 MiB in that time (about 130 ms when nothing holds it back).
 import { assert, assertEquals } from "./assert.ts";
 
 const payloadSize = 32 * 1024 * 1024;
@@ -27,7 +29,7 @@ const server = Deno.serve(
       read += r.value.byteLength;
       if (i % 10 === 0) await delay(1);
     }
-    await delay(50);
+    await delay(300);
     leadAtSlowPause = pulled - read;
     while (true) {
       const r = await reader.read();
@@ -59,7 +61,7 @@ const res = await fetch(`http://127.0.0.1:${port}/`, { method: "POST", body });
 assertEquals(await res.text(), "ok");
 assertEquals(await serverReadDone.promise, payloadSize);
 assert(
-  leadAtSlowPause < 16 * 1024 * 1024,
+  leadAtSlowPause < 8 * 1024 * 1024,
   `expected bounded client lead, got ${leadAtSlowPause} bytes`,
 );
 await server.shutdown();
