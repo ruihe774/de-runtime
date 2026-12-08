@@ -10,7 +10,9 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 
 - `Deno.x.symbols.ref` and `Deno.x.symbols.unref`: `worker[Deno.x.symbols.unref]()` and `worker[Deno.x.symbols.ref]()` (and
   `{ [Deno.x.symbols.ref]: false }` in the `Worker` options) let the parent exit while the worker runs, and
-  `self[Deno.x.symbols.unref]()` in a worker ends the worker once it is idle despite its "message" listener.
+  `self[Deno.x.symbols.unref]()` in a worker ends the worker once it is idle despite its "message" listener. Unrefing a
+  `Worker` also unrefs its control events, so a parent that exits never sees an uncaught error of the worker or messages not
+  yet delivered.
 
 ### Changed
 

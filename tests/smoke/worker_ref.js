@@ -1,8 +1,9 @@
 /* eslint-disable no-console -- smoke test: stdout is the output the runner checks */
 // Worker ref/unref through Deno.x.symbols.ref/unref: the Worker methods, the
 // WorkerOptions key and the worker's own global scope. The process must end
-// by itself in every mode but "ref" (it would hang if the worker stayed
-// refed, so an unrefed watchdog timer fails it instead).
+// by itself in the modes that unref (it would hang if the worker stayed
+// refed, so an unrefed watchdog timer fails it instead); "ref" and "state"
+// check the opposite: the refed worker keeps the process alive.
 import { assert } from "./assert.ts";
 
 const { ref, unref } = Deno.x.symbols;
@@ -42,30 +43,33 @@ if (
     w[unref]();
     console.log("ok");
   } else if (mode === "ref") {
-    // ref/unref are a state, not a counter: the last call wins. A refed
-    // worker keeps the process alive past the 300 ms timer, which is refed.
+    // ref/unref are a state, not a counter: the last call wins. The timer is
+    // unrefed, so it only fires if the refed worker keeps the process alive;
+    // an unrefed worker would let the process end first, without "ok".
     const w = new Worker(src, { type: "module", [ref]: false });
     w[ref]();
     w[ref]();
     w[unref]();
     w[ref]();
     w[ref]();
-    const t = setTimeout(() => {
-      console.log("ok");
-      w.terminate();
-    }, 300);
-    assert(t > 0, "timer");
-    Deno.unrefTimer(watchdog);
+    Deno.unrefTimer(
+      setTimeout(() => {
+        console.log("ok");
+        w.terminate();
+      }, 300),
+    );
   } else if (mode === "state") {
     // Two unrefs then one ref: refed again (a counter would leave -1).
     const w = new Worker(src, { type: "module" });
     w[unref]();
     w[unref]();
     w[ref]();
-    setTimeout(() => {
-      console.log("ok");
-      w.terminate();
-    }, 300);
+    Deno.unrefTimer(
+      setTimeout(() => {
+        console.log("ok");
+        w.terminate();
+      }, 300),
+    );
   } else if (mode === "self") {
     const w = new Worker(import.meta.url, { type: "module" });
     w.onmessage = (e) => {

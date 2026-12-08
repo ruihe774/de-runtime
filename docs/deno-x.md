@@ -171,9 +171,15 @@ self[Deno.x.symbols.ref]();
 - On a `Worker`, a refed worker (the default) keeps the event loop of its parent running until it ends; an unrefed one does not,
   so the process ends when nothing else is pending, and the worker with it. ref and unref are a state, not a counter: the last
   call wins, and repeating one is a no-op. The `WorkerOptions` key takes a boolean (`undefined` means `true`).
+- `unref` on a `Worker` also unrefs its control events (`error`, close), not only its messages. A parent that exits because
+  nothing else is pending never sees an uncaught error of the worker, or the messages it posted that were not yet delivered.
+  Keep the worker refed (or hold the parent open some other way) when the parent must observe how the worker ends.
 - In a worker's own global scope (a non-enumerable property of `globalThis`, workers only), `unref` makes the worker end as soon
   as it is idle (no timers, requests or other pending work) even if it has a "message" listener, without `self.close()` or
   `worker.terminate()`. Messages the parent posts after that may be lost. `ref` restores the default.
+- A worker that unrefed its parent port ends with a clean exit once idle, as a Node.js worker does after `parentPort.unref()`
+  (and as upstream Deno's `node:worker_threads` worker does). The "coding error" panic in `runtime/web_worker.rs` that
+  guards a worker loop ending with a refed "message" listener is unchanged.
 
 ## Other additions
 
