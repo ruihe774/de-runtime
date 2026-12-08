@@ -144,6 +144,7 @@ check "built-ins ignore patched globals (WebTransport, WebSocket)" 0 "ok" -- run
 check "http: raw HTTP/1 serving"  0 "ok"            -- run -A http_raw.ts
 check "http: chunked request body backpressure" 0 "ok" -- run -A http_body_backpressure.ts
 check "websocket: close() times out without a close frame" 0 "ok" -- run -A websocket_close_timeout.ts
+check "websocket: idle timer cancelled on every close path" 0 "ok" -- run -A websocket_idle_timer_exit.ts
 check "streams: resource chunks are compact" 0 "ok" -- run -A resource_stream_chunks.ts
 check "crypto: key import/export" 0 "ok"            -- run -A crypto_keys.ts
 check "crypto: vectors and rejections" 0 "ok"       -- run crypto_vectors.ts
