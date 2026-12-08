@@ -37,6 +37,15 @@ still starting in about 10 ms thanks to a V8 startup snapshot.
 It is a fork, not a rewrite. Crate names (`deno_core`, `deno_runtime`, `deno_*`) and the directory
 layout match upstream so fixes can still be merged from `denoland/deno`.
 
+**Intended:** for whom wants a secure and auditable JS/TS code sandbox.
+Exposure surfaces are smaller with unwanted features stripped.
+Security fixes are focused and continued, and [permission broker](docs/permission-broker.md)
+is improved.
+
+**Not intended:** frontend development and backend development in Node's ecosystem.
+No Node compatibility is provided, and most npm packages simply cannot work.
+Please migrate to Node or Bun.
+
 ## Features
 
 - **Engine:** `deno_core` on V8 ([rusty_v8](https://github.com/denoland/rusty_v8)), with a startup snapshot.
