@@ -4,14 +4,13 @@ use core::str;
 use std::borrow::Cow;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use deno_core::FromV8;
 use deno_io::fs::File;
 use deno_io::fs::FsResult;
 use deno_io::fs::FsStat;
 use deno_io::fs::FsStatFs;
-use deno_maybe_sync::MaybeSend;
-use deno_maybe_sync::MaybeSync;
 use deno_permissions::CheckedPath;
 use deno_permissions::CheckedPathBuf;
 use deno_permissions::OpenAccessKind;
@@ -199,17 +198,17 @@ pub struct FsDirEntry {
 }
 
 #[async_trait::async_trait(?Send)]
-pub trait FsReadDir: std::fmt::Debug + MaybeSend + MaybeSync {
+pub trait FsReadDir: std::fmt::Debug + Send + Sync {
   async fn next(&self) -> FsResult<Option<FsDirEntry>>;
 }
 
 #[allow(clippy::disallowed_types, reason = "definition")]
-pub type FileSystemRc = deno_maybe_sync::MaybeArc<dyn FileSystem>;
+pub type FileSystemRc = Arc<dyn FileSystem>;
 #[allow(clippy::disallowed_types, reason = "definition")]
-pub type FsReadDirRc = deno_maybe_sync::MaybeArc<dyn FsReadDir>;
+pub type FsReadDirRc = Arc<dyn FsReadDir>;
 
 #[async_trait::async_trait(?Send)]
-pub trait FileSystem: std::fmt::Debug + MaybeSend + MaybeSync {
+pub trait FileSystem: std::fmt::Debug + Send + Sync {
   fn cwd(&self) -> FsResult<PathBuf>;
   fn tmp_dir(&self) -> FsResult<PathBuf>;
   fn chdir(&self, path: &CheckedPath) -> FsResult<()>;

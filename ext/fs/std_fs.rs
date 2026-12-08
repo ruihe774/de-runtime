@@ -11,7 +11,7 @@ use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use deno_core::unsync::spawn_blocking;
 use deno_io::StdFileResourceInner;
@@ -20,7 +20,6 @@ use deno_io::fs::FsError;
 use deno_io::fs::FsResult;
 use deno_io::fs::FsStat;
 use deno_io::fs::FsStatFs;
-use deno_maybe_sync::new_rc;
 use deno_permissions::CheckedPath;
 use deno_permissions::CheckedPathBuf;
 
@@ -282,7 +281,7 @@ impl FileSystem for RealFs {
     &self,
     path: CheckedPathBuf,
   ) -> FsResult<FsReadDirRc> {
-    Ok(new_rc(RealFsReadDir(Mutex::new(
+    Ok(Arc::new(RealFsReadDir(Mutex::new(
       tokio::fs::read_dir(path).await?,
     ))))
   }

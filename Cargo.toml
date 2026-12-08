@@ -49,7 +49,6 @@ deno_features = { version = "0.58.0", path = "./runtime/features" }
 deno_http_h1 = { version = "0.12.0", path = "./libs/http_h1" }
 de_transpile = { version = "0.1.0", path = "./libs/transpile" }
 deno_inspector_server = { version = "0.35.0", path = "./libs/inspector_server" }
-deno_maybe_sync = { version = "0.48.0", path = "./libs/maybe_sync" }
 deno_ops = { version = "0.290.0", path = "./libs/ops" }
 deno_permissions = { version = "0.120.0", path = "./runtime/permissions" }
 deno_runtime = { version = "0.269.0", path = "./runtime" }
@@ -57,11 +56,11 @@ deno_snapshots = { version = "0.76.0", path = "./snapshot" }
 deno_subprocess_windows = { path = "./runtime/subprocess_windows", version = "0.56.0" }
 futures-channel = "0.3.31"
 inventory = "0.3.21"
-# `rustls-tls` implies reqwest's `__rustls-ring`, which enables ring's crypto
-# provider in rustls/hyper-rustls/tokio-rustls. Use the no-provider variant and
-# rely on the aws-lc-rs default installed in `main.rs`.
-reqwest = { version = "0.12", default-features = false, features = [
-  "rustls-tls-webpki-roots-no-provider",
+# `rustls` implies reqwest's aws-lc provider and rustls-platform-verifier. Use the
+# no-provider variant and rely on the aws-lc-rs default installed in `main.rs`;
+# the client is built with `use_preconfigured_tls` (cli/remote.rs).
+reqwest = { version = "0.13", default-features = false, features = [
+  "rustls-no-provider",
   "gzip",
   "brotli",
   "deflate",
@@ -91,7 +90,6 @@ chrono = { version = "0.4", default-features = false, features = [
 ] }
 color-print = "0.3.5"
 crc32fast = "1.5.6"
-dashmap = "6"
 data-url = "0.3.2"
 der = { version = "0.8.3", features = ["alloc", "derive", "oid", "std"] }
 encoding_rs = "0.8.44"
@@ -202,7 +200,6 @@ webpki-roots = "1.0.10"
 which = { version = "8.0.0", default-features = false }
 
 dunce = "1.0.5"
-rustc-hash = "2.1.1"
 unicode-normalization = "0.1"
 
 pkcs1 = { version = "0.8.0", features = ["std"] }

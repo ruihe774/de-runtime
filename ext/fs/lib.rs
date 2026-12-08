@@ -5,9 +5,6 @@ mod ops;
 mod std_fs;
 
 pub use deno_io::fs::FsError;
-pub use deno_maybe_sync as sync;
-pub use deno_maybe_sync::MaybeSend;
-pub use deno_maybe_sync::MaybeSync;
 
 pub use crate::interface::FileSystem;
 pub use crate::interface::FileSystemRc;
