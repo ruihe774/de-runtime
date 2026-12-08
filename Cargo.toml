@@ -57,11 +57,11 @@ deno_snapshots = { version = "0.76.0", path = "./snapshot" }
 deno_subprocess_windows = { path = "./runtime/subprocess_windows", version = "0.56.0" }
 futures-channel = "0.3.31"
 inventory = "0.3.21"
-# `rustls-tls` implies reqwest's `__rustls-ring`, which enables ring's crypto
-# provider in rustls/hyper-rustls/tokio-rustls. Use the no-provider variant and
-# rely on the aws-lc-rs default installed in `main.rs`.
-reqwest = { version = "0.12", default-features = false, features = [
-  "rustls-tls-webpki-roots-no-provider",
+# `rustls` implies reqwest's aws-lc provider and rustls-platform-verifier. Use the
+# no-provider variant and rely on the aws-lc-rs default installed in `main.rs`;
+# the client is built with `use_preconfigured_tls` (cli/remote.rs).
+reqwest = { version = "0.13", default-features = false, features = [
+  "rustls-no-provider",
   "gzip",
   "brotli",
   "deflate",
