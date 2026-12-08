@@ -161,6 +161,14 @@ const _sendQueue: unique symbol = Symbol("[[sendQueue]]") as never;
 const _queueSend: unique symbol = Symbol("[[queueSend]]") as never;
 const _cancelHandle: unique symbol = Symbol("[[cancelHandle]]") as never;
 
+// How long `close()` waits for the peer to answer the close frame. RFC 6455 section 7.1.1 lets an
+// endpoint drop the connection when the closing handshake does not complete; without a bound,
+// a peer that never answers leaves the socket CLOSING forever and "close" never fires.
+const CLOSE_HANDSHAKE_TIMEOUT_MS = 5_000;
+const _closeHandshakeTimeout: unique symbol = Symbol(
+  "[[closeHandshakeTimeout]]",
+) as never;
+
 const _idleTimeoutDuration: unique symbol = Symbol("[[idleTimeout]]") as never;
 const _idleTimeoutTimeout: unique symbol = Symbol(
   "[[idleTimeoutTimeout]]",
@@ -271,6 +279,7 @@ class WebSocket extends EventTarget {
   declare [_binaryType]: string;
   declare [_idleTimeoutDuration]: number;
   declare [_idleTimeoutTimeout]: number | null | undefined;
+  declare [_closeHandshakeTimeout]: number | null | undefined;
   declare [_sendQueue]: unknown[];
   declare [_cancelHandle]: number | undefined;
   declare [_inspectorRequestId]: string | undefined;
@@ -287,6 +296,7 @@ class WebSocket extends EventTarget {
     this[_binaryType] = "blob";
     this[_idleTimeoutDuration] = 0;
     this[_idleTimeoutTimeout] = undefined;
+    this[_closeHandshakeTimeout] = undefined;
     this[_sendQueue] = [];
     this[_cancelHandle] = undefined;
 
@@ -752,8 +762,28 @@ class WebSocket extends EventTarget {
       this[_readyState] = CLOSING;
     } else if (this[_readyState] === OPEN) {
       this[_readyState] = CLOSING;
+      this[_closeHandshakeTimeout] = core.createSystemTimer(
+        () => {
+          this[_closeHandshakeTimeout] = undefined;
+          if (this[_readyState] !== CLOSING) return;
+          this[_readyState] = CLOSED;
+
+          emitWebSocketClosed(this);
+          const closeEv = new CloseEvent("close", {
+            wasClean: false,
+            code: 1006,
+          });
+          this.dispatchEvent(closeEv);
+          core.tryClose(this[_rid]!);
+        },
+        CLOSE_HANDSHAKE_TIMEOUT_MS,
+        // Unrefed: the pending `op_ws_next_event` keeps the event loop alive while CLOSING, and
+        // a refed timer would delay exit on paths that reach CLOSED without a close frame.
+        false,
+      );
 
       PromisePrototypeCatch(op_ws_close(this[_rid], code, reason), (err) => {
+        if (this[_readyState] === CLOSED) return;
         this[_readyState] = CLOSED;
 
         const errorEv = new ErrorEvent("error", {
@@ -774,6 +804,8 @@ class WebSocket extends EventTarget {
     const rid = this[_rid]!;
     while (this[_readyState] !== CLOSED) {
       const kind = await op_ws_next_event(rid);
+      // The closing handshake timed out and the socket was already closed.
+      if (this[_readyState] === CLOSED) break;
       /* close the connection if read was cancelled, and we didn't get a close frame */
       if (this[_readyState] == CLOSING && kind <= 3 && this[_role] !== CLIENT) {
         this[_readyState] = CLOSED;
@@ -860,6 +892,10 @@ class WebSocket extends EventTarget {
           this[_readyState] = CLOSED;
           if (this[_idleTimeoutTimeout]) {
             core.cancelTimer(this[_idleTimeoutTimeout]);
+          }
+          if (this[_closeHandshakeTimeout]) {
+            core.cancelTimer(this[_closeHandshakeTimeout]);
+            this[_closeHandshakeTimeout] = undefined;
           }
 
           if (prevState === OPEN) {
@@ -1038,6 +1074,7 @@ function createWebSocketBranded() {
   socket[_binaryType] = "arraybuffer";
   socket[_idleTimeoutDuration] = 0;
   socket[_idleTimeoutTimeout] = undefined;
+  socket[_closeHandshakeTimeout] = undefined;
   socket[_sendQueue] = [];
   return socket;
 }
