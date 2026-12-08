@@ -182,6 +182,15 @@ const _inspectorRequestId: unique symbol = Symbol(
   "[[inspectorRequestId]]",
 ) as never;
 
+// The idle timer is a system timer: `clearTimeout` does not know its id, so every path that
+// reaches CLOSED without a close frame cancels it here, or it holds the event loop until it fires.
+function cancelIdleTimeout(ws: WebSocket) {
+  if (ws[_idleTimeoutTimeout]) {
+    core.cancelTimer(ws[_idleTimeoutTimeout]);
+    ws[_idleTimeoutTimeout] = undefined;
+  }
+}
+
 function emitWebSocketClosed(ws: WebSocket) {
   const ins = getInspectorNetwork();
   const requestId = ws[_inspectorRequestId];
@@ -767,6 +776,7 @@ class WebSocket extends EventTarget {
           this[_closeHandshakeTimeout] = undefined;
           if (this[_readyState] !== CLOSING) return;
           this[_readyState] = CLOSED;
+          cancelIdleTimeout(this);
 
           emitWebSocketClosed(this);
           const closeEv = new CloseEvent("close", {
@@ -785,6 +795,7 @@ class WebSocket extends EventTarget {
       PromisePrototypeCatch(op_ws_close(this[_rid], code, reason), (err) => {
         if (this[_readyState] === CLOSED) return;
         this[_readyState] = CLOSED;
+        cancelIdleTimeout(this);
 
         const errorEv = new ErrorEvent("error", {
           error: err,
@@ -809,6 +820,7 @@ class WebSocket extends EventTarget {
       /* close the connection if read was cancelled, and we didn't get a close frame */
       if (this[_readyState] == CLOSING && kind <= 3 && this[_role] !== CLIENT) {
         this[_readyState] = CLOSED;
+        cancelIdleTimeout(this);
 
         emitWebSocketClosed(this);
         const event = new CloseEvent("close");
@@ -868,6 +880,7 @@ class WebSocket extends EventTarget {
         case 3: {
           /* error */
           this[_readyState] = CLOSED;
+          cancelIdleTimeout(this);
 
           const message = op_ws_get_error(rid);
           emitWebSocketFrameError(this, message);
