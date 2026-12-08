@@ -22,6 +22,10 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
   body fails to write. A handler that ignores a large request body therefore keeps running, with `request.signal` not
   aborted, until it responds, and a streamed response that rarely writes stops only at its next write after the client
   is gone. Before, the server buffered the whole body in memory to watch for the disconnect.
+- Dependency version bumps: `ahash` (0.8.15 -> 0.8.16), `clipboard-win` (5.4.3 -> 5.5.0),
+  `fqdn` (0.5.2 -> 0.5.3), `par-core` (2.0.0 -> 2.1.0), `rustc-hash` (2.1.3 -> 2.1.4),
+  `signal-hook-registry` (1.4.8 -> 1.4.9), `sync_wrapper` (1.0.2 -> 1.0.3),
+  `v8` (158.0.0 -> 158.1.0).
 
 ### Fixed
 
