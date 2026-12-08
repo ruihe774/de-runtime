@@ -32,57 +32,15 @@ trace = []
 name = "rustls_tokio_stream"
 path = "src/lib.rs"
 
-[[example]]
-name = "ssl_trace"
-path = "examples/ssl_trace.rs"
+[dependencies]
+derive-io.workspace = true
+futures.workspace = true
+rustls.workspace = true
+socket2.workspace = true
+tokio.workspace = true
 
-[dependencies.derive-io]
-version = "=0.4.1"
-features = ["tokio"]
-
-[dependencies.futures]
-version = "0.3"
-
-[dependencies.rustls]
-version = "0.23.44"
-features = ["std"]
-default-features = false
-
-[dependencies.socket2]
-version = "0.5"
-
-[dependencies.tokio]
-version = "1.38.2"
-features = [
-    "io-util",
-    "net",
-    "rt",
-]
-default-features = false
-
-[dev-dependencies.fastwebsockets]
-version = "=0.6.0"
-features = ["unstable-split"]
-
-[dev-dependencies.ntest]
-version = "0.9"
-
-[dev-dependencies.rstest]
-version = "0.18"
-
-[dev-dependencies.rustls]
-version = "0.23.44"
-features = [
-    "logging",
-    "std",
-    "tls12",
-    "aws_lc_rs",
-]
-default-features = false
-
-[dev-dependencies.rustls-pemfile]
-version = "2.0.0"
-
-[dev-dependencies.tokio]
-version = "1.38.2"
-features = ["full"]
+[dev-dependencies]
+fastwebsockets.workspace = true
+ntest.workspace = true
+rstest.workspace = true
+rustls.workspace = true

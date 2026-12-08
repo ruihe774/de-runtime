@@ -297,6 +297,8 @@ impl TlsStream<TcpStream> {
     }
   }
 
+  #[deprecated = "`SO_LINGER` causes the socket to block the thread on drop"]
+  #[allow(deprecated, reason = "this method is itself deprecated")]
   pub fn set_linger(&self, dur: Option<Duration>) -> Result<(), io::Error> {
     match &self.state {
       TlsStreamState::Open(stm) => stm.underlying_stream().set_linger(dur),
@@ -629,6 +631,7 @@ impl<S: UnderlyingStream + 'static> TlsStream<S> {
   }
 
   /// Attempt to retrieve the inner stream and connection.
+  #[allow(clippy::result_large_err, reason = "returns `Self` as err")]
   pub fn try_into_inner(mut self) -> Result<(S, Connection), Self> {
     match self.state {
       TlsStreamState::Open(_) => {
@@ -899,10 +902,8 @@ async fn send_handshake<S: UnderlyingStream>(
   let res = handshake_task(tcp, tls, test_options).await;
   match &res {
     Ok(res) => {
-      let peer_certificates = res
-        .1
-        .peer_certificates()
-        .map(|certs| certs.iter().map(|cert| cert.clone()).collect());
+      let peer_certificates =
+        res.1.peer_certificates().map(|certs| certs.to_vec());
       let has_peer_certificates = peer_certificates
         .as_ref()
         .map(|c: &Vec<rustls::pki_types::CertificateDer<'static>>| {
@@ -1361,11 +1362,10 @@ pub(super) mod tests {
   fn server_config_protocol(
     protocol: &'static SupportedProtocolVersion,
   ) -> ServerConfig {
-    let config = ServerConfig::builder_with_protocol_versions(&[protocol])
+    ServerConfig::builder_with_protocol_versions(&[protocol])
       .with_no_client_auth()
       .with_single_cert(vec![certificate()], private_key())
-      .expect("Failed to build server config");
-    config
+      .expect("Failed to build server config")
   }
 
   fn client_config(alpn: &[&str]) -> ClientConfig {
@@ -2282,7 +2282,7 @@ pub(super) mod tests {
     #[case] protocol: &'static SupportedProtocolVersion,
   ) -> TestResult {
     const BUF_SIZE: usize = 1024;
-    const BUF_COUNT: usize = 1 * 1024;
+    const BUF_COUNT: usize = 1024;
 
     let (server, client) =
       tls_pair_protocol(NonZeroUsize::new(65536), protocol).await;
@@ -2311,7 +2311,7 @@ pub(super) mod tests {
         let mut buf: &mut [u8] = &mut buf;
         w.handshake().await.unwrap();
         while !buf.is_empty() {
-          let n = w.write(&buf).await.unwrap();
+          let n = w.write(buf).await.unwrap();
           w.flush().await.unwrap();
           buf = &mut buf[n..];
           trace!("[TEST] wrote {n}");

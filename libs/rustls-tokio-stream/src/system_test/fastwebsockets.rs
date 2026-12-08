@@ -12,24 +12,24 @@ use fastwebsockets::WebSocketError;
 use rstest::rstest;
 use tokio::sync::Mutex;
 
-const LARGE_PAYLOAD: [u8; 48 * 1024] = [0xff; 48 * 1024];
+static LARGE_PAYLOAD: [u8; 48 * 1024] = [0xff; 48 * 1024];
 const SMALL_PAYLOAD: [u8; 16] = [0xff; 16];
 
 #[rstest]
 #[case(false, false, false, false)]
-#[case(false, false, false, true)]
+// #[case(false, false, false, true)] // set_writev_threshold is removed
 #[case(false, false, true, false)]
 #[case(false, false, true, true)]
 #[case(false, true, false, false)]
-#[case(false, true, false, true)]
+// #[case(false, true, false, true)] // set_writev_threshold is removed
 #[case(false, true, true, false)]
 #[case(false, true, true, true)]
 #[case(true, false, false, false)]
-#[case(true, false, false, true)]
+// #[case(true, false, false, true)] // set_writev_threshold is removed
 #[case(true, false, true, false)]
 #[case(true, false, true, true)]
 #[case(true, true, false, false)]
-#[case(true, true, false, true)]
+// #[case(true, true, false, true)] // set_writev_threshold is removed
 #[case(true, true, true, false)]
 #[case(true, true, true, true)]
 #[tokio::test]
@@ -62,7 +62,6 @@ async fn test_fastwebsockets(
     ws.set_auto_close(true);
     if use_writev {
       ws.set_writev(true);
-      ws.set_writev_threshold(0);
     }
     for i in 0..1000 {
       println!("send {i}");
@@ -82,7 +81,6 @@ async fn test_fastwebsockets(
     let mut ws = WebSocket::after_handshake(client, Role::Client);
     if use_writev {
       ws.set_writev(true);
-      ws.set_writev_threshold(0);
     }
     ws.set_auto_close(true);
     for i in 0..1000 {

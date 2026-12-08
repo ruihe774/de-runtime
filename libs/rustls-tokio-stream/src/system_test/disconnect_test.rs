@@ -94,5 +94,5 @@ async fn disconnect_test() {
   .await
   .unwrap();
 
-  listener.accept().await.unwrap().0; // The test should be stuck now if the bug is still active
+  listener.accept().await.unwrap(); // The test should be stuck now if the bug is still active
 }

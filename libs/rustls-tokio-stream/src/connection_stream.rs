@@ -691,7 +691,7 @@ mod tests {
 
     // We're testing aborts, so set NODELAY and linger=0 on the socket
     client.tcp.set_nodelay(true).unwrap();
-    client.tcp.set_linger(Some(Duration::default()))?;
+    client.tcp.set_zero_linger()?;
 
     expect_write_1(&mut client).await;
     wait_for_peek_n::<23>(&mut server).await;
@@ -714,7 +714,7 @@ mod tests {
   async fn test_tcp_abort() -> TestResult {
     let (server, mut client) = tcp_pair().await;
     client.set_nodelay(true).unwrap();
-    client.set_linger(Some(Duration::default())).unwrap();
+    client.set_zero_linger().unwrap();
     client.write_u8(0).await.unwrap();
     client.flush().await.unwrap();
     drop(client);

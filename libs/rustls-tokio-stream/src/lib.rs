@@ -1,10 +1,10 @@
+//! An `async` wrapper around the `rustls` connection types and a `tokio` TCP socket.
+
 // Copyright 2018-2023 the Deno authors. All rights reserved. MIT license.
 mod adapter;
 mod connection_stream;
 mod handshake;
 mod stream;
-
-///! An `async` wrapper around the `rustls` connection types and a `tokio` TCP socket.
 
 #[cfg(test)]
 mod system_test;
@@ -57,13 +57,13 @@ mod tests {
   pub use super::stream::tests::tls_pair_buffer_size;
   use rustls::client::danger::ServerCertVerified;
   use rustls::client::danger::ServerCertVerifier;
+  use rustls::pki_types::pem::PemObject;
   use rustls::pki_types::CertificateDer;
   use rustls::pki_types::PrivateKeyDer;
   use rustls::pki_types::ServerName;
   use rustls::ClientConfig;
   use rustls::ServerConfig;
   use std::io;
-  use std::io::BufRead;
   use std::net::Ipv4Addr;
   use std::net::SocketAddr;
   use std::net::SocketAddrV4;
@@ -116,31 +116,15 @@ mod tests {
   }
 
   pub fn certificate() -> CertificateDer<'static> {
-    let buf_read: &mut dyn BufRead =
-      &mut &include_bytes!("testdata/localhost.crt")[..];
-    let cert = rustls_pemfile::read_one(buf_read)
-      .expect("Failed to load test cert")
-      .unwrap();
-    match cert {
-      rustls_pemfile::Item::X509Certificate(cert) => cert,
-      _ => {
-        panic!("Unexpected item")
-      }
-    }
+    CertificateDer::from_pem_slice(
+      &include_bytes!("testdata/localhost.crt")[..],
+    )
+    .unwrap()
   }
 
   pub fn private_key() -> PrivateKeyDer<'static> {
-    let buf_read: &mut dyn BufRead =
-      &mut &include_bytes!("testdata/localhost.key")[..];
-    let cert = rustls_pemfile::read_one(buf_read)
-      .expect("Failed to load test key")
-      .unwrap();
-    match cert {
-      rustls_pemfile::Item::Pkcs8Key(key) => key.into(),
-      _ => {
-        panic!("Unexpected item")
-      }
-    }
+    PrivateKeyDer::from_pem_slice(&include_bytes!("testdata/localhost.key")[..])
+      .unwrap()
   }
 
   pub fn server_config() -> ServerConfig {
