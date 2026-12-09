@@ -226,22 +226,16 @@ pub fn unregister(signal: i32, id: u32) {
   let _ = handlers.swap_remove(index);
 }
 
-static BEFORE_EXIT: OnceLock<Mutex<Vec<Handler>>> = OnceLock::new();
+static BEFORE_EXIT: Mutex<Vec<Handler>> = Mutex::new(Vec::new());
 
 pub fn before_exit(f: fn()) {
-  BEFORE_EXIT
-    .get_or_init(|| Mutex::new(vec![]))
-    .lock()
-    .unwrap()
-    .push(Box::new(f));
+  BEFORE_EXIT.lock().unwrap().push(Box::new(f));
 }
 
 pub fn run_exit() {
-  if let Some(fns) = BEFORE_EXIT.get() {
-    let fns = fns.lock().unwrap();
-    for f in fns.iter() {
-      f();
-    }
+  let fns = BEFORE_EXIT.lock().unwrap();
+  for f in fns.iter() {
+    f();
   }
 }
 

@@ -8,7 +8,6 @@ use std::env;
 use std::ffi::OsString;
 use std::ops::ControlFlow;
 use std::sync::Arc;
-use std::sync::LazyLock;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 use std::sync::atomic::AtomicI32;
@@ -164,7 +163,7 @@ fn op_exec_path() -> Result<String, OsError> {
     .map_err(OsError::InvalidUtf8)
 }
 
-static PROCESS_ENV_LOCK: LazyLock<Mutex<()>> = LazyLock::new(Mutex::default);
+static PROCESS_ENV_LOCK: Mutex<()> = Mutex::new(());
 
 /// A guard for coordinated runtime access to the process environment.
 ///

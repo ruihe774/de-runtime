@@ -194,11 +194,11 @@ pub struct InspectorServer {
   thread_handle: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
-static GLOBAL_INSPECTOR_SERVER: OnceLock<Mutex<Option<Arc<InspectorServer>>>> =
-  OnceLock::new();
+static GLOBAL_INSPECTOR_SERVER: Mutex<Option<Arc<InspectorServer>>> =
+  Mutex::new(None);
 
 fn global_server() -> &'static Mutex<Option<Arc<InspectorServer>>> {
-  GLOBAL_INSPECTOR_SERVER.get_or_init(|| Mutex::new(None))
+  &GLOBAL_INSPECTOR_SERVER
 }
 
 /// Returns the global inspector server if it has been created.
