@@ -1242,7 +1242,6 @@ dependencies = [
 name = "deno_terminal"
 version = "0.2.3"
 dependencies = [
- "once_cell",
  "termcolor",
 ]
 
