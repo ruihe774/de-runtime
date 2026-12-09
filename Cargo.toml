@@ -92,7 +92,7 @@ color-print = "0.3.5"
 crc32fast = "1.5.6"
 data-url = "0.3.2"
 der = { version = "0.8.3", features = ["alloc", "derive", "oid", "std"] }
-derive-io = { version = "0.4", features = ["tokio"] }
+derive-io = { version = "0.5", features = ["tokio"] }
 encoding_rs = "0.8.44"
 error_reporter = "1"
 fast-socks5 = "1.0.0"
