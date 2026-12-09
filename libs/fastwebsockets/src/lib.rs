@@ -71,7 +71,6 @@ pub enum Role {
 pub(crate) struct WriteHalf {
   role: Role,
   closed: bool,
-  vectored: bool,
   write_buffer: Vec<u8>,
 }
 
@@ -175,14 +174,6 @@ impl<'f, S> WebSocket<S> {
     (self.stream, self.read_half, self.write_half)
   }
 
-  /// Sets whether to use vectored writes. This option does not guarantee that
-  /// vectored writes will be always used.
-  ///
-  /// Default: `true`
-  pub fn set_writev(&mut self, vectored: bool) {
-    self.write_half.vectored = vectored;
-  }
-
   /// Sets whether to automatically close the connection when a close frame is
   /// received. When set to `false`, the application will have to manually send
   /// close frames.
@@ -272,10 +263,6 @@ const MAX_HEADER_SIZE: usize = 14;
 
 /// Messages (and frames) of this size or larger are rejected.
 pub(crate) const MAX_MESSAGE_SIZE: usize = 64 << 20;
-
-/// Payloads larger than this are written with a vectored write instead of
-/// being copied next to the frame header.
-const WRITEV_THRESHOLD: usize = 1024;
 
 impl ReadHalf {
   pub(crate) fn after_handshake(role: Role) -> Self {
@@ -447,7 +434,6 @@ impl WriteHalf {
     Self {
       role,
       closed: false,
-      vectored: true,
       write_buffer: Vec::with_capacity(2),
     }
   }
@@ -477,12 +463,8 @@ impl WriteHalf {
       self.closed = true;
     }
 
-    if self.vectored && frame.payload.len() > WRITEV_THRESHOLD {
-      frame.writev(stream).await?;
-    } else {
-      let text = frame.write(&mut self.write_buffer);
-      stream.write_all(text).await?;
-    }
+    let text = frame.write(&mut self.write_buffer);
+    stream.write_all(text).await?;
 
     Ok(())
   }

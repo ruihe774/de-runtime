@@ -141,8 +141,7 @@ async fn id_server(
   let client_id: usize =
     req.headers().get("CLIENT-ID").unwrap().to_str()?.parse()?;
   tokio::spawn(async move {
-    let mut ws = fut.await.unwrap();
-    ws.set_writev(false);
+    let ws = fut.await.unwrap();
     let mut ws = FragmentCollector::new(ws);
     ws.write_frame(Frame::binary(client_id.to_ne_bytes().as_ref().into()))
       .await

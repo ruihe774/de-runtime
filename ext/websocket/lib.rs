@@ -54,7 +54,6 @@ use http::header::SEC_WEBSOCKET_PROTOCOL;
 use http::header::SEC_WEBSOCKET_VERSION;
 use http::header::UPGRADE;
 use hyper_util::client::legacy::connect::Connection;
-use once_cell::sync::Lazy;
 use tokio::io::AsyncRead;
 use tokio::io::AsyncWrite;
 use tokio::io::ReadHalf;
@@ -63,16 +62,6 @@ use tokio::io::WriteHalf;
 use crate::stream::WebSocketStream;
 
 mod stream;
-
-static USE_WRITEV: Lazy<bool> = Lazy::new(|| {
-  let enable = std::env::var("DENO_USE_WRITEV").ok();
-
-  if let Some(val) = enable {
-    return !val.is_empty();
-  }
-
-  false
-});
 
 #[derive(Debug, thiserror::Error, deno_error::JsError)]
 pub enum WebsocketError {
@@ -345,12 +334,10 @@ async fn handshake_http2(
     return Err(HandshakeError::InvalidStatusCode(resp.status()));
   }
   let (http::response::Parts { headers, .. }, recv) = resp.into_parts();
-  let mut stream = WebSocket::after_handshake(
+  let stream = WebSocket::after_handshake(
     WebSocketStream::new(stream::WsStreamKind::H2(send, recv), None),
     Role::Client,
   );
-  // We currently don't support vectored writes in the H2 streams
-  stream.set_writev(false);
   // TODO(mmastrac): we should be able to use a zero masking key over HTTPS
   // stream.set_auto_apply_mask(false);
   Ok((stream, headers))
@@ -772,7 +759,6 @@ pub fn ws_create_server_stream_with_guard(
     ),
     Role::Server,
   );
-  ws.set_writev(*USE_WRITEV);
   ws.set_auto_close(true);
   ws.set_auto_pong(true);
 

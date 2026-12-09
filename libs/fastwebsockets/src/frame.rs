@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use tokio::io::AsyncWriteExt;
-
 use bytes::BytesMut;
 use core::ops::Deref;
 
@@ -286,41 +284,6 @@ impl<'f> Frame<'f> {
     } else {
       size
     }
-  }
-
-  pub(crate) async fn writev<S>(
-    &mut self,
-    stream: &mut S,
-  ) -> Result<(), std::io::Error>
-  where
-    S: AsyncWriteExt + Unpin,
-  {
-    use std::io::IoSlice;
-
-    let mut head = [0; MAX_HEAD_SIZE];
-    let size = self.fmt_head(&mut head);
-
-    let total = size + self.payload.len();
-
-    let mut b = [IoSlice::new(&head[..size]), IoSlice::new(&self.payload)];
-
-    let mut n = stream.write_vectored(&b).await?;
-    if n == total {
-      return Ok(());
-    }
-
-    // Slighly more optimized than (unstable) write_all_vectored for 2 iovecs.
-    while n <= size {
-      b[0] = IoSlice::new(&head[n..size]);
-      n += stream.write_vectored(&b).await?;
-    }
-
-    // Header out of the way.
-    if n < total && n > size {
-      stream.write_all(&self.payload[n - size..]).await?;
-    }
-
-    Ok(())
   }
 
   /// Writes the frame to the buffer and returns a slice of the buffer containing the frame.

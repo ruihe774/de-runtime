@@ -92,7 +92,6 @@ async fn test_double_close_sends_only_one_frame() {
   let (stream, write_count, bytes_written) = MockStream::new();
 
   let mut ws = WebSocket::after_handshake(stream, Role::Server);
-  ws.set_writev(false);
   ws.set_auto_close(true);
 
   // Send first close frame - this should succeed and write data
@@ -125,8 +124,7 @@ async fn test_double_close_sends_only_one_frame() {
 async fn test_is_closed_after_close_frame() {
   let (stream, _, _) = MockStream::new();
 
-  let mut ws = WebSocket::after_handshake(stream, Role::Server);
-  ws.set_writev(false);
+  let ws = WebSocket::after_handshake(stream, Role::Server);
   let (_read, mut ws) = ws.split(tokio::io::split);
 
   assert!(!ws.is_closed(), "Should not be closed initially");
@@ -142,7 +140,6 @@ async fn test_non_close_frame_after_close_fails() {
   let (stream, _, _) = MockStream::new();
 
   let mut ws = WebSocket::after_handshake(stream, Role::Server);
-  ws.set_writev(false);
 
   // Send close frame
   ws.write_frame(Frame::close(1000, b"")).await.unwrap();
