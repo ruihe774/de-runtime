@@ -1,0 +1,13 @@
+[package]
+name = "deno_terminal"
+version = "0.2.3"
+edition = "2021"
+description = "Terminal styling and other functionality used across Deno"
+repository = "https://github.com/denoland/deno_terminal"
+documentation = "https://docs.rs/deno_terminal"
+authors = ["the Deno authors"]
+license = "MIT"
+
+[dependencies]
+once_cell.workspace = true
+termcolor.workspace = true

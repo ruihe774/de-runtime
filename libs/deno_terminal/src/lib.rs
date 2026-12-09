@@ -4,7 +4,6 @@ use std::io::IsTerminal;
 
 use once_cell::sync::Lazy;
 
-#[cfg(feature = "colors")]
 pub mod colors;
 
 static IS_STDOUT_TTY: Lazy<bool> =
