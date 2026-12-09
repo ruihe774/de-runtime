@@ -684,49 +684,50 @@ mod tests {
 
   /// Dirty close (abort). This doesn't pass on Windows because the read appears to send the
   /// connection reset error rather than any socket contents.
-  #[cfg(not(target_os = "windows"))]
   #[tokio::test]
   async fn test_connection_stream_dirty_close_abort() -> TestResult {
-    let (mut server, mut client) = tls_pair().await;
+    if cfg!(not(target_os = "windows")) {
+      let (mut server, mut client) = tls_pair().await;
 
-    // We're testing aborts, so set NODELAY and linger=0 on the socket
-    client.tcp.set_nodelay(true).unwrap();
-    client.tcp.set_zero_linger()?;
+      // We're testing aborts, so set NODELAY and linger=0 on the socket
+      client.tcp.set_nodelay(true).unwrap();
+      client.tcp.set_zero_linger()?;
 
-    expect_write_1(&mut client).await;
-    wait_for_peek_n::<23>(&mut server).await;
+      expect_write_1(&mut client).await;
+      wait_for_peek_n::<23>(&mut server).await;
 
-    // Abortive close
-    drop(client);
+      // Abortive close
+      drop(client);
 
-    // One byte will read fine
-    expect_read_1(&mut server).await;
+      // One byte will read fine
+      expect_read_1(&mut server).await;
 
-    // The next byte will not
-    expect_read_1_err(&mut server, ErrorKind::ConnectionReset).await;
+      // The next byte will not
+      expect_read_1_err(&mut server, ErrorKind::ConnectionReset).await;
+    }
     Ok(())
   }
 
   /// Associated test for [`test_connection_stream_dirty_close_abort`]. If this test fails,
   /// the OS in question throws away unreceived data on reset.
-  #[cfg(not(target_os = "windows"))]
   #[tokio::test]
   async fn test_tcp_abort() -> TestResult {
-    let (server, mut client) = tcp_pair().await;
-    client.set_nodelay(true).unwrap();
-    client.set_zero_linger().unwrap();
-    client.write_u8(0).await.unwrap();
-    client.flush().await.unwrap();
-    drop(client);
+    if cfg!(not(target_os = "windows")) {
+      let (server, mut client) = tcp_pair().await;
+      client.set_nodelay(true).unwrap();
+      client.set_zero_linger().unwrap();
+      client.write_u8(0).await.unwrap();
+      client.flush().await.unwrap();
+      drop(client);
 
-    server.readable().await.unwrap();
+      server.readable().await.unwrap();
 
-    let mut buf = [0; 19000];
-    server.try_read(buf.as_mut_slice()).unwrap();
-    server
-      .try_read(buf.as_mut_slice())
-      .expect_err("expected reset");
-
+      let mut buf = [0; 19000];
+      server.try_read(buf.as_mut_slice()).unwrap();
+      server
+        .try_read(buf.as_mut_slice())
+        .expect_err("expected reset");
+    }
     Ok(())
   }
 

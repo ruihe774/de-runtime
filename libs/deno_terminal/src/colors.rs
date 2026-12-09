@@ -92,8 +92,7 @@ pub fn get_color_level() -> ColorLevel {
         }
       }
 
-      #[cfg(windows)]
-      {
+      if cfg!(windows) {
         // TODO: Older versions of windows only support ansi colors,
         // starting with Windows 10 build 10586 ansi256 is supported
 
