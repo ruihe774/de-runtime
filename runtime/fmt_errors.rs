@@ -6,8 +6,6 @@ use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 
-use color_print::cformat;
-use color_print::cstr;
 use deno_core::error::JsError;
 use deno_core::error::format_frame;
 use deno_core::url::Url;
@@ -54,8 +52,8 @@ enum FixSuggestionKind {
 
 #[derive(Debug)]
 enum FixSuggestionMessage<'a> {
-  Single(&'a str),
-  Multiline(&'a [&'a str]),
+  Single(Cow<'a, str>),
+  Multiline(Vec<Cow<'a, str>>),
 }
 
 #[derive(Debug)]
@@ -65,38 +63,38 @@ pub struct FixSuggestion<'a> {
 }
 
 impl<'a> FixSuggestion<'a> {
-  pub fn info(message: &'a str) -> Self {
+  pub fn info(message: impl Into<Cow<'a, str>>) -> Self {
     Self {
       kind: FixSuggestionKind::Info,
-      message: FixSuggestionMessage::Single(message),
+      message: FixSuggestionMessage::Single(message.into()),
     }
   }
 
-  pub fn info_multiline(messages: &'a [&'a str]) -> Self {
+  pub fn info_multiline(messages: Vec<Cow<'a, str>>) -> Self {
     Self {
       kind: FixSuggestionKind::Info,
       message: FixSuggestionMessage::Multiline(messages),
     }
   }
 
-  pub fn hint(message: &'a str) -> Self {
+  pub fn hint(message: impl Into<Cow<'a, str>>) -> Self {
     Self {
       kind: FixSuggestionKind::Hint,
-      message: FixSuggestionMessage::Single(message),
+      message: FixSuggestionMessage::Single(message.into()),
     }
   }
 
-  pub fn hint_multiline(messages: &'a [&'a str]) -> Self {
+  pub fn hint_multiline(messages: Vec<Cow<'a, str>>) -> Self {
     Self {
       kind: FixSuggestionKind::Hint,
       message: FixSuggestionMessage::Multiline(messages),
     }
   }
 
-  pub fn docs(url: &'a str) -> Self {
+  pub fn docs(url: impl Into<Cow<'a, str>>) -> Self {
     Self {
       kind: FixSuggestionKind::Docs,
-      message: FixSuggestionMessage::Single(url),
+      message: FixSuggestionMessage::Single(url.into()),
     }
   }
 }
@@ -397,10 +395,10 @@ fn format_js_error_inner(
           write!(s, "{} ", colors::green("docs:")).unwrap()
         }
       };
-      match suggestion.message {
+      match &suggestion.message {
         FixSuggestionMessage::Single(msg) => {
           if matches!(suggestion.kind, FixSuggestionKind::Docs) {
-            write!(s, "{}", cformat!("<u>{}</>", msg)).unwrap();
+            write!(s, "{}", colors::underline(msg)).unwrap();
           } else {
             write!(s, "{}", msg).unwrap();
           }
@@ -434,22 +432,26 @@ fn get_suggestions_for_terminal_errors(e: &JsError) -> Vec<FixSuggestion<'_>> {
   // the crashing line/message, to avoid bothering programs that merely probed
   // `__proto__` once (feature detection) and then crashed for another reason.
   let info = if PROTO_SET_ATTEMPTED.load(Ordering::Relaxed) {
-    Some(cstr!(
-      "This program assigned to <u>Object.prototype.__proto__</>, which Deno disables by default."
+    Some(format!(
+      "This program assigned to {}, which Deno disables by default.",
+      colors::underline("Object.prototype.__proto__")
     ))
   } else if PROTO_GET_ATTEMPTED.load(Ordering::Relaxed)
     && error_mentions_proto(e)
   {
-    Some(cstr!(
-      "This program read <u>Object.prototype.__proto__</>, which Deno disables by default (it returns <i>undefined</>)."
+    Some(format!(
+      "This program read {}, which Deno disables by default (it returns {}).",
+      colors::underline("Object.prototype.__proto__"),
+      colors::italic("undefined")
     ))
   } else {
     None
   };
   if let Some(info) = info {
     suggestions.push(FixSuggestion::info(info));
-    suggestions.push(FixSuggestion::hint(cstr!(
-      "If this caused the error, run again with <u>--unsafe-proto</> to restore it."
+    suggestions.push(FixSuggestion::hint(format!(
+      "If this caused the error, run again with {} to restore it.",
+      colors::underline("--unsafe-proto")
     )));
   }
   suggestions
@@ -489,26 +491,38 @@ fn get_message_suggestions_inner(
         return vec![];
       }
       return vec![
-        FixSuggestion::info(cstr!(
-          "de-runtime runs ES modules only: CommonJS (<u>require</>, <u>module.exports</>) is not supported."
+        FixSuggestion::info(format!(
+          "de-runtime runs ES modules only: CommonJS ({}, {}) is not supported.",
+          colors::underline("require"),
+          colors::underline("module.exports")
         )),
-        FixSuggestion::hint(cstr!(
-          "Rewrite this module to ESM (<u>import</> / <u>export</>)."
+        FixSuggestion::hint(format!(
+          "Rewrite this module to ESM ({} / {}).",
+          colors::underline("import"),
+          colors::underline("export")
         )),
       ];
     } else if msg.contains("__filename is not defined") {
       return vec![
-        FixSuggestion::info(cstr!(
-          "<u>__filename</> global is not available in ES modules."
+        FixSuggestion::info(format!(
+          "{} global is not available in ES modules.",
+          colors::underline("__filename")
         )),
-        FixSuggestion::hint(cstr!("Use <u>import.meta.filename</> instead.")),
+        FixSuggestion::hint(format!(
+          "Use {} instead.",
+          colors::underline("import.meta.filename")
+        )),
       ];
     } else if msg.contains("__dirname is not defined") {
       return vec![
-        FixSuggestion::info(cstr!(
-          "<u>__dirname</> global is not available in ES modules."
+        FixSuggestion::info(format!(
+          "{} global is not available in ES modules.",
+          colors::underline("__dirname")
         )),
-        FixSuggestion::hint(cstr!("Use <u>import.meta.dirname</> instead.")),
+        FixSuggestion::hint(format!(
+          "Use {} instead.",
+          colors::underline("import.meta.dirname")
+        )),
       ];
     } else if msg.contains("openKv is not a function") {
       return vec![FixSuggestion::info(
@@ -562,14 +576,18 @@ fn get_message_suggestions_inner(
         FixSuggestion::info(
           "The TLS certificate could not be verified against Deno's trusted certificate authorities.",
         ),
-        FixSuggestion::hint_multiline(&[
-          "If you trust the certificate authority that issued it (for example, mkcert's",
-          cstr!(
-            "or a corporate proxy's), run again with <u>--cert <<CA_FILE>></> or <u>DENO_CERT=<<CA_FILE>></>."
-          ),
+        FixSuggestion::hint_multiline(vec![
+          "If you trust the certificate authority that issued it (for example, mkcert's".into(),
+          format!(
+            "or a corporate proxy's), run again with {} or {}.",
+            colors::underline("--cert <CA_FILE>"),
+            colors::underline("DENO_CERT=<CA_FILE>")
+          )
+          .into(),
         ]),
-        FixSuggestion::hint(cstr!(
-          "Otherwise pass <u>--unsafely-ignore-certificate-errors</> to bypass verification (insecure)."
+        FixSuggestion::hint(format!(
+          "Otherwise pass {} to bypass verification (insecure).",
+          colors::underline("--unsafely-ignore-certificate-errors")
         )),
       ];
     } else if msg.contains("client error (Connect): invalid peer certificate") {
@@ -578,16 +596,24 @@ fn get_message_suggestions_inner(
       )];
     } else if msg.contains("document is not defined") {
       return vec![
-        FixSuggestion::info(cstr!(
-          "<u>document</> global is not available in Deno."
+        FixSuggestion::info(format!(
+          "{} global is not available in Deno.",
+          colors::underline("document")
         )),
-        FixSuggestion::hint_multiline(&[
-          cstr!(
-            "Use a library like <u>happy-dom</>, <u>deno_dom</>, <u>linkedom</> or <u>JSDom</>"
-          ),
-          cstr!(
-            "and setup the <u>document</> global according to the library documentation."
-          ),
+        FixSuggestion::hint_multiline(vec![
+          format!(
+            "Use a library like {}, {}, {} or {}",
+            colors::underline("happy-dom"),
+            colors::underline("deno_dom"),
+            colors::underline("linkedom"),
+            colors::underline("JSDom")
+          )
+          .into(),
+          format!(
+            "and setup the {} global according to the library documentation.",
+            colors::underline("document")
+          )
+          .into(),
         ]),
       ];
     }

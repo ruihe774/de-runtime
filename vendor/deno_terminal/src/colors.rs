@@ -298,6 +298,12 @@ pub fn cyan<'a, S: fmt::Display + 'a>(s: S) -> Style<S> {
   style(s, style_spec)
 }
 
+pub fn underline<'a, S: fmt::Display + 'a>(s: S) -> Style<S> {
+  let mut style_spec = ColorSpec::new();
+  style_spec.set_underline(true);
+  style(s, style_spec)
+}
+
 pub fn cyan_with_underline<'a>(
   s: impl fmt::Display + 'a,
 ) -> impl fmt::Display + 'a {
