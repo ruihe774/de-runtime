@@ -24,7 +24,6 @@ fqdn.workspace = true
 ipnet.workspace = true
 libc.workspace = true
 log.workspace = true
-once_cell.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true

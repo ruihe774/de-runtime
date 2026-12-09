@@ -1120,7 +1120,6 @@ dependencies = [
  "libc",
  "log",
  "nix",
- "once_cell",
  "parking_lot",
  "proptest",
  "serde",
@@ -1190,7 +1189,6 @@ dependencies = [
  "log",
  "nix",
  "notify",
- "once_cell",
  "rustyline",
  "same-file",
  "serde",
@@ -1323,7 +1321,6 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "once_cell",
  "thiserror 2.0.21",
  "tokio",
 ]

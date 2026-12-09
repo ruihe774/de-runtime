@@ -1,7 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
-use once_cell::sync::Lazy;
 use parking_lot::Mutex;
+use parking_lot::MutexGuard;
 
 /// Helper function to make control characters visible so users can see the underlying filename.
 #[cfg(not(target_arch = "wasm32"))]
@@ -76,21 +76,27 @@ type DefaultPrompter = TtyPrompter;
 #[cfg(target_arch = "wasm32")]
 type DefaultPrompter = DeniedPrompter;
 
-static PERMISSION_PROMPTER: Lazy<Mutex<Box<dyn PermissionPrompter>>> =
-  Lazy::new(|| Mutex::new(Box::new(DefaultPrompter::default())));
+fn default_prompter() -> DefaultPrompter {
+  const { assert!(size_of::<DefaultPrompter>() == 0) };
+  #[cfg(not(target_arch = "wasm32"))]
+  return TtyPrompter;
+  #[cfg(target_arch = "wasm32")]
+  return DeniedPrompter;
+}
 
-static TERMINAL_INPUT_LOCK: std::sync::OnceLock<std::sync::Mutex<()>> =
-  std::sync::OnceLock::new();
+static PERMISSION_PROMPTER: Mutex<Option<Box<dyn PermissionPrompter>>> =
+  Mutex::new(None);
 
-static MAYBE_BEFORE_PROMPT_CALLBACK: Lazy<Mutex<Option<PromptCallback>>> =
-  Lazy::new(|| Mutex::new(None));
+static TERMINAL_INPUT_LOCK: Mutex<()> = Mutex::new(());
 
-static MAYBE_AFTER_PROMPT_CALLBACK: Lazy<Mutex<Option<PromptCallback>>> =
-  Lazy::new(|| Mutex::new(None));
+static MAYBE_BEFORE_PROMPT_CALLBACK: Mutex<Option<PromptCallback>> =
+  Mutex::new(None);
 
-pub(crate) static MAYBE_CURRENT_STACKTRACE: Lazy<
-  Mutex<Option<GetFormattedStackFn>>,
-> = Lazy::new(|| Mutex::new(None));
+static MAYBE_AFTER_PROMPT_CALLBACK: Mutex<Option<PromptCallback>> =
+  Mutex::new(None);
+
+pub(crate) static MAYBE_CURRENT_STACKTRACE: Mutex<Option<GetFormattedStackFn>> =
+  Mutex::new(None);
 
 pub fn set_current_stacktrace(get_stack: GetFormattedStackFn) {
   *MAYBE_CURRENT_STACKTRACE.lock() = Some(get_stack);
@@ -108,6 +114,8 @@ pub fn permission_prompt(
   let stack = MAYBE_CURRENT_STACKTRACE.lock().take();
   let r = PERMISSION_PROMPTER
     .lock()
+    .as_deref_mut()
+    .unwrap_or(&mut default_prompter())
     .prompt(message, flag, api_name, is_unary, stack);
   if let Some(after_callback) = MAYBE_AFTER_PROMPT_CALLBACK.lock().as_mut() {
     after_callback();
@@ -124,7 +132,7 @@ pub fn set_prompt_callbacks(
 }
 
 pub fn set_prompter(prompter: Box<dyn PermissionPrompter>) {
-  *PERMISSION_PROMPTER.lock() = prompter;
+  *PERMISSION_PROMPTER.lock() = Some(prompter);
 }
 
 /// Guards direct reads from the process terminal input.
@@ -132,11 +140,8 @@ pub fn set_prompter(prompter: Box<dyn PermissionPrompter>) {
 /// Permission prompts also read from stdin directly. Holding this lock around
 /// other terminal reads prevents permission prompts from racing with
 /// user-space interactive prompts and consuming or flushing their input.
-pub fn lock_terminal_input() -> std::sync::MutexGuard<'static, ()> {
-  TERMINAL_INPUT_LOCK
-    .get_or_init(Default::default)
-    .lock()
-    .unwrap_or_else(|err| err.into_inner())
+pub fn lock_terminal_input() -> MutexGuard<'static, ()> {
+  TERMINAL_INPUT_LOCK.lock()
 }
 
 pub type PromptCallback = Box<dyn FnMut() + Send + Sync>;
@@ -674,9 +679,9 @@ pub mod tests {
 
   static STUB_PROMPT_VALUE: AtomicBool = AtomicBool::new(true);
 
-  pub static PERMISSION_PROMPT_STUB_VALUE_SETTER: Lazy<
-    Mutex<PermissionPromptStubValueSetter>,
-  > = Lazy::new(|| Mutex::new(PermissionPromptStubValueSetter));
+  pub static PERMISSION_PROMPT_STUB_VALUE_SETTER: Mutex<
+    PermissionPromptStubValueSetter,
+  > = Mutex::new(PermissionPromptStubValueSetter);
 
   pub struct PermissionPromptStubValueSetter;
 

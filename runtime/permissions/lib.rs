@@ -25,7 +25,6 @@ use deno_terminal::colors;
 use deno_unsync::sync::AtomicFlag;
 use fqdn::FQDN;
 use ipnet::IpNet;
-use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde::Deserializer;
@@ -156,9 +155,6 @@ macro_rules! audit_and_skip_check_if_is_permission_fully_granted {
     }
   };
 }
-
-static DEBUG_LOG_ENABLED: Lazy<bool> =
-  Lazy::new(|| log::log_enabled!(log::Level::Debug));
 
 /// Quadri-state value for storing permission state
 #[derive(
@@ -482,10 +478,7 @@ impl PermissionState {
     name: &'static str,
     info: impl FnOnce() -> Option<String>,
   ) {
-    // Eliminates log overhead (when logging is disabled),
-    // log_enabled!(Debug) check in a hot path still has overhead
-    // TODO(AaronO): generalize or upstream this optimization
-    if *DEBUG_LOG_ENABLED {
+    if log::log_enabled!(log::Level::Debug) {
       log::debug!(
         "{}",
         colors::bold(&format!(
