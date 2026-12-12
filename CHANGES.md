@@ -4,7 +4,7 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
-## Unreleased
+## 2.9.9+post.3 - 2026-12-11
 
 ### Changed
 
@@ -18,6 +18,10 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 - A rejected close frame no longer leaves a client socket that is still connecting stuck in `CLOSING` when `close()` was
   called before the handshake finished: the socket now reaches `CLOSED` and fires `error` and `close` as it does when the frame
   is written. Failures of the close frame written in reply to the peer's close frame are ignored, as before.
+- Dependency version bumps: `borsh` (1.8.1 -> 1.9.0), `combine` (4.6.9 -> 4.6.10), `derive-io` (0.4.1 -> 0.5.0),
+  `getrandom` (0.4.3 -> 0.4.4), `hyper` (1.13.0 -> 1.13.1), `memchr` (2.8.3 -> 2.8.4), `r-efi` (6.0.0 -> 7.2.0),
+  `schannel` (0.1.30 -> 0.1.31), `serde` (1.0.229 -> 1.0.230), `serde_json` (1.0.154 -> 1.0.157),
+  `simd_cesu8` (1.2.0 -> 1.2.1) and `unicode-segmentation` (1.13.3 -> 1.14.0).
 
 ### Fixed
 
