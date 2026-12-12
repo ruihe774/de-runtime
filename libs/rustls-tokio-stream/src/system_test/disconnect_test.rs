@@ -30,10 +30,14 @@ fn alpn_handler(
 }
 
 fn server_config_alpn(alpn: &[&str]) -> ServerConfig {
-  let mut config = ServerConfig::builder()
-    .with_no_client_auth()
-    .with_single_cert(vec![certificate()], private_key())
-    .expect("Failed to build server config");
+  let mut config = ServerConfig::builder_with_provider(Arc::new(
+    rustls::crypto::aws_lc_rs::default_provider(),
+  ))
+  .with_safe_default_protocol_versions()
+  .unwrap()
+  .with_no_client_auth()
+  .with_single_cert(vec![certificate()], private_key())
+  .expect("Failed to build server config");
   config.alpn_protocols =
     alpn.iter().map(|v| v.as_bytes().to_owned()).collect();
   config

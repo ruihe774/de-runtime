@@ -128,17 +128,25 @@ mod tests {
   }
 
   pub fn server_config() -> ServerConfig {
-    ServerConfig::builder()
-      .with_no_client_auth()
-      .with_single_cert(vec![certificate()], private_key())
-      .expect("Failed to build server config")
+    ServerConfig::builder_with_provider(Arc::new(
+      rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(vec![certificate()], private_key())
+    .expect("Failed to build server config")
   }
 
   pub fn client_config() -> ClientConfig {
-    ClientConfig::builder()
-      .dangerous()
-      .with_custom_certificate_verifier(Arc::new(UnsafeVerifier {}))
-      .with_no_client_auth()
+    ClientConfig::builder_with_provider(Arc::new(
+      rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(UnsafeVerifier {}))
+    .with_no_client_auth()
   }
 
   pub fn server_name() -> ServerName<'static> {

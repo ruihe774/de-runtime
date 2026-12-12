@@ -82,9 +82,13 @@ impl UnderlyingStream for TestStream {
 #[tokio::test]
 async fn acceptor_alerts_retry_would_block_and_partial_writes() {
   for case in ["provider error", "invalid ClientHello", "incompatible ALPN"] {
-    let mut config = ClientConfig::builder()
-      .with_root_certificates(RootCertStore::empty())
-      .with_no_client_auth();
+    let mut config = ClientConfig::builder_with_provider(Arc::new(
+      rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(RootCertStore::empty())
+    .with_no_client_auth();
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     let mut client =
       ClientConnection::new(Arc::new(config), "localhost".try_into().unwrap())
@@ -127,10 +131,14 @@ async fn acceptor_alerts_retry_would_block_and_partial_writes() {
             include_bytes!("testdata/example1_prikey.der").to_vec(),
           )
           .unwrap();
-          let mut config = ServerConfig::builder()
-            .with_no_client_auth()
-            .with_single_cert(vec![cert], key)
-            .unwrap();
+          let mut config = ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+          ))
+          .with_safe_default_protocol_versions()
+          .unwrap()
+          .with_no_client_auth()
+          .with_single_cert(vec![cert], key)
+          .unwrap();
           config.alpn_protocols = vec![b"h2".to_vec()];
           Ok(Arc::new(config))
         })

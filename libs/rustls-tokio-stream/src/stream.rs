@@ -1350,10 +1350,14 @@ pub(super) mod tests {
   type TlsStream = super::TlsStream<TcpStream>;
 
   fn server_config(alpn: &[&str]) -> ServerConfig {
-    let mut config = ServerConfig::builder()
-      .with_no_client_auth()
-      .with_single_cert(vec![certificate()], private_key())
-      .expect("Failed to build server config");
+    let mut config = ServerConfig::builder_with_provider(Arc::new(
+      rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(vec![certificate()], private_key())
+    .expect("Failed to build server config");
     config.alpn_protocols =
       alpn.iter().map(|v| v.as_bytes().to_owned()).collect();
     config
@@ -1362,17 +1366,25 @@ pub(super) mod tests {
   fn server_config_protocol(
     protocol: &'static SupportedProtocolVersion,
   ) -> ServerConfig {
-    ServerConfig::builder_with_protocol_versions(&[protocol])
-      .with_no_client_auth()
-      .with_single_cert(vec![certificate()], private_key())
-      .expect("Failed to build server config")
+    ServerConfig::builder_with_provider(Arc::new(
+      rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_protocol_versions(&[protocol])
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(vec![certificate()], private_key())
+    .expect("Failed to build server config")
   }
 
   fn client_config(alpn: &[&str]) -> ClientConfig {
-    let mut config = ClientConfig::builder()
-      .dangerous()
-      .with_custom_certificate_verifier(Arc::new(UnsafeVerifier {}))
-      .with_no_client_auth();
+    let mut config = ClientConfig::builder_with_provider(Arc::new(
+      rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(UnsafeVerifier {}))
+    .with_no_client_auth();
     config.alpn_protocols =
       alpn.iter().map(|v| v.as_bytes().to_owned()).collect();
     config.enable_sni = true;
