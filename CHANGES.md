@@ -4,6 +4,26 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## Unreleased
+
+### Changed
+
+- The WebSocket close paths wait for the close frame (and the idle ping) to be written at most 5 s, the closing-handshake
+  timeout, where they waited for the write without a bound. Visible effects when the peer stays connected but does not read:
+  the `close` event of a socket that received a close frame, or whose idle timeout fired, is delayed by up to 5 s (the
+  write is then aborted); `server.shutdown()` can take up to 5 s longer for such a connection (before, it did not finish);
+  the idle ping no longer delays the idle timeout, which now starts waiting for the pong as soon as the ping is queued.
+- A rejected close frame no longer leaves a client socket that is still connecting stuck in `CLOSING` when `close()` was
+  called before the handshake finished: the socket now reaches `CLOSED` and fires `error` and `close` as it does when the frame
+  is written. Failures of the close frame written in reply to the peer's close frame are ignored, as before.
+
+### Fixed
+
+- A WebSocket write that the peer never reads (a peer that stays connected but stops reading, so the TCP send buffer is
+  full) no longer keeps the connection and the process alive after the socket is closed. Closing the resource now cancels
+  pending and queued writes (frames of `send()`, pings, close frames). The closing-handshake timeout, the idle timeout
+  and `server.shutdown()` end the connection, and the JS side waits for a close frame at most 5 s (#57).
+
 ## 2.9.9+post.2 - 2026-12-08
 
 ### Added

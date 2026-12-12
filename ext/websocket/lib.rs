@@ -601,6 +601,11 @@ pub struct ServerWebSocket {
   /// the embedder (e.g. the HTTP server) needs to interrupt the read half
   /// during a server-initiated shutdown after a close frame has been sent.
   read_cancel: Rc<CancelHandle>,
+  /// Cancel handle for every write (frames of `send()`, pings, close frames).
+  /// A peer that stays connected but stops reading leaves a write pending
+  /// forever once the TCP send buffer is full; closing the resource triggers
+  /// this so the pending and queued writes end and the connection is dropped.
+  write_cancel: Rc<CancelHandle>,
   /// Opaque lifetime token attached by the embedder when the websocket was
   /// created. Holding it keeps the embedder's shutdown coordination alive
   /// (e.g. the HTTP server's `SignallingRc<HttpServerState>`); dropping it
@@ -629,6 +634,7 @@ impl ServerWebSocket {
       ws_read: AsyncRefCell::new(FragmentCollectorRead::new(ws_read)),
       ws_write: AsyncRefCell::new(ws_write),
       read_cancel: CancelHandle::new_rc(),
+      write_cancel: CancelHandle::new_rc(),
       lifetime_guard: Cell::new(lifetime_guard),
     }
   }
@@ -646,7 +652,8 @@ impl ServerWebSocket {
   /// hang `Deno.serve` shutdown (the resource never drops → the
   /// `HttpServerState` poll-complete future never fires). Cancelling first
   /// lets the resource drain even on a stuck peer; the close frame still
-  /// goes out when (and if) the write unblocks.
+  /// goes out when (and if) the write unblocks, or is aborted when the
+  /// resource is closed ([`Resource::close`] cancels all writes).
   ///
   /// If the socket is already in the middle of the close handshake (because
   /// JS called `socket.close()` via [`op_ws_close`]) we skip the duplicate
@@ -679,7 +686,9 @@ impl ServerWebSocket {
   ///
   /// The pending [`op_ws_next_event`] read is cancelled synchronously so the
   /// JS event loop drops the resource promptly. Safe to call repeatedly and
-  /// safe to call after `server_shutdown`.
+  /// safe to call after `server_shutdown`. Writes are not cancelled here: the
+  /// event loop still sends the close frame, and a write the peer never reads
+  /// is aborted when the resource is closed (see [`Resource::close`]).
   pub fn server_force_close(self: &Rc<Self>) {
     self.closed.set(true);
     self.read_cancel.cancel();
@@ -708,12 +717,19 @@ impl ServerWebSocket {
     lock: AsyncMutFuture<WebSocketWrite<WriteHalf<WebSocketStream>>>,
     frame: Frame<'_>,
   ) -> Result<(), WebsocketError> {
-    let mut ws = lock.await;
-    if ws.is_closed() {
-      return Ok(());
+    // Cancelled when the resource is closed, so a write the peer never reads
+    // (full send buffer) cannot keep the connection and the process alive.
+    async {
+      let mut ws = lock.await;
+      if ws.is_closed() {
+        return Ok(());
+      }
+      ws.write_frame(frame).await?;
+      Ok(())
     }
-    ws.write_frame(frame).await?;
-    Ok(())
+    .or_cancel(&self.write_cancel)
+    .await
+    .map_err(WebsocketError::Canceled)?
   }
 }
 
@@ -726,6 +742,8 @@ impl Resource for ServerWebSocket {
     // Cancel any pending read so the JS event loop observes the close and
     // drops this resource even if op_ws_next_event was already in flight.
     self.read_cancel.cancel();
+    // Abort writes the peer has not read, so the connection can go away.
+    self.write_cancel.cancel();
     // Drop the embedder's lifetime guard eagerly so a graceful shutdown
     // does not have to wait for ops still holding a strong reference.
     self.lifetime_guard.take();

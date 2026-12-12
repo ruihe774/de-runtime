@@ -34,6 +34,7 @@ const {
   ObjectPrototypeIsPrototypeOf,
   PromisePrototypeCatch,
   PromisePrototypeThen,
+  PromiseWithResolvers,
   RegExpPrototypeExec,
   SafeSet,
   SetPrototypeGetSize,
@@ -169,6 +170,8 @@ const _closeHandshakeTimeout: unique symbol = Symbol(
   "[[closeHandshakeTimeout]]",
 ) as never;
 
+const _closeFrame: unique symbol = Symbol("[[closeFrame]]") as never;
+
 const _idleTimeoutDuration: unique symbol = Symbol("[[idleTimeout]]") as never;
 const _idleTimeoutTimeout: unique symbol = Symbol(
   "[[idleTimeoutTimeout]]",
@@ -194,6 +197,29 @@ function cancelTimers(ws: WebSocket) {
     core.cancelTimer(ws[_closeHandshakeTimeout]);
     ws[_closeHandshakeTimeout] = undefined;
   }
+}
+
+// Resolves when `p` settles or after the closing handshake timeout. A peer that stays connected but
+// stops reading leaves a frame waiting for the writer forever, and only closing the resource
+// aborts it, so callers must not wait on a write without this bound. The timer is unrefed: the
+// pending op keeps the event loop alive meanwhile.
+function settledWithin(p: Promise<unknown> | undefined): Promise<void> {
+  const { promise, resolve } = PromiseWithResolvers<void>();
+  if (p === undefined) {
+    resolve();
+    return promise;
+  }
+  const timer = core.createSystemTimer(
+    resolve,
+    CLOSE_HANDSHAKE_TIMEOUT_MS,
+    false,
+  );
+  const done = () => {
+    core.cancelTimer(timer);
+    resolve();
+  };
+  PromisePrototypeThen(p, done, done);
+  return promise;
 }
 
 function emitWebSocketClosed(ws: WebSocket) {
@@ -296,6 +322,7 @@ class WebSocket extends EventTarget {
   declare [_closeHandshakeTimeout]: number | null | undefined;
   declare [_sendQueue]: unknown[];
   declare [_cancelHandle]: number | undefined;
+  declare [_closeFrame]: Promise<unknown> | undefined;
   declare [_inspectorRequestId]: string | undefined;
 
   constructor(url: string, rawInitOrProtocols?: unknown) {
@@ -313,6 +340,7 @@ class WebSocket extends EventTarget {
     this[_closeHandshakeTimeout] = undefined;
     this[_sendQueue] = [];
     this[_cancelHandle] = undefined;
+    this[_closeFrame] = undefined;
 
     const prefix = "Failed to construct 'WebSocket'";
     webidl.requiredArguments(arguments.length, 1, prefix);
@@ -582,7 +610,7 @@ class WebSocket extends EventTarget {
         }
 
         if (this[_readyState] === CLOSING) {
-          PromisePrototypeThen(op_ws_close(this[_rid]), () => {
+          PromisePrototypeThen(settledWithin(op_ws_close(this[_rid])), () => {
             this[_readyState] = CLOSED;
 
             const errEvent = new ErrorEvent("error");
@@ -797,7 +825,9 @@ class WebSocket extends EventTarget {
         false,
       );
 
-      PromisePrototypeCatch(op_ws_close(this[_rid], code, reason), (err) => {
+      const closeFrame = op_ws_close(this[_rid], code, reason);
+      this[_closeFrame] = closeFrame;
+      PromisePrototypeCatch(closeFrame, (err) => {
         if (this[_readyState] === CLOSED) return;
         this[_readyState] = CLOSED;
         cancelTimers(this);
@@ -830,6 +860,7 @@ class WebSocket extends EventTarget {
         emitWebSocketClosed(this);
         const event = new CloseEvent("close");
         this.dispatchEvent(event);
+        await settledWithin(this[_closeFrame]);
         core.tryClose(rid);
         break;
       }
@@ -911,11 +942,7 @@ class WebSocket extends EventTarget {
           cancelTimers(this);
 
           if (prevState === OPEN) {
-            try {
-              await op_ws_close(rid, code, reason);
-            } catch {
-              // ignore failures
-            }
+            await settledWithin(op_ws_close(rid, code, reason));
           }
 
           emitWebSocketClosed(this);
@@ -925,6 +952,7 @@ class WebSocket extends EventTarget {
             reason,
           });
           this.dispatchEvent(event);
+          if (prevState !== OPEN) await settledWithin(this[_closeFrame]);
           core.tryClose(rid);
           break;
         }
@@ -971,18 +999,16 @@ class WebSocket extends EventTarget {
         core.cancelTimer(this[_idleTimeoutTimeout]);
       }
       this[_idleTimeoutTimeout] = core.createSystemTimer(
-        async () => {
+        () => {
           if (this[_readyState] === OPEN) {
-            await PromisePrototypeCatch(op_ws_send_ping(this[_rid]), () => {});
+            // Not awaited: a ping stuck behind the writer must not delay the idle close.
+            PromisePrototypeCatch(op_ws_send_ping(this[_rid]), () => {});
             this[_idleTimeoutTimeout] = core.createSystemTimer(
               async () => {
                 if (this[_readyState] === OPEN) {
                   this[_readyState] = CLOSING;
                   const reason = "No response from ping frame.";
-                  await PromisePrototypeCatch(
-                    op_ws_close(this[_rid], 1001, reason),
-                    () => {},
-                  );
+                  await settledWithin(op_ws_close(this[_rid], 1001, reason));
                   // The event loop may have closed the socket while the close frame was written
                   // (the peer's close frame, a message in CLOSING, an error) and dispatched "close".
                   if (this[_readyState] !== CLOSING) return;
