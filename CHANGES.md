@@ -8,6 +8,8 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 
 ### Changed
 
+- `chrono` (unmaintained, RUSTSEC-2026-0543) is replaced with `jiff`. The `datetime` of a permission broker request keeps
+  the `+00:00` offset, but its fraction now has as many digits as needed (up to 9) instead of 3, 6 or 9.
 - The WebSocket close paths wait for the close frame (and the idle ping) to be written at most 5 s, the closing-handshake
   timeout, where they waited for the write without a bound. Visible effects when the peer stays connected but does not read:
   the `close` event of a socket that received a close frame, or whose idle timeout fired, is delayed by up to 5 s (the
