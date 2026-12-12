@@ -309,6 +309,20 @@ jobs:
           [[ `wc -l '${{ runner.temp }}/old-deps.txt' | cut -f 1 -d' '` = 0 ]]
         continue-on-error: true
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      # RustSec advisories of Cargo.lock (all targets: cargo audit has no target filter by default).
+      # Each advisory ID in docs/cargo-audit-allowed.txt is accepted; any other advisory fails the job.
+      # The exit code of cargo audit is ignored: its JSON output decides.
+      - name: Audit dependencies
+        run: |
+          cargo audit --json > "$RUNNER_TEMP/audit.json" || true
+          jq -r '([.warnings[][]?, .vulnerabilities.list[]?] | .[] | "\(.advisory.id) \(.package.name) \(.package.version) \(.advisory.title)")' "$RUNNER_TEMP/audit.json" \
+            | awk 'BEGIN { while ((getline line < ARGV[1]) > 0) { sub(/#.*/, "", line); split(line, f, " "); if (f[1] != "") allowed[f[1]] } close(ARGV[1]); ARGV[1] = "" } !($1 in allowed)' docs/cargo-audit-allowed.txt - | tee "$RUNNER_TEMP/audit-unallowed.txt"
+          [[ `wc -l < "$RUNNER_TEMP/audit-unallowed.txt"` = 0 ]]
+
       # Instrument workspace crates with the same wrapper as the Build step below; tests run in the
       # normal Cargo target directory (the Build step uses `--target`, so its output is in target/<triple>/).
       - name: Test
