@@ -223,7 +223,7 @@ oxc_span = "0.161.0"
 oxc_transformer = "0.161.0"
 
 # unix deps
-nix = "0.31.4"
+nix = "0.32.0"
 tokio-vsock = "0.7"
 
 # windows deps
