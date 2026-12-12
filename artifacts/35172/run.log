@@ -1,0 +1,19 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+### issue cases (special-scheme base) (repro.js)
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js
+"///test" "http://example.org/" => THROWS TypeError: Invalid URL: '///test' with base 'http://example.org/'
+"///test" "http://example.org" => THROWS TypeError: Invalid URL: '///test' with base 'http://example.org'
+"////test" "http://example.org/" => THROWS TypeError: Invalid URL: '////test' with base 'http://example.org/'
+"///about" "https://example.com/" => THROWS TypeError: Invalid URL: '///about' with base 'https://example.com/'
+exit=0
+
+### control cases (control.js)
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt control.js
+"//test" => http://test/
+"/test" => http://example.org/test
+"test" => http://example.org/test
+"///test" => file:///test
+exit=0
+

@@ -1,0 +1,19 @@
+Issue 28362 - non-ASCII console.log on a non-UTF-8 Windows console
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64 (no Windows host or wine available; no .exe build).
+
+Run (cwd cases/28362; exit code in brackets):
+  DE_RUNTIME_DIR=$PWD/deno_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime \
+    run --no-config print_cjk.js > out.bin 2> err.txt   # [0]
+
+Encoding checks (also in artifacts/28362/decode.log):
+  od -An -tx1 out.bin                                   # e6 b5 8b e8 af 95 0a
+  python3 -I -c "print(open('out.bin','rb').read().decode('utf-8'))"  # 测试
+  python3 -I -c "print(open('out.bin','rb').read().decode('gbk'))"    # 娴嬭瘯 (mojibake)
+
+Source inspection: ext/io/lib.rs op_print writes msg.as_bytes() through
+FileResource::write_all_sync, whose Stdout/Stderr branch uses
+std::io::stdout()/stderr() directly; there is no WriteConsoleW in ext/io. The
+representative Windows console rendering (UTF-8 bytes interpreted as CP936)
+matches the issue, but the Windows console itself is not available here.

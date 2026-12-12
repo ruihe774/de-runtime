@@ -1,0 +1,10 @@
+# Issue 27893 - commands actually executed (see run.log)
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8), Linux x86_64
+# Loopback fixture server (supporting process, port in run.log):
+python3 -I server.py port.txt &
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27893/de-runtime-dir timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 client.js http://127.0.0.1:44821/reset
+# exit=0
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27893/de-runtime-dir timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 client.js http://127.0.0.1:44821/fin
+# exit=0
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27893/de-runtime-dir timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 client.js http://127.0.0.1:44821/blackhole
+# exit=124 (timeout: reader.read() did not settle within 10s)

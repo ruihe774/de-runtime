@@ -1,0 +1,8 @@
+hostname.groups={"0":"localhost"}
+hostname has domain: false
+hostname has 0: true
+pathname.groups={"locale":"de"}
+pathname has path: true
+pathname has locale: true
+FULL={"inputs":["https://localhost:5173/de"],"protocol":{"input":"https","groups":{"protocol":"https"}},"username":{"input":"","groups":{"0":""}},"password":{"input":"","groups":{"0":""}},"hostname":{"input":"localhost","groups":{"0":"localhost"}},"port":{"input":"5173","groups":{"port":"5173"}},"pathname":{"input":"/de","groups":{"locale":"de"}},"search":{"input":"","groups":{"0":""}},"hash":{"input":"","groups":{"0":""}}}
+exit=0

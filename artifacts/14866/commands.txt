@@ -1,0 +1,4 @@
+Issue 14866 - exact executed command (Linux host, no Windows execution possible):
+  cd cases/14866 && DE_RUNTIME_DIR=<case>/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-config --no-prompt --allow-run probe.js
+Exit code: 0. Output in run.log.
+The probe uses only out-of-range pids and signal 0; no signal is delivered.

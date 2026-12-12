@@ -1,0 +1,17 @@
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+# Original issue used www.baidu.com and Deno.serve; adapted to a loopback TCP
+# listener because external network is prohibited. Same construct: a
+# ReadableStream of request bytes piped through the Deno.TcpConn, then the
+# connection's readable is read.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/16949/.rt-pipe timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/16949/repro.js pipeThrough
+# exit 0 -> artifacts/16949/pipeThrough.stdout.txt, stderr empty
+
+# Positive control: same server, but write via conn.writable and half-close
+# with conn.closeWrite(); the response is received.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/16949/.rt-cw timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/16949/repro.js closeWrite
+# exit 0 -> artifacts/16949/closeWrite.stdout.txt, stderr empty
+
+# Determinism check of the failing mode (second run, exit 0):
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/16949/.rt-rep timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/16949/repro.js pipeThrough

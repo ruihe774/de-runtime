@@ -1,0 +1,9 @@
+Executed 2026-12-03 on Linux x86_64; binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4).
+
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37158/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/37158/repro.js
+   exit 0
+
+Observed:
+new Response: status, status, statusText, statusText, headers
+Response.json: status, status, statusText, statusText, headers
+first error: status

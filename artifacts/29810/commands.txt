@@ -1,0 +1,10 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Environment: Linux x86_64, local-only, ulimit -c 0
+
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/29810 && DE_RUNTIME_DIR=$PWD/cache-decorated_namespace.ts timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt decorated_namespace.ts
+exit=1 (panic in swc_common source_map: NoFileFor(BytePos(0)))
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/29810 && DE_RUNTIME_DIR=$PWD/cache-control_no_decorator.ts timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt control_no_decorator.ts
+exit=0 (prints "constructed Apple")
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/29810 && DE_RUNTIME_DIR=$PWD/cache-decorator_inside_namespace.ts timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt decorator_inside_namespace.ts
+exit=1 (same panic)

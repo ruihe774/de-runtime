@@ -1,0 +1,7 @@
+# date: 2026-12-03T23:51:37Z
+# command: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27117/cache NO_COLOR=1 timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt control_no_then.js
+--- stdout+stderr ---
+read1: false 256 66 66
+read2: false BigUint64Array 16376 1 4774451407313060418
+control: no assertion
+--- exit: 0 ---

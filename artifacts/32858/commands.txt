@@ -1,0 +1,4 @@
+# Issue 32858 - executed command (cwd: cases/32858)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/32858/de_runtime_dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/32858/abort_timeout.js
+# exit: 0

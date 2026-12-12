@@ -1,0 +1,21 @@
++ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/17245/cache timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt opaque_path_roundtrip.js
+FAIL parse opaque path with trailing spaces + query
+  expected: "non-special:opaque %20?hi"
+  actual:   "non-special:opaque  ?hi"
+FAIL parse opaque path with trailing spaces + fragment
+  expected: "non-special:opaque %20#hi"
+  actual:   "non-special:opaque  #hi"
+FAIL search='' on opaque path roundtrips href
+  expected: "data:space%20"
+  actual:   "data:space"
+FAIL search='' keeps path data after reparse
+  expected: "space "
+  actual:   "space"
+FAIL search='' keeps one trailing space as %20 before fragment
+  expected: "data:space %20#fragment"
+  actual:   "data:space  #fragment"
+FAIL hash='' keeps one trailing space as %20 before query
+  expected: "data:space %20?query"
+  actual:   "data:space  ?query"
+6 FAILURE(S)
+exit=1

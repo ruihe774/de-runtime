@@ -1,0 +1,15 @@
+
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+If you can reliably reproduce this panic, include the
+reproduction steps and re-run with the RUST_BACKTRACE=1 env
+var set and include the backtrace in your report.
+
+Platform: linux x86_64
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-prompt", "cases/29810/decorated_namespace.ts"]
+
+
+thread 'main' (440273) panicked at /home/msk/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/swc_common-17.0.1/src/source_map.rs:293:39:
+called `Result::unwrap()` on an `Err` value: NoFileFor(BytePos(0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

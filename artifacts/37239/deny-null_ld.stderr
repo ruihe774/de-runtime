@@ -1,0 +1,6 @@
+error: Uncaught (in promise) NotCapable: Requires --allow-run permissions to spawn subprocess with LD_PRELOAD environment variable. Alternatively, spawn with the environment variable unset.
+const o = await new Deno.Command("/bin/true", { env: { LD_PRELOAD: "/nonexistent-broker-probe.so" } }).output();
+[0m[31m                                                                                                       ^[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mspawnInner[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_process/40_process.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m488[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m17[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mCommand.output[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_process/40_process.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m632[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m12[0m[0m[2m[38;5;245m)[0m
+    at [0m[2m[38;5;245mfile:///tmp/de-runtime-repro-20261203-c09b8580/cases/37239/[0m[0m[36m$deno$stdin.mts[0m:[0m[33m1[0m:[0m[33m104[0m

@@ -1,0 +1,13 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64 (Windows-only issue; no Windows binary available)
+
+# Linux platform analogue (Windows UNC path semantics are absent on Linux):
+timeout 30s python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/30528/linux_unc_analogue.py \
+  /mnt/workspace/de-runtime/target/debug/de-runtime \
+  /tmp/de-runtime-repro-20261203-c09b8580/cases/30528
+exit=0
+  -> literal filename='\\\\networked\\file.json' exists=True
+  -> exit=0 stdout: copied: hello-unc
+
+# The original Windows repro could not be executed.

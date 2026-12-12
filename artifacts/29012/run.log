@@ -1,0 +1,57 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ grep -n -A2 "name = \"hickory-resolver\"" Cargo.lock
+2027:name = "hickory-resolver"
+2028-version = "0.25.2"
+2029-source = "registry+https://github.com/rust-lang/crates.io-index"
+
+$ grep -n "hickory-resolver" Cargo.toml ext/fetch/Cargo.toml
+ext/fetch/Cargo.toml:30:hickory-resolver.workspace = true
+Cargo.toml:86:hickory-resolver = { version = "0.25.2", features = ["tokio", "serde"] }
+
+$ sed -n "450,460p" cli/worker.rs
+        None,
+        ImportPermissions::new(permissions.clone(), None),
+        config.http_client.clone(),
+      )),
+      permissions,
+      root_cert_store_provider: Some(config.cert_store.clone()),
+      fetch_dns_resolver: Default::default(),
+      shared_array_buffer_store: Some(config.shared_array_buffer_store.clone()),
+      compiled_wasm_module_store: Some(
+        config.compiled_wasm_module_store.clone(),
+      ),
+
+$ sed -n "45,70p" ext/fetch/dns.rs
+
+/// A trait for customizing DNS resolution in ext/fetch.
+// The resolver needs to be `Send` and `Sync` for two reasons. One is it is
+// wrapped inside an `Arc` and will be cloned and moved to an async block to
+// perfrom DNS resolution. That async block will be executed by `tokio::spawn`,
+// so to make that async block `Send`, `Arc<dyn Resolve>` needs to be
+// `Send`. The other is `Resolver` needs to be `Send` to make the wrapping
+// `HttpConnector` `Send`.
+pub trait Resolve: Send + Sync + std::fmt::Debug {
+  fn resolve(&self, name: Name) -> Resolving;
+}
+
+impl Default for Resolver {
+  fn default() -> Self {
+    Self::gai()
+  }
+}
+
+impl Resolver {
+  pub fn gai() -> Self {
+    Self {
+      kind: ResolverKind::Gai(GaiResolver::new()),
+    }
+  }
+
+  /// Create a [`AsyncResolver`] from system conf.
+
+$ grep -n "resolver: dns::Resolver::default()" ext/fetch/lib.rs
+153:      resolver: dns::Resolver::default(),
+935:      dns_resolver: dns::Resolver::default(),
+996:      dns_resolver: dns::Resolver::default(),

@@ -1,0 +1,20 @@
+MODE: tls_abrupt
+SERVER_CLOSE: (pending)
+$ /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:45783 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/35233/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/35233/client.js 45783 https
+EXIT: 1
+STDOUT_BEGIN
+url https://127.0.0.1:45783/
+status 200
+content-length null
+content-type application/wasm
+ERROR TypeError: error reading a body from connection
+STDOUT_END
+STDERR_BEGIN
+error: Uncaught (in promise) TypeError: error reading a body from connection
+  const bytes = await res.arrayBuffer();
+[0m[31m                ^[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245masync [0m[0m[2m[38;5;245mreadableStreamCollectIntoUint8Array[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m1414[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m19[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245masync [0m[0m[2m[38;5;245mconsumeBody[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_fetch/22_body.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m303[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m9[0m[0m[2m[38;5;245m)[0m
+    at async [0m[2m[38;5;245mfile:///tmp/de-runtime-repro-20261203-c09b8580/cases/35233/[0m[0m[36mclient.js[0m:[0m[33m10[0m:[0m[33m17[0m
+STDERR_END
+SERVER_CLOSE: bare TCP FIN, no TLS close_notify

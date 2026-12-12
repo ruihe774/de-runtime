@@ -1,0 +1,34 @@
+# Issue 10989 - fetch is not retried on a 421 response on a reused connection
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime --version
+#         de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Local loopback servers only; no external network.
+
+## HTTP/1.1 keep-alive variant
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/10989 /tmp/de-runtime-repro-20261203-c09b8580/artifacts/10989 repro
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:33793 /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/fetch421.js http://127.0.0.1:33793
+deno exit: 0
+deno stdout: {"first":200,"firstBody":"one","second":421,"secondBody":"misdirected"}
+server: /one connection 1 req 1 reused=false -> 200
+        /two connection 1 req 2 reused=true  -> 421
+=> No new connection, no retry; fetch returned 421.
+
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/10989 /tmp/de-runtime-repro-20261203-c09b8580/artifacts/10989 control
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:37565 /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/fetch421_control.js http://127.0.0.1:37565
+deno exit: 0, stdout: {"status":200,"body":"two"}  (fresh connection)
+
+## HTTP/2 (TLS) variant, matching the 421/Misdirected Request context
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/h2_driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/10989 /tmp/de-runtime-repro-20261203-c09b8580/artifacts/10989 repro
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:43675 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/10989 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/10989/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/fetch421_h2.js https://127.0.0.1:43675/
+deno exit: 0
+deno stdout: {"first":200,"firstBody":"one","second":421,"secondBody":"misdirected"}
+server: session_count=1; /one session 1 stream 1 reused=false -> 200
+        /two session 1 stream 2 reused=true -> 421
+=> Still one h2 session, no retry on a new connection.
+
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/h2_driver.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/10989 /tmp/de-runtime-repro-20261203-c09b8580/artifacts/10989 control
+COMMAND: ... fetch421_h2_control.js https://127.0.0.1:45267/
+deno exit: 0, stdout: {"status":200,"body":"two"}  (fresh h2 session)
+
+Artifacts: repro.log, control.log, h2.log, h2-control.log,
+           result-repro.json, result-control.json,
+           result-h2-repro.json, result-h2-control.json

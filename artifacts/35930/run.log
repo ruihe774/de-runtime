@@ -1,0 +1,17 @@
+# date: 2026-12-03T23:52:21Z
+# binary under test: /mnt/workspace/de-runtime/target/debug/de-runtime (spawned by cdp_probe.js)
+# command: NO_COLOR=1 timeout 45s node cdp_probe.js
+# note: node v22 is only the CDP/WebSocket test client; the runtime under test is de-runtime
+--- stdout+stderr ---
+inspector target: {"title":"deno - main [pid: 488240]","type":"node","url":"file:///tmp/de-runtime-repro-20261203-c09b8580/cases/35930/break_script.js","webSocketDebuggerUrl":"ws://127.0.0.1:33209/65a39cc8-48fe-4e9d-a4d5-1e0a746f1fe7"}
+Runtime.enable ok: true
+Debugger.enable ok: true
+executionContextCreated: true
+Debugger.paused reason: debugCommand
+top frame: (anonymous) @ :3:0
+Debugger.resume ok: true
+child exit: {"code":0,"signal":null}
+child stdout: "script started after breakpoint\nscript finished\n"
+child stderr last lines: "Debugger listening on ws://127.0.0.1:33209/65a39cc8-48fe-4e9d-a4d5-1e0a746f1fe7\nVisit chrome://inspect to connect to the debugger.\nDeno is waiting for debugger to connect.\nDebugger session started.\nWaiting for the debugger to disconnect...\nDebugger session ended\n"
+paused_on_first_line: OK
+--- exit: 0 ---

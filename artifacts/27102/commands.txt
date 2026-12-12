@@ -1,0 +1,5 @@
+# Issue 27102 - unobservable internal streams defect probe (executed 2026-12-03)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27102/cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/27102/repro.js
+# exit 0
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Output: artifacts/27102/run.log

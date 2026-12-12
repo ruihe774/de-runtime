@@ -1,0 +1,8 @@
+=== tla_dynamic_import ===
+CMD: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37097/.dr_tla_dynamic_import timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt tla_dynamic_import.js
+BEFORE_RELEASE {"entered":true,"completed":false,"settled":"resolved","observed":"throw ReferenceError: Cannot access 'value' before initialization"}
+EXIT: 0
+=== no_tla_control ===
+CMD: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37097/.dr_no_tla_control timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt no_tla_control.js
+CONTROL {"settled":"resolved","observed":"value=42"}
+EXIT: 0

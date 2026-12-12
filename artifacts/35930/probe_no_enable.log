@@ -1,0 +1,14 @@
+# date: 2026-12-03T23:53:03Z
+# command: NO_COLOR=1 timeout 30s node cdp_probe.js --no-debugger-enable
+# diagnostic variant: Debugger.enable omitted, so V8 silently drops the scheduled pause
+--- stdout+stderr ---
+inspector target: {"title":"deno - main [pid: 491004]","type":"node","url":"file:///tmp/de-runtime-repro-20261203-c09b8580/cases/35930/break_script.js","webSocketDebuggerUrl":"ws://127.0.0.1:38335/bdafea85-e744-44d0-9fc1-157318afaf96"}
+Runtime.enable ok: true
+Debugger.enable: SKIPPED (diagnostic variant)
+executionContextCreated: true
+after runIfWaitingForDebugger: no-pause-within-3s
+child still alive: true
+child stdout: "script started after breakpoint\nscript finished\n"
+child stderr last lines: "Debugger listening on ws://127.0.0.1:38335/bdafea85-e744-44d0-9fc1-157318afaf96\nVisit chrome://inspect to connect to the debugger.\nDeno is waiting for debugger to connect.\nDebugger session started.\nWaiting for the debugger to disconnect...\n"
+silent no-op path observed (pause silently dropped because the debugger agent was not enabled)
+--- exit: 0 ---

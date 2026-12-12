@@ -1,0 +1,10 @@
+# Issue 37267 reproduction commands
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8), V8 15.2.124.1-rusty
+
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37267/deno-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/37267/repro.js
+# exit code: 0 (the script reports its own result; the JSON is silently corrupted)
+
+# Version check used to compare with the reporter's V8:
+/mnt/workspace/de-runtime/target/debug/de-runtime eval 'console.log(JSON.stringify(Deno.version))'
+# exit code: 0 -> {"deno":"2.9.8","v8":"15.2.124.1-rusty","typescript":"n/a"}

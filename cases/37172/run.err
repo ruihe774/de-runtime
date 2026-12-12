@@ -1,0 +1,18 @@
+Download http://localhost:38372/mod.wasm
+Download http://localhost:38372/a
+Download http://localhost:38372/mod.wasm
+
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+If you can reliably reproduce this panic, include the
+reproduction steps and re-run with the RUST_BACKTRACE=1 env
+var set and include the backtrace in your report.
+
+Platform: linux x86_64
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-prompt", "--allow-import=localhost:38372", "main.js", "http://localhost:38372"]
+
+
+thread 'main' (457406) panicked at libs/core/modules/map/wasm.rs:40:17:
+RefCell already borrowed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

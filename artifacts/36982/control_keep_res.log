@@ -1,0 +1,6 @@
+# date: 2026-12-03T23:55:02Z
+# command: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36982/cache NO_COLOR=1 timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --v8-flags=--expose-gc control_keep_res.js
+--- stdout+stderr ---
+keep Response alive, gc before abort -> rejected: AbortError
+held Responses: 1
+--- exit: 0 ---

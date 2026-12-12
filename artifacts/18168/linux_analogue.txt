@@ -1,0 +1,2 @@
+pty=/dev/pts/4 exit=0
+stderr: {"os":"linux","where":"Deno.stdout redirected to O_WRONLY pty slave","writeOnlyIsatty":true}

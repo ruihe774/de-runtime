@@ -1,0 +1,154 @@
+=== binary ===
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+=== non-compliant (silent) client: server-side close event ===
+{
+  "cmd": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "--allow-net=127.0.0.1",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/27924/server.js"
+  ],
+  "mode": "silent",
+  "port": 43465,
+  "server_startup": [
+    "PORT 43465"
+  ],
+  "client": {
+    "handshake": "101 Switching Protocols",
+    "frames_seen": [
+      {
+        "opcode": 8,
+        "len": 0
+      }
+    ],
+    "server_close_frame_received": true,
+    "server_close_payload_hex": "",
+    "silent_observation_seconds": 5.0
+  },
+  "server_stdout": [
+    "EV OPEN id=1 opened=1 closed=0 rs=1",
+    "EV AFTER_CLOSE id=1 rs=2 (2 = CLOSING)",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "STATE opened=1 closed=0 lastRs=2",
+    "EV CLOSE id=1 opened=1 closed=1 rs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "FINAL opened=1 closed=1"
+  ],
+  "server_exit": 0,
+  "error": null,
+  "server_stderr": ""
+}
+driver_exit=0
+
+=== compliant client positive control ===
+{
+  "cmd": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "--allow-net=127.0.0.1",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/27924/server.js"
+  ],
+  "mode": "compliant",
+  "port": 45739,
+  "server_startup": [
+    "PORT 45739"
+  ],
+  "client": {
+    "handshake": "101 Switching Protocols",
+    "frames_seen": [
+      {
+        "opcode": 8,
+        "len": 0
+      }
+    ],
+    "server_close_frame_received": true,
+    "server_close_payload_hex": "",
+    "sent_close_reply": true,
+    "post_reply_read": "EOFError",
+    "silent_observation_seconds": 2.5
+  },
+  "server_stdout": [
+    "EV OPEN id=1 opened=1 closed=0 rs=1",
+    "EV AFTER_CLOSE id=1 rs=2 (2 = CLOSING)",
+    "EV CLOSE id=1 opened=1 closed=1 rs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "STATE opened=1 closed=1 lastRs=3",
+    "FINAL opened=1 closed=1"
+  ],
+  "server_exit": 0,
+  "error": null,
+  "server_stderr": ""
+}
+driver_exit=0
+
+=== client-role variant: server never answers close frame ===
+{
+  "cmd": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "--allow-net=127.0.0.1",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/27924/client_close.js",
+    "34849"
+  ],
+  "mode": "silent",
+  "port": 34849,
+  "server": {
+    "connections": 1,
+    "close_frames_received": 1
+  },
+  "deno_exit": 0,
+  "deno_stdout": "OPEN rs=1\nAFTER_CLOSE rs=2 (2 = CLOSING)\nSTATE rs=2 closedFired=false\nSTATE rs=2 closedFired=false\nSTATE rs=2 closedFired=false\nSTATE rs=2 closedFired=false\nFINAL rs=2 closedFired=false\n",
+  "deno_stderr": ""
+}
+driver_exit=0
+
+=== client-role positive control: server answers close frame ===
+{
+  "cmd": [
+    "/mnt/workspace/de-runtime/target/debug/de-runtime",
+    "run",
+    "--no-prompt",
+    "--allow-net=127.0.0.1",
+    "/tmp/de-runtime-repro-20261203-c09b8580/cases/27924/client_close.js",
+    "34193"
+  ],
+  "mode": "compliant",
+  "port": 34193,
+  "server": {
+    "connections": 1,
+    "close_frames_received": 1
+  },
+  "deno_exit": 0,
+  "deno_stdout": "OPEN rs=1\nAFTER_CLOSE rs=2 (2 = CLOSING)\nCLOSE fired rs=3 closedFired=true\nSTATE rs=3 closedFired=true\nSTATE rs=3 closedFired=true\nSTATE rs=3 closedFired=true\nSTATE rs=3 closedFired=true\nFINAL rs=3 closedFired=true\n",
+  "deno_stderr": ""
+}
+driver_exit=0

@@ -1,0 +1,10 @@
+# Runtime caches and generated outputs produced while rerunning local reproductions.
+.de-runtime*/
+.deno*/
+.cache*/
+__pycache__/
+*.pyc
+*.pid
+*.sock
+core
+core.*

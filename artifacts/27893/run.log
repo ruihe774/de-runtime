@@ -1,0 +1,20 @@
+# binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# date: 2026-12-03T23:50:34Z
+# loopback server pid=464752 port=44821
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27893/de-runtime-dir timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 client.js http://127.0.0.1:44821/reset
+fetch resolved after 2 ms, status 200
+read 102 bytes after 3 ms
+read error after 3 ms: TypeError: error reading a body from connection
+exit=0
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27893/de-runtime-dir timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 client.js http://127.0.0.1:44821/fin
+fetch resolved after 3 ms, status 200
+read 102 bytes after 4 ms
+read error after 4 ms: TypeError: error reading a body from connection
+exit=0
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27893/de-runtime-dir timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 client.js http://127.0.0.1:44821/blackhole
+fetch resolved after 3 ms, status 200
+read 102 bytes after 3 ms
+exit=124

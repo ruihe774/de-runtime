@@ -1,0 +1,8 @@
++ /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --inspect-brk=127.0.0.1:9339 prof.ts  (background)
++ /home/msk/.deno/bin/deno run -A cdp_client.ts 9339 /tmp/de-runtime-repro-20261203-c09b8580/cases/25349/prof.ts /tmp/de-runtime-repro-20261203-c09b8580/artifacts/25349
+target: ws://127.0.0.1:9339/55c86c3c-98db-4a5c-8a6b-ef6f411a858e
+script: file:///tmp/de-runtime-repro-20261203-c09b8580/cases/25349/prof.ts emittedLines: 281
+pruneA: sourceLine=111 emittedLine=66 profileLineNumbers=[66]
+pruneB: sourceLine=342 emittedLine=263 profileLineNumbers=[263]
+client_exit=0
+runtime_exit=143

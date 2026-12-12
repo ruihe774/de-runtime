@@ -1,0 +1,13 @@
+Issue 36966 commands (Linux x86_64, supplied debug binary de-runtime 2.9.8+post.4)
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/36966
+
+# static-response control (Uint8Array body):
+DE_RUNTIME_DIR=$PWD/.deno_dir_static timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 repro.js static
+exit code: 0
+
+# streamed-response variant (reported defect):
+DE_RUNTIME_DIR=$PWD/.deno_dir_stream timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 repro.js stream
+exit code: 0
+
+The adapted raw HTTP/1.1 client uses Deno.connect; the original used node:net (removed in the fork).

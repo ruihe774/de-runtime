@@ -1,0 +1,25 @@
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+host identity: uid=1000(msk) gid=1000(msk) groups=1000(msk),4(adm),24(cdrom),27(sudo),30(dip),46(plugdev),100(users),111(lpadmin),114(lxd),990(render)
+
+# Ordinary runs (unprivileged): child group lists are unchanged; setgroups(0, NULL)
+# is attempted but fails EPERM and is ignored for same-identity spawns.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29770/.rt-plain timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-run=/usr/bin/id /tmp/de-runtime-repro-20261203-c09b8580/cases/29770/repro.js plain -1 -1
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29770/.rt-uid-same timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-run=/usr/bin/id /tmp/de-runtime-repro-20261203-c09b8580/cases/29770/repro.js uid-same 1000 -1
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29770/.rt-gid-same timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-run=/usr/bin/id /tmp/de-runtime-repro-20261203-c09b8580/cases/29770/repro.js gid-same -1 1000
+# all exit 0 -> artifacts/29770/{plain,uid-same,gid-same}.stdout.txt
+
+# Syscall observation: which option combinations issue setgroups(0, NULL)?
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29770/.rt-plain timeout 20s strace -f -e trace=setgroups,setgid,setuid -o /tmp/de-runtime-repro-20261203-c09b8580/artifacts/29770/trace-plain.txt /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-run=/usr/bin/id /tmp/de-runtime-repro-20261203-c09b8580/cases/29770/repro.js plain -1 -1
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29770/.rt-uid-same timeout 20s strace -f -e trace=setgroups,setgid,setuid -o /tmp/de-runtime-repro-20261203-c09b8580/artifacts/29770/trace-uid-same.txt /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-run=/usr/bin/id /tmp/de-runtime-repro-20261203-c09b8580/cases/29770/repro.js uid-same 1000 -1
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/29770/.rt-gid-same timeout 20s strace -f -e trace=setgroups,setgid,setuid -o /tmp/de-runtime-repro-20261203-c09b8580/artifacts/29770/trace-gid-same.txt /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-run=/usr/bin/id /tmp/de-runtime-repro-20261203-c09b8580/cases/29770/repro.js gid-same -1 1000
+# exit 0 each. trace-plain.txt: no setgroups/setuid/setgid.
+# trace-uid-same.txt: setgroups(0, NULL) = -1 EPERM; setuid(1000) = 0.
+# trace-gid-same.txt: setgroups(0, NULL) = -1 EPERM; setgid(1000) = 0.
+
+# Attempt to obtain a setgroups-capable root-like context without host root
+# (new user namespace). It reports uid 0 but the kernel keeps setgroups denied:
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/29770/userns_exec.py /usr/bin/python3 -I -c 'import os; print("setgroups-file=" + open("/proc/self/setgroups").read().strip()); print("before=" + repr(os.getgroups())); os.setgroups([]); print("after=" + repr(os.getgroups()))'
+# exit 1 -> artifacts/29770/userns_probe.stdout.txt (uid 0 in the namespace,
+# setgroups-file=allow) and userns_probe.stderr.txt (PermissionError EPERM):
+# the kernel still denies setgroups(), so the actual drop is unobservable here.

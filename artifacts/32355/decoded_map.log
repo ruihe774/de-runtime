@@ -1,0 +1,7 @@
+sources: ['src/temp/throw.civet']
+generated_line generated_col -> source_line source_col
+generated 3:8 -> civet 2:8
+generated 9:2 -> civet 7:2
+generated 14:1 -> civet 11:1
+generated 14:1 -> civet 11:1
+generated 14:1 -> civet 11:1

@@ -1,0 +1,3 @@
+env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/15176/.de-runtime timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js
+env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/15176/.de-runtime-t timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt control_timeout.js
+env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/15176/.de-runtime-c timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt control_handler_fires.js

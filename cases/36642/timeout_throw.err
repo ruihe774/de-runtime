@@ -1,0 +1,8 @@
+error: Uncaught Error: boom-after-override
+setTimeout(() => { throw new Error("boom-after-override"); }, 0);
+[0m[31m                         ^[0m
+    at [0m[2m[38;5;245mfile:///tmp/de-runtime-repro-20261203-c09b8580/cases/36642/[0m[0m[36mrepro_timeout_throw.js[0m:[0m[33m34[0m:[0m[33m26[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mObject.wrappedCallback [as _onTimeout][0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/02_timers.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m66[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m7[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mlistOnTimeout[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:core/02_timers.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m307[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m17[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mObject.processTimers[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:core/02_timers.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m250[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m7[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245m__processTimers[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:core/01_core.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m447[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m21[0m[0m[2m[38;5;245m)[0m

@@ -1,0 +1,107 @@
+# Source inspection for issue 37161 (no build/run possible: custom embedder extension would be required)
+# de-runtime 2.9.8+post.4; Linux x86_64
+
+## libs/core/extension_set.rs init_ops: middleware applies to plain ops ...
+
+  let no_of_methods = extensions
+    .iter()
+    .map(|e| e.method_op_count())
+    .sum::<usize>();
+  let mut op_methods = Vec::with_capacity(no_of_methods);
+
+  // Collect all middlewares - deno_core extension must not have a middleware!
+  let middlewares: Vec<Box<OpMiddlewareFn>> = extensions
+    .iter_mut()
+    .filter_map(|e| e.take_middleware())
+    .collect();
+
+  // Create a single macroware out of all middleware functions.
+  let has_middleware = !middlewares.is_empty();
+  let macroware = move |d| middlewares.iter().fold(d, |d, m| m(d));
+  // Rewriting decls means the realm has to own copies of them; without
+  // middleware the extension's own table is used as-is (borrowed when it is
+  // already static, moved out of the extension otherwise) and no per-op copy
+  // is made at all.
+  let rewrite = |decls: &[OpDecl]| -> Vec<OpDecl> {
+    decls
+      .iter()
+      .map(|op| OpDecl {
+        name: op.name,
+        name_fast: op.name_fast,
+        ..macroware(*op)
+      })
+      .collect()
+  };
+
+  // Collect ops from all extensions and apply a macroware to each of them.
+  if has_middleware {
+    ops.push(OpDeclStorage::Owned(rewrite(deno_core_ops)));
+  } else {
+    ops.push(OpDeclStorage::Static(deno_core_ops));
+  }
+
+  for ext in extensions.iter_mut() {
+    // Applies the `enabled` flag to the extension's ops, if needed.
+    ext.init_ops();
+    let ext_ops = ext.take_ops();
+    if !ext_ops.is_empty() {
+      ops.push(if has_middleware {
+        OpDeclStorage::Owned(rewrite(&ext_ops))
+      } else {
+        match ext_ops {
+          Cow::Borrowed(decls) => OpDeclStorage::Static(decls),
+          Cow::Owned(decls) => OpDeclStorage::Owned(decls),
+        }
+      });
+    }
+
+    let ext_method_ops = ext.init_method_ops();
+    for ext_op in ext_method_ops {
+      op_methods.push(*ext_op);
+    }
+  }
+
+  // In debug build verify there are no duplicate ops.
+  #[cfg(debug_assertions)]
+
+## ... but class method ops are pushed unchanged
+
+    let ext_method_ops = ext.init_method_ops();
+    for ext_op in ext_method_ops {
+      op_methods.push(*ext_op);
+    }
+  }
+
+
+## Extension::middleware_fn exists
+  pub external_references: Cow<'static, [v8::ExternalReference]>,
+  pub global_template_middleware: Option<GlobalTemplateMiddlewareFn>,
+  pub global_object_middleware: Option<GlobalObjectMiddlewareFn>,
+  pub op_state_fn: Option<Box<OpStateFn>>,
+  pub needs_lazy_init: bool,
+  pub middleware_fn: Option<Box<OpMiddlewareFn>>,
+  pub enabled: bool,
+}
+
+impl Extension {
+  // Produces a new extension that is suitable for use during the warmup phase.
+
+## init_method_ops
+    std::mem::replace(&mut self.ops, Cow::Borrowed(&[]))
+  }
+
+  /// Called at JsRuntime startup to initialize method ops in the isolate.
+  pub fn init_method_ops(&self) -> &[OpMethodDecl] {
+    self.objects.as_ref()
+  }
+
+  /// Allows setting up the initial op-state of an isolate at startup.
+  pub fn take_state(&mut self, state: &mut OpState) {
+    if let Some(op_fn) = self.op_state_fn.take() {
+
+## The only fork extension that sets middleware (ext/io) rewrites the plain op op_print
+279:  middleware = |op| match op.name {
+280-    "op_print" => op_print(),
+281-    _ => op,
+282-  },
+283-  state = |state, options| {

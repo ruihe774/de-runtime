@@ -1,0 +1,2 @@
+error: `npm:@sveltejs/vite-plugin-svelte@7.1.2` is not supported by de-runtime (npm: specifiers are not implemented)
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/35846/npm-main.js:3:8

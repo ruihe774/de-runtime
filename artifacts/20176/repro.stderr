@@ -1,0 +1,3 @@
+error: Expected a Json module, but identified a TypeScript module.
+  Specifier: file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20176/data.geojson
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20176/repro.js:4:18

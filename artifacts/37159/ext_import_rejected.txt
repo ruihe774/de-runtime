@@ -1,0 +1,1 @@
+ERR TypeError: Importing ext: modules is only allowed from ext: and node: modules. Tried to import ext:core/mod.js from file:///tmp/de-runtime-repro-20261203-c09b8580/cases/37159/$deno$eval.mts

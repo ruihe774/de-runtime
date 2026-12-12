@@ -1,0 +1,39 @@
+{
+  "scriptId": "76",
+  "url": "file:///tmp/de-runtime-repro-20261203-c09b8580/cases/35655/main_big.js",
+  "functions": [
+    {
+      "functionName": "",
+      "ranges": [
+        {
+          "startOffset": 0,
+          "endOffset": 519,
+          "count": 1
+        }
+      ],
+      "isBlockCoverage": true
+    },
+    {
+      "functionName": "worker.onmessage",
+      "ranges": [
+        {
+          "startOffset": 300,
+          "endOffset": 353,
+          "count": 1
+        }
+      ],
+      "isBlockCoverage": true
+    },
+    {
+      "functionName": "worker.onerror",
+      "ranges": [
+        {
+          "startOffset": 372,
+          "endOffset": 413,
+          "count": 0
+        }
+      ],
+      "isBlockCoverage": false
+    }
+  ]
+}

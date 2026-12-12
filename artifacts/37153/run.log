@@ -1,0 +1,52 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+### control: --allow-net --deny-net=127.0.0.0/8 (IPv4 CIDR parses; denial at request)
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --deny-net=127.0.0.0/8 main.ts http://127.0.0.1:8000/
+caught: NotCapable: Requires net access to "127.0.0.1:8000", run again with the --allow-net flag
+exit=0
+
+### control: --allow-net --deny-net=[::1] (IPv6 literal parses; denial at request)
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --deny-net=[::1] main.ts http://[::1]:8000/
+caught: NotCapable: Requires net access to "[::1]:8000", run again with the --allow-net flag
+exit=0
+
+### issue: --deny-net=::1/128
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --deny-net=::1/128 main.ts http://[::1]:8000/
+error: invalid empty host: ''
+exit=1
+
+### issue: --deny-net=[::1]/128
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --deny-net=[::1]/128 main.ts http://[::1]:8000/
+error: invalid host: '[::1]/128'
+exit=1
+
+### issue: --deny-net=fc00::/7
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --deny-net=fc00::/7 main.ts http://[fc00::1]:8000/
+error: ipv6 addresses must be enclosed in square brackets: 'fc00::/7'
+exit=1
+
+### issue: --deny-net=[fc00::]/7
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --deny-net=[fc00::]/7 main.ts http://[fc00::1]:8000/
+error: invalid host: '[fc00::]/7'
+exit=1
+
+### issue: --allow-net=::1/128 alone
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=::1/128 main.ts http://[::1]:8000/
+error: invalid empty host: ''
+exit=1
+
+### issue: --allow-net=[::1]/128 alone
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=[::1]/128 main.ts http://[::1]:8000/
+error: invalid host: '[::1]/128'
+exit=1
+
+### control: --allow-net=127.0.0.0/8 actually allows local fetch
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.0/8 main.ts http://127.0.0.1:18321/
+status=200
+exit=0
+
+### control: --allow-net --deny-net=127.0.0.0/8 denies local fetch (no server needed; denial precedes connect)
+$ DE_RUNTIME_DIR=<fresh> timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net --deny-net=127.0.0.0/8 main.ts http://127.0.0.1:18321/
+caught: NotCapable: Requires net access to "127.0.0.1:18321", run again with the --allow-net flag
+exit=0

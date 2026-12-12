@@ -1,0 +1,6 @@
+Issue 37114 - exact executed commands (run.sh invoked them through `printf ... |`):
+  printf 'console.log("script started")\n' | DE_RUNTIME_DIR=<case>/deno-doubled_comma_read timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-config --no-prompt '--allow-read=/tmp/deno,,comma' -
+  printf 'console.log("script started")\n' | DE_RUNTIME_DIR=<case>/deno-singled_comma_read timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-config --no-prompt '--allow-read=/tmp/deno,comma' -
+  printf 'console.log("script started")\n' | DE_RUNTIME_DIR=<case>/deno-plain_path_read timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-config --no-prompt '--allow-read=/tmp/deno' -
+  printf 'console.log("script started")\n' | DE_RUNTIME_DIR=<case>/deno-doubled_comma_write timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-config --no-prompt '--allow-write=/tmp/deno,,comma' -
+Exit codes: 1, 0, 0, 1 (in that order). Output in run.log.

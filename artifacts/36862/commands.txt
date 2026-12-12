@@ -1,0 +1,24 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Environment: Linux x86_64, loopback 127.0.0.1 only; TLS cert generated locally with openssl.
+Each run.sh/run_proxy.sh/run_endgame.sh starts a server, optional local relay, and the client,
+captures all three logs, then kills the background processes.
+
+1) original-sized repro (4 MiB, slow server, loopback)
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/36862 && ./run.sh 4 mb4a
+   -> run-mb4a.log / client-mb4a.log / server-mb4a.log ; script exit 0
+2) larger messages (32 MiB, 64 MiB)
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/36862 && ./run.sh 32 mb32a
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/36862 && ./run.sh 64 mb64a
+   -> script exit 0 for both
+3) local narrow relay (transparent TCP relay, 64 KiB receive window, 2 MB/s throttle)
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/36862 && RATE=2000000 RCVBUF=65536 timeout 60s ./run_proxy.sh 8 mb8-rate2m
+   -> script exit 0
+4) forced-full-socket end game: pause the relay during the send, drain, then shrink the window near the end
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/36862 && timeout 35s ./run_endgame.sh 2.75 endgame-2.75
+   -> script exit 0
+
+Observed in every run: the server received the complete message (payload + 14-byte frame header)
+before/without the client's follow-up one-byte message; the follow-up only added 7 bytes.
+4 MiB: 4194318 then 4194325; 32 MiB: 33554446 then 33554453; 64 MiB: 67108878 then 67108885;
+8 MiB relay: 8388622 then 8388629; 2.75 MiB end game: 2883598 then 2883605.

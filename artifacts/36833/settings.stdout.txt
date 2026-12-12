@@ -1,0 +1,7 @@
+server_port=40971 mode=settings
+alpn="h2"
+frame type=4 flags=0 stream=0 len=24
+settings={"3":200,"4":1048576,"5":16384,"6":16384}
+has_known_settings=true
+enable_connect_protocol=absent
+done

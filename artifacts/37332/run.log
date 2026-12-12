@@ -1,0 +1,3 @@
+$ de-runtime run repro.js
+https://esm.sh/a@%5E1.0.0/x
+[exit 0]

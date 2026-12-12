@@ -1,0 +1,12 @@
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35025/.de-runtime timeout 30s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35025 ordering.js
+["msg1","microtask-scheduled-by-msg1","msg2","msg3"]
+[exit=0]
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35025/.de-runtime timeout 60s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35025 bench.js
+[{"n":20000,"ms":854.600678,"usPerRt":42.7300339},{"n":20000,"ms":1011.7749959999999,"usPerRt":50.588749799999995},{"n":20000,"ms":3502.8950600000003,"usPerRt":175.144753},{"n":100000,"ms":596.418874,"usPerMsg":5.964188739999999,"count":100000}]
+[exit=0]
+
+$ timeout 60s node bench_node.cjs
+[{"n":20000,"ms":148.21318200000002,"usPerRt":7.410659100000001},{"n":20000,"ms":524.852337,"usPerRt":26.242616850000005},{"n":20000,"ms":7028.81205,"usPerRt":351.4406025},{"n":100000,"ms":112.8931620000003,"usPerMsg":1.128931620000003,"count":100000}]
+[exit=0]
+

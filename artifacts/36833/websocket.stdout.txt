@@ -1,0 +1,4 @@
+server_port=34005 mode=websocket
+server_req method=GET upgrade=websocket
+websocket_result={"ok":true,"message":"echo:hello"}
+done

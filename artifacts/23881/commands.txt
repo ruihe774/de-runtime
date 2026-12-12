@@ -1,0 +1,9 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+DE_RUNTIME_DIR=cases/23881/.de-runtime
+
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/23881/repro.ts
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime eval '(0) => 1'
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/23881/string.ts
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/23881/control_object.js
+
+Exit codes: 1, 1, 1, 0. Output in run.log.

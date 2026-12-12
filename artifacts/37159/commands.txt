@@ -1,0 +1,10 @@
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+# Probe for a user-reachable surface for extension ops. Neither works:
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37159/.rt1 timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime eval --no-prompt 'console.log("typeof Deno.core =", typeof Deno.core); console.log("global core keys =", Object.getOwnPropertyNames(globalThis).filter((k) => /core|internals/i.test(k)))'
+# exit 0 -> artifacts/37159/no_core_surface.txt (Deno.core undefined, no globals)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37159/.rt2 timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime eval --no-prompt 'import("ext:core/mod.js").then((m) => console.log("loaded", Object.keys(m))).catch((e) => console.log("ERR", e.name + ": " + e.message))'
+# exit 0 -> artifacts/37159/ext_import_rejected.txt (ext: import rejected from file: module)
+# No CLI path invokes the ops of the disabled deno_web_worker extension; the
+# defect in libs/core/extensions.rs is not reachable from a user script.

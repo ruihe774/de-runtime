@@ -1,0 +1,1 @@
+{"ok":false,"name":"NotCapable","message":"Requires read access to \"/tmp/de-runtime-repro-20261203-c09b8580/cases/36648/secret.txt\", run again with the --allow-read flag"}

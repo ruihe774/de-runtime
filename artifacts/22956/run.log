@@ -1,0 +1,6 @@
+=== prompt() ===
+{"code": "prompt()", "sent_ctrl_d": true, "timed_out": false, "exit_code": 0, "stdout_stderr_bytes_repr": "b'\\x1b[?2004h\\x1b[?2026h\\r\\x1b[KPrompt \\r\\x1b[7C\\x1b[?2026l\\x1b[?2004l\\r\\n'"}
+EXIT:0
+=== confirm() ===
+{"code": "confirm()", "sent_ctrl_d": true, "timed_out": false, "exit_code": 0, "stdout_stderr_bytes_repr": "b'Confirm [y/N] '"}
+EXIT:0

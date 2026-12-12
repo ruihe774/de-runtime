@@ -1,0 +1,30 @@
+# Issue 37044 - integer overflow in apply_source_map when the token source line
+# is u32::MAX
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8), debug build with
+# overflow checks. The original Rust unit test is not runnable without building;
+# adapted to the retained runtime surface: a local .js module with an external
+# //# sourceMappingURL map (cli/loader.rs load_external_source_map).
+
+# Repro (issue's exact malformed map: "AADA" = srcLine delta -1)
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37044/cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/37044 /tmp/de-runtime-repro-20261203-c09b8580/cases/37044/a.js
+exit 1
+stderr (panic hook + Rust panic):
+  de-runtime has panicked. This is a bug in de-runtime.
+  thread 'main' (...) panicked at libs/core/source_map.rs:233:27:
+  attempt to add with overflow
+
+# Second trigger from the issue comment, matching this lockfile's sourcemap
+# 9.3.2: "AAAA,K" has a source-less segment at generated column 5; the throw is
+# at a later column so lookup returns that token (src_line u32::MAX).
+$ DE_RUNTIME_DIR=... timeout 15s ... run --no-prompt --allow-read=... /tmp/de-runtime-repro-20261203-c09b8580/cases/37044/b.js
+exit 1
+stderr: panicked at libs/core/source_map.rs:233:27: attempt to add with overflow
+
+# Positive control: valid map "AAAA" is remapped without panic
+$ DE_RUNTIME_DIR=... timeout 15s ... run --no-prompt --allow-read=... /tmp/de-runtime-repro-20261203-c09b8580/cases/37044/ok.js
+exit 1 (normal uncaught Error, no panic)
+stderr: error: Uncaught (in promise) Error: boom
+    at file:///.../ok.ts:1:1
+
+Artifacts: repro.stdout, repro.stderr, sourceless-trigger.stdout,
+           sourceless-trigger.stderr, control.stdout, control.stderr

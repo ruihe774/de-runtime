@@ -1,0 +1,15 @@
+MODE: tls_graceful
+SERVER_CLOSE: (pending)
+$ /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:39955 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/35233/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/35233/client.js 39955 https
+EXIT: 0
+STDOUT_BEGIN
+url https://127.0.0.1:39955/
+status 200
+content-length null
+content-type application/wasm
+bytes 46
+STDOUT_END
+STDERR_BEGIN
+
+STDERR_END
+SERVER_CLOSE: tls close_notify + FIN

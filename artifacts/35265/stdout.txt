@@ -1,0 +1,6 @@
+FAILED positive lookahead: TypeError: Failed to parse pathname from "(/a(?=b).*)": regexp error
+FAILED negative lookahead: TypeError: Failed to parse pathname from "(/a(?!b).*)": regexp error
+FAILED negative lookbehind: TypeError: Failed to parse pathname from "(/.*(?<!b)a)": regexp error
+FAILED positive lookbehind: TypeError: Failed to parse pathname from "(/.(?<=b)a)": regexp error
+PARSED control: test(/ab)=true
+failures=4

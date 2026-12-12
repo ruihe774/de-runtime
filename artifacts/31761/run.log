@@ -1,0 +1,16 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ python3 -I mechanism.py
+component UTF-8 bytes: 71
+trim end computed from bytes: 70
+UTF-16 code units: 55
+Windows branch would evaluate &wide[..70] on a 55-unit Vec<u16>
+-> range end index 70 out of range for slice of length 55  (matches the reported panic)
+exit=0
+
+$ DE_RUNTIME_DIR=... timeout 15s de-runtime run --no-prompt --allow-read=<case> --allow-write=<case> linux_control.js
+component UTF-8 bytes: 71
+component UTF-16 units: 55
+created and statted on Linux: true 1
+exit=0

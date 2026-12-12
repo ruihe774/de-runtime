@@ -1,0 +1,11 @@
+=== natural exit ===
+start
+finishing naturally
+beforeunload
+unload
+exit=0
+=== Deno.exit ===
+start
+calling Deno.exit()
+unload
+exit=0

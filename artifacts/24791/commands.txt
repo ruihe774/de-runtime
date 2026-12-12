@@ -1,0 +1,8 @@
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+host: Linux 7.0.0-44-generic x86_64
+
+# No runtime command was executed: the device-path handling is behind
+# cfg!(windows) and the reported failure is Windows-console-only. The
+# not-executed Windows repro is cases/24791/windows_repro.js; source
+# inspection is artifacts/24791/inspection.txt.

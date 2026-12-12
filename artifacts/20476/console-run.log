@@ -1,0 +1,16 @@
+Map:
+[Map(1): null prototype] { 1 => 2 }
+Set:
+[Set(1): null prototype] { 1 }
+Uint8Array:
+[(2): null prototype] [ 1, 2 ]
+ArrayBuffer:
+[ArrayBuffer: null prototype] {
+  [Uint8Contents]: <00 00 00 00 00 00 00 00 00 00>,
+  byteLength: undefined
+}
+Error:
+[Error: null prototype]: oops
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/console-repro.js:16:43
+    at show (file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/console-repro.js:5:17)
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/20476/console-repro.js:16:1

@@ -1,0 +1,6 @@
+$ sh setup.sh   # creates big.json (540 MB), not committed
+$ de-runtime run --no-prompt --allow-read=. m.ts
+(de-runtime panicked) Version: 2.9.9+post.2
+thread 'main' panicked at libs/core/modules/map.rs:992:6:
+called `Option::unwrap()` on a `None` value
+[exit 1]

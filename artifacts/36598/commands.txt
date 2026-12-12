@@ -1,0 +1,18 @@
+Issue 36598 - panic via Error.prepareStackTrace change
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64. Core dumps disabled (ulimit -c 0).
+
+Commands (cwd cases/36598; exit codes in brackets):
+  DE_RUNTIME_DIR=$PWD/deno_dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime \
+    run --no-config repro.js                              # [1] Rust panic
+  RUST_BACKTRACE=1 ... run --no-config repro.js           # [1] panic + backtrace
+  ... run --no-config control_no_prepare.js               # [1] JS MjsUnitAssertionError, no panic
+  ... run --no-config control_no_getter.js                # [0] completed
+  ... run --no-config control_plain_prepare.js            # [0] stack: custom
+
+Panic: thread 'main' panicked at libs/core/error.rs:1829:55:
+called `Option::unwrap()` on a `None` value
+Backtrace frames: SourceMappedCallsiteInfo::file_name (error.rs:1829:55) ->
+callsite_fns::get_file_name (error.rs:1969:19), entered from the user
+prepareStackTrace's frame.getFileName() call.

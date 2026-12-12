@@ -1,0 +1,7 @@
+=== binary ===
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+=== AbortSignal.timeout(2**53-1) ===
+abort fired after 2.15ms
+after 100ms: aborted=true signal.aborted=true
+exit=0

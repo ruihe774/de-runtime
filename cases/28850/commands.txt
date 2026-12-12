@@ -1,0 +1,2 @@
+env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/28850/.de-runtime timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 repro.js
+env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/28850/.de-runtime-new timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --unstable-no-legacy-abort repro.js

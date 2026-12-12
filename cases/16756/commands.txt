@@ -1,0 +1,11 @@
+Executed 2026-12-03 on Linux x86_64; binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4).
+
+1) Orchestration (starts loopback server, then the client below):
+timeout 30s python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/16756/driver.py
+   exit 0
+
+2) Actual runtime process (DE_RUNTIME_DIR=<case>/.deno, run by driver.py):
+/mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:42589 /tmp/de-runtime-repro-20261203-c09b8580/cases/16756/client.js 42589
+   exit 0
+
+Observed: target write resolved n = 3292017 of 16777216; server received 5925852 bytes, 804 bytes of 0x5a, first at stream offset 2633835.

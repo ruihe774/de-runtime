@@ -1,0 +1,30 @@
+=== valid.zlib (Deno.open().readable path) ===
+OK decompressed bytes=9000
+exit=0
+=== trailing.zlib (Deno.open().readable path) ===
+ERROR TypeError: failed to write whole buffer
+exit=0
+=== trailing_nl.zlib (Deno.open().readable path) ===
+ERROR TypeError: failed to write whole buffer
+exit=0
+=== concat.zlib (Deno.open().readable path) ===
+ERROR TypeError: failed to write whole buffer
+exit=0
+=== node inflateSync control (same fixtures) ===
+valid.zlib: OK 9000 bytes
+trailing.zlib: OK 9000 bytes
+trailing_nl.zlib: OK 9000 bytes
+concat.zlib: OK 9000 bytes
+=== uncaught original-style run on trailing.zlib ===
+error: Uncaught (in promise) TypeError: failed to write whole buffer
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mObject.transform[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/14_compression.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m130[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m24[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mtransformAlgorithm[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m4652[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m14[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mtransformStreamDefaultControllerPerformTransform[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m4948[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m28[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mtransformStreamDefaultSinkWriteAlgorithm[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m5058[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m10[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mWritableStreamDefaultController.writeAlgorithm[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m810[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m12[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mwritableStreamDefaultControllerProcessWrite[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m5386[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m55[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mwritableStreamDefaultControllerAdvanceQueueIfNeeded[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m5286[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m5[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mwritableStreamDefaultControllerWrite[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m5453[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m3[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mwritableStreamDefaultWriterWrite[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m5602[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m3[0m[0m[2m[38;5;245m)[0m
+    [0m[2m[38;5;245mat [0m[0m[2m[38;5;245mwriteChunk[0m[0m[2m[38;5;245m ([0m[0m[2m[38;5;245mext:deno_web/06_streams.js[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m3438[0m[0m[2m[38;5;245m:[0m[0m[2m[38;5;245m20[0m[0m[2m[38;5;245m)[0m
+exit=1

@@ -1,0 +1,5 @@
+has getter: false has setter: false
+descriptor: {"writable":true,"enumerable":true,"configurable":true}
+backing __value: 42
+read: undefined
+after set: 100

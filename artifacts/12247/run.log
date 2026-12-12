@@ -1,0 +1,14 @@
+--- dynamic_import.js (revoke immediately) ---
+url=blob:null/77467d04-6b9a-4eff-ac6f-3fe736e71fa3
+import failed: TypeError: blob URL `blob:null/77467d04-6b9a-4eff-ac6f-3fe736e71fa3` not found
+exit=3
+--- worker.js (revoke immediately) ---
+url=blob:null/52add654-be85-4262-82e8-fbeb6a66317c
+worker result: message:worker-ok
+exit=0
+--- positive.js (no revoke control) ---
+import ok x=42 global=true
+exit=0
+--- dynamic_import_microtask.js (revoke after one microtask) ---
+import failed: TypeError: blob URL `blob:null/22b9d2b9-d864-4968-9588-cb9fbfb7db98` not found
+exit=3

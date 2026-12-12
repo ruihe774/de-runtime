@@ -1,0 +1,42 @@
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js
+READ OK: // Issue 30979: reading a file under a "special" path (/dev/shm) is rejected
+// unless --allow-all is granted, even when --allow-read was given.
+//
+// The original used node:fs/promises, which this fork does not ship; the same
+// permission check is reached through Deno.readTextFile().
+
+const path = Deno.args[0];
+try {
+  const text = await Deno.readTextFile(path);
+  console.log(`READ OK: ${text.trim()} (${text.length} bytes)`);
+} catch (e) {
+  console.log(`${e.constructor.name}: ${e.message}`);
+  if (e.code) console.log(`code: ${e.code}`);
+} (548 bytes)
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/dev/shm/de-runtime-repro-30979-451007/tiny.txt /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /dev/shm/de-runtime-repro-30979-451007/tiny.txt
+NotCapable: Requires all access to "/dev/shm/de-runtime-repro-30979-451007/tiny.txt", run again with the --allow-all flag
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt -A /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /dev/shm/de-runtime-repro-30979-451007/tiny.txt
+READ OK: hello-special (14 bytes)
+exit: 0
+
+$ env DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /dev/shm/de-runtime-repro-30979-451007/tiny.txt
+NotCapable: Requires read access to "/dev/shm/de-runtime-repro-30979-451007/tiny.txt", run again with the --allow-read flag
+exit: 0
+
+$ python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/pty_prompt.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/30979 /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /dev/shm/de-runtime-repro-30979-451007/tiny.txt
+┏ ⚠️  [0m[1mDeno requests [0m[0m[1mread access to "/dev/shm/de-runtime-repro-30979-451007/tiny.txt"[0m[0m[1m.[0m
+┠─ Requested by `[0m[1mDeno.readFile()[0m` API.
+┠─ To see a stack trace for this prompt, set the DENO_TRACE_PERMISSIONS environmental variable.
+┠─ [0m[3mLearn more at: [0m[4m[36mhttps://docs.deno.com/go/--allow-read[0m[0m
+┠─ [0m[3mRun again with --allow-read to bypass this prompt.[0m
+┗ [0m[1mAllow?[0m [y/n/A] (y = yes, allow; n = no, deny; A = allow all read permissions) > y
+[6A[0J✅ [0m[1mGranted read access to "/dev/shm/de-runtime-repro-30979-451007/tiny.txt".[0m
+NotCapable: Requires all access to "/dev/shm/de-runtime-repro-30979-451007/tiny.txt", run again with the --allow-all flag
+
+[pty driver] answer_sent=True exit=0
+exit: 0
+

@@ -1,0 +1,3 @@
+/start -> error: TypeError: Fetch failed: Maximum number of redirects (20) reached
+/control -> status: 200 redirected: true
+/control -> body: canonical reached

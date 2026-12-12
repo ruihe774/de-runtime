@@ -1,0 +1,1 @@
+[0m[38;5;245mInfo[0m Failed to resolve 'exec' for allow-run: cannot find binary path

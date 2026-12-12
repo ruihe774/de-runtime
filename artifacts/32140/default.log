@@ -1,0 +1,11 @@
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:35519 --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/32140 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/32140/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/32140/client.js https://127.0.0.1:35519/ default
+{
+  "mode": "default",
+  "exit_code": 0,
+  "stdout": "{\"status\":200,\"body\":\"ok\"}\n",
+  "stderr": "",
+  "authority": "127.0.0.1:35519",
+  "host": null,
+  "conflict": true
+}
+server lines: ["PORT 35519", "{\"event\":\"session\"}", "{\"event\":\"request\",\"authority\":\"127.0.0.1:35519\",\"host\":null,\"scheme\":\"https\",\"request_path\":\"/\",\"version\":\"has-user-agent\"}"]

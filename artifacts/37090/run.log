@@ -1,0 +1,15 @@
+=== binary ===
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+=== streaming TextDecoder BOM ===
+["61","62"]
+["61","feff","62"]
+exit=0
+
+=== mechanism variants (streaming UTF-8) ===
+ascii-first     (a | BOM b): ["61","62"]
+nonascii-first  (é | BOM b): ["e9","feff","62"]
+empty-first     ([] | BOM b): ["62"]
+bom-first       (BOM | BOM b): ["feff","62"]
+ascii-first ignoreBOM: ["61","feff","62"]
+exit=0

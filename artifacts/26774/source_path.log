@@ -1,0 +1,66 @@
+### Windows-relevant open/lock path in the current fork
+$ sed -n '1296,1330p' ext/fs/std_fs.rs
+fn open_options(options: OpenOptions) -> fs::OpenOptions {
+  let mut open_options = fs::OpenOptions::new();
+  if let Some(mode) = options.mode {
+    // mode only used if creating the file on Unix
+    // if not specified, defaults to 0o666
+    #[cfg(unix)]
+    {
+      use std::os::unix::fs::OpenOptionsExt;
+      open_options.mode(mode & 0o777);
+    }
+    #[cfg(not(unix))]
+    let _ = mode; // avoid unused warning
+  }
+  if let Some(custom_flags) = options.custom_flags {
+    #[cfg(unix)]
+    {
+      use std::os::unix::fs::OpenOptionsExt;
+      open_options.custom_flags(custom_flags);
+    }
+    #[cfg(not(unix))]
+    let _ = custom_flags;
+  }
+  open_options.read(options.read);
+  open_options.create(options.create);
+  open_options.write(options.write);
+  // On Windows, truncate and create_new produce conflicting
+  // dwCreationDisposition flags (TRUNCATE_EXISTING vs CREATE_NEW).
+  // When create_new is set, the file must not exist, so truncation
+  // is meaningless. Passing both can cause spurious "os error 0"
+  // (ERROR_SUCCESS) failures and file corruption on Windows.
+  open_options.truncate(options.truncate && !options.create_new);
+  open_options.append(options.append);
+  open_options.create_new(options.create_new);
+  open_options
+}
+
+$ sed -n '1315,1335p' ext/io/lib.rs
+  fn lock_sync(self: Rc<Self>, exclusive: bool) -> FsResult<()> {
+    self.with_sync(|file| {
+      if exclusive {
+        file.lock()?;
+      } else {
+        file.lock_shared()?;
+      }
+      Ok(())
+    })
+  }
+  async fn lock_async(self: Rc<Self>, exclusive: bool) -> FsResult<()> {
+    self.lock_task(exclusive).await
+  }
+
+  fn try_lock_sync(self: Rc<Self>, exclusive: bool) -> FsResult<bool> {
+    use std::fs::TryLockError;
+    self.with_sync(|file| {
+      let result = if exclusive {
+        file.try_lock()
+      } else {
+        file.try_lock_shared()
+
+### Linux control result (append+lock succeeds)
+lock acquired
+lock released
+EXIT=0
+-rw-rw-r-- 1 msk msk 0 Dec  3 15:52 /tmp/de-runtime-repro-20261203-c09b8580/cases/26774/foo.lock

@@ -1,0 +1,8 @@
+== baseline: no broker ==
+{"ok":false,"name":"NotCapable","message":"Requires read access to \"/tmp/de-runtime-repro-20261203-c09b8580/cases/36648/secret.txt\", run again with the --allow-read flag"}
+baseline exit=0
+== broker: allow-all ==
+{"ok":true,"data":"secret-content\n"}
+broker exit=0
+== broker requests ==
+{"v":1,"pid":452679,"id":1,"datetime":"2026-12-03T23:49:32.898964201+00:00","permission":"read","value":"/tmp/de-runtime-repro-20261203-c09b8580/cases/36648/secret.txt"}

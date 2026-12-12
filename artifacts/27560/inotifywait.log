@@ -1,0 +1,4 @@
+Setting up watches.
+Watches established.
+CREATE /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/inotify/watch/regular.txt
+CREATE /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/inotify/watch/link-outside

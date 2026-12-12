@@ -1,0 +1,3 @@
+127.0.0.1 - - [03/Dec/2026 15:50:25] "GET /main_remote.js HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 15:50:25] "GET /worker_static_remote.js HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 15:50:25] "GET /mod.js HTTP/1.1" 200 -

@@ -1,0 +1,41 @@
+## SIGNAL=1, 500 connections, 20 s
+$ SIGNAL=1 timeout 40 de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-env=SIGNAL --v8-flags=--expose-gc server.ts
+Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort
+heapUsed after GC MiB 95.8
+heapUsed after GC MiB 289.0
+heapUsed after GC MiB 482.4
+heapUsed after GC MiB 666.2
+heapUsed after GC MiB 2.9
+heapUsed after GC MiB 2.8
+heapUsed after GC MiB 2.8
+$ de-runtime run --no-prompt --allow-net=127.0.0.1 load.ts 500 20
+requests 1011779
+[exit 0]
+
+## SIGNAL=0, 500 connections, 20 s
+$ SIGNAL=0 timeout 40 de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-env=SIGNAL --v8-flags=--expose-gc server.ts
+heapUsed after GC MiB 2.7
+heapUsed after GC MiB 2.7
+heapUsed after GC MiB 2.7
+heapUsed after GC MiB 2.7
+heapUsed after GC MiB 2.7
+heapUsed after GC MiB 2.6
+heapUsed after GC MiB 2.6
+$ de-runtime run --no-prompt --allow-net=127.0.0.1 load.ts 500 20
+requests 1834125
+[exit 0]
+
+## SIGNAL=1, 200 connections, 20 s
+$ SIGNAL=1 timeout 40 de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-env=SIGNAL --v8-flags=--expose-gc server.ts
+Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort
+heapUsed after GC MiB 3.8
+heapUsed after GC MiB 3.8
+heapUsed after GC MiB 3.3
+heapUsed after GC MiB 3.7
+heapUsed after GC MiB 2.9
+heapUsed after GC MiB 2.8
+heapUsed after GC MiB 2.8
+$ de-runtime run --no-prompt --allow-net=127.0.0.1 load.ts 200 20
+requests 770013
+[exit 0]
+

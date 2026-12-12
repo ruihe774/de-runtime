@@ -1,0 +1,8 @@
+Issue 26924 commands (Linux x86_64, supplied debug binary de-runtime 2.9.8+post.4)
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/26924
+DE_RUNTIME_DIR=$PWD/.deno_dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 repro.js
+exit code: 0
+
+The reported defect is Windows-specific; this host is Linux, so the same script exercises the
+retained Linux HTTP/1.1 path. The adapted client uses Deno.connect (node:net is removed in the fork).

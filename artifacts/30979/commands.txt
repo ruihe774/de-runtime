@@ -1,0 +1,15 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8))
+Case: /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js (node:fs/promises readFile replaced by Deno.readTextFile; same permission check)
+Fixture: /dev/shm/de-runtime-repro-30979-451007/tiny.txt (created for this test only; removed after the batch)
+Working dir: /tmp/de-runtime-repro-20261203-c09b8580/cases/30979
+
+# control: ordinary path with --allow-read works
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js
+# /dev/shm with --allow-read only (issue claim)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/dev/shm/de-runtime-repro-30979-451007/tiny.txt /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /dev/shm/de-runtime-repro-30979-451007/tiny.txt
+# /dev/shm with --allow-all (works)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt -A /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /dev/shm/de-runtime-repro-30979-451007/tiny.txt
+# /dev/shm without flags and without a terminal (prompt disabled)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/30979/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /dev/shm/de-runtime-repro-30979-451007/tiny.txt
+# /dev/shm on a pty: prompts for read, user answers y, then fails demanding all
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/pty_prompt.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/30979 /tmp/de-runtime-repro-20261203-c09b8580/cases/30979/repro.js /dev/shm/de-runtime-repro-30979-451007/tiny.txt

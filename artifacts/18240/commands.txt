@@ -1,0 +1,11 @@
+# Issue 18240 - Linux positive control (Windows defect not executable here)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime 2.9.8+post.4
+# Repo commit: 018c61f53a8616e87b35360e75aa2bfce52de8b4
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/18240
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/18240/harness.py
+# exit code 0
+#
+# Static inspection of the retained Windows path:
+grep -n 'fn stdio_fd' -A14 /mnt/workspace/de-runtime/ext/io/lib.rs
+grep -n 'async fn handle_stdin_read' -A12 /mnt/workspace/de-runtime/ext/io/lib.rs
+sed -n '866,880p' /mnt/workspace/de-runtime/ext/io/lib.rs

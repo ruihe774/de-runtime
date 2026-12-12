@@ -1,0 +1,4 @@
+# Binary: de-runtime 2.9.9+post.2 (implements deno 2.9.9), debug build
+# Fork commit: a18b98f9e5af3c38a98ac595d2cae0cdbb4abbd2
+cd cases/37329 && SIGNAL=1 de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-env=SIGNAL --v8-flags=--expose-gc server.ts &   # then:
+  de-runtime run --no-prompt --allow-net=127.0.0.1 load.ts 500 20   (compare SIGNAL=0 and 200 connections)

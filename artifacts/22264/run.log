@@ -1,0 +1,3 @@
+decorator threw: Object
+typeof addInitializer: function
+addInitializer call threw: Error: attempted to call addInitializer after decoration was finished

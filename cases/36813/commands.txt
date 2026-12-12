@@ -1,0 +1,6 @@
+Executed 2026-12-03 on Linux x86_64; binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4).
+
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36813/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/36813/repro.js
+   exit 0
+
+Observed: signed radix cells right-aligned (JS Number -> NaN), huge finite hex cell left-aligned (JS Number -> 1.461501637330903e+48, integer), decimal control right-aligned.

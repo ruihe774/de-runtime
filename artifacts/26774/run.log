@@ -1,0 +1,4 @@
+lock acquired
+lock released
+EXIT=0
+-rw-rw-r-- 1 msk msk 0 Dec  3 15:52 /tmp/de-runtime-repro-20261203-c09b8580/cases/26774/foo.lock

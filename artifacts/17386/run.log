@@ -1,0 +1,9 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/17386/.cache timeout 15s ... run --no-prompt repro.js
+Response(new Uint8Array): BYOB reader FAILED: TypeError: Cannot use a BYOB reader with a non-byte stream
+Response('foo'): BYOB reader FAILED: TypeError: Cannot use a BYOB reader with a non-byte stream
+Response('foo').clone: BYOB reader FAILED: TypeError: Cannot use a BYOB reader with a non-byte stream
+Blob([]).stream(): BYOB reader OK
+Blob(['foo']).stream(): BYOB reader OK
+exit=0

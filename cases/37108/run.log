@@ -1,0 +1,9 @@
+Event: cloned {}
+EventTarget: cloned {}
+AbortSignal: cloned {}
+TextEncoder: cloned {}
+Response(top): DataCloneError
+nested Response: cloned {"response":{}}
+nested URL: cloned {"url":{}}
+nested Headers: cloned {"headers":{}}
+URLSearchParams(top): DataCloneError

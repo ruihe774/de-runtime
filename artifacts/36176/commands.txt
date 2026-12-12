@@ -1,0 +1,4 @@
+# cwd: anywhere; run.sh copies the supplied binary to cases/36176/work/bin/de-runtime, starts it, and renames a second copy over that path while it runs.
+bash /tmp/de-runtime-repro-20261203-c09b8580/cases/36176/run.sh
+# internal runtime command launched by run.sh:
+#   DE_RUNTIME_DIR=<work>/.deno timeout 20s <work>/bin/de-runtime run --no-prompt --allow-run /tmp/de-runtime-repro-20261203-c09b8580/cases/36176/execpath.ts

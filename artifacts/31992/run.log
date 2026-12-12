@@ -1,0 +1,19 @@
+=== scenario 1: main static import, --deny-import=127.0.0.1:18931 ===
+error: Requires import access to "127.0.0.1:18931", run again with the --allow-import flag
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/31992/main_static_import.js:3:21
+exit=1
+=== scenario 2: worker permissions none, static import, explicit parent --allow-import ===
+worker result: ok: hello from remote module
+exit=0
+=== scenario 2b: remote main module, default --allow-import, worker permissions none, static import ===
+Download http://127.0.0.1:18931/main_remote.js
+Download http://127.0.0.1:18931/worker_static_remote.js
+Download http://127.0.0.1:18931/mod.js
+worker result: ok: hello from remote module
+exit=0
+=== scenario 3: worker permissions none, non-analyzable dynamic import ===
+worker result: error: TypeError: Requires import access to "127.0.0.1:18931", run again with the --allow-import flag
+exit=0
+=== scenario 4: worker permissions none, literal dynamic import first ===
+worker result: ok: hello from remote module
+exit=0

@@ -1,0 +1,88 @@
+{
+  "run_date": "2026-12-11",
+  "fork_commit": "a18b98f9e5af3c38a98ac595d2cae0cdbb4abbd2",
+  "binary": "de-runtime 2.9.9+post.2 (implements deno 2.9.9), debug build",
+  "scope": "upstream issues created 2026-12-03 .. 2026-12-12 (25), minus issues already tracked",
+  "skipped_authored_by_fork_owner": [
+    37316,
+    37313,
+    37293,
+    37290,
+    37289,
+    37288,
+    37287,
+    37284,
+    37281,
+    37280,
+    37279
+  ],
+  "not_applicable": {
+    "37275": "Node-API not in fork",
+    "37285": "deno jupyter not in fork",
+    "37300": "--env-file not in fork",
+    "37302": "--env-file not in fork",
+    "37305": "proposal for a test, not a bug report",
+    "37309": "node compat not in fork",
+    "37311": "kv not in fork",
+    "37315": "WebCrypto ML-DSA not in fork",
+    "37333": "deno fmt not in fork"
+  },
+  "results": [
+    {
+      "number": 37337,
+      "url": "https://github.com/denoland/deno/issues/37337",
+      "title": "Deno panics when `import`ing huge JSON files",
+      "verdict": "reproduced",
+      "tracker": 10,
+      "security": false,
+      "summary": "Importing a JSON file that is a 540 MB string panics at libs/core/modules/map.rs:992 (Option::unwrap on None). Exit 1.",
+      "case_dir": "cases/37337",
+      "artifacts": "artifacts/37337"
+    },
+    {
+      "number": 37332,
+      "url": "https://github.com/denoland/deno/issues/37332",
+      "title": "2.9.9 percent-encodes `^` in remote specifiers (vendor/lock/cache unreadable by 2.9.8)",
+      "verdict": "reproduced",
+      "tracker": 10,
+      "security": false,
+      "summary": "new URL(\"https://esm.sh/a@^1.0.0/x\").href is https://esm.sh/a@%5E1.0.0/x (url crate 2.5.9). Cache/lockfile/vendor cross-version incompatibility not tested.",
+      "case_dir": "cases/37332",
+      "artifacts": "artifacts/37332"
+    },
+    {
+      "number": 37330,
+      "url": "https://github.com/denoland/deno/issues/37330",
+      "title": "Deno.serve: request.signal never aborts when the client disconnects after a request of about 512 to 712 bytes",
+      "verdict": "reproduced",
+      "tracker": 10,
+      "security": false,
+      "summary": "Requests of 526, 566 and 666 bytes: NOT ABORTED within 500 ms; 466, 726, 766, 866 bytes: aborted.",
+      "case_dir": "cases/37330",
+      "artifacts": "artifacts/37330"
+    },
+    {
+      "number": 37329,
+      "url": "https://github.com/denoland/deno/issues/37329",
+      "title": "Deno.serve: reading request.signal leaks every request above ~256 concurrent connections",
+      "verdict": "reproduced",
+      "tracker": 11,
+      "security": "candidate (resource growth reachable by a remote client; not a confirmed vulnerability)",
+      "summary": "500 keep-alive connections with a req.signal listener: heap after GC 95.8 -> 666.2 MiB in ~20 s; flat ~2.7 MiB without the listener and ~3.8 MiB at 200 connections. Heap drops after the load stops. Own load client, not oha.",
+      "case_dir": "cases/37329",
+      "artifacts": "artifacts/37329"
+    },
+    {
+      "number": 37322,
+      "url": "https://github.com/denoland/deno/issues/37322",
+      "title": "Web Streams: `tee()` branch receives a chunk that the source's error discarded, regression in 2.9.2",
+      "verdict": "reproduced",
+      "tracker": 10,
+      "security": false,
+      "summary": "Tee branch yields ok:c where err:T is expected; the same stream without tee behaves correctly.",
+      "case_dir": "cases/37322",
+      "artifacts": "artifacts/37322"
+    }
+  ],
+  "posted_to_trackers": false
+}

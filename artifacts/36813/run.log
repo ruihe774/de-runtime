@@ -1,0 +1,28 @@
+== signed radix cell text: JS says NaN -> column must be LEFT aligned ==
+┌────────────┬─────┬────────┐
+│ (iter idx) │ Key │ Values │
+├────────────┼─────┼────────┤
+│          0 │ "a" │   -0x1 │
+│          1 │ "b" │  +0x10 │
+└────────────┴─────┴────────┘
+== huge finite hex cell text: JS Number is a finite integer -> RIGHT aligned ==
+┌────────────┬─────┬─────────────────────────────────────────────┐
+│ (iter idx) │ Key │ Values                                      │
+├────────────┼─────┼─────────────────────────────────────────────┤
+│          0 │ "a" │ 0x10000000000000000000000000000000000000000 │
+│          1 │ "b" │ 1                                           │
+└────────────┴─────┴─────────────────────────────────────────────┘
+== control: decimal integers -> RIGHT aligned ==
+┌────────────┬─────┬────────┐
+│ (iter idx) │ Key │ Values │
+├────────────┼─────┼────────┤
+│          0 │ "a" │      1 │
+│          1 │ "b" │     -2 │
+└────────────┴─────┴────────┘
+== JS Number() facts ==
+"-0x1" Number = NaN isInteger = false
+"+0x10" Number = NaN isInteger = false
+"-0b10" Number = NaN isInteger = false
+"+0o7" Number = NaN isInteger = false
+"0x1000000000..." Number = 1.461501637330903e+48 isInteger = true
+"1" Number = 1 isInteger = true

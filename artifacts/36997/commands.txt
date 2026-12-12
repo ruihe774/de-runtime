@@ -1,0 +1,2 @@
+# cwd: /tmp/de-runtime-repro-20261203-c09b8580/cases/36997
+TMPDIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36997/tmp DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/36997/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/36997 --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/36997 utime_readonly.ts

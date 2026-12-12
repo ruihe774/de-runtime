@@ -1,0 +1,17 @@
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/27560 /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/watch.js /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch
+{
+  "scenario": "symlink-inside",
+  "returncode": -15,
+  "event_count": 1,
+  "regular_event_seen": false,
+  "symlink_event_seen": true
+}
+[
+  {
+    "kind": "create",
+    "paths": [
+      "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/link-inside"
+    ],
+    "flag": null
+  }
+]

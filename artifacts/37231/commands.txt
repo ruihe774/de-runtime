@@ -1,0 +1,7 @@
+# Issue 37231 - Blob.slice() chain stack overflow (executed 2026-12-03, core dumps disabled)
+ulimit -c 0; DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37231/cache timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/37231/repro.js
+# exit 134 (SIGABRT): built 1, then "thread 'main' has overflowed its stack"
+ulimit -c 0; DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37231/cache-drop timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/37231/drop.js
+# exit 134 (SIGABRT): built 1, then stack overflow on drop at exit
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Output: artifacts/37231/run.log and artifacts/37231/run-drop.log

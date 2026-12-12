@@ -1,0 +1,8 @@
+listening on 35513
+client: connected
+server: accepted
+client: wrote 1,2,3
+client: end (EOF on readable)
+top-level error: BadResource Bad resource ID
+server read: [ 1, 2, 3 ]
+server: end (EOF on readable)

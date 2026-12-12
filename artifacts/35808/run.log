@@ -1,0 +1,17 @@
+$ /tmp/de-runtime-repro-20261203-c09b8580/cases/35808/run.sh
+== benchmark, 50000 x ArrayBuffer(64 KiB), median of 5 runs
+-- default (flag='<default>')
+ns/op median=3570 all=3528,3531,3570,3605,3695
+exit=0
+-- factor4 (flag='--external-memory-max-growing-factor=4')
+ns/op median=3257 all=3228,3230,3257,3330,3572
+exit=0
+-- factor8 (flag='--external-memory-max-growing-factor=8')
+ns/op median=3200 all=3152,3187,3200,3259,3335
+exit=0
+== --trace-gc, 20000 x ArrayBuffer(64 KiB)
+-- default exit=0 Mark-Compact=72 Scavenge=36
+[492733:0x6376a406a000]      456 ms: Incremental Mark-Compact 2.6 (3.8) -> 2.4 (3.8) MB, pooled: 0.2 MB, 0.35 / 0.00 ms (+ 0.0 ms in 1 steps since start of marking, biggest step 0.ns/op median=3715 all=3469,3482,3715,3846,4007
+-- factor4 exit=0 Mark-Compact=1 Scavenge=115
+[492746:0x5f5e99094000]ns/op median=3228 all=3176,3185,3228,3260,3298
+SCRIPT_EXIT=0

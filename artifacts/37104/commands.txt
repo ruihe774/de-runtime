@@ -1,0 +1,4 @@
+# binary: de-runtime 2.9.8+post.4
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/37104
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js   # exit 0
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime eval ...   # exit 1 (control)

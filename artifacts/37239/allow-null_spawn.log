@@ -1,0 +1,4 @@
+=== allow-null/spawn ===
+exit=0
+spawn exited 0
+allow-null/spawn -> child status 0; broker run requests: [{"permission":"run","value":null}]

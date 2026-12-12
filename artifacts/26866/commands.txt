@@ -1,0 +1,8 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8))
+Case: /tmp/de-runtime-repro-20261203-c09b8580/cases/26866/repro.js (loopback TCP server captures raw handshake request)
+Working dir: /tmp/de-runtime-repro-20261203-c09b8580/cases/26866
+
+# with custom User-Agent in WebSocketStream headers (bug check)
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/26866/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --unstable-net --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/26866/repro.js
+# negative control: no custom User-Agent
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/26866/.deno timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --unstable-net --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/26866/repro.js --no-ua

@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import os; print("setgroups-file=" + open("/proc/self/setgroups").read().strip()); print("before=" + repr(os.getgroups())); os.setgroups([]); print("after=" + repr(os.getgroups()))
+                                                                                                                                ~~~~~~~~~~~~^^^^
+PermissionError: [Errno 1] Operation not permitted

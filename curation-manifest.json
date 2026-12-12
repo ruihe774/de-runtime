@@ -1,0 +1,227 @@
+{
+  "source_run": "/tmp/de-runtime-repro-20261203-c09b8580",
+  "selected_issue_count": 172,
+  "copied_file_count": 1200,
+  "copied_bytes": 3036476,
+  "fork_commit": "018c61f53a8616e87b35360e75aa2bfce52de8b4",
+  "binary_version": "de-runtime 2.9.8+post.4 (implements deno 2.9.8)",
+  "trackers": {
+    "non_security": "https://github.com/ruihe774/de-runtime/issues/10",
+    "security": "https://github.com/ruihe774/de-runtime/issues/11"
+  },
+  "omitted": [
+    {
+      "path": "artifacts/27560/inotifywait.pid",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/11561/.deno-dir",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/13058/ca.srl",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/13058/ext.cnf",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/13058/server.csr",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/14322/server.pid",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/14866/.deno",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/15176/.de-runtime",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/15176/.de-runtime-c",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/15176/.de-runtime-t",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/16756/.deno",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/17627/__pycache__",
+      "reason": "Python bytecode cache"
+    },
+    {
+      "path": "cases/18598/alias.exe",
+      "reason": "dangling platform-specific symlink"
+    },
+    {
+      "path": "cases/20476/.deno-dir",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/23226/.de-runtime",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/23226/.de-runtime-c",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/23226/.de-runtime-s",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/23960/ca.srl",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/23960/ext.cnf",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/23960/leaf.csr",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/27753/.deno-dir",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/28850/.de-runtime",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/28850/.de-runtime-new",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/29503/.de-runtime",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/29503/.de-runtime-12481",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/29503/.de-runtime-allow",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/29503/.de-runtime-lit",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/29557/.deno",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/31992/.cache-s2",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/31992/.cache-s2b",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/31992/.cache-s4",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/32140/ca.srl",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/32140/server.csr",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/32355/.deno-dir",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/35024/.deno",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/35024/.deno-neg",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/35025/.de-runtime",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/35233/.deno-plain_abrupt",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/35233/.deno-tls_abrupt",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/35233/.deno-tls_graceful",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/35233/ca.srl",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/35233/ext.cnf",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/35233/server.csr",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/35265/.de-runtime-dir",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/35655/cov1",
+      "reason": "generated coverage output"
+    },
+    {
+      "path": "cases/35655/cov_big1",
+      "reason": "generated coverage output"
+    },
+    {
+      "path": "cases/36510/.deno-dir",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/36648/broker.pid",
+      "reason": "compiled/generated file; rebuild or regenerate locally"
+    },
+    {
+      "path": "cases/36648/broker.sock",
+      "reason": "Unix socket; runtime-only generated state"
+    },
+    {
+      "path": "cases/36997/tmp",
+      "reason": "generated test fixture; recreated by the recorded setup command"
+    },
+    {
+      "path": "cases/37050/.deno-dir",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/37117/.de-runtime",
+      "reason": "runtime/module cache; machine-specific generated state"
+    },
+    {
+      "path": "cases/37172/.cache",
+      "reason": "runtime/module cache; machine-specific generated state"
+    }
+  ],
+  "missing_reproduction_file_references": []
+}

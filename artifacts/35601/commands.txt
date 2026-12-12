@@ -1,0 +1,7 @@
+Executed (exact):
+  cd /tmp/de-runtime-repro-20261203-c09b8580/cases/35601 && python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/35601/pty_driver.py 6 | tee /tmp/de-runtime-repro-20261203-c09b8580/artifacts/35601/run.log
+    -> driver exit 0; 6/6 iterations lost the first line (child de-runtime exit 0 each)
+  cd /tmp/de-runtime-repro-20261203-c09b8580/cases/35601 && python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/35601/pty_control.py | tee /tmp/de-runtime-repro-20261203-c09b8580/artifacts/35601/control.log
+    -> driver exit 0; 3/3 first lines delivered
+
+Both drivers run de-runtime with stdin/stdout/stderr on a fresh pty (openpty, start_new_session); they type FIRST (and SECOND in the cancel case) only after the script's prompt line appears.

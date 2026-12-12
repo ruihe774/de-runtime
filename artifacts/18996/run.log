@@ -1,0 +1,13 @@
+# date: 2026-12-03T23:51:42Z
+# binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+# command: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/18996/cache NO_COLOR=1 timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/18996/data --allow-write=/tmp/de-runtime-repro-20261203-c09b8580/cases/18996/data repro.js /tmp/de-runtime-repro-20261203-c09b8580/cases/18996/data/tree
+--- stdout+stderr ---
+removeSync(empty_dir, recursive): OK
+empty_dir exists after: false
+removeSync(not_empty, recursive): OK
+not_empty exists after: false
+removeSync(new_dir, recursive): OK
+new_dir exists after: false
+remove(async_dir/empty_dir, recursive): OK
+remove(root, recursive): OK
+--- exit: 0 ---

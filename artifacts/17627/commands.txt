@@ -1,0 +1,12 @@
+Orchestrator (executed, exit 0):
+  cd /tmp/de-runtime-repro-20261203-c09b8580/cases/17627 && python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/17627/harness.py repro_get.js repro_get_control.js repro_stream.js repro_stream_control.js
+
+harness.py starts a fresh loopback raw-socket HTTP server per script (port printed in run.log) and launches these child argv with a Python 20s timeout, env BASE_URL/DE_RUNTIME_DIR set:
+  BASE_URL=http://127.0.0.1:44287 DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/17627/.cache /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-env=BASE_URL /tmp/de-runtime-repro-20261203-c09b8580/cases/17627/repro_get.js
+    -> exit 0; GET_OK (server: req#2 on reused conn reset, retried on fresh conn)
+  BASE_URL=http://127.0.0.1:46453 ... repro_get_control.js
+    -> exit 0; GET_CONTROL_OK (poolMaxIdlePerHost: 0; distinct conns)
+  BASE_URL=http://127.0.0.1:41657 ... repro_stream.js
+    -> exit 3; STREAM_ERROR TypeError "fetch failed", cause Connection reset by peer (os error 104)
+  BASE_URL=http://127.0.0.1:45475 ... repro_stream_control.js
+    -> exit 0; STREAM_CONTROL_OK

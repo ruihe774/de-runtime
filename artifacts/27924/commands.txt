@@ -1,0 +1,15 @@
+# Issue 27924 - executed commands (cwd: cases/27924)
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+# DE_RUNTIME_DIR is created by each driver inside cases/27924/de_runtime_dir.
+# Server-side claim: Deno server closes immediately; raw client ignores close.
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/27924/ws_clients.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/27924/server.js silent
+# exit: 0
+# Server-side positive control: client answers the close frame.
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/27924/ws_clients.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/27924/server.js compliant
+# exit: 0
+# Client-side variant from the issue comment: raw server never answers close.
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/27924/client_server.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/27924/client_close.js silent
+# exit: 0
+# Client-side positive control: server answers the close frame.
+python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/27924/client_server.py /mnt/workspace/de-runtime/target/debug/de-runtime /tmp/de-runtime-repro-20261203-c09b8580/cases/27924/client_close.js compliant
+# exit: 0

@@ -1,0 +1,3 @@
+kill(999999999, SIGBREAK): TypeError: Invalid signal: SIGBREAK
+kill(999999999, SIGINT): NotFound: ESRCH: No such process
+kill(0, signal 0): OK

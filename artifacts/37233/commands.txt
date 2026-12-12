@@ -1,0 +1,24 @@
+Issue 37233 - embedder-only deno_core panic; attempted through the one retained
+CLI surface (Worker.terminate during a WebAssembly.compile settlement).
+Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8), Linux x86_64 debug.
+All runtime invocations used ulimit -c 0.
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/37233
+
+# attempt: worker's `then` getter spins inside resolve(); main calls terminate()
+DE_RUNTIME_DIR=$PWD/deno_dir_v2 timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD $PWD/main.js
+# exit 124 (timeout): main printed both messages, no abort/panic, process stuck
+
+# control A: idle worker is terminated normally
+DE_RUNTIME_DIR=$PWD/deno_dir_idle2 timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD $PWD/idle_main.js
+# exit 0
+
+# control B: plain synchronous spin worker also cannot be terminated
+DE_RUNTIME_DIR=$PWD/deno_dir_ctl2 timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=$PWD $PWD/spin_main.js
+# exit 124 (timeout): same hang, so the CLI cannot reach the terminated-resolve window
+
+# source confirmation of the reported unwraps:
+grep -n "resolver.resolve(scope, compilation_result)\|resolver.reject(scope, compilation_result)" /mnt/workspace/de-runtime/libs/core/runtime/bindings.rs
+# exit 0; lines 957 and 959 both call .unwrap()
+
+Full stdout is in artifacts/37233/run.log.

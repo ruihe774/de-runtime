@@ -1,0 +1,5 @@
+event: {"kind":"remove","paths":["/tmp/de-runtime-repro-20261203-c09b8580/cases/27559/watched/.#usb-part6674a6196a4144492"]}
+event: {"kind":"remove","paths":["/tmp/de-runtime-repro-20261203-c09b8580/cases/27559/watched/.#usb-part6674a6196a4144492","/tmp/de-runtime-repro-20261203-c09b8580/cases/27559/watched/usb-part6"]}
+destination exists after rename: true
+remove event includes the existing destination: true
+exit=0

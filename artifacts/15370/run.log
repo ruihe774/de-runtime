@@ -1,0 +1,23 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ TZ=UTC timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-env=TZ /tmp/de-runtime-repro-20261203-c09b8580/cases/15370/original_adapted.ts
+UTC
+Thu Dec 03 2026 23:49:09 GMT+0000 (Coordinated Universal Time)
+EXIT=0
+
+$ TZ=America/New_York timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-env=TZ /tmp/de-runtime-repro-20261203-c09b8580/cases/15370/original_adapted.ts
+America/New_York
+Thu Dec 03 2026 18:49:09 GMT-0500 (Eastern Standard Time)
+EXIT=0
+
+$ env -u TZ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-env=TZ /tmp/de-runtime-repro-20261203-c09b8580/cases/15370/original_adapted.ts
+undefined
+Thu Dec 03 2026 15:49:09 GMT-0800 (Pacific Standard Time)
+EXIT=0
+
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-env=TZ /tmp/de-runtime-repro-20261203-c09b8580/cases/15370/runtime_set.ts UTC
+before: Thu Dec 03 2026 15:49:09 GMT-0800 (Pacific Standard Time)
+after: Thu Dec 03 2026 23:49:09 GMT+0000 (Coordinated Universal Time)
+offsetMinutes=0
+EXIT=0

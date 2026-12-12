@@ -1,0 +1,10 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:47185 /tmp/de-runtime-repro-20261203-c09b8580/cases/29557/client.js 47185
+EXIT: 0
+STDOUT_BEGIN
+records ["127.0.0.1"]
+elapsed_ms 1
+STDOUT_END
+STDERR_BEGIN
+
+STDERR_END
+DNS_QUERIES: 1

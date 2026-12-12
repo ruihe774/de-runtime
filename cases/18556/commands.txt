@@ -1,0 +1,7 @@
+Issue 18556 commands (Linux x86_64, supplied debug binary de-runtime 2.9.8+post.4)
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/18556
+DE_RUNTIME_DIR=$PWD/.deno_dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-run=/bin/true repro.js
+exit code: 0 (the script catches each error; the undefined-env variant throws and is logged)
+
+Variants inside repro.js: env {HELLO: undefined}, env {HELLO: "world"} (control), env {} (control).

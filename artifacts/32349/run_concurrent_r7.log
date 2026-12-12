@@ -1,0 +1,5 @@
+batch 0: 6/20 closed promises rejected
+  rejection: WebSocketError closeCode=null message=x
+  rejection: WebSocketError closeCode=null message=x
+  rejection: WebSocketError closeCode=null message=x
+SUMMARY: ok=180 bad=6 wedged=0 closes=200

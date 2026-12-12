@@ -1,0 +1,14 @@
+# date: 2026-12-03T23:51:37Z
+# command: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/27117/cache NO_COLOR=1 timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js
+--- stdout+stderr ---
+error: Uncaught (in promise) AssertionError: Assertion failed.
+  controller.enqueue(new Uint8Array(0x110).fill(0x42));
+             ^
+    at assert (ext:deno_web/00_infra.js:309:11)
+    at readableByteStreamControllerFillHeadPullIntoDescriptor (ext:deno_web/06_streams.js:3005:3)
+    at readableByteStreamControllerFillPullIntoDescriptorFromQueue (ext:deno_web/06_streams.js:2950:5)
+    at readableByteStreamControllerProcessPullIntoDescriptorsUsingQueue (ext:deno_web/06_streams.js:2442:7)
+    at readableByteStreamControllerEnqueue (ext:deno_web/06_streams.js:1902:5)
+    at ReadableByteStreamController.enqueue (ext:deno_web/06_streams.js:6938:12)
+    at file:///tmp/de-runtime-repro-20261203-c09b8580/cases/27117/repro.js:38:14
+--- exit: 1 ---

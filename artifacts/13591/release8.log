@@ -1,0 +1,15 @@
+worker: opening lock file
+worker: file opened, acquiring exclusive flock (blocking)
+heartbeat 1
+heartbeat 2
+heartbeat 3
+heartbeat 4
+calling worker.terminate()
+worker.terminate() returned
+heartbeat 5
+heartbeat 6
+heartbeat 7
+heartbeat 8
+heartbeat 9
+main done, beats=9
+worker: exclusive flock acquired (expected only after holder releases)

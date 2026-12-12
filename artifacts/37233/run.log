@@ -1,0 +1,22 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ DE_RUNTIME_DIR=... timeout 15s de-runtime run --no-prompt --allow-read=<case> main.js  # wasm callback attempt
+main: terminating worker
+main: still alive, exiting
+exit=124
+
+$ DE_RUNTIME_DIR=... timeout 15s de-runtime run --no-prompt --allow-read=<case> idle_main.js  # control: idle worker
+main: worker ready, terminating
+main: still alive, exiting
+exit=0
+
+$ DE_RUNTIME_DIR=... timeout 15s de-runtime run --no-prompt --allow-read=<case> spin_main.js  # control: plain spinning worker
+main: terminating spinning worker
+main: still alive, exiting
+exit=124
+
+$ grep -n "resolver.resolve\|resolver.reject" libs/core/runtime/bindings.rs
+957:    resolver.resolve(scope, compilation_result).unwrap();
+959:    resolver.reject(scope, compilation_result).unwrap();
+exit=0

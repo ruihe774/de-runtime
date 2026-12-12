@@ -1,0 +1,13 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Platform: Linux x86_64 (Windows-only issue; no Windows binary available)
+
+# Linux platform analogue (the reported defect is Windows-specific):
+timeout 30s python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/18168/linux_write_only_tty.py \
+  /mnt/workspace/de-runtime/target/debug/de-runtime \
+  /tmp/de-runtime-repro-20261203-c09b8580/cases/18168/repro.js
+exit=0
+  -> stderr: {"os":"linux","where":"Deno.stdout redirected to O_WRONLY pty slave","writeOnlyIsatty":true}
+
+# Windows check (not runnable here): Deno.openSync('CONOUT$', {write:true})
+# then Deno.isatty(rid). Code path inspected, not executed.

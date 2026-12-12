@@ -1,0 +1,3 @@
+mode: 444
+utimeSync on read-only file: ok
+mtime: 2026-12-03T22:51:54.497Z

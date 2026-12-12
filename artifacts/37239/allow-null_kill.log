@@ -1,0 +1,4 @@
+=== allow-null/kill ===
+exit=0
+kill: NotFound | ESRCH: No such process
+allow-null/kill -> child status 0; broker run requests: [{"permission":"run","value":null}]

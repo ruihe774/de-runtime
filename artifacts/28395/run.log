@@ -1,0 +1,53 @@
+Issue 28395 - Ensure opaque URL paths always roundtrip
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4, implements deno 2.9.8)
+Environment: Linux x86_64, local only; fresh DE_RUNTIME_DIR; ulimit -c 0
+
+Case files: cases/28395/{roundtrip.js,opaque_spaces.js,setters.js}
+Fork code: ext/web/url.rs (ops), ext/web/00_url.ts (setters), crates.io url 2.5.9
+
+[1] Broad opaque/non-special-path roundtrip scan (parse -> href -> reparse):
+cd cases/28395
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/.../de-runtime run --no-prompt roundtrip.js
+exit_code: 0
+stdout: {"checked":161,"mismatchCount":0}
+(161 candidates over schemes a/web+demo/foo/x-y, dot-segment, slash-run and
+query/fragment shapes; no href that changed on reparse.)
+
+[2] Opaque path with trailing spaces, followed by query/fragment (the scenario in the
+    vendored WPT test tests/wpt/suite/url/urlsearchparams-delete.any.js):
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/.../de-runtime run --no-prompt opaque_spaces.js
+exit_code: 0
+stdout (selected lines):
+input data:space    ?test, searchParams.delete("test")
+  before {"href":"data:space    ?test","pathname":"space    "}
+  after  {"href":"data:space","pathname":"space"}
+input data:space    ?test#test, searchParams.delete("test")
+  before {"href":"data:space    ?test#test","pathname":"space    "}
+  after  {"href":"data:space    #test","pathname":"space    "}
+WPT expected pathname: "space   %20"
+WPT actual pathname:   "space"
+WPT expected href: "data:space   %20"
+WPT actual href:   "data:space"
+
+The test names are recorded as expected failures in
+tests/wpt/runner/expectations/url.json ("urlsearchparams-delete.any.html":
+"Changing the query of a URL with an opaque path with trailing spaces" and
+"... and a fragment"). The setter test data
+tests/wpt/suite/url/resources/setters_tests.json likewise expects
+new URL("data:space ?query").search = "" -> href "data:space%20".
+
+[3] Opaque path setter probes:
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/.../de-runtime run --no-prompt setters.js
+exit_code: 0
+stdout:
+opaque set pathname 'c ' {"before":"a:b","href":"a:b","reparse":"a:b","roundtrips":true,"pathname":"b"}
+opaque search remove after space {"before":"a:b ?q","href":"a:b","reparse":"a:b","roundtrips":true,"pathname":"b"}
+opaque hash remove after space {"before":"a:b #f","href":"a:b","reparse":"a:b","roundtrips":true,"pathname":"b"}
+(the pathname setter is a no-op for opaque paths in this fork.)
+
+Conclusion: the fork still strips all trailing spaces from an opaque path when the query or
+fragment is removed ("data:space    ?test" -> "data:space"). The vendored WPT tests for this
+spec change expect the spaces to be preserved with the final one percent-encoded
+("data:space   %20"), so the two urlsearchparams-delete tests are an acknowledged expected
+failure. No literal href-parse-href roundtrip mismatch was found in the 161-input scan; the
+observable deviation is the path mutation above.

@@ -1,0 +1,13 @@
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:37565 /tmp/de-runtime-repro-20261203-c09b8580/cases/10989/fetch421_control.js http://127.0.0.1:37565
+deno exit: 0
+deno stdout: {"status":200,"body":"two"}
+deno stderr: 
+[
+  {
+    "connection": 1,
+    "request_index_on_connection": 1,
+    "path": "/two",
+    "reused_connection": false,
+    "status": 200
+  }
+]

@@ -1,0 +1,20 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ python3 -I source_check.py /mnt/workspace/de-runtime
+== ext/fetch/22_http_client.ts imports ==
+22_http_client.ts:5: import { loadTlsKeyPair } from "ext:deno_net/02_tls.js";
+== ext/fetch/lib.rs extension! deps ==
+lib.rs:158: deno_core::extension!(deno_fetch,
+lib.rs:159: deps = [ deno_webidl, deno_web ],
+lib.rs:160: ops = [
+lib.rs:161: op_fetch,
+lib.rs:162: op_fetch_send,
+lib.rs:163: op_utf8_to_byte_string,
+== ext/fetch/README.md Dependencies section ==
+README.md:70: - **deno_webidl**: Provided by the `deno_webidl` crate
+README.md:71: - **deno_web**: Provided by the `deno_web` crate
+README.md:72: - **deno_console**: Provided by the `deno_console` crate
+
+import present but deno_net not declared in deps/README: latent embedder link error
+exit=0

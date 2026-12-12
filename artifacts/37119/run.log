@@ -1,0 +1,19 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37119/.deno-cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/37119/self-getter.js
+global: globalThis
+null: globalThis
+undefined: globalThis
+object: globalThis
+number: globalThis
+string: globalThis
+function: globalThis
+exit=0
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37119/.deno-cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/37119 /tmp/de-runtime-repro-20261203-c09b8580/cases/37119/worker-main.js
+global: globalThis
+null: globalThis
+object: globalThis
+number: globalThis
+exit=0

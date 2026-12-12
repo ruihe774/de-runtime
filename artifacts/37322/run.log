@@ -1,0 +1,4 @@
+$ de-runtime run repro.mjs
+without tee: expected ok:a ok:b ok:c, actual ok:a ok:b ok:c
+tee branch:  expected ok:a ok:b err:T, actual ok:a ok:b ok:c
+[exit 0]

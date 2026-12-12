@@ -1,0 +1,19 @@
+### interleaved 100k: node, debug, release (x2)
+-- round 1 node
+Sending 100000  messages ...
+messages=100000 elapsed_ms=560.2
+-- round 1 debug
+Sending 100000  messages ...
+messages=100000 elapsed_ms=2675.8
+-- round 1 release
+Sending 100000  messages ...
+messages=100000 elapsed_ms=873.0
+-- round 2 node
+Sending 100000  messages ...
+messages=100000 elapsed_ms=601.6
+-- round 2 debug
+Sending 100000  messages ...
+messages=100000 elapsed_ms=2712.8
+-- round 2 release
+Sending 100000  messages ...
+messages=100000 elapsed_ms=821.1

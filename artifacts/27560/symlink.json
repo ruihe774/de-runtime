@@ -1,0 +1,16 @@
+{
+  "scenario": "symlink",
+  "returncode": -15,
+  "created": [
+    {
+      "kind": "symlink",
+      "path": "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/link-outside"
+    }
+  ],
+  "event_count": 0,
+  "events": [],
+  "regular_event_seen": false,
+  "symlink_event_seen": false,
+  "stdout_raw": "{\"ready\":true,\"dir\":\"/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch\"}\n",
+  "stderr_raw": ""
+}

@@ -1,0 +1,23 @@
+$ python3 -I -c 'import os; print(os.isatty(0), os.isatty(2))'
+False False
+=== path=/dev/null perms='<none>' ===
+OPEN FAIL: /dev/null -> NotCapable: Requires read access to "/dev/null", run again with the --allow-read flag
+exit=0
+=== path=/dev/null perms='--allow-read=/dev/null' ===
+OPEN OK: /dev/null
+exit=0
+=== path=/dev/zero perms='--allow-read=/dev/zero' ===
+OPEN OK: /dev/zero
+exit=0
+=== path=/dev/tty perms='<none>' ===
+OPEN FAIL: /dev/tty -> NotCapable: Requires read access to "/dev/tty", run again with the --allow-read flag
+exit=0
+=== path=/dev/tty perms='--allow-read=/dev/tty' ===
+OPEN FAIL: /dev/tty -> Error: No such device or address (os error 6): open '/dev/tty'
+exit=0
+=== path=/dev/tty perms='--allow-read=/dev' ===
+OPEN FAIL: /dev/tty -> Error: No such device or address (os error 6): open '/dev/tty'
+exit=0
+=== path=/dev/tty perms='--allow-all' ===
+OPEN FAIL: /dev/tty -> Error: No such device or address (os error 6): open '/dev/tty'
+exit=0

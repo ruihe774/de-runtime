@@ -1,0 +1,62 @@
+===== probe_core.js (retained internal AsyncVariable surface)
+internal keys: [
+  "webidlBrand",
+  "webidl",
+  "defineEventHandler",
+  "setEventTargetData",
+  "Console",
+  "cssToAnsi",
+  "inspectArgs",
+  "parseCss",
+  "parseCssColor",
+  "pathFromURL",
+  "resourceForReadableStream",
+  "readableStreamForRid",
+  "writableStreamForRid",
+  "resolverSymbol",
+  "serverNameSymbol",
+  "createTlsKeyResolver",
+  "getCachedAbortSignal",
+  "addTrailers",
+  "serveHttpOnListener",
+  "serveHttpOnConnection",
+  "resetLegacyAbortWarning",
+  "buildCaseInsensitiveCommaValueFinder",
+  "getQuicStreamResourceCount",
+  "webTransportVarint",
+  "isFromUnconfiguredRuntime",
+  "log",
+  "core"
+]
+core type: object
+core has AsyncVariable: true
+core has getAsyncContext: true
+core has setAsyncContext: true
+core has scopeAsyncContext: true
+core has kNoAsyncContextRestore: symbol
+av methods: [ "constructor", "enter", "enterIfActive", "get" ]
+av.get() before: undefined
+av.get() inside: HELLO prev= undefined
+av.get() after restore: undefined
+exit=0
+
+===== repro_serve2.js (dynamic import inside AsyncVariable scope)
+before: undefined
+after:  LEAKED
+again:  LEAKED
+outside the handler: undefined
+exit=0
+
+===== repro_serve2.js with SKIP_IMPORT=1 (same scope, no dynamic import)
+before: undefined
+after:  undefined
+again:  undefined
+outside the handler: undefined
+exit=0
+
+===== repro_serve2_control.js (scope contains setTimeout, no import)
+before: undefined
+after:  undefined
+again:  undefined
+outside the handler: undefined
+exit=0

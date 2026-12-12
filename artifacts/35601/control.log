@@ -1,0 +1,7 @@
+iter=1 exit=0 first_read=FIRST
+  output: READY | FIRST | FIRST_READ=[FIRST]
+iter=2 exit=0 first_read=FIRST
+  output: READY | FIRST | FIRST_READ=[FIRST]
+iter=3 exit=0 first_read=FIRST
+  output: READY | FIRST | FIRST_READ=[FIRST]
+SUMMARY control_first_line_delivered=3/3

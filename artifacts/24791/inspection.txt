@@ -1,0 +1,43 @@
+host: Linux msk-resolute 7.0.0-44-generic #44-Ubuntu SMP PREEMPT_DYNAMIC Fri Nov  6 02:38:04 UTC 2026 x86_64 GNU/Linux
+
+binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+device-path checks in runtime/permissions/lib.rs (all cfg!(windows)):
+1435:      && path_bytes.starts_with(br"\\.\")
+1465:      && path_bytes.starts_with(br"\\.\")
+1630:      && path_bytes.starts_with(br"\\.\")
+1900:    && path_bytes.starts_with(br"\\.\")
+4838:        if s.starts_with(br#"\\"#) {
+4840:          if s.starts_with(br#"\\?\"#) && s.len() >= 7 {
+
+context PathQueryDescriptor::new:
+    let path = strip_verbatim_prefix(path);
+    let path_bytes = path.as_os_str().as_encoded_bytes();
+    let is_windows_device_path = cfg!(windows)
+      && path_bytes.starts_with(br"\\.\")
+      && !path_bytes.contains(&b':');
+    let (path, requested) = if is_windows_device_path {
+      // On Windows, normalize_path doesn't work with device-prefix-style
+      // paths. We pass these through.
+      (path, None)
+
+context parse_unix_socket_allow_path:
+  let path = strip_verbatim_prefix(Cow::Owned(PathBuf::from(rest)));
+  let path_bytes = path.as_os_str().as_encoded_bytes();
+  let is_windows_device_path = cfg!(windows)
+    && path_bytes.starts_with(br"\\.\")
+    && !path_bytes.contains(&b':');
+  if is_windows_device_path {
+    return Ok(path.into_owned());
+
+notes:
+- Four duplicated checks (lines 1434, 1464, 1629, 1899) use the same predicate:
+  cfg!(windows) && path_bytes.starts_with(br"\\.\") && !path_bytes.contains(&b':').
+- So on Windows the special-case recognizes only the exact `\\.\` prefix; the
+  `//./` and `//?/` spellings are not byte-equal to `\\.\`, and `strip_verbatim_prefix`
+  (dunce) may remove a `\\?\` prefix before the check. Bare CONIN$/CONOUT$ are not
+  device-prefixed at all and are resolved relative to the cwd.
+- This matches the 2026-06-10 maintainer comment's description of the current code
+  ("currently only matching the `\\.\` prefix and duplicated across ... sites").
+- Cannot execute on this host: the predicate is compile-time cfg!(windows) and the
+  failure path is Windows-only. A Windows machine with a console is required.

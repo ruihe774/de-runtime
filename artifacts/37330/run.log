@@ -1,0 +1,9 @@
+$ de-runtime run --no-prompt --allow-net=0.0.0.0,127.0.0.1,localhost repro.ts
+466 bytes: aborted
+526 bytes: NOT ABORTED
+566 bytes: NOT ABORTED
+666 bytes: NOT ABORTED
+726 bytes: aborted
+766 bytes: aborted
+866 bytes: aborted
+[exit 0]

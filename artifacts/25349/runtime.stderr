@@ -1,0 +1,6 @@
+Debugger listening on ws://127.0.0.1:9339/55c86c3c-98db-4a5c-8a6b-ef6f411a858e
+Visit chrome://inspect to connect to the debugger.
+Deno is waiting for debugger to connect.
+Debugger session started.
+Waiting for the debugger to disconnect...
+Debugger session ended (connection lost)

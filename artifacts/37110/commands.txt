@@ -1,0 +1,3 @@
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/37110
+DE_RUNTIME_DIR=$PWD/rt timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --allow-net --no-prompt repro_disconnect.js
+DE_RUNTIME_DIR=$PWD/rt timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --allow-net --no-prompt repro_source_error.js

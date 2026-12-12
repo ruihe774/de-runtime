@@ -1,0 +1,6 @@
+$ /mnt/workspace/de-runtime/target/debug/de-runtime --version
+de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+
+$ timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 /tmp/de-runtime-repro-20261203-c09b8580/cases/37147/repro.js
+error: true close: 0 "" false
+EXIT=0

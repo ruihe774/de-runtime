@@ -1,0 +1,20 @@
+Executed 2026-12-03 on Linux x86_64; binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4).
+Local CA/key/server cert generated with openssl (see ca.pem, server.pem, server.key). The remote wpt.live endpoint was replaced by loopback servers; no external network used.
+
+1) plain HTTP, close-delimited body, abruptly closed TCP:
+timeout 30s python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/35233/driver.py plain_abrupt
+   orchestration exit 0
+   runtime: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:35389 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/35233/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/35233/client.js 35389 http
+   runtime exit 0; status 200; bytes 46
+
+2) TLS, close-delimited body, close_notify then FIN:
+timeout 30s python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/35233/driver.py tls_graceful
+   orchestration exit 0
+   runtime: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:39955 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/35233/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/35233/client.js 39955 https
+   runtime exit 0; status 200; bytes 46
+
+3) TLS, close-delimited body, bare TCP FIN without TLS close_notify:
+timeout 30s python3 -I /tmp/de-runtime-repro-20261203-c09b8580/cases/35233/driver.py tls_abrupt
+   orchestration exit 0
+   runtime: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1:45783 --cert=/tmp/de-runtime-repro-20261203-c09b8580/cases/35233/ca.pem /tmp/de-runtime-repro-20261203-c09b8580/cases/35233/client.js 45783 https
+   runtime exit 1; status 200 then TypeError: error reading a body from connection

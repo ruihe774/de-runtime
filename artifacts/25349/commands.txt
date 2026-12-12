@@ -1,0 +1,12 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Inspector client: /home/msk/.deno/bin/deno 2.9.8 (used only as a local CDP client)
+Environment: Linux x86_64, loopback 127.0.0.1 only
+
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/25349 && DE_RUNTIME_DIR=$PWD/cache /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --inspect-brk=127.0.0.1:9339 prof.ts
+(background; exit 143 after the client finished and the process was stopped)
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/25349 && timeout 30s /home/msk/.deno/bin/deno run -A --no-config cdp_client.ts 9339 /tmp/de-runtime-repro-20261203-c09b8580/cases/25349/prof.ts /tmp/de-runtime-repro-20261203-c09b8580/artifacts/25349
+exit=0
+CDP evidence: Debugger.getScriptSource emitted.js; Profiler CPU profile profile.json
+pruneA: sourceLine=111 emittedLine=66 profileLineNumbers=[66]
+pruneB: sourceLine=342 emittedLine=263 profileLineNumbers=[263]

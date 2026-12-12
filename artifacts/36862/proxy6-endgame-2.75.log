@@ -1,0 +1,5 @@
+proxy6: t=0ms listening
+proxy6: t=321ms relay established
+proxy6: t=359ms threshold crossed (66077); pausing 4000ms
+proxy6: t=4359ms resumed; forwarded=66077
+proxy6: t=4478ms near end (2798109/2885283); rcvbuf=4096

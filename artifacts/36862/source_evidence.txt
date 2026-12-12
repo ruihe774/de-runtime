@@ -1,0 +1,90 @@
+# Source inspection for issue 36862 (behavioral repro did not stall on this Linux host)
+# de-runtime 2.9.8+post.4; Linux x86_64; tokio-rustls 0.26.6
+
+## ext/websocket/lib.rs send_binary: write_frame then unconditional buffered decrement, no flush
+fn send_binary(state: &mut OpState, rid: ResourceId, data: &[u8]) {
+  let resource = state.resource_table.get::<ServerWebSocket>(rid).unwrap();
+  let data = data.to_vec();
+  let len = data.len();
+  resource.buffered.set(resource.buffered.get() + len);
+  let lock = resource.reserve_lock();
+  deno_core::unsync::spawn(async move {
+    match resource
+      .write_frame(lock, Frame::new(true, OpCode::Binary, None, data.into()))
+      .await
+    {
+      Err(err) => {
+        resource.set_error(Some(err.to_string()));
+      }
+      _ => {
+        resource.buffered.set(resource.buffered.get() - len);
+      }
+    }
+  });
+}
+
+
+## vendor/fastwebsockets WriteHalf::write_frame ends in write_all (or writev), no flush
+  pub async fn write_frame<'a, S>(
+    &'a mut self,
+    stream: &mut S,
+    mut frame: Frame<'a>,
+  ) -> Result<(), WebSocketError>
+  where
+    S: AsyncWrite + Unpin,
+  {
+    if self.role == Role::Client && self.auto_apply_mask {
+      frame.mask();
+    }
+
+    if self.closed {
+      if frame.opcode == OpCode::Close {
+        return Ok(()); // Already sent close, this is a no-op
+      }
+      return Err(WebSocketError::ConnectionClosed);
+    }
+    let is_close = frame.opcode == OpCode::Close;
+    if is_close {
+      self.closed = true;
+    }
+
+    if self.vectored && frame.payload.len() > self.writev_threshold {
+      frame.writev(stream).await?;
+    } else {
+      let text = frame.write(&mut self.write_buffer);
+      stream.write_all(text).await?;
+
+## Cargo.lock: tokio-rustls version
+name = "tokio-rustls"
+version = "0.26.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+## tokio-rustls poll_write leaves ciphertext buffered when the socket would block
+        while pos != buf.len() {
+            let mut would_block = false;
+
+            match self.session.writer().write(&buf[pos..]) {
+                Ok(n) => pos += n,
+                Err(err) => return Poll::Ready(Err(err)),
+            };
+
+            while self.session.wants_write() {
+                match self.write_io(cx) {
+                    Poll::Ready(Ok(0)) | Poll::Pending => {
+                        would_block = true;
+                        break;
+                    }
+                    Poll::Ready(Ok(_)) => (),
+                    Poll::Ready(Err(err)) => return Poll::Ready(Err(err)),
+                }
+            }
+
+            return match (pos, would_block) {
+                (0, true) => Poll::Pending,
+                (n, true) => Poll::Ready(Ok(n)),
+                (_, false) => continue,
+            };
+        }
+
+        Poll::Ready(Ok(pos))
+    }

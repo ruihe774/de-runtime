@@ -1,0 +1,15 @@
+
+============================================================
+de-runtime has panicked. This is a bug in de-runtime.
+If you can reliably reproduce this panic, include the
+reproduction steps and re-run with the RUST_BACKTRACE=1 env
+var set and include the backtrace in your report.
+
+Platform: linux x86_64
+Version: 2.9.8+post.4 (implements deno 2.9.8)
+Args: ["/mnt/workspace/de-runtime/target/debug/de-runtime", "run", "--no-prompt", "--allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/37044", "/tmp/de-runtime-repro-20261203-c09b8580/cases/37044/a.js"]
+
+
+thread 'main' (434724) panicked at libs/core/source_map.rs:233:27:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

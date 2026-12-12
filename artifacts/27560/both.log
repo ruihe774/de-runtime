@@ -1,0 +1,31 @@
+COMMAND: /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/27560 /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/watch.js /tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch
+{
+  "scenario": "both",
+  "returncode": -15,
+  "event_count": 3,
+  "regular_event_seen": true,
+  "symlink_event_seen": false
+}
+[
+  {
+    "kind": "create",
+    "paths": [
+      "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt"
+    ],
+    "flag": null
+  },
+  {
+    "kind": "modify",
+    "paths": [
+      "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt"
+    ],
+    "flag": null
+  },
+  {
+    "kind": "access",
+    "paths": [
+      "/tmp/de-runtime-repro-20261203-c09b8580/cases/27560/sandbox/watch/regular.txt"
+    ],
+    "flag": null
+  }
+]

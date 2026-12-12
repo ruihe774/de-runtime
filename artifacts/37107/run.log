@@ -1,0 +1,32 @@
+Issue 37107 - Symbol.toStringTag is missing from many interface prototypes
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4, implements deno 2.9.8)
+Environment: Linux x86_64, local only; fresh DE_RUNTIME_DIR; ulimit -c 0
+
+Case file: cases/37107/repro.js
+Adaptation: ImageBitmap, ImageBitmapRenderingContext, OffscreenCanvas, Storage and the
+WebGPU interfaces used in the issue's original script do not exist in this fork, so the
+repro only covers the retained interfaces. Worker is constructed from a blob URL and
+terminated; EventSource uses a loopback-only URL and is immediately closed.
+
+cd cases/37107
+DE_RUNTIME_DIR=$PWD/.deno timeout 15s /mnt/.../de-runtime run --no-prompt repro.js
+exit_code: 0
+stdout (verbatim):
+{"name":"BroadcastChannel","instanceTag":"[object EventTarget]","ownInstanceTag":false,"prototypeTag":"[object EventTarget]","ownPrototypeTag":false}
+{"name":"CloseEvent","instanceTag":"[object Event]","ownInstanceTag":false,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"CustomEvent","instanceTag":"[object CustomEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"ErrorEvent","instanceTag":"[object ErrorEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"MessageEvent","instanceTag":"[object MessageEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"ProgressEvent","instanceTag":"[object ProgressEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"PromiseRejectionEvent","instanceTag":"[object PromiseRejectionEvent]","ownInstanceTag":true,"prototypeTag":"[object Event]","ownPrototypeTag":false}
+{"name":"Navigator","instanceTag":"[object Object]","ownInstanceTag":false,"prototypeTag":"[object Object]","ownPrototypeTag":false}
+{"name":"EventSource","instanceTag":"[object EventTarget]","ownInstanceTag":false,"prototypeTag":"[object EventTarget]","ownPrototypeTag":false}
+{"name":"Worker","instanceTag":"[object Worker]","ownInstanceTag":true,"prototypeTag":"[object EventTarget]","ownPrototypeTag":false}
+{"name":"MyEvent extends CustomEvent","instanceTag":"[object CustomEvent]","ownInstanceTag":true}
+stderr: (empty)
+
+Matches the issue's reported actual behavior for the retained subset: BroadcastChannel and
+EventSource report [object EventTarget], CloseEvent [object Event], Navigator [object Object],
+CustomEvent/ErrorEvent/MessageEvent/ProgressEvent/PromiseRejectionEvent/Worker carry the tag
+as an own instance field (ownInstanceTag true) leaving prototypes and user subclasses
+reporting the parent tag ([object Event]; MyEvent -> [object CustomEvent]).

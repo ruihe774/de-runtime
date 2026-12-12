@@ -1,0 +1,22 @@
+date: 2026-12-03T15:50:10-08:00
+binary: /mnt/workspace/de-runtime/target/debug/de-runtime (de-runtime 2.9.8+post.4 (implements deno 2.9.8))
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37157/.de-runtime timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js
+URLSearchParams Request wrong
+URLSearchParams Response wrong
+FormData Request wrong
+FormData Response wrong
+EXIT: 0
+--- control: node 22.22.1 (node v22.22.1) same repro ---
+cmd: node /tmp/de-runtime-repro-20261203-c09b8580/cases/37157/repro.js
+URLSearchParams Request wrong
+URLSearchParams Response wrong
+FormData Request wrong
+FormData Response wrong
+EXIT: 0
+--- control: release deno 2.9.8 same repro ---
+cmd: DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37157/.de-deno timeout 15s /home/msk/.deno/bin/deno run --no-prompt repro.js
+URLSearchParams Request wrong
+URLSearchParams Response wrong
+FormData Request wrong
+FormData Response wrong
+EXIT: 0

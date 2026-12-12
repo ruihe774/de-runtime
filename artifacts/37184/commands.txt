@@ -1,0 +1,11 @@
+Executed (exact):
+  cd /tmp/de-runtime-repro-20261203-c09b8580/cases/37184 && DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/37184/.cache timeout 15 /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt /tmp/de-runtime-repro-20261203-c09b8580/cases/37184/probe_core.js
+    -> exit 0 (Deno[Deno.internal].core exposes AsyncVariable/getAsyncContext/setAsyncContext)
+  DE_RUNTIME_DIR=... timeout 20 .../de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-env=SKIP_IMPORT .../repro_serve2.js
+    -> exit 0; before: undefined / after: LEAKED / again: LEAKED / outside the handler: undefined
+  SKIP_IMPORT=1 DE_RUNTIME_DIR=... timeout 20 .../de-runtime run --no-prompt --allow-net=127.0.0.1 --allow-env=SKIP_IMPORT .../repro_serve2.js
+    -> exit 0; all four lines undefined (same scope, no dynamic import)
+  DE_RUNTIME_DIR=... timeout 20 .../de-runtime run --no-prompt --allow-net=127.0.0.1 .../repro_serve2_control.js
+    -> exit 0; all four lines undefined (scope contains setTimeout, no import)
+
+The earlier availability probe (run.log): node:async_hooks and node:test are rejected as "not supported by de-runtime (node: specifiers are not implemented)"; AsyncLocalStorage is not a global. The retained Deno[Deno.internal].core AsyncVariable is the adaptation surface.

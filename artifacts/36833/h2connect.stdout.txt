@@ -1,0 +1,9 @@
+server_port=44553
+alpn="h2"
+pre_frame type=4 flags=0 len=24
+server_settings_ids=[3,4,5,6]
+sent_extended_connect_stream=1 header_bytes=118
+frame type=SETTINGS flags=1 stream=0 len=0
+frame type=WINDOW_UPDATE flags=0 stream=0 len=4
+frame type=RST_STREAM flags=0 stream=1 len=4 error_code=0x1
+done

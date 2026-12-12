@@ -1,0 +1,18 @@
+===== DE_RUNTIME_DIR=$PWD/rt timeout 15s de-runtime run --allow-net --no-prompt repro_disconnect.js =====
+listening on 42419
+client read bytes: 101
+body cancelled: resource closed
+completed: resolved
+END
+exit=0
+===== DE_RUNTIME_DIR=$PWD/rt timeout 15s de-runtime run --allow-net --no-prompt repro_source_error.js =====
+listening on 34863
+Error: source failed
+    at Object.pull (file:///tmp/de-runtime-repro-20261203-c09b8580/cases/37110/repro_source_error.js:15:24)
+    at Module.invokeCallbackFunction (ext:deno_webidl/00_webidl.js:1268:16)
+    at ReadableStreamDefaultController.underlyingSourcePullDefault (ext:deno_web/06_streams.js:4366:17)
+    at readableStreamDefaultControllerCallPullIfNeeded (ext:deno_web/06_streams.js:2195:49)
+    at controller.<computed> (ext:deno_web/06_streams.js:2221:11)
+completed: resolved
+END
+exit=0

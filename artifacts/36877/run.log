@@ -1,0 +1,17 @@
+===== bare.js (timeout 20s)
+Created unrefed timeout, waiting for exit...
+elapsed=0.01 exit=0
+shell_status=0
+===== addremove.js (timeout 20s)
+addEventListener/removeEventListener, waiting for exit...
+elapsed=0.02 exit=0
+shell_status=0
+===== onabort_null.js (timeout 5s: expected immediate exit, observed hang -> 124)
+Cleared onabort, waiting for exit...
+Command exited with non-zero status 124
+elapsed=5.00 exit=124
+shell_status=124
+===== onabort_null.js (timeout 20s: exits only when the refed 10s timer fires)
+Cleared onabort, waiting for exit...
+elapsed=10.02 exit=0
+shell_status=0

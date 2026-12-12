@@ -1,0 +1,15 @@
+$ unshare -rm bash -c mount --bind "$PWD/hosts.dual" /etc/hosts && env DE_RUNTIME_DIR="$PWD/.de-runtime" timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=dualhost,127.0.0.1,"[::1]" repro.js
+listener.addr = {"hostname":"::1","port":39853,"transport":"tcp"}
+{"ipv4":"ConnectionRefused: Connection refused (os error 111)","ipv6":"connected"}
+[exit=0]
+
+$ unshare -rm bash -c mount --bind "$PWD/hosts.dual" /etc/hosts && env DE_RUNTIME_DIR="$PWD/.de-runtime-c" timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 control_explicit_v4.js
+listener.addr = {"hostname":"127.0.0.1","port":40167,"transport":"tcp"}
+ipv4: connected
+[exit=0]
+
+$ unshare -rm bash -c mount --bind "$PWD/hosts.dual" /etc/hosts && env DE_RUNTIME_DIR="$PWD/.de-runtime-s" timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=dualhost,127.0.0.1,"[::1]" serve_repro.js
+server.addr = {"hostname":"::1","port":46641,"transport":"tcp"}
+{"ipv4":"TypeError: fetch failed","ipv6":"HTTP 200"}
+[exit=0]
+

@@ -1,0 +1,4 @@
+built 1
+
+thread 'main' (465556) has overflowed its stack
+fatal runtime error: stack overflow, aborting

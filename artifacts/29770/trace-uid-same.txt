@@ -1,0 +1,12 @@
+488896 +++ exited with 0 +++
+488890 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=488896, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+488897 setgroups(0, NULL)               = -1 EPERM (Operation not permitted)
+488897 setuid(1000)                     = 0
+488897 +++ exited with 0 +++
+488890 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=488897, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+488894 +++ exited with 0 +++
+488892 +++ exited with 0 +++
+488893 +++ exited with 0 +++
+488891 +++ exited with 0 +++
+488895 +++ exited with 0 +++
+488890 +++ exited with 0 +++

@@ -1,0 +1,6 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Environment: Linux x86_64, local-only
+
+$ cd /tmp/de-runtime-repro-20261203-c09b8580/cases/17245 && DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/17245/cache timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt opaque_path_roundtrip.js
+exit=1 (6 assertion failures; see run.log)

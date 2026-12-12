@@ -1,0 +1,35 @@
+Binary: /mnt/workspace/de-runtime/target/debug/de-runtime
+Version: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+Fork commit: 018c61f53a8616e87b35360e75aa2bfce52de8b4
+Environment: Linux x86_64, fresh DE_RUNTIME_DIR per case
+
+Harness command (from /tmp/de-runtime-repro-20261203-c09b8580):
+  timeout 50s bash cases/36648/run.sh
+  exit 0
+
+Baseline, no broker:
+  DE_RUNTIME_DIR=cases/36648/cache_baseline timeout 20s \
+    /mnt/workspace/de-runtime/target/debug/de-runtime run \
+    --no-config --no-prompt --unstable-worker-options \
+    cases/36648/worker_read.js cases/36648/secret.txt
+  exit 0
+  stdout: {"ok":false,"name":"NotCapable","message":"Requires read access to ... secret.txt ..."}
+
+Broker enabled:
+  python3 -I cases/36648/broker.py cases/36648/broker.sock cases/36648/broker_requests.log &
+  DENO_PERMISSION_BROKER_PATH=cases/36648/broker.sock \
+    DE_RUNTIME_DIR=cases/36648/cache_broker timeout 20s \
+    /mnt/workspace/de-runtime/target/debug/de-runtime run \
+    --no-config --no-prompt --unstable-worker-options \
+    cases/36648/worker_read.js cases/36648/secret.txt
+  exit 0
+  stdout: {"ok":true,"data":"secret-content\n"}
+
+Broker request log (artifacts/36648/broker_requests.log):
+  {"v":1,"pid":452679,"id":1,"datetime":"...","permission":"read",
+   "value":"/tmp/.../cases/36648/secret.txt"}
+
+The worker was created with deno.permissions.read = false. Without a broker the
+denial is enforced; with DENO_PERMISSION_BROKER_PATH set the same worker's read
+succeeds because Permissions::check() consults the broker before local state,
+and the request has no worker identity (only the process pid).

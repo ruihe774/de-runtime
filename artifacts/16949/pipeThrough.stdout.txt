@@ -1,0 +1,7 @@
+server_listening=32923 mode=pipeThrough
+client_bytes=0 client_outcome=read-error: Interrupted: operation canceled
+server_got_request="GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: */*"
+server_eof_before_response=EOF
+server_wrote_response_bytes=43
+server_saw_eof_before_response=EOF
+server_response_written=true

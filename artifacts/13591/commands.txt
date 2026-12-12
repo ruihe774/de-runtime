@@ -1,0 +1,39 @@
+# Issue 13591 — executed commands and exit codes
+# Binary: /mnt/workspace/de-runtime/target/debug/de-runtime (2.9.8+post.4)
+# Platform: Linux x86_64 7.0.0-44-generic
+
+BIN=/mnt/workspace/de-runtime/target/debug/de-runtime
+B=/tmp/de-runtime-repro-20261203-c09b8580
+C=$B/cases/13591
+
+# 1) API availability probe (Deno.flockSync removed in 2.x; FsFile#lockSync is the equivalent)
+DE_RUNTIME_DIR=$C/cache timeout 10s $BIN run --no-prompt --allow-read=$C --allow-write=$C $C/api_probe.js
+# exit 0
+# output: Deno.flockSync undefined; lockSync/lock/unlockSync functions
+
+# 2) Claim 1 control on Linux: shared flock then exclusive flock on same fd (issue says Windows-only hang)
+DE_RUNTIME_DIR=$C/cache timeout 10s $BIN run --no-prompt --allow-read=$C --allow-write=$C $C/upgrade_sync.js
+# exit 0
+
+# 3) Claim 2: worker blocks in file.lockSync(true) while a helper process holds the exclusive flock for 60s
+python3 -I $C/lock_holder.py $C/locked.txt 60 > $B/artifacts/13591/holder.log 2>&1 &
+# (waited for "holder: exclusive flock acquired")
+DE_RUNTIME_DIR=$C/cache timeout 15s $BIN run --no-prompt --allow-read=$C $C/main.js
+# exit 124 (timeout); helper killed afterwards
+
+# 4) Control: idle worker, terminate called at 2.5s
+DE_RUNTIME_DIR=$C/cache timeout 15s $BIN run --no-prompt --allow-read=$C $C/main_idle.js
+# exit 0 (elapsed 5s)
+
+# 5) Control: no worker
+DE_RUNTIME_DIR=$C/cache timeout 15s $BIN run --no-prompt --allow-read=$C $C/main_noworker.js
+# exit 0 (elapsed 5s)
+
+# 6) Blocked worker, holder releases the lock after 8s instead of 60s
+python3 -I $C/lock_holder.py $C/locked.txt 8 > $B/artifacts/13591/holder_release8.log 2>&1 &
+DE_RUNTIME_DIR=$C/cache timeout 25s $BIN run --no-prompt --allow-read=$C $C/main.js
+# exit 0 (elapsed ~7-8s, after the worker acquired the released lock)
+
+# 7) Control: live idle worker that is never terminated
+DE_RUNTIME_DIR=$C/cache timeout 15s $BIN run --no-prompt --allow-read=$C $C/main_idle_live.js
+# exit 124 (process waits for the live worker)

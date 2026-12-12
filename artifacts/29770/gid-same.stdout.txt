@@ -1,0 +1,4 @@
+mode=gid-same uid_option=-1 gid_option=1000 self_groups=1000 4 24 27 30 46 100 111 114 990
+child_status=0
+child_stdout="1000 4 24 27 30 46 100 111 114 990"
+child_stderr=""

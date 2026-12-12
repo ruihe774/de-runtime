@@ -1,0 +1,8 @@
+absent -> undefined undefined
+empty dict -> undefined undefined
+detail undefined -> undefined undefined
+null init -> TypeError: Cannot read properties of null (reading 'bubbles')
+detail null -> object null
+detail 0 -> number 0
+detail false -> boolean false
+identity -> true

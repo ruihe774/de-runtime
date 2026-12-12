@@ -1,0 +1,19 @@
+Issue 19100 - adapted interval/timeout measurement (original snippet measures the
+same setInterval(1) periods; this records lateness for several delays).
+Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8), Linux x86_64 debug.
+Node 22.22.1 on the same host is used as a reference baseline.
+
+cd /tmp/de-runtime-repro-20261203-c09b8580/cases/19100
+
+DE_RUNTIME_DIR=$PWD/deno_dir timeout 20s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt $PWD/timers.js
+# exit 0 (run twice) - write stdout to artifacts/19100/run.log
+
+# performance.now() already has ~1us granularity in run; --allow-hrtime does not exist:
+DE_RUNTIME_DIR=$PWD/deno_dir timeout 10s /mnt/workspace/de-runtime/target/debug/de-runtime eval --allow-hrtime 'console.log(1)'
+# exit 1: error: unknown flag `--allow-hrtime`
+
+# reference baseline on the same host:
+timeout 20s node $PWD/timers_node.mjs
+# exit 0 (run twice) - stdout in artifacts/19100/run_node.log
+
+Full stdout is in artifacts/19100/run.log and artifacts/19100/run_node.log.

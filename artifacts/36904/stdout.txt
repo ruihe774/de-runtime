@@ -1,0 +1,14 @@
+bare CR "a\rb" -> TypeError
+leading-space CR " a\rb" -> ""
+bare LF "a\nb" -> TypeError
+leading-space LF " a\nb" -> ""
+trailing-space LF "a\nb " -> ""
+tab + CR "\ta\rb" -> ""
+space + bare CR after trim " \ra\rb " -> ""
+plain "abc" -> "abc"
+leading space " abc" -> "abc"
+trailing space "abc " -> "abc"
+trailing CR "abc\r" -> "abc"
+ctor array -> ""
+ctor record -> ""
+set -> ""

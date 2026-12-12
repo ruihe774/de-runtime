@@ -1,0 +1,9 @@
+# Issue 35846 - adapted import-map probes (executed 2026-12-03)
+# Retained surface: explicit --import-map with a bare specifier mapped to a local file.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35846/cache timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35846 --import-map=/tmp/de-runtime-repro-20261203-c09b8580/cases/35846/local-map.json /tmp/de-runtime-repro-20261203-c09b8580/cases/35846/main.js
+# exit 0
+# Original mechanism: bare specifier mapped to an npm: specifier -> intentionally rejected by the fork.
+DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/35846/cache2 timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-read=/tmp/de-runtime-repro-20261203-c09b8580/cases/35846 --import-map=/tmp/de-runtime-repro-20261203-c09b8580/cases/35846/npm-map.json /tmp/de-runtime-repro-20261203-c09b8580/cases/35846/npm-main.js
+# exit 1
+# Binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# Output: artifacts/35846/retained-import-map.log and artifacts/35846/npm-map.log

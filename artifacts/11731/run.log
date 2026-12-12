@@ -1,0 +1,29 @@
+# binary: de-runtime 2.9.8+post.4 (implements deno 2.9.8)
+# date: 2026-12-03T23:50:25Z
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/11731/de-runtime-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js internal
+listener 1
+listener 2
+microtask 1
+microtask 2
+done
+exit=0
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/11731/de-runtime-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt repro.js user-dispatch
+foo event
+bar event
+foo microtask
+bar microtask
+exit=0
+
+$ DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/11731/de-runtime-dir timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt filereader.js
+after start microtask
+loadstart event
+loadstart microtask
+progress event
+progress microtask
+load event
+load microtask
+loadend event
+loadend microtask
+exit=0

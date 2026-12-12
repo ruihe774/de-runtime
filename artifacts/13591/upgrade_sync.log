@@ -1,0 +1,7 @@
+opened /tmp/de-runtime-repro-20261203-c09b8580/cases/13591/upgrade.txt
+taking shared flock
+shared flock acquired
+upgrading to exclusive flock
+exclusive flock acquired
+unlocked
+done

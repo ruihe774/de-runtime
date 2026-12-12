@@ -1,0 +1,39 @@
+{
+  "scriptId": "76",
+  "url": "file:///tmp/de-runtime-repro-20261203-c09b8580/cases/35655/worker.js",
+  "functions": [
+    {
+      "functionName": "",
+      "ranges": [
+        {
+          "startOffset": 0,
+          "endOffset": 110,
+          "count": 1
+        }
+      ],
+      "isBlockCoverage": true
+    },
+    {
+      "functionName": "coveredByWorker",
+      "ranges": [
+        {
+          "startOffset": 0,
+          "endOffset": 48,
+          "count": 1
+        }
+      ],
+      "isBlockCoverage": true
+    },
+    {
+      "functionName": "",
+      "ranges": [
+        {
+          "startOffset": 93,
+          "endOffset": 101,
+          "count": 0
+        }
+      ],
+      "isBlockCoverage": false
+    }
+  ]
+}

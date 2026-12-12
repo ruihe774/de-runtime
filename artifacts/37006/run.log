@@ -1,0 +1,6 @@
+{ keepResponse: false, responseAlive: false }
+Error: server never cancelled
+{ keepResponse: true, responseAlive: true }
+cancelled
+200
+exit=0

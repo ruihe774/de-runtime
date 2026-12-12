@@ -1,0 +1,3 @@
+unshare -rm bash -c 'mount --bind "$PWD/hosts.dual" /etc/hosts && env DE_RUNTIME_DIR="$PWD/.de-runtime" timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=dualhost,127.0.0.1,"[::1]" repro.js'
+unshare -rm bash -c 'mount --bind "$PWD/hosts.dual" /etc/hosts && env DE_RUNTIME_DIR="$PWD/.de-runtime-c" timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=127.0.0.1 control_explicit_v4.js'
+unshare -rm bash -c 'mount --bind "$PWD/hosts.dual" /etc/hosts && env DE_RUNTIME_DIR="$PWD/.de-runtime-s" timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt --allow-net=dualhost,127.0.0.1,"[::1]" serve_repro.js'

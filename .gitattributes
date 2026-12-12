@@ -1,0 +1,7 @@
+# Captured evidence may contain CRLF, trailing spaces, and exact tool output.
+# Preserve bytes rather than normalizing historical reproduction logs.
+*.log -text
+*.out -text
+*.err -text
+*.stdout -text
+*.stderr -text

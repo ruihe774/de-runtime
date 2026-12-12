@@ -1,0 +1,8 @@
+# denoland/deno#32355 reproduction commands
+# DE_RUNTIME_DIR=/tmp/de-runtime-repro-20261203-c09b8580/cases/32355/.deno-dir
+
+DE_RUNTIME_DIR=... timeout 15s /mnt/workspace/de-runtime/target/debug/de-runtime run --no-prompt cases/32355/throw.ts
+# exit 1 (uncaught Error: bad); see run.log
+
+python3 -I cases/32355/decode_map.py
+# exit 0; see decoded_map.log
