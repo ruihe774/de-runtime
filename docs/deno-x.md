@@ -205,6 +205,10 @@ These follow the specs or fix upstream bugs, and are visible to programs:
 - `DOMPoint()`-style cppgc constructors called without `new` throw `TypeError`.
 - `Deno.listen`, `listenDatagram` and `connect` throw "Unsupported transport", not `ReferenceError`.
 - Resolving a source map from disk requires read permission (upstream #37274).
+- A WebSocket write that the peer never reads (it stays connected but its receive buffer is full) does not keep the
+  connection or the process alive: closing the socket aborts pending and queued writes, and the close paths wait for a close
+  or ping frame at most 5 s (the closing-handshake timeout). With such a peer the `close` event of a socket that received a
+  close frame or timed out idle, and `server.shutdown()`, can take up to 5 s longer; upstream waits for the write forever.
 
 ## Removed or different from upstream
 
