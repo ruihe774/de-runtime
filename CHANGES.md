@@ -4,6 +4,15 @@ Release notes of De-runtime. Each release has a `## <version>` section, which th
 `release` job of the [CI workflow](.github/workflows/CI.yml) publishes as the notes of the GitHub release for tag
 `v<version>`. Newest first.
 
+## Unreleased
+
+### Fixed
+
+- A WebSocket write that the peer never reads (a peer that stays connected but stops reading, so the TCP send buffer is
+  full) no longer keeps the connection and the process alive after the socket is closed. Closing the resource now cancels
+  pending and queued writes (frames of `send()`, pings, close frames). The closing-handshake timeout, the idle timeout
+  and `server.shutdown()` end the connection, and the JS side waits for a close frame at most 5 s (#57).
+
 ## 2.9.9+post.2 - 2026-12-08
 
 ### Added
