@@ -141,6 +141,7 @@ jobs:
     # Slow: pull requests, manual runs and tags (releases) only.
     if: needs.triage.outputs.full_build == '1'
     runs-on: ${{ matrix.runner }}
+    cache-mode: none
     timeout-minutes: 60
     strategy:
       matrix:
@@ -160,12 +161,6 @@ jobs:
       - uses: zed-industries/setup-zig@node24
         with:
           version: 0.17.1
-          cache-key: release-${{ matrix.target }}
-          # setup-zig saves $GITHUB_WORKSPACE/.zig-cache under a key that ends in
-          # the run id, so every run reserves a new ~27 MB entry that is only ever
-          # read by the next run's prefix lookup; it accumulates for 7 days. The
-          # directory is still used within the run, it is just not carried over.
-          use-cache: false
 
       - uses: taiki-e/install-action@v2
         with:
@@ -760,6 +755,7 @@ jobs:
       - triage
       - build-debug
     runs-on: ubuntu-26.04
+    cache-mode: none
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
