@@ -25,7 +25,7 @@ pub(crate) fn utc_now_rfc3339() -> String {
   #[allow(clippy::disallowed_methods, reason = "TODO: use sys_traits")]
   let now = Timestamp::now();
   now
-    .to_zoned(TimeZone::UTC)
+    .to_zoned_datetime(TimeZone::UTC)
     .strftime("%Y-%m-%dT%H:%M:%S%.f%:z")
     .to_string()
 }
