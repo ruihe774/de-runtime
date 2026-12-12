@@ -62,7 +62,7 @@ one request outstanding per connection and responses need no reordering. The bro
 | `v`          | number         | protocol version, always `1`                                                    |
 | `pid`        | number         | pid of the requesting de-runtime process                                        |
 | `id`         | number         | request number on this connection, starting at 1                                |
-| `datetime`   | string         | RFC 3339 time of the request, UTC                                               |
+| `datetime`   | string         | RFC 3339 time of the request, UTC (offset `+00:00`, optional fraction up to nanoseconds)                                               |
 | `permission` | string         | what kind of access, see below                                                  |
 | `value`      | string or null | what is accessed, or `null` for "everything of this kind" (the "all" question)   |
 | `kill`       | object         | only on a signal, see [Signals](#signals); absent otherwise                     |

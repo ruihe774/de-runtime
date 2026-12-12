@@ -36,6 +36,7 @@ pub mod broker;
 mod ipc_pipe;
 pub mod prompter;
 mod runtime_descriptor_parser;
+mod time;
 pub mod which;
 
 use prompter::MAYBE_CURRENT_STACKTRACE;
@@ -108,13 +109,7 @@ where
       let _ = map.insert("v".into(), serde_json::Value::Number(1.into()));
       let _ = map.insert(
         "datetime".into(),
-        #[allow(
-          clippy::disallowed_methods,
-          reason = "TODO: support passing in a sys here"
-        )]
-        serde_json::Value::String(
-          chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        ),
+        serde_json::Value::String(time::utc_now_secs()),
       );
       let _ = map.insert(
         "permission".into(),

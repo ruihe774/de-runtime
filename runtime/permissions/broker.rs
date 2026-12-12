@@ -11,6 +11,7 @@ use parking_lot::Mutex;
 
 use super::BrokerResponse;
 use crate::ipc_pipe::IpcPipe;
+use crate::time::utc_now_rfc3339;
 
 // TODO(bartlomieju): currently randomly selected exit code, it should
 // be documented
@@ -119,8 +120,7 @@ impl PermissionBroker {
       v: 1,
       pid: *PID.get().unwrap(),
       id,
-      #[allow(clippy::disallowed_methods, reason = "TODO: use sys_traits")]
-      datetime: chrono::Utc::now().to_rfc3339(),
+      datetime: utc_now_rfc3339(),
       permission,
       value: stringified_value,
       kill,
