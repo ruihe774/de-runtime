@@ -875,14 +875,14 @@ function extractSizeAlgorithm<T>(
  * The pull algorithm may return undefined instead of a promise to signal
  * synchronous completion (see callPullIfNeeded); the cancel algorithm must
  * return a promise.
- * @param {() => void} startAlgorithm
- * @param {() => Promise<void> | undefined} pullAlgorithm
+ * @param {(controller: ReadableByteStreamController) => unknown} startAlgorithm
+ * @param {(controller: ReadableByteStreamController) => Promise<void> | undefined} pullAlgorithm
  * @param {(reason: unknown) => Promise<void>} cancelAlgorithm
  * @returns {ReadableStream}
  */
 function createReadableByteStream(
   startAlgorithm: (controller: ReadableByteStreamController) => unknown,
-  pullAlgorithm: () => Promise<void> | undefined,
+  pullAlgorithm: (controller: ReadableByteStreamController) => Promise<void> | undefined,
   cancelAlgorithm: (reason: unknown) => Promise<void>,
 ): ByteStream {
   const stream = new ReadableStream(_brand);
