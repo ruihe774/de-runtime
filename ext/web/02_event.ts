@@ -301,7 +301,7 @@ class Event {
     return inspect(
       createFilteredInspectProxy({
         object: this,
-        evaluate: this[_attributes] !== undefined,
+        evaluate: ObjectPrototypeIsPrototypeOf(EventPrototype, this),
         keys: EVENT_PROPS,
       }),
       inspectOptions,
