@@ -918,21 +918,14 @@ function innerInvokeEventListeners(
     try {
       if (typeof listener.callback === "object") {
         if (typeof listener.callback.handleEvent === "function") {
-          // Invoke through invokeUserCallback so that a microtask
-          // checkpoint runs after the listener returns *if* no other
-          // user code is on the stack. This matches Web IDL's
-          // "call a user object operation" -> "clean up after running
-          // script" pipeline (denoland/deno#11731).
-          core.invokeUserCallback(
-            listener.callback.handleEvent,
-            listener.callback,
-            [eventImpl],
-          );
+          listener.callback.handleEvent(eventImpl);
         }
       } else {
-        core.invokeUserCallback(listener.callback, eventImpl.currentTarget, [
+        FunctionPrototypeCall(
+          listener.callback,
+          eventImpl.currentTarget,
           eventImpl,
-        ]);
+        );
       }
     } catch (error) {
       reportException(error);
