@@ -230,7 +230,7 @@ function run({
   const res = opRun({
     cmd: ArrayPrototypeMap(cmd, String),
     cwd,
-    env: ObjectEntries(env),
+    env: envEntries(env),
     stdin,
     stdout,
     stderr,
@@ -239,6 +239,23 @@ function run({
 }
 
 const illegalConstructorKey = Symbol("illegalConstructorKey");
+
+function envEntries(env: Record<string, unknown>) {
+  const entries = ObjectEntries(env);
+  for (let i = 0; i < entries.length; ++i) {
+    const entry = entries[i]!;
+    const key = entry[0];
+    const value = entry[1];
+    if (typeof value !== "string") {
+      throw new TypeError(
+        `Cannot set environment variable '${key}': value must be a string, received ${
+          value === null ? "null" : typeof value
+        }`,
+      );
+    }
+  }
+  return entries;
+}
 
 function spawnChildInner(
   command: string | URL,
@@ -264,7 +281,7 @@ function spawnChildInner(
       args: ArrayPrototypeMap(args, String),
       cwd: cwd === undefined ? undefined : pathFromURL(cwd),
       clearEnv,
-      env: ObjectEntries(env),
+      env: envEntries(env),
       uid,
       gid,
       stdin,
@@ -569,7 +586,7 @@ function spawnInner(
       args: ArrayPrototypeMap(args, String),
       cwd: cwd === undefined ? undefined : pathFromURL(cwd),
       clearEnv,
-      env: ObjectEntries(env),
+      env: envEntries(env),
       uid,
       gid,
       stdin,
@@ -660,7 +677,7 @@ function spawnSyncInner(
     args: ArrayPrototypeMap(args, String),
     cwd: cwd === undefined ? undefined : pathFromURL(cwd),
     clearEnv,
-    env: ObjectEntries(env),
+    env: envEntries(env),
     uid,
     gid,
     stdin,
