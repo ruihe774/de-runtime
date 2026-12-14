@@ -3466,11 +3466,7 @@ impl JsRuntime {
     if let Some(exception) = tc_scope.exception() {
       return exception_to_err_result(tc_scope, exception, false, true);
     }
-    if tc_scope.has_terminated() || tc_scope.is_execution_terminating() {
-      return Ok(false);
-    }
-
-    Ok(true)
+    Ok(!(tc_scope.has_terminated() || tc_scope.is_execution_terminating()))
   }
 
   /// Dispatch "rejectionhandled" events for promises that were previously
