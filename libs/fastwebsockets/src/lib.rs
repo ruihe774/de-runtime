@@ -115,6 +115,16 @@ impl<'f, S> WebSocketWrite<S> {
   {
     self.write_half.write_frame(&mut self.stream, frame).await
   }
+
+  /// Flushes the underlying stream, driving out any bytes it still buffers
+  /// (e.g. TLS records queued in the transport).
+  pub async fn flush(&mut self) -> Result<(), WebSocketError>
+  where
+    S: AsyncWrite + Unpin,
+  {
+    self.stream.flush().await?;
+    Ok(())
+  }
 }
 
 /// WebSocket protocol implementation over an async stream.
