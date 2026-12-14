@@ -51,7 +51,6 @@
     "run/wasm_source_phase_imports_with_type_bytes": "the loader does not know the import phase (needs a libs/core change)",
     "run/webstorage_serialization": "removed: Web Storage",
     "serve/graceful_shutdown::exits_cleanly_on_signal": "driver.ts spawns `Deno.execPath() serve ...`, and de-runtime has no `serve` subcommand (`error: unknown subcommand `serve``), so the server never starts; SIGTERM/SIGINT shutdown of Deno.serve is not covered here",
-    "serve/request_signal_streaming": "expects the legacy-abort warning and `aborted after completion: true`; the denoland/deno#35733 pick removed the legacy abort of request.signal after a successful response and its warning (upstream's PR updates this spec's output)",
     "worker/worker_unsupported_options::env_option": "the warning omits upstream's `Use the node:worker_threads module instead.` hint (no Node compat, runtime/js/11_workers.js)",
     "worker/worker_unsupported_options::workerData_option": "the warning omits upstream's `Use the node:worker_threads module instead.` hint (no Node compat, runtime/js/11_workers.js)"
   },

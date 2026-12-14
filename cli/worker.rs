@@ -275,9 +275,7 @@ impl WorkerConfig {
       )?,
       feature_checker: Arc::new(feature_checker),
       unstable_features,
-      // `--unstable-no-legacy-abort` is a no-op: request.signal no longer aborts on
-      // successfully completed requests.
-      no_legacy_abort: true,
+      no_legacy_abort: flags.unstable.contains(&"no-legacy-abort"),
       log_level: flags.log_level.map(Into::into).unwrap_or_default(),
       enable_raw_imports: flags.unstable.contains(&"raw-imports"),
       coverage_dir: flags

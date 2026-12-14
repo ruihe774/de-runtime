@@ -47,10 +47,7 @@
     "tests/unit/serve_test.ts": {
       "httpServerHttp2Compression": "needs node:http2 (shimmed to throw)",
       "httpServerHttp2AutomaticCompressionCanBeDisabled": "needs node:http2 (shimmed to throw)",
-      "httpServerHttp2CancelBeforeNativeResponse": "needs node:http2 (shimmed to throw)",
-      "httpServerSignalCancelled": "expects request.signal to be aborted after a successful response; the denoland/deno#35733 pick removed the legacy abort of request.signal after a successful response (upstream's PR changes this test)",
-      "httpServerLegacyAbortWarningFiresOnce": "calls internals.resetLegacyAbortWarning and expects the legacy-abort warning; the denoland/deno#35733 pick removed the legacy abort of request.signal after a successful response and its warning (upstream's PR deletes this test)",
-      "httpServerLegacyAbortWarningSkipsWhenSignalUntouched": "calls internals.resetLegacyAbortWarning, removed with the legacy-abort warning by the denoland/deno#35733 pick (upstream's PR replaces this test)"
+      "httpServerHttp2CancelBeforeNativeResponse": "needs node:http2 (shimmed to throw)"
     },
     "tests/unit/version_test.ts": {
       "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"

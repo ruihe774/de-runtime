@@ -127,7 +127,7 @@ impl Default for BootstrapOptions {
       args: Default::default(),
       is_standalone: false,
       mode: WorkerExecutionMode::None,
-      no_legacy_abort: true,
+      no_legacy_abort: false,
       otel_config: Default::default(),
       close_on_idle: false,
     }
