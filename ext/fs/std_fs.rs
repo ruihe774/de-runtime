@@ -30,6 +30,33 @@ use crate::interface::FsFileType;
 use crate::interface::FsReadDir;
 use crate::interface::FsReadDirRc;
 
+// On Windows, setting file times only requires FILE_WRITE_ATTRIBUTES.
+// std::fs::set_times opens the path with write access, which fails for files
+// with the read-only attribute (such as Git objects).
+#[cfg(windows)]
+fn set_path_file_times(
+  path: impl AsRef<Path>,
+  times: fs::FileTimes,
+) -> io::Result<()> {
+  use std::os::windows::fs::OpenOptionsExt;
+
+  use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
+  use windows_sys::Win32::Storage::FileSystem::FILE_WRITE_ATTRIBUTES;
+
+  let mut options = fs::OpenOptions::new();
+  options.access_mode(FILE_WRITE_ATTRIBUTES);
+  options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+  options.open(path)?.set_times(times)
+}
+
+#[cfg(not(windows))]
+fn set_path_file_times(
+  path: impl AsRef<Path>,
+  times: fs::FileTimes,
+) -> io::Result<()> {
+  fs::set_times(path, times)
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct RealFs;
 
@@ -388,7 +415,7 @@ impl FileSystem for RealFs {
   ) -> FsResult<()> {
     let times =
       deno_io::file_times(atime_secs, atime_nanos, mtime_secs, mtime_nanos);
-    std::fs::set_times(path, times).map_err(Into::into)
+    set_path_file_times(path, times).map_err(Into::into)
   }
   async fn utime_async(
     &self,
@@ -400,7 +427,7 @@ impl FileSystem for RealFs {
   ) -> FsResult<()> {
     let times =
       deno_io::file_times(atime_secs, atime_nanos, mtime_secs, mtime_nanos);
-    spawn_blocking(move || std::fs::set_times(path, times).map_err(Into::into))
+    spawn_blocking(move || set_path_file_times(path, times).map_err(Into::into))
       .await?
   }
 
