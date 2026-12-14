@@ -222,6 +222,17 @@ function settledWithin(p: Promise<unknown> | undefined): Promise<void> {
   return promise;
 }
 
+// CloseEvent defaults `code` to 0. A failed handshake, a TCP drop, or a
+// protocol error is not a clean close: the standard requires 1006.
+// https://websockets.spec.whatwg.org/#feedback-from-the-protocol
+function abnormalCloseEvent(): CloseEvent {
+  return new CloseEvent("close", {
+    wasClean: false,
+    code: 1006,
+    reason: "",
+  });
+}
+
 function emitWebSocketClosed(ws: WebSocket) {
   const ins = getInspectorNetwork();
   const requestId = ws[_inspectorRequestId];
@@ -617,7 +628,7 @@ class WebSocket extends EventTarget {
             this.dispatchEvent(errEvent);
 
             emitWebSocketClosed(this);
-            const event = new CloseEvent("close");
+            const event = abnormalCloseEvent();
             this.dispatchEvent(event);
             core.tryClose(this[_rid]!);
           });
@@ -645,7 +656,7 @@ class WebSocket extends EventTarget {
         }
 
         emitWebSocketClosed(this);
-        const closeEv = new CloseEvent("close");
+        const closeEv = abnormalCloseEvent();
         this.dispatchEvent(closeEv);
       },
     );
@@ -839,7 +850,7 @@ class WebSocket extends EventTarget {
         this.dispatchEvent(errorEv);
 
         emitWebSocketClosed(this);
-        const closeEv = new CloseEvent("close");
+        const closeEv = abnormalCloseEvent();
         this.dispatchEvent(closeEv);
         core.tryClose(this[_rid]!);
       });
@@ -858,7 +869,7 @@ class WebSocket extends EventTarget {
         cancelTimers(this);
 
         emitWebSocketClosed(this);
-        const event = new CloseEvent("close");
+        const event = abnormalCloseEvent();
         this.dispatchEvent(event);
         await settledWithin(this[_closeFrame]);
         core.tryClose(rid);
@@ -928,7 +939,7 @@ class WebSocket extends EventTarget {
           this.dispatchEvent(errorEv);
 
           emitWebSocketClosed(this);
-          const closeEv = new CloseEvent("close");
+          const closeEv = abnormalCloseEvent();
           this.dispatchEvent(closeEv);
           core.tryClose(rid);
           break;
