@@ -759,8 +759,8 @@ class Response {
     const prefix = "Failed to execute 'Response.json'";
     data = webidlConvertersAny(data);
     const defaultInit = rawInit === undefined || rawInit === null;
-    const str = serializeJSValueToJSONString(data);
     if (defaultInit) {
+      const str = serializeJSValueToJSONString(data);
       const response = webidl.createBranded(Response);
       initializeResponseBase(response, newInnerResponse(), "response");
       response[_lazyStaticBody] = str;
@@ -780,6 +780,7 @@ class Response {
       "Argument 2",
     );
 
+    const str = serializeJSValueToJSONString(data);
     const res = extractBody(str);
     res.contentType = "application/json";
     const response = webidl.createBranded(Response);
@@ -986,18 +987,48 @@ const webidlConvertersResponseInitFast = (webidl.converters[
   if (typeof init === "object" && !core.isProxy(init)) {
     // Not a proxy fast path
     const dict = init as Record<string, unknown>;
+    // Dictionary members are converted in lexicographical order. Convert
+    // headers before reading status because header conversion may run user code.
+    const headersValue = dict.headers;
+    const headers =
+      headersValue === undefined
+        ? undefined
+        : webidlConvertersHeadersInit(
+            headersValue,
+            prefix,
+            context
+              ? `'headers' of 'ResponseInit' (${context})`
+              : "'headers' of 'ResponseInit'",
+            opts,
+          );
+    const statusValue = dict.status;
     const status =
-      dict.status !== undefined
-        ? webidlConvertersUnsignedShort(dict.status)
+      statusValue !== undefined
+        ? webidlConvertersUnsignedShort(
+            statusValue,
+            prefix,
+            context
+              ? `'status' of 'ResponseInit' (${context})`
+              : "'status' of 'ResponseInit'",
+            opts,
+          )
         : 200;
+    const statusTextValue = dict.statusText;
     const statusText =
-      dict.statusText !== undefined
-        ? webidlConvertersByteString(dict.statusText)
+      statusTextValue !== undefined
+        ? webidlConvertersByteString(
+            statusTextValue,
+            prefix,
+            context
+              ? `'statusText' of 'ResponseInit' (${context})`
+              : "'statusText' of 'ResponseInit'",
+            opts,
+          )
         : "";
     return {
       status,
       statusText,
-      headers: dict.headers as ResponseInitInternal["headers"],
+      headers: headers as ResponseInitInternal["headers"],
     };
   }
   // Slow default path
