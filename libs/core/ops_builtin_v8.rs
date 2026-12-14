@@ -702,10 +702,19 @@ impl v8::ValueSerializerImpl for SerializeDeserialize<'_> {
     if let Some(symbol) = self.non_serializable_brand
       && object.has(scope, symbol.into())?
     {
-      let message =
-        v8::String::new(scope, "Cannot clone object of unsupported type.")?;
-      self.throw_data_clone_error(scope, message);
-      return None;
+      // Host objects such as `MessagePort` inherit the marker from
+      // `EventTarget.prototype` but are cloned (transferred) through the
+      // host object brand.
+      let is_host_object = match self.host_object_brand {
+        Some(brand) => object.has(scope, brand.into())?,
+        None => false,
+      };
+      if !is_host_object {
+        let message =
+          v8::String::new(scope, "Cannot clone object of unsupported type.")?;
+        self.throw_data_clone_error(scope, message);
+        return None;
+      }
     }
     if let Some(host_object_brand) = self.host_object_brand {
       let value = object.get(scope, host_object_brand.into())?;
