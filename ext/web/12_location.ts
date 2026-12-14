@@ -15,6 +15,7 @@ const {
 
 import { URL } from "ext:deno_web/00_url.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 
 type Inspect = (value: unknown, options?: unknown) => string;
 
@@ -438,6 +439,9 @@ const workerLocationDescriptor = {
   configurable: true,
   enumerable: true,
 };
+
+markNotSerializable(Location.prototype);
+markNotSerializable(WorkerLocation.prototype);
 
 export {
   getLocationHref,

@@ -7,6 +7,7 @@
 // https://wicg.github.io/ua-client-hints/
 
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import { core, primordials } from "ext:core/mod.js";
 import { op_bootstrap_user_agent } from "ext:core/ops";
 const {
@@ -199,6 +200,7 @@ class NavigatorUAData {
   }
 }
 const NavigatorUADataPrototype = NavigatorUAData.prototype;
+markNotSerializable(NavigatorUADataPrototype);
 
 const navigatorUAData = webidl.createBranded(NavigatorUAData);
 

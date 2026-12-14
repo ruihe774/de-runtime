@@ -24,6 +24,7 @@ const {
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { assert } from "ext:deno_web/00_infra.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import {
   defineEventHandler,
   Event,
@@ -421,6 +422,7 @@ class AbortController {
 
 webidl.configureInterface(AbortController);
 const AbortControllerPrototype = AbortController.prototype;
+markNotSerializable(AbortControllerPrototype);
 
 webidl.converters.AbortSignal = webidl.createInterfaceConverter(
   "AbortSignal",

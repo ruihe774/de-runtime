@@ -12,6 +12,7 @@ import {
 } from "ext:core/ops";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 
 const {
   PromisePrototypeThen,
@@ -266,6 +267,7 @@ class LockManager {
 
 webidl.configureInterface(LockManager);
 const LockManagerPrototype = LockManager.prototype;
+markNotSerializable(LockManagerPrototype);
 
 class Lock {
   [_name]: string | undefined;
@@ -289,6 +291,7 @@ class Lock {
 
 webidl.configureInterface(Lock);
 const LockPrototype = Lock.prototype;
+markNotSerializable(LockPrototype);
 
 webidl.converters.LockMode = webidl.createEnumConverter("LockMode", [
   "shared",

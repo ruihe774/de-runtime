@@ -971,15 +971,14 @@ pub fn op_deserialize<'s, 'i>(
   let key = v8_static_strings::HOST_OBJECT.v8_string(scope).unwrap();
   let symbol = v8::Symbol::for_key(scope, key);
   let host_object_brand = Some(symbol);
-  let key = v8::String::new(scope, "Deno.nonSerializable").unwrap();
-  let non_serializable_brand = Some(v8::Symbol::for_key(scope, key));
 
   let serialize_deserialize = Box::new(SerializeDeserialize {
     host_objects,
     error_callback: None,
     for_storage,
     host_object_brand,
-    non_serializable_brand,
+    // Only the serializer checks the not-serializable marker.
+    non_serializable_brand: None,
     deserializers,
     broadcast_shared_array_buffers: None,
   });

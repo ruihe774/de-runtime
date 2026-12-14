@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import { core, primordials } from "ext:core/mod.js";
 import {
   op_bootstrap_language,
@@ -179,6 +180,7 @@ ObjectDefineProperties(WorkerNavigator.prototype, {
   },
 });
 const WorkerNavigatorPrototype = WorkerNavigator.prototype;
+markNotSerializable(WorkerNavigatorPrototype);
 
 const selfGetter = ObjectGetOwnPropertyDescriptor(
   {

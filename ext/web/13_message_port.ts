@@ -63,14 +63,7 @@ import {
   kNotSerializable,
   markNotSerializable,
 } from "ext:deno_web/00_not_serializable.js";
-import {
-  ByteLengthQueuingStrategy,
-  CountQueuingStrategy,
-  isDetachedBuffer,
-  ReadableStream,
-  TransformStream,
-  WritableStream,
-} from "ext:deno_web/06_streams.js";
+import { isDetachedBuffer } from "ext:deno_web/06_streams.js";
 
 // counter of how many message ports are actively refed
 // either due to the existence of "message" event listeners or
@@ -120,6 +113,8 @@ class MessageChannel {
 
 webidl.configureInterface(MessageChannel);
 const MessageChannelPrototype = MessageChannel.prototype;
+// MessageChannel is not an EventTarget, so it does not inherit the marker.
+markNotSerializable(MessageChannelPrototype);
 
 const MessagePortReceiveMessageOnPortSymbol: unique symbol = Symbol(
   "MessagePortReceiveMessageOnPort",
@@ -1095,16 +1090,6 @@ function isOwnPrototypeObject(
   }
 }
 
-// Fetch types (Headers / Request / Response) and URL call
-// `markNotSerializable` themselves at the bottom of their respective modules;
-// the stream classes are marked here because 06_streams.js is a dependency of
-// this module and not the other way around.
-markNotSerializable(ReadableStream.prototype);
-markNotSerializable(WritableStream.prototype);
-markNotSerializable(TransformStream.prototype);
-markNotSerializable(ByteLengthQueuingStrategy.prototype);
-markNotSerializable(CountQueuingStrategy.prototype);
-
 function structuredClone(value: unknown, rawOptions?: unknown) {
   // Fast path for primitives that StructuredSerialize returns by reference:
   // null, undefined, boolean, number, string, bigint. These don't need the
@@ -1132,12 +1117,10 @@ function structuredClone(value: unknown, rawOptions?: unknown) {
       "Argument 2",
     );
 
-  // NOTE: This only catches non-serializable types at the top level.
-  // Nested non-serializable objects (e.g. { x: new Response() }) will
-  // still silently serialize as {} because V8's ValueSerializer doesn't
-  // know about Web API platform types. Fixing this fully requires a
-  // custom V8 serializer delegate in C++/Rust.
-  // Skip the check when the value itself is in the transfer list, since
+  // The serializer delegate in libs/core rejects objects carrying the
+  // `kNotSerializable` marker at any depth (e.g. { x: new Response() }).
+  // This top-level check also covers the per-object `kUncloneable` marker.
+  // Skip it when the value itself is in the transfer list, since
   // transferring is not the same as serializing.
   if (
     value !== null &&

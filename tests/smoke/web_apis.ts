@@ -10,6 +10,34 @@ assertEquals(
   2,
 );
 assertEquals(atob(btoa("hello")), "hello");
+// Platform objects that are not serializable throw at any depth (MessageChannel
+// and stream readers are not EventTargets, so they carry their own marker); a
+// MessagePort still transfers.
+const cloneError = (value: unknown) => {
+  try {
+    structuredClone(value);
+    return "cloned";
+  } catch (e) {
+    return (e as DOMException).name;
+  }
+};
+for (const value of [
+  new MessageChannel(),
+  new AbortController(),
+  new ReadableStream().getReader(),
+  navigator,
+  new Event("x"),
+]) {
+  assertEquals(cloneError(value), "DataCloneError");
+  assertEquals(cloneError({ nested: [value] }), "DataCloneError");
+}
+{
+  const { port1, port2 } = new MessageChannel();
+  const cloned = structuredClone({ port1 }, { transfer: [port1] });
+  assert(cloned.port1 instanceof MessagePort);
+  cloned.port1.close();
+  port2.close();
+}
 assert(new URLPattern({ pathname: "/x/:id" }).test("https://h/x/1"));
 // The runner supplies an expected locale when it controls ICU's environment.
 if (Deno.args.length > 0) {

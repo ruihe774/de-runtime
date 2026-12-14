@@ -96,6 +96,7 @@ import {
 } from "ext:deno_web/03_abort_signal.js";
 
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import {
   assert,
   AssertionError,
@@ -9204,6 +9205,23 @@ ObjectDefineProperty(ReadableStreamBYOBRequestPrototype, kNodeWebStreamsType, {
   configurable: true,
   value: "ReadableStreamBYOBRequest",
 });
+
+// None of the stream interfaces is serializable (ReadableStream,
+// WritableStream and TransformStream are transferable, which goes through the
+// transfer list, not through this marker).
+markNotSerializable(ReadableStream.prototype);
+markNotSerializable(ReadableStreamDefaultReader.prototype);
+markNotSerializable(ReadableStreamBYOBReader.prototype);
+markNotSerializable(ReadableStreamBYOBRequest.prototype);
+markNotSerializable(ReadableByteStreamController.prototype);
+markNotSerializable(ReadableStreamDefaultController.prototype);
+markNotSerializable(TransformStream.prototype);
+markNotSerializable(TransformStreamDefaultController.prototype);
+markNotSerializable(WritableStream.prototype);
+markNotSerializable(WritableStreamDefaultWriter.prototype);
+markNotSerializable(WritableStreamDefaultController.prototype);
+markNotSerializable(ByteLengthQueuingStrategy.prototype);
+markNotSerializable(CountQueuingStrategy.prototype);
 
 export {
   _isClosedPromise,
