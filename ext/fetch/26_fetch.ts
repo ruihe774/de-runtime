@@ -30,6 +30,7 @@ const {
   StringPrototypeStartsWith,
   StringPrototypeToLowerCase,
   StringPrototypeTrim,
+  Symbol,
   TypeError,
   TypedArrayPrototypeGetByteLength,
   TypedArrayPrototypeGetSymbolToStringTag,
@@ -71,6 +72,11 @@ import {
   toInnerResponse,
 } from "ext:deno_fetch/23_response.js";
 import * as abortSignal from "ext:deno_web/03_abort_signal.js";
+
+// A source signal reaches its dependents only through a WeakRef. A body
+// holds its request's signal here, so an abort still reaches a body that
+// outlives its Response.
+const _terminator = Symbol("[[terminator]]");
 
 const REQUEST_BODY_HEADER_NAMES = [
   "content-encoding",
@@ -466,6 +472,7 @@ function createResponseBodyStream(
 
   // TODO(lucacasonato): clean up registration
   terminator[abortSignal.add](onAbort);
+  readable[_terminator] = terminator;
 
   return readable;
 }
@@ -507,7 +514,9 @@ async function mainFetch(
       throw new TypeError("Blob URL fetch only supports GET method");
     }
 
-    const body = new InnerBody(req.blobUrlEntry.stream());
+    const stream = req.blobUrlEntry.stream();
+    stream[_terminator] = terminator;
+    const body = new InnerBody(stream);
     terminator[abortSignal.add](() => body.error(terminator.reason));
     processUrlList(req.urlList, req.urlListProcessed);
 
