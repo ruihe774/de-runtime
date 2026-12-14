@@ -154,7 +154,10 @@ class URLSearchParams {
         while (true) {
           // eslint-disable-next-line deno-internal/prefer-primordials -- WebIDL sequence conversion must call the user's own @@iterator method and its next()
           const res = iter.next();
-          if (res == null) {
+          if (
+            res === null || res === undefined ||
+            (typeof res !== "object" && typeof res !== "function")
+          ) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any -- attaches a Node-style `code` property to the TypeError
             const err: any = new TypeError(
               "Each query pair must be an iterable [name, value] tuple",
