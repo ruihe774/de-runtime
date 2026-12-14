@@ -2,12 +2,8 @@
 "use strict";
 
 ((window) => {
-  const {
-    MathMax,
-    MathTrunc,
-    NumberIsFinite,
-    NumberMIN_SAFE_INTEGER,
-  } = window.__bootstrap.primordials;
+  const { MathMax, MathTrunc, NumberIsFinite, NumberMIN_SAFE_INTEGER } =
+    window.__bootstrap.primordials;
   const {
     op_timer_schedule,
     op_timer_track,

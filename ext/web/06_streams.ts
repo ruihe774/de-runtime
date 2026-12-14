@@ -882,7 +882,9 @@ function extractSizeAlgorithm<T>(
  */
 function createReadableByteStream(
   startAlgorithm: (controller: ReadableByteStreamController) => unknown,
-  pullAlgorithm: (controller: ReadableByteStreamController) => Promise<void> | undefined,
+  pullAlgorithm: (
+    controller: ReadableByteStreamController,
+  ) => Promise<void> | undefined,
   cancelAlgorithm: (reason: unknown) => Promise<void>,
 ): ByteStream {
   const stream = new ReadableStream(_brand);

@@ -2976,7 +2976,6 @@ fn test_wasm_module_source_redirect_to_loaded_module() {
       .new_wasm_module_source(scope, &reference, source)
       .unwrap();
   }
-  }
 }
 
 /// Regression test for https://github.com/denoland/deno/issues/37259
