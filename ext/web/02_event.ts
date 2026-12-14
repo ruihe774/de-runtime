@@ -1655,13 +1655,14 @@ class CustomEvent extends Event {
   #detail: unknown = null;
 
   constructor(type: string, eventInitDict: CustomEventInit = EMPTY_EVENT_INIT) {
+    eventInitDict ??= EMPTY_EVENT_INIT;
     super(type, eventInitDict);
     webidl.requiredArguments(
       arguments.length,
       1,
       "Failed to construct 'CustomEvent'",
     );
-    const { detail } = eventInitDict;
+    const { detail = null } = eventInitDict;
     this.#detail = detail;
   }
 
