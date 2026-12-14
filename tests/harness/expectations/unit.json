@@ -47,7 +47,10 @@
     "tests/unit/serve_test.ts": {
       "httpServerHttp2Compression": "needs node:http2 (shimmed to throw)",
       "httpServerHttp2AutomaticCompressionCanBeDisabled": "needs node:http2 (shimmed to throw)",
-      "httpServerHttp2CancelBeforeNativeResponse": "needs node:http2 (shimmed to throw)"
+      "httpServerHttp2CancelBeforeNativeResponse": "needs node:http2 (shimmed to throw)",
+      "httpServerSignalCancelled": "expects request.signal to be aborted after a successful response; the denoland/deno#35733 pick removed the legacy abort of request.signal after a successful response (upstream's PR changes this test)",
+      "httpServerLegacyAbortWarningFiresOnce": "calls internals.resetLegacyAbortWarning and expects the legacy-abort warning; the denoland/deno#35733 pick removed the legacy abort of request.signal after a successful response and its warning (upstream's PR deletes this test)",
+      "httpServerLegacyAbortWarningSkipsWhenSignalUntouched": "calls internals.resetLegacyAbortWarning, removed with the legacy-abort warning by the denoland/deno#35733 pick (upstream's PR replaces this test)"
     },
     "tests/unit/version_test.ts": {
       "version": "expects Deno.version.typescript to be a TypeScript version; the fork has no TypeScript (reports \"n/a\")"
@@ -125,6 +128,9 @@
       "subtleCryptoSupportsCaseInsensitive": "webcrypto-modern-algos (tentative-only) not implemented: the case-insensitive asserts use ml-dsa-65 and ml-kem-768",
       "subtleCryptoSupportsAdditionalAlgorithm": "webcrypto-modern-algos (tentative-only) not implemented: the deriveKey target is AES-OCB and the encapsulateKey call is ML-KEM-768",
       "subtleMlDsaNonEmptyContextRejected": "webcrypto-modern-algos (tentative-only) not implemented: ML-DSA"
+    },
+    "tests/unit/event_test.ts": {
+      "eventInspectOutput": "expects `detail: undefined` for a CustomEvent created without a detail; the denoland/deno#37195 pick makes the default `null` as the DOM spec says (upstream's PR updates this assertion)"
     }
   },
   "conditional": {

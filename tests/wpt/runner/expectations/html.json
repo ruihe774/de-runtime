@@ -1204,7 +1204,6 @@
           "Object ImageData object, ImageData 1x1 non-transparent non-black",
           "Object ImageData object, ImageData 1x1 transparent black",
           "OffscreenCanvas",
-          "Serializing a non-serializable platform object fails",
           "Transferring a non-transferable platform object fails"
         ]
       },
@@ -1213,7 +1212,6 @@
           "Growable SharedArrayBuffer",
           "ImageBitmap",
           "OffscreenCanvas",
-          "Serializing a non-serializable platform object fails",
           "Transferring a non-transferable platform object fails"
         ]
       },

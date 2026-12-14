@@ -982,22 +982,8 @@
           "Consume empty FormData response body as text"
         ]
       },
-      "response-consume-stream.any.html": {
-        "expectedFailures": [
-          "Read URLSearchParams response's body as readableStream with mode=byob",
-          "Read array buffer response's body as readableStream with mode=byob",
-          "Read text response's body as readableStream with mode=byob",
-          "Reading with offset from Response stream"
-        ]
-      },
-      "response-consume-stream.any.worker.html": {
-        "expectedFailures": [
-          "Read URLSearchParams response's body as readableStream with mode=byob",
-          "Read array buffer response's body as readableStream with mode=byob",
-          "Read text response's body as readableStream with mode=byob",
-          "Reading with offset from Response stream"
-        ]
-      },
+      "response-consume-stream.any.html": true,
+      "response-consume-stream.any.worker.html": true,
       "response-init-contenttype.any.html": true,
       "response-init-contenttype.any.worker.html": true,
       "response-static-json.any.html": true,
