@@ -123,8 +123,6 @@ type Completed = {
 
 const _upgraded = Symbol("_upgraded");
 
-let legacyAbortWarned = false;
-
 function internalServerError() {
   // "Internal Server Error"
   return new Response(
@@ -150,7 +148,6 @@ class InnerRequest {
   #upgraded: boolean;
   #urlValue: string | undefined;
   #completed: Completed | undefined;
-  #signalAccessed: boolean;
   request: Request | undefined;
 
   constructor(external: unknown, context: CallbackContext) {
@@ -158,7 +155,6 @@ class InnerRequest {
     this.#context = context;
     this.#upgraded = false;
     this.#completed = undefined;
-    this.#signalAccessed = false;
   }
 
   close(success = true) {
@@ -192,13 +188,6 @@ class InnerRequest {
       }
     }
     if (this.#context.legacyAbort) {
-      if (success && this.#signalAccessed && !legacyAbortWarned) {
-        legacyAbortWarned = true;
-        // eslint-disable-next-line no-console -- one-time legacy-behavior warning for the user; there is no logger in the runtime JS
-        console.warn(
-          "Deno.serve: request.signal aborts on successful responses (legacy behavior). To detect when a request has been fully delivered use the `completed` promise on the handler's info argument. Move cleanup to the handler's return path, or opt in to the new behavior with --unstable-no-legacy-abort. See https://docs.deno.com/go/unstable-no-legacy-abort",
-        );
-      }
       abortRequest(this.request!);
     }
     this.#external = null;
@@ -404,7 +393,6 @@ class InnerRequest {
   }
 
   onCancel(callback: () => unknown) {
-    this.#signalAccessed = true;
     if (this.#external === null) {
       if (this.#context.legacyAbort) callback();
       return;
@@ -1504,9 +1492,6 @@ function serveHttpOn(context: CallbackContext, addr: unknown) {
 internals.addTrailers = addTrailers;
 internals.serveHttpOnListener = serveHttpOnListener;
 internals.serveHttpOnConnection = serveHttpOnConnection;
-internals.resetLegacyAbortWarning = () => {
-  legacyAbortWarned = false;
-};
 
 function registerDeclarativeServer(exports: {
   fetch?: ServeHandler;
