@@ -1076,21 +1076,10 @@ function serializeJsMessageData(data: unknown, transferables: unknown[]) {
     };
   }
 
-  // Reject an invalid transfer list before serializing, so that getters on
-  // `data` don't run and nothing is transferred when the list is invalid.
-  // https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializewithtransfer
   const hostObjects: unknown[] = [];
   const transferredArrayBuffers: unknown[] = [];
-  const seenTransferables = new SafeSet<unknown>();
   for (let i = 0, j = 0; i < transferables.length; i++) {
     const t = transferables[i] as Record<PropertyKey, unknown>;
-    if (seenTransferables.has(t)) {
-      throw new DOMException(
-        "Transfer list contains a duplicate entry",
-        "DataCloneError",
-      );
-    }
-    seenTransferables.add(t);
     if (isArrayBuffer(t)) {
       if (ArrayBufferPrototypeGetByteLength(t) === 0 && isDetachedBuffer(t)) {
         throw new DOMException(
@@ -1102,8 +1091,6 @@ function serializeJsMessageData(data: unknown, transferables: unknown[]) {
       ArrayPrototypePush(transferredArrayBuffers, t);
     } else if (t[core.hostObjectBrand]) {
       ArrayPrototypePush(hostObjects, t);
-    } else {
-      throw new DOMException("Value not transferable", "DataCloneError");
     }
   }
 
