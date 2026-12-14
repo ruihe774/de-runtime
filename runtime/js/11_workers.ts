@@ -355,7 +355,7 @@ class Worker extends EventTarget {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an unconverted sequence or options bag, narrowed by webidl.type below
   postMessage(message: unknown, transferOrOptions: any = undefined) {
-    const prefix = "Failed to execute 'postMessage' on 'MessagePort'";
+    const prefix = "Failed to execute 'postMessage' on 'Worker'";
     webidl.requiredArguments(arguments.length, 1, prefix);
     if (this.#status !== "RUNNING") return;
     // Fast path: no transferables
