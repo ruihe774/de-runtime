@@ -1068,6 +1068,7 @@ struct RawHttpRecordInner {
   response_ready: bool,
   response_ready_waker: Option<std::task::Waker>,
   response_body_finished: bool,
+  response_body_failed: bool,
   response_body_waker: Option<std::task::Waker>,
   automatic_compression: bool,
   /// Held so the websocket upgrade op can clone the per-server lifetime
@@ -1115,6 +1116,7 @@ impl RawHttpRecord {
       response_ready: false,
       response_ready_waker: None,
       response_body_finished: false,
+      response_body_failed: false,
       response_body_waker: None,
       automatic_compression: options.automatic_compression,
       server_state: options.server_state,
@@ -1362,10 +1364,13 @@ impl RawHttpRecord {
       ) -> Poll<Self::Output> {
         let mut inner = self.0.0.borrow_mut();
         if inner.response_body_finished {
-          return Poll::Ready(matches!(
-            inner.response_body,
-            Some(RawResponseBody::Flat(FlatResponseBody::Empty)) | None
-          ));
+          return Poll::Ready(
+            !inner.response_body_failed
+              && matches!(
+                inner.response_body,
+                Some(RawResponseBody::Flat(FlatResponseBody::Empty)) | None
+              ),
+          );
         }
         inner.response_body_waker = Some(cx.waker().clone());
         Poll::Pending
@@ -3954,6 +3959,7 @@ impl RawResponseBodyFinishGuard {
   }
 
   fn finish(mut self, complete: bool) {
+    self.record.0.borrow_mut().response_body_failed = !complete;
     self.record.finish_response_body(complete);
     self.active = false;
   }
@@ -3962,6 +3968,7 @@ impl RawResponseBodyFinishGuard {
 impl Drop for RawResponseBodyFinishGuard {
   fn drop(&mut self) {
     if self.active {
+      self.record.0.borrow_mut().response_body_failed = true;
       self.record.finish_response_body(false);
     }
   }
