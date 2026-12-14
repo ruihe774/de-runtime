@@ -1,6 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 import { core, primordials } from "ext:core/mod.js";
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
   Blob,
@@ -679,6 +680,8 @@ webidl.converters["FormData"] = webidl.createInterfaceConverter(
   "FormData",
   FormDataPrototype,
 );
+
+markNotSerializable(FormDataPrototype);
 
 export {
   FormData,

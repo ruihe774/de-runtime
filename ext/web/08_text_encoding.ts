@@ -35,6 +35,7 @@ const {
   Uint8Array,
 } = primordials;
 
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import { bufferSourceByteLength } from "ext:deno_web/00_infra.js";
@@ -641,6 +642,11 @@ function BOMSniff(bytes: Uint8Array) {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return "UTF-16LE";
   return null;
 }
+
+markNotSerializable(TextEncoderPrototype);
+markNotSerializable(TextDecoderPrototype);
+markNotSerializable(TextEncoderStreamPrototype);
+markNotSerializable(TextDecoderStreamPrototype);
 
 export {
   decode,

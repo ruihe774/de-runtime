@@ -16,6 +16,7 @@ const {
   TypedArrayPrototypeGetByteLength,
 } = primordials;
 
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 import {
@@ -176,5 +177,7 @@ function maybeEnqueue(
 
 webidl.configureInterface(DecompressionStream);
 const DecompressionStreamPrototype = DecompressionStream.prototype;
+markNotSerializable(CompressionStreamPrototype);
+markNotSerializable(DecompressionStreamPrototype);
 
 export { CompressionStream, DecompressionStream };
