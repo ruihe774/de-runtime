@@ -26,13 +26,8 @@ const {
   SymbolFor,
   SymbolIterator,
   SymbolToStringTag,
+  ObjectDefineProperty,
 } = primordials;
-
-// A destructured primordial is a plain `symbol`, so a member named by it would
-// be a symbol index signature; this key is a unique symbol.
-declare const toStringTagSym: unique symbol;
-const ToStringTagKey: typeof toStringTagSym =
-  SymbolToStringTag as unknown as typeof toStringTagSym;
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
@@ -423,11 +418,16 @@ class Worker extends EventTarget {
       inspectOptions,
     );
   }
-
-  [ToStringTagKey] = "Worker";
 }
 
 const WorkerPrototype = Worker.prototype;
+ObjectDefineProperty(WorkerPrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "Worker",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 defineEventHandler(Worker.prototype, "error");
 defineEventHandler(Worker.prototype, "message");

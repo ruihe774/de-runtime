@@ -20,6 +20,8 @@ const {
   StringPrototypeStartsWith,
   StringPrototypeToLowerCase,
   SymbolFor,
+  ObjectDefineProperty,
+  SymbolToStringTag,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -458,6 +460,13 @@ class EventSource extends EventTarget {
 }
 
 const EventSourcePrototype = EventSource.prototype;
+ObjectDefineProperty(EventSourcePrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "EventSource",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 ObjectDefineProperties(EventSource, {
   CONNECTING: {
