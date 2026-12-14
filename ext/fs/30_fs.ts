@@ -566,7 +566,8 @@ function toUnixTimeFromEpoch(value: Time): [number, number] {
   }
 
   const seconds = MathFloor(value);
-  const nanoseconds = MathTrunc(value * 1e3 - seconds * 1e3) * 1e6;
+  // Truncate only after scaling to nanoseconds, so sub-millisecond times are kept.
+  const nanoseconds = MathTrunc((value * 1e3 - seconds * 1e3) * 1e6);
 
   return [seconds, nanoseconds];
 }
