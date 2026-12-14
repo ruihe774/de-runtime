@@ -50,4 +50,5 @@ tokio-vsock.workspace = true
 [dev-dependencies]
 fast-socks5.workspace = true
 rustls.workspace = true
+socket2.workspace = true
 sys_traits = { workspace = true, features = ["libc", "real", "winapi"] }

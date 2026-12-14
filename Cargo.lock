@@ -882,6 +882,7 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "serde_json",
+ "socket2 0.6.5",
  "sys_traits",
  "thiserror 2.0.21",
  "tokio",
