@@ -42,14 +42,10 @@ const {
 
 // A destructured primordial is a plain `symbol`, so a member named by it would
 // be a symbol index signature; this key is a unique symbol.
-declare const toStringTagSym: unique symbol;
 declare const customInspectSym: unique symbol;
 const customInspect: typeof customInspectSym = SymbolFor(
   "Deno.privateCustomInspect",
 ) as unknown as typeof customInspectSym;
-
-const ToStringTagKey: typeof toStringTagSym =
-  SymbolToStringTag as unknown as typeof toStringTagSym;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { DOMException } from "ext:deno_web/01_dom_exception.js";
@@ -1399,10 +1395,16 @@ class ErrorEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [ToStringTagKey] = "ErrorEvent";
 }
 
 const ErrorEventPrototype = ErrorEvent.prototype;
+ObjectDefineProperty(ErrorEventPrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "ErrorEvent",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 defineEnumerableProps(ErrorEvent, [
   "message",
@@ -1476,6 +1478,13 @@ class CloseEvent extends Event {
 }
 
 const CloseEventPrototype = CloseEvent.prototype;
+ObjectDefineProperty(CloseEventPrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "CloseEvent",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 // 13_message_port imports this module, so it registers its prototype here
 // (used to validate `MessageEvent#ports`) instead of being imported.
@@ -1642,10 +1651,16 @@ class MessageEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [ToStringTagKey] = "MessageEvent";
 }
 
 const MessageEventPrototype = MessageEvent.prototype;
+ObjectDefineProperty(MessageEventPrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "MessageEvent",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 interface CustomEventInit extends EventInit {
   detail?: unknown;
@@ -1684,10 +1699,16 @@ class CustomEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [ToStringTagKey] = "CustomEvent";
 }
 
 const CustomEventPrototype = CustomEvent.prototype;
+ObjectDefineProperty(CustomEventPrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "CustomEvent",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 ReflectDefineProperty(CustomEvent.prototype, "detail", {
   __proto__: null,
@@ -1738,10 +1759,16 @@ class ProgressEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [ToStringTagKey] = "ProgressEvent";
 }
 
 const ProgressEventPrototype = ProgressEvent.prototype;
+ObjectDefineProperty(ProgressEventPrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "ProgressEvent",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 interface PromiseRejectionEventInit extends EventInit {
   promise?: Promise<unknown> | undefined;
@@ -1797,10 +1824,16 @@ class PromiseRejectionEvent extends Event {
   }
 
   // TODO(lucacasonato): remove when this interface is spec aligned
-  [ToStringTagKey] = "PromiseRejectionEvent";
 }
 
 const PromiseRejectionEventPrototype = PromiseRejectionEvent.prototype;
+ObjectDefineProperty(PromiseRejectionEventPrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "PromiseRejectionEvent",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 defineEnumerableProps(PromiseRejectionEvent, ["promise", "reason"]);
 

@@ -18,6 +18,8 @@ const {
   Symbol,
   SymbolFor,
   Uint8Array,
+  ObjectDefineProperty,
+  SymbolToStringTag,
 } = primordials;
 
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -233,5 +235,12 @@ class BroadcastChannel extends EventTarget {
 defineEventHandler(BroadcastChannel.prototype, "message");
 defineEventHandler(BroadcastChannel.prototype, "messageerror");
 const BroadcastChannelPrototype = BroadcastChannel.prototype;
+ObjectDefineProperty(BroadcastChannelPrototype, SymbolToStringTag, {
+  __proto__: null,
+  value: "BroadcastChannel",
+  writable: false,
+  enumerable: false,
+  configurable: true,
+});
 
 export { BroadcastChannel, refBroadcastChannel };
