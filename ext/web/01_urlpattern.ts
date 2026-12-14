@@ -28,6 +28,7 @@ const {
   MapPrototypeGetSize,
 } = primordials;
 
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import { brand } from "ext:deno_webidl/00_webidl.js";
 
@@ -525,5 +526,7 @@ webidl.converters.URLPatternOptions = webidl.createDictionaryConverter(
     },
   ],
 );
+
+markNotSerializable(URLPattern.prototype);
 
 export { URLPattern, urlPatternSettings };

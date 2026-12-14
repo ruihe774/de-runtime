@@ -26,6 +26,7 @@ const {
 
 const EMPTY_OPTIONS = ObjectFreeze(ObjectSetPrototypeOf({}, null));
 
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 
 import { structuredClone } from "ext:deno_web/02_structured_clone.js";
@@ -256,6 +257,7 @@ class PerformanceEntry {
 }
 webidl.configureInterface(PerformanceEntry);
 const PerformanceEntryPrototype = PerformanceEntry.prototype;
+markNotSerializable(PerformanceEntryPrototype);
 
 declare const _detailSym: unique symbol;
 const _detail: typeof _detailSym = Symbol(
@@ -488,6 +490,7 @@ class PerformanceObserverEntryList {
 webidl.configureInterface(PerformanceObserverEntryList);
 const PerformanceObserverEntryListPrototype =
   PerformanceObserverEntryList.prototype;
+markNotSerializable(PerformanceObserverEntryListPrototype);
 
 type PerformanceObserverCallback = (
   entries: PerformanceObserverEntryList,
@@ -611,6 +614,7 @@ class PerformanceObserver {
 }
 webidl.configureInterface(PerformanceObserver);
 const PerformanceObserverPrototype = PerformanceObserver.prototype;
+markNotSerializable(PerformanceObserverPrototype);
 
 class Performance extends EventTarget {
   declare [webidl.brand]: typeof webidl.brand;

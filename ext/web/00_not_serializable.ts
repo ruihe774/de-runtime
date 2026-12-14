@@ -1,7 +1,7 @@
 // Copyright 2018-2026 the Deno authors. MIT license.
 
 import { primordials } from "ext:core/mod.js";
-const { ObjectDefineProperty, Symbol } = primordials;
+const { ObjectDefineProperty, SymbolFor } = primordials;
 
 // Marker symbol for Web API types whose specs explicitly mark them as
 // non-serializable. V8's structured clone serialiser doesn't know about Web
@@ -15,7 +15,8 @@ const { ObjectDefineProperty, Symbol } = primordials;
 // `markNotSerializable()`. The descriptor is non-enumerable and
 // non-configurable so it can't be hidden, deleted, or overridden on the
 // instance.
-const kNotSerializable = Symbol("[[NotSerializable]]");
+// Registry key shared with libs/core (`op_serialize` checks it natively).
+const kNotSerializable = SymbolFor("Deno.nonSerializable");
 
 function markNotSerializable(target: object): void {
   ObjectDefineProperty(target, kNotSerializable, {

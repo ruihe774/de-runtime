@@ -37,6 +37,7 @@ const {
   SymbolFor,
 } = primordials;
 
+import { markNotSerializable } from "ext:deno_web/00_not_serializable.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
 import {
   type BufferSource,
@@ -303,6 +304,8 @@ ObjectDefineProperty(CryptoPrototype, SymbolFor("Deno.privateCustomInspect"), {
   writable: true,
 });
 webidl.configureInterface(Crypto);
+markNotSerializable(Crypto.prototype);
+markNotSerializable(SubtleCrypto.prototype);
 applyWebIdlInterfaceShape(Crypto);
 
 let cryptoSingleton: object | undefined;

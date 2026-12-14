@@ -50,6 +50,7 @@ import { createFilteredInspectProxy } from "ext:deno_web/00_inspect_proxy.js";
 
 import {
   defineEventHandler,
+  Event,
   EventTarget,
   MessageEvent,
   setEventTargetData,
@@ -63,6 +64,8 @@ import {
   markNotSerializable,
 } from "ext:deno_web/00_not_serializable.js";
 import {
+  ByteLengthQueuingStrategy,
+  CountQueuingStrategy,
   isDetachedBuffer,
   ReadableStream,
   TransformStream,
@@ -1016,6 +1019,9 @@ webidl.converters.StructuredSerializeOptions = webidl.createDictionaryConverter(
   ],
 );
 
+markNotSerializable(Event.prototype);
+markNotSerializable(EventTarget.prototype);
+
 // Per-instance "uncloneable" marker used by `worker_threads.markAsUncloneable`.
 // Unlike `kNotSerializable`, this is settable on individual objects (not just
 // prototypes) and must be ignorable for ArrayBuffer (Node spec). When set on
@@ -1096,6 +1102,8 @@ function isOwnPrototypeObject(
 markNotSerializable(ReadableStream.prototype);
 markNotSerializable(WritableStream.prototype);
 markNotSerializable(TransformStream.prototype);
+markNotSerializable(ByteLengthQueuingStrategy.prototype);
+markNotSerializable(CountQueuingStrategy.prototype);
 
 function structuredClone(value: unknown, rawOptions?: unknown) {
   // Fast path for primitives that StructuredSerialize returns by reference:
