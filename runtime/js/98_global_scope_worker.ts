@@ -9,11 +9,15 @@ import {
 } from "ext:core/ops";
 const {
   ObjectDefineProperties,
+  ObjectGetOwnPropertyDescriptor,
   ObjectPrototypeIsPrototypeOf,
   StringPrototypeSlice,
   StringPrototypeToUpperCase,
   SymbolFor,
+  TypeError,
 } = primordials;
+
+const globalThis_ = globalThis;
 
 import * as location from "ext:deno_web/12_location.js";
 import * as webidl from "ext:deno_webidl/00_webidl.js";
@@ -176,6 +180,18 @@ ObjectDefineProperties(WorkerNavigator.prototype, {
 });
 const WorkerNavigatorPrototype = WorkerNavigator.prototype;
 
+const selfGetter = ObjectGetOwnPropertyDescriptor(
+  {
+    get self() {
+      if (this !== null && this !== undefined && this !== globalThis_) {
+        throw new TypeError("Illegal invocation");
+      }
+      return globalThis_;
+    },
+  },
+  "self",
+)!.get;
+
 const workerRuntimeGlobalProperties = {
   WorkerLocation: location.workerLocationConstructorDescriptor,
   location: location.workerLocationDescriptor,
@@ -185,7 +201,7 @@ const workerRuntimeGlobalProperties = {
   WorkerNavigator: core.propNonEnumerable(WorkerNavigator),
   navigator: core.propGetterOnly(() => workerNavigator),
   NavigatorUAData: core.propNonEnumerable(NavigatorUAData),
-  self: core.propGetterOnly(() => globalThis),
+  self: core.propGetterOnly(selfGetter),
 };
 
 export { workerRuntimeGlobalProperties };
