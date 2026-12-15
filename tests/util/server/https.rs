@@ -146,18 +146,24 @@ pub fn get_tls_config(
       root_cert_store.add(ca_cert).unwrap();
 
       // Allow (but do not require) client authentication.
-      let client_verifier = rustls::server::WebPkiClientVerifier::builder(
-        Arc::new(root_cert_store),
-      )
-      .allow_unauthenticated()
-      .build()
-      .unwrap();
-
-      let mut config = rustls::ServerConfig::builder()
-        .with_client_cert_verifier(client_verifier)
-        .with_single_cert(certs, key)
-        .map_err(|e| anyhow!("Error setting cert: {:?}", e))
+      let client_verifier =
+        rustls::server::WebPkiClientVerifier::builder_with_provider(
+          Arc::new(root_cert_store),
+          Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
+        )
+        .allow_unauthenticated()
+        .build()
         .unwrap();
+
+      let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+      ))
+      .with_safe_default_protocol_versions()
+      .unwrap()
+      .with_client_cert_verifier(client_verifier)
+      .with_single_cert(certs, key)
+      .map_err(|e| anyhow!("Error setting cert: {:?}", e))
+      .unwrap();
 
       match http_versions {
         SupportedHttpVersions::All => {

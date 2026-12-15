@@ -73,8 +73,11 @@ anyhow = "1.0.57"
 approx = "0.7.0"
 async-compression = "0.4"
 async-trait = "0.1.73"
-aws-lc-rs = { version = "1.18.2" }
-aws-lc-sys = { version = "0.47.0", features = ["prebuilt-nasm"] }
+aws-lc-rs = { version = "1.18.2", default-features = false, features = [
+  "alloc",
+  "prebuilt-nasm",
+] }
+aws-lc-sys = "0.48.0"
 base64 = "0.23"
 bit-set = "0.11"
 bit-vec = "0.10"

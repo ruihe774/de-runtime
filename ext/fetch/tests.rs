@@ -765,7 +765,12 @@ async fn create_chunked_gzip_http_server(
 async fn create_https_server(allow_h2: bool, bind_addr: IpAddr) -> SocketAddr {
   install_default_crypto_provider();
 
-  let mut tls_config = deno_tls::rustls::server::ServerConfig::builder()
+  let mut tls_config =
+    deno_tls::rustls::server::ServerConfig::builder_with_provider(Arc::new(
+      deno_tls::rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
     .with_no_client_auth()
     .with_single_cert(
       vec![EXAMPLE_CRT.into()],
@@ -838,7 +843,12 @@ async fn create_http_proxy(src_addr: SocketAddr) -> SocketAddr {
 }
 
 async fn create_https_proxy(src_addr: SocketAddr) -> SocketAddr {
-  let mut tls_config = deno_tls::rustls::server::ServerConfig::builder()
+  let mut tls_config =
+    deno_tls::rustls::server::ServerConfig::builder_with_provider(Arc::new(
+      deno_tls::rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
     .with_no_client_auth()
     .with_single_cert(
       vec![EXAMPLE_CRT.into()],

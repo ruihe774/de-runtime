@@ -106,8 +106,9 @@ impl NoCertificateVerification {
   pub fn new(ic_allowlist: Vec<String>) -> Self {
     Self {
       ic_allowlist,
-      default_verifier: WebPkiServerVerifier::builder(
+      default_verifier: WebPkiServerVerifier::builder_with_provider(
         create_default_root_cert_store().into(),
+        Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
       )
       .build()
       .unwrap(),
@@ -327,11 +328,15 @@ pub fn create_client_config(
     socket_use,
   } = options;
   if let Some(ic_allowlist) = unsafely_ignore_certificate_errors {
-    let client_config = ClientConfig::builder()
-      .dangerous()
-      .with_custom_certificate_verifier(Arc::new(
-        NoCertificateVerification::new(ic_allowlist),
-      ));
+    let client_config = ClientConfig::builder_with_provider(Arc::new(
+      rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(
+      NoCertificateVerification::new(ic_allowlist),
+    ));
 
     // NOTE(bartlomieju): this if/else is duplicated at the end of the body of this function.
     // However it's not really feasible to deduplicate it as the `client_config` instances
@@ -367,8 +372,12 @@ pub fn create_client_config(
     }
   }
 
-  let client_config =
-    ClientConfig::builder().with_root_certificates(root_cert_store.clone());
+  let client_config = ClientConfig::builder_with_provider(Arc::new(
+    rustls::crypto::aws_lc_rs::default_provider(),
+  ))
+  .with_safe_default_protocol_versions()
+  .unwrap()
+  .with_root_certificates(root_cert_store.clone());
 
   let mut client = match maybe_cert_chain_and_key {
     TlsKeys::Static(TlsKey(cert_chain, private_key)) => client_config
@@ -381,10 +390,12 @@ pub fn create_client_config(
   add_alpn(&mut client, socket_use);
 
   if unsafely_disable_hostname_verification {
-    let inner =
-      rustls::client::WebPkiServerVerifier::builder(Arc::new(root_cert_store))
-        .build()
-        .expect("Failed to create WebPkiServerVerifier");
+    let inner = rustls::client::WebPkiServerVerifier::builder_with_provider(
+      Arc::new(root_cert_store),
+      Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
+    )
+    .build()
+    .expect("Failed to create WebPkiServerVerifier");
     let verifier = Arc::new(NoServerNameVerification::new(inner));
     client.dangerous().set_certificate_verifier(verifier);
   }
