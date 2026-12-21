@@ -4,7 +4,6 @@ use deno_core::error::CoreError;
 
 use super::CodeCacheInfo;
 use super::ModuleMap;
-use super::is_internal_scheme;
 use crate::ModuleSpecifier;
 use crate::error::CoreErrorKind;
 use crate::error::exception_to_err;
@@ -26,35 +25,12 @@ impl ModuleMap {
     code_cache_info: Option<CodeCacheInfo>,
   ) -> Result<v8::Global<v8::Value>, CoreError> {
     let specifier = ModuleSpecifier::parse(module_specifier)?;
-    let previous_loading_internal_modules =
-      is_internal_scheme(specifier.scheme())
-        .then(|| self.loading_internal_modules.replace(true));
-    let result = self.lazy_load_es_module_with_code_inner(
-      scope,
-      specifier,
-      source_code,
-      code_cache_info,
-    );
-    if let Some(previous) = previous_loading_internal_modules {
-      self.loading_internal_modules.set(previous);
-    }
-    result
-  }
-
-  fn lazy_load_es_module_with_code_inner(
-    &self,
-    scope: &mut v8::PinScope,
-    specifier: ModuleSpecifier,
-    source_code: ModuleCodeString,
-    code_cache_info: Option<CodeCacheInfo>,
-  ) -> Result<v8::Global<v8::Value>, CoreError> {
+    // Callers hand us sources embedded in the binary, so they're trusted.
     let mod_id = self
-      .new_es_module(
+      .new_internal_es_module(
         scope,
-        false,
         specifier.into(),
         source_code,
-        false,
         code_cache_info,
       )
       .map_err(|e| e.into_error(scope, false, true))?;

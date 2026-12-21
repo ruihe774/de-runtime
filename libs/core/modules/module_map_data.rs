@@ -277,11 +277,10 @@ impl ModuleMapData {
     handle: v8::Global<v8::Module>,
     main: bool,
     requests: Vec<ModuleRequest>,
+    is_internal: bool,
   ) -> ModuleId {
     let data = self;
     let id = data.handles.len();
-    let is_internal =
-      crate::modules::map::is_internal_module_specifier(name.as_str());
     let (name1, name2) = name.into_cheap_copy();
     data.handles_inverted.insert(handle.clone(), id);
     data.handles.push(handle);

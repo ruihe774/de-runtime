@@ -198,8 +198,9 @@ impl RecursiveModuleLoad {
       LoadInit::Side { specifier, .. } => {
         module_map_rc.resolve(specifier, ".", ResolutionKind::Import)
       }
-      LoadInit::DynamicImport(specifier, referrer, _, _) => module_map_rc
-        .resolve(specifier, referrer, ResolutionKind::DynamicImport),
+      LoadInit::DynamicImport(specifier, referrer, _, _) => {
+        module_map_rc.resolve_dynamic_import(None, specifier, referrer)
+      }
     }
   }
 

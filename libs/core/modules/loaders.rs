@@ -373,12 +373,11 @@ impl ModuleLoader for ExtModuleLoader {
       .ext_code_cache
       .as_ref()
       .map(|cache| cache.get_code_cache_info(specifier, &code, true));
-    ModuleLoadResponse::Sync(Ok(ModuleSource::new(
-      ModuleType::JavaScript,
-      code,
-      specifier,
-      code_cache,
-    )))
+    // Extension sources are runtime-owned.
+    ModuleLoadResponse::Sync(Ok(
+      ModuleSource::new(ModuleType::JavaScript, code, specifier, code_cache)
+        .into_internal(),
+    ))
   }
 
   fn prepare_load(

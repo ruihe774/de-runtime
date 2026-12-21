@@ -469,6 +469,13 @@ pub struct ModuleSource {
   module_url_specified: ModuleName,
   /// If the module was found somewhere other than the specified address, this will be [`Some`].
   module_url_found: Option<ModuleName>,
+  /// Provenance: whether this source is runtime-owned (embedded in the binary
+  /// by an extension) rather than supplied by the embedder's module loader.
+  /// Only runtime-owned sources can produce internal modules — modules that
+  /// may import `ext:` specifiers. A loader (or a Node.js loader hook) naming
+  /// its module `node:foo` does not make it internal. Deliberately not public:
+  /// only `deno_core`'s own loaders can set it.
+  is_internal: bool,
 }
 
 impl ModuleSource {
@@ -486,6 +493,7 @@ impl ModuleSource {
       code_cache,
       module_url_specified,
       module_url_found: None,
+      is_internal: false,
     }
   }
 
@@ -510,7 +518,14 @@ impl ModuleSource {
       code_cache,
       module_url_specified,
       module_url_found,
+      is_internal: false,
     }
+  }
+
+  /// Marks this source as runtime-owned (see the `is_internal` field).
+  pub(crate) fn into_internal(mut self) -> Self {
+    self.is_internal = true;
+    self
   }
 
   #[cfg(test)]
@@ -521,6 +536,7 @@ impl ModuleSource {
       code_cache: None,
       module_url_specified: file.as_ref().to_owned().into(),
       module_url_found: None,
+      is_internal: false,
     }
   }
 
@@ -545,6 +561,7 @@ impl ModuleSource {
       code_cache,
       module_url_specified: specified.into(),
       module_url_found: found,
+      is_internal: false,
     }
   }
 
@@ -783,9 +800,12 @@ pub(crate) struct ModuleInfo {
   pub name: ModuleName,
   pub requests: Vec<ModuleRequest>,
   pub module_type: ModuleType,
-  /// Whether `name` is an internal (`ext:`/`node:`/`checkin:`) specifier.
-  /// Computed once at registration so the instantiate path doesn't have to
-  /// clone the name and re-`Url::parse` it on every module.
+  /// Whether this is an internal module: its `name` is an internal
+  /// (`ext:`/`node:`/`checkin:`) specifier *and* its source is runtime-owned
+  /// (see `ModuleMap::new_module_from_js_source_with_pending`). Only internal
+  /// modules may import `ext:` specifiers. A user module that merely carries
+  /// a `node:` name (e.g. one produced by a Node.js loader hook) is not
+  /// internal.
   pub is_internal: bool,
 }
 
