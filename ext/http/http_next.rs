@@ -2850,40 +2850,44 @@ fn direct_response_headers_from_v8<'s>(
   Some(DirectResponseHeaders::List(out))
 }
 
-#[op2(fast)]
+// NOTE: these ops hand JS an opaque cppgc-managed `NativeResponseCell`
+// object rather than a raw pointer, so that the handle's lifetime is owned
+// by V8's GC and no op ever has to trust a JS-controlled address. Object
+// creation can't go through the `fast` call path (see
+// `libs/ops/op2/test_cases/sync/cppgc_resource.rs`), so the constructor is
+// plain `#[op2]`; the consumer ops below stay `fast`.
+#[op2]
+#[cppgc]
 pub fn op_http_new_response_native_headers<'s>(
   scope: &mut v8::PinScope<'s, '_>,
   body: v8::Local<'s, v8::Value>,
   status: u16,
   headers: v8::Local<'s, v8::Array>,
-) -> *const c_void {
-  let Some(body) = direct_response_body_from_v8(scope, body) else {
-    return std::ptr::null();
-  };
-  let Some(headers) = direct_response_headers_from_v8(scope, headers) else {
-    return std::ptr::null();
-  };
-  NativeResponseCell::new(DirectResponse {
+) -> Option<NativeResponseCell> {
+  let body = direct_response_body_from_v8(scope, body)?;
+  let headers = direct_response_headers_from_v8(scope, headers)?;
+  Some(NativeResponseCell::new(DirectResponse {
     status,
     headers,
     body,
-  })
+  }))
 }
 
 #[op2(fast)]
-pub fn op_http_drop_response_native(response: *const c_void) {
-  // SAFETY: this drops the JS-owned NativeResponseCell strong reference.
-  unsafe { NativeResponseCell::drop(response) };
+pub fn op_http_drop_response_native(#[cppgc] response: &NativeResponseCell) {
+  // Idempotent: a second drop on the same (GC-kept-alive) handle is a no-op.
+  response.clear();
 }
 
 #[op2(fast)]
 pub fn op_http_set_response_native(
   external: *const c_void,
-  response: *const c_void,
+  #[cppgc] response: &NativeResponseCell,
 ) -> bool {
-  // SAFETY: response is a NativeResponseCell pointer created by
-  // op_http_new_response_native_*.
-  let Some(response) = (unsafe { NativeResponseCell::take(response) }) else {
+  // Idempotent: if the handle was already consumed (e.g. dropped or set
+  // previously), `take` returns `None` and we report failure rather than
+  // touching the (possibly already-committed) external record twice.
+  let Some(response) = response.take() else {
     return false;
   };
   let http =
