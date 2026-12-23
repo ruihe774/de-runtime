@@ -384,8 +384,8 @@ Behaviour changes vs the swc pipeline found in review (2026-12-02; for the
   `@jsxRuntime classic` overrides `@jsxImportSource`; only pragmas before the
   first statement count (swc also read later ones). `@jsx`/`@jsxFrag` with
   the automatic runtime is still an error, as upstream.
-- `export =` in a `.ts` module emits `module.exports` (ESM-only hint) instead
-  of a V8 `SyntaxError`; a leading BOM no longer panics.
+- `export =` and `import x = require()` are rejected by the transpiler, and
+  `.cjs`/`.cts` are parsed as ES modules; a leading BOM no longer panics.
 - Diagnostics use oxc's wording (`run/duplicate_parse_error` is a known
   failure for that); some invalid TS (e.g. `export` inside a namespace) is
   left to V8 to reject.

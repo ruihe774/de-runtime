@@ -76,6 +76,8 @@ Please migrate to Node or Bun.
 - WebGPU, canvas, FFI and N-API.
 - CPU profiling: `--cpu-prof` and the runtime's built-in profiler.
 - Everything but `run`, `eval` and `test`: no lsp, lint, fmt, bundler, REPL, type checker or `upgrade`.
+- CommonJS: every module is an ES module, `.cjs` and `.cts` included. TypeScript's `export =` and
+  `import x = require()` are rejected, and `require`, `module` and `exports` are not defined.
 - `jsr:` imports, lockfiles and `deno.json` / `package.json` configuration.
 - Test sanitizers: `sanitizeOps` / `sanitizeResources` are accepted by `test` and by the unit-test harness but not
   enforced (`sanitizeExit` is).

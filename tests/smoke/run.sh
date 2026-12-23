@@ -232,6 +232,10 @@ unix_only check "flags: non-UTF-8 argument" 0 $'undefined undefined \xef\xbf\xbd
 check "flags: DENO_CERT" 0 "ok" -- run -A deno_cert.ts
 DENO_STARTUP_PHASES=1 check "diagnostics: startup phases" 0 "MainWorker::bootstrap (99_main)" -- run hello.js
 check "hint: CommonJS" 1 "de-runtime runs ES modules only: CommonJS" -- run "data:text/javascript,module.exports = 1"
+check "transpile: TypeScript's export = is rejected" 1 "\`export =\` is CommonJS" \
+  -- run "data:application/typescript,export = 1"
+check "transpile: TypeScript's import = require is rejected" 1 "\`import x = require()\` is CommonJS" \
+  -- run "data:application/typescript,import fs = require('node:fs')"
 check "hint: removed API" 1 "Deno.openKv() is not available: de-runtime does not include Deno KV" \
   -- run "data:text/javascript,await Deno.openKv()"
 check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaught (in promise) Error: boom x 1

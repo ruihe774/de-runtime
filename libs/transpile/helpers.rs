@@ -8,8 +8,6 @@
 
 use std::fmt::Write;
 
-use oxc_ast::ast::Argument;
-use oxc_ast::ast::Expression;
 use oxc_ast::ast::ImportDeclarationSpecifier;
 use oxc_ast::ast::Program;
 use oxc_ast::ast::Statement;
@@ -83,35 +81,20 @@ pub fn take_imports(
   }
 }
 
-/// The module and local name of `import local from "source"`, or of
-/// `var local = require("source")`, which the transformer emits instead in a
-/// CommonJS (`.cts`) module.
+/// The module and local name of `import local from "source"`.
 fn helper_import<'a>(
   statement: &Statement<'a>,
 ) -> Option<(&'a str, Option<String>)> {
-  match statement {
-    Statement::ImportDeclaration(import) => {
-      let local = import.specifiers.iter().flatten().find_map(|s| match s {
-        ImportDeclarationSpecifier::ImportDefaultSpecifier(s) => {
-          Some(s.local.name.to_string())
-        }
-        _ => None,
-      });
-      Some((import.source.value.as_str()?, local))
-    }
-    Statement::VariableDeclaration(declaration) => {
-      let declarator = declaration.declarations.first()?;
-      let Some(Expression::CallExpression(call)) = &declarator.init else {
-        return None;
-      };
-      let Some(Argument::StringLiteral(source)) = call.arguments.first() else {
-        return None;
-      };
-      let local = declarator.id.get_identifier_name();
-      Some((source.value.as_str()?, local.map(|name| name.to_string())))
+  let Statement::ImportDeclaration(import) = statement else {
+    return None;
+  };
+  let local = import.specifiers.iter().flatten().find_map(|s| match s {
+    ImportDeclarationSpecifier::ImportDefaultSpecifier(s) => {
+      Some(s.local.name.to_string())
     }
     _ => None,
-  }
+  });
+  Some((import.source.value.as_str()?, local))
 }
 
 /// The dependency of an `import x from "./y.js";` line of a helper.

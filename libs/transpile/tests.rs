@@ -134,6 +134,62 @@ fn module_kinds() {
     .unwrap();
     assert!(out.code.contains("const a = 1"), "{spec}: {}", out.code);
   }
+  // A .cts module is an ES module like any other.
+  let out = transpile(
+    "file:///a.cts",
+    "/** @jsxImportSource preact */\nconsole.log(import.meta.url);\n",
+    MediaType::Cts,
+    &Options::default(),
+  )
+  .unwrap();
+  assert!(!out.code.contains("require"), "{}", out.code);
+}
+
+#[test]
+fn rejects_commonjs_syntax() {
+  for (text, message) in [
+    ("export = 1;", "`export =` is CommonJS"),
+    (
+      "import fs = require('node:fs');",
+      "`import x = require()` is CommonJS",
+    ),
+    (
+      "export import fs = require('node:fs');",
+      "`import x = require()` is CommonJS",
+    ),
+  ] {
+    for (spec, media_type) in [
+      (SPEC, MediaType::TypeScript),
+      ("file:///a.cts", MediaType::Cts),
+    ] {
+      let error = transpile(spec, text, media_type, &Options::default())
+        .unwrap_err()
+        .to_string();
+      assert!(error.contains(message), "{error}");
+      assert!(error.contains(&format!("{spec}:1:")), "{error}");
+    }
+  }
+}
+
+#[test]
+fn keeps_type_only_forms_of_commonjs_syntax() {
+  let out = ts(
+    "import type T = require('./t.ts');\n\
+     declare module 'm' { const x: number; export = x; }\n\
+     namespace N { export const y = 1; }\n\
+     import y = N.y;\n\
+     export { y };\n",
+  );
+  assert_js(&out.code);
+  assert!(!out.code.contains("require"), "{}", out.code);
+  let out = transpile(
+    "file:///project/types.d.cts",
+    "declare const x: number;\nexport = x;\n",
+    MediaType::Dcts,
+    &Options::default(),
+  )
+  .unwrap();
+  assert!(!out.code.contains("exports"), "{}", out.code);
 }
 
 #[test]
@@ -256,7 +312,7 @@ fn inlines_decorator_helpers_after_the_module() {
   // Nothing is added to a module without decorators.
   let plain = ecma("export class A { accessor = 1; x = '@dec'; }\n").unwrap();
   assert!(!plain.code.contains("__deHelpers"), "{}", plain.code);
-  // A CommonJS module gets them too, without `require`.
+  // A .cts module gets them too.
   let cts = transpile(
     SPEC,
     "declare const dec: any;\n@dec class A {}\n",

@@ -11,6 +11,10 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::Expression;
 use oxc_ast::ast::ImportExpression;
 use oxc_ast::ast::Program;
+use oxc_ast::ast::TSExportAssignment;
+use oxc_ast::ast::TSExternalModuleDeclaration;
+use oxc_ast::ast::TSImportEqualsDeclaration;
+use oxc_ast::ast::TSModuleReference;
 use oxc_ast_visit::Visit;
 use oxc_ast_visit::walk;
 use oxc_codegen::Codegen;
@@ -169,15 +173,11 @@ fn source_type(
     .map_err(|e| TranspileError {
       message: format!("{specifier}: {e:?}"),
     })?;
-  // The runtime loads ES modules: a file without `import`/`export` is still
-  // one (oxc would otherwise guess "script" for .js/.ts/.tsx and, e.g., emit
-  // `require` for the automatic JSX runtime). .cjs/.cts keep their CommonJS
-  // goal.
-  Ok(if source_type.is_commonjs() {
-    source_type
-  } else {
-    source_type.with_module(true)
-  })
+  // The runtime runs ES modules only, whatever the extension says: without
+  // this oxc would give .cjs/.cts a CommonJS goal, and guess "script" for a
+  // file without `import`/`export` (and then emit `require`, e.g. for the
+  // automatic JSX runtime).
+  Ok(source_type.with_module(true))
 }
 
 fn parse<'a>(
@@ -198,13 +198,48 @@ fn parse<'a>(
   Ok(ret.program)
 }
 
-/// The literal dynamic imports of a program.
+/// The literal dynamic imports of a program, and its first use of
+/// TypeScript's CommonJS syntax.
 #[derive(Default)]
 struct Scan {
   dynamic_imports: Vec<String>,
+  commonjs: Option<(&'static str, u32)>,
 }
 
 impl<'a> Visit<'a> for Scan {
+  // `declare module "x" { export = y }` only describes types.
+  fn visit_ts_external_module_declaration(
+    &mut self,
+    _: &TSExternalModuleDeclaration<'a>,
+  ) {
+  }
+
+  fn visit_ts_export_assignment(&mut self, it: &TSExportAssignment<'a>) {
+    self.commonjs.get_or_insert((
+      "`export =` is CommonJS; use `export default`",
+      it.span.start,
+    ));
+    walk::walk_ts_export_assignment(self, it);
+  }
+
+  fn visit_ts_import_equals_declaration(
+    &mut self,
+    it: &TSImportEqualsDeclaration<'a>,
+  ) {
+    // `import A = N.B` is an alias and `import type` is erased.
+    if it.import_kind.is_value()
+      && matches!(
+        it.module_reference,
+        TSModuleReference::ExternalModuleReference(_)
+      )
+    {
+      self.commonjs.get_or_insert((
+        "`import x = require()` is CommonJS; use `import`",
+        it.span.start,
+      ));
+    }
+  }
+
   fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
     let specifier = match &it.source {
       Expression::StringLiteral(s) => s.value.as_str(),
@@ -298,6 +333,20 @@ pub fn transpile(
 
   let mut scan = Scan::default();
   scan.visit_program(&program);
+  let declarations = matches!(
+    media_type,
+    MediaType::Dts | MediaType::Dmts | MediaType::Dcts
+  );
+  if let Some((message, offset)) = scan.commonjs
+    && !declarations
+  {
+    return Err(TranspileError::at(
+      format!("{message} (de-runtime runs ES modules only)"),
+      specifier,
+      text,
+      Some(offset),
+    ));
+  }
   let scoping = SemanticBuilder::new()
     .with_enum_eval(true)
     .build(&program)
