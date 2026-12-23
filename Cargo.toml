@@ -19,7 +19,6 @@ license = "MIT AND Apache-2.0"
 repository = "https://github.com/denoland/deno"
 
 [workspace.dependencies]
-deno_ast = { version = "0.53.3", features = ["transpiling"] }
 deno_error = "0.7.3"
 deno_media_type = { version = "0.4.0", features = ["module_specifier"] }
 deno_path_util = "0.6.4"
@@ -215,15 +214,15 @@ quote = "1"
 syn = { version = "2", features = ["full", "extra-traits"] }
 
 # oxc (released in lockstep: bump them together)
-oxc_allocator = "0.162.0"
-oxc_ast = "0.162.0"
-oxc_ast_visit = "0.162.0"
-oxc_codegen = "0.162.0"
-oxc_diagnostics = "0.162.0"
-oxc_parser = "0.162.0"
-oxc_semantic = "0.162.0"
-oxc_span = "0.162.0"
-oxc_transformer = "0.162.0"
+oxc_allocator = "0.164.0"
+oxc_ast = "0.164.0"
+oxc_ast_visit = "0.164.0"
+oxc_codegen = "0.164.0"
+oxc_diagnostics = "0.164.0"
+oxc_parser = "0.164.0"
+oxc_semantic = "0.164.0"
+oxc_span = "0.164.0"
+oxc_transformer = "0.164.0"
 
 # unix deps
 nix = "0.31.4"
@@ -254,7 +253,6 @@ windows-sys = { version = "0.59.0", features = [
 # tree does not depend on those external repositories.
 [patch.crates-io]
 boxed_error = { path = "vendor/boxed_error" }
-deno_ast = { path = "vendor/deno_ast" }
 deno_error = { path = "vendor/deno_error" }
 deno_error_macro = { path = "vendor/deno_error_macro" }
 deno_media_type = { path = "vendor/deno_media_type" }

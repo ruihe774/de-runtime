@@ -17,7 +17,7 @@ static LOGGER: Logger = Logger {
 
 /// Targets whose debug/trace records are noise (as in `deno`).
 const QUIET_TARGETS: &[&str] = &[
-  "swc_", "tokio", "tracing", "rustls", "hyper", "h2", "reqwest", "mio",
+  "tokio", "tracing", "rustls", "hyper", "h2", "reqwest", "mio",
 ];
 
 impl log::Log for Logger {

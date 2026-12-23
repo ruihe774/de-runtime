@@ -232,6 +232,10 @@ unix_only check "flags: non-UTF-8 argument" 0 $'undefined undefined \xef\xbf\xbd
 check "flags: DENO_CERT" 0 "ok" -- run -A deno_cert.ts
 DENO_STARTUP_PHASES=1 check "diagnostics: startup phases" 0 "MainWorker::bootstrap (99_main)" -- run hello.js
 check "hint: CommonJS" 1 "de-runtime runs ES modules only: CommonJS" -- run "data:text/javascript,module.exports = 1"
+check "transpile: TypeScript's export = is rejected" 1 "\`export =\` is CommonJS" \
+  -- run "data:application/typescript,export = 1"
+check "transpile: TypeScript's import = require is rejected" 1 "\`import x = require()\` is CommonJS" \
+  -- run "data:application/typescript,import fs = require('node:fs')"
 check "hint: removed API" 1 "Deno.openKv() is not available: de-runtime does not include Deno KV" \
   -- run "data:text/javascript,await Deno.openKv()"
 check "uncaught error: source line, caret, TS position, cause" 1 "error: Uncaught (in promise) Error: boom x 1
@@ -319,6 +323,26 @@ check "loader security: importer, attributes, import map, defaults" 0 "ok" -- ru
 check "loader: bytes import (raw imports)" 0 "true true" -- run -A --unstable-raw-imports bytes_import.ts
 check "loader: decorators (TC39)" 0 "decorator class Greeter
 hello" -- run decorators.ts
+check "loader: auto-accessors" 0 "0" -- run accessor.ts
+check "decorators: elements, accessors, metadata, replacement, order, errors" 0 "ok decorators" -- run decorators_full.ts
+check "decorators: cycles, default export, .cts, .tsx, data:, blob:, workers" 0 "ok decorator modules" -- run -A decorators_modules.ts
+check "decorators: stack trace of a throwing decorator" 1 "decorators_throw.ts:7:3" -- run decorators_throw.ts
+check "decorators: eval" 0 "A" -- eval "let n; @((_: unknown, c: any) => { n = c.name }) class A {}; console.log(n)"
+# Transpile behaviour corpus (tests/smoke/transpile): type stripping, enums, JSX, source maps. Output must not depend on the transpiler.
+check "transpile: type annotations, overloads, declare, !:, satisfies" 0 "ok types" -- run transpile/types.ts
+check "transpile: type-only imports/exports elided, side-effect imports kept" 0 "ok imports" -- run transpile/imports.ts
+check "transpile: enums, namespaces, merging" 0 "ok enums" -- run transpile/enums.ts
+check "transpile: constructor parameter properties and initialization order" 0 "default z | Base ctor | field a | field b | Derived body x=1 y=yy z=3 a=1" -- run transpile/param_props.ts
+check "transpile: class fields use define semantics" 0 "[] true
+ok class_fields" -- run transpile/class_fields.ts
+check "transpile: classic JSX and fragments" 0 "ok jsx_classic" -- run transpile/jsx_classic.tsx
+check "transpile: JSX @jsx/@jsxFrag pragmas" 0 "h(FRAGMENT,null,h(span,null,))" -- run transpile/jsx_pragma.tsx
+check "transpile: JSX @jsxImportSource via import map" 0 "ok jsx_automatic" -- run --import-map transpile/import_map.json transpile/jsx_automatic.tsx
+check "transpile: .mts and .cts modules" 0 "ok mts" -- run transpile/ext_mts.mts
+check "transpile: dynamic import of TS modules" 0 "ok dyn" -- run transpile/dyn.ts
+check "transpile: source map maps stack frames to original TS lines" 0 "at boom sourcemap.ts:12:9
+    at sourcemap.ts:15:3" -- run transpile/sourcemap.ts
+check "transpile: syntax error names the file and fails" 1 "syntax_error.ts" -- run transpile/syntax_error.ts
 check "loader: .d.ts is an empty module" 0 "declaration imported" -- run import_dts.ts
 check "log: info reaches stderr" 0 "Info Failed to resolve 'no-such-bin' for allow-run" -- run --allow-run=no-such-bin hello.js
 check_absent "log: -q silences info" "Failed to resolve" -- run -q --allow-run=no-such-bin hello.js
