@@ -17,3 +17,5 @@ vendor/
 *.md
 *.jsonc
 testdata/
+# Verbatim copies of @oxc-project/runtime helpers.
+libs/transpile/helpers/*.js

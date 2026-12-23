@@ -225,73 +225,70 @@ fn finds_literal_dynamic_imports() {
 }
 
 #[test]
-fn rejects_ecma_decorators_with_position() {
-  let cases = [
-    ("@dec class A {}", 1, 1),
-    ("class A {\n  @dec m() {}\n}", 2, 3),
-    ("class A {\n  @dec x = 1;\n}", 2, 3),
-    ("class A {\n  @dec accessor x = 1;\n}", 2, 3),
-    ("class A {\n  @dec static s() {}\n}", 2, 3),
-    ("class A {\n  constructor(@inject x: number) {}\n}", 2, 15),
-    ("export const A = @dec class {};", 1, 18),
-    ("export default @dec class {}", 1, 16),
-  ];
-  for (text, line, column) in cases {
-    let error =
-      ecma(&format!("declare const dec: any, inject: any;\n{text}\n"))
-        .err()
-        .unwrap_or_else(|| panic!("no error for {text:?}"))
-        .to_string();
-    let at = format!("{SPEC}:{}:{column}", line + 1);
-    assert!(
-      error.contains("TC39 decorators are not supported"),
-      "{error}"
-    );
-    assert!(error.contains("oxc-project/oxc#9170"), "{error}");
-    assert!(error.contains(&at), "{text:?}: expected {at} in {error}");
-  }
-  // The first one in the source is reported, whatever the traversal order.
-  let error =
-    ecma("declare const d: any;\n@d class A { @d m(@d x: number) {} }\n")
-      .err()
+fn lowers_ecma_decorators_and_auto_accessors() {
+  for text in [
+    "@dec class A {}",
+    "class A { @dec m() {} }",
+    "class A { @dec x = 1; }",
+    "class A { @dec accessor x = 1; }",
+    "class A { @dec static #s() {} }",
+    "export const A = @dec class {};",
+    "export default @dec class {}",
+    "class A { accessor #p = 2; static accessor s = 1; }",
+    "class B { @dec m() { return 1; } }\n@dec class A extends B { static x = super.name; m() { return super.m(); } }",
+  ] {
+    let code = ecma(&format!("declare const dec: any;\n{text}\n"))
       .unwrap()
-      .to_string();
-  assert!(error.contains(&format!("{SPEC}:2:1")), "{error}");
-  // No decorators, no error; an `@` elsewhere is no decorator.
-  ecma("export const s = '@dec'; /* @dec */ export class A {}\n").unwrap();
+      .code;
+    assert!(!code.contains("@dec"), "{code}");
+    assert!(!code.contains("accessor x"), "{code}");
+    // No helper is left to be imported from a package.
+    assert!(!code.contains("de-transpile"), "{code}");
+    assert!(!code.contains("require("), "{code}");
+  }
 }
 
 #[test]
-fn rejects_ecma_auto_accessors_with_position() {
-  for (text, line, column) in [
-    ("class A {\n  accessor a = 3;\n}", 2, 3),
-    ("class A {\n  static accessor x = 1;\n}", 2, 3),
-    ("class A {\n  x = 1;\n  accessor #p = 2;\n}", 3, 3),
-  ] {
-    let error = ecma(text)
-      .err()
-      .unwrap_or_else(|| panic!("no error for {text:?}"))
-      .to_string();
-    assert!(
-      error.starts_with("Auto-accessors (`accessor` fields"),
-      "{error}"
-    );
-    assert!(
-      error.contains(&format!("{SPEC}:{line}:{column}")),
-      "{error}"
-    );
-  }
-  // A decorated accessor is reported as a decorator.
-  let error = ecma("declare const d: any;\nclass A { @d accessor z = 1 }\n")
-    .err()
-    .unwrap()
-    .to_string();
+fn inlines_decorator_helpers_after_the_module() {
+  let out = ecma("declare const dec: any;\n@dec export class A {}\n").unwrap();
+  let helpers = out.code.find("function __deHelpers()").expect("helpers");
+  assert!(out.code.find("class A").unwrap() < helpers, "{}", out.code);
+  // Nothing is added to a module without decorators.
+  let plain = ecma("export class A { accessor = 1; x = '@dec'; }\n").unwrap();
+  assert!(!plain.code.contains("__deHelpers"), "{}", plain.code);
+  // A CommonJS module gets them too, without `require`.
+  let cts = transpile(
+    SPEC,
+    "declare const dec: any;\n@dec class A {}\n",
+    MediaType::Cts,
+    &Options {
+      decorators: Decorators::Ecma,
+      ..Default::default()
+    },
+  )
+  .unwrap();
+  assert!(cts.code.contains("function __deHelpers()"), "{}", cts.code);
+  assert!(!cts.code.contains("require("), "{}", cts.code);
+  // A name the source uses is not taken.
+  let taken =
+    ecma("declare const dec: any;\nconst __deHelpers = 1;\n@dec class A {}\n")
+      .unwrap();
   assert!(
-    error.starts_with("TC39 decorators are not supported"),
-    "{error}"
+    taken.code.contains("function __deHelpers_()"),
+    "{}",
+    taken.code
   );
-  // `accessor` as a plain field name is fine.
-  ecma("export class A { accessor = 1; accessor2() {} }\n").unwrap();
+}
+
+#[test]
+fn rejects_parameter_decorators() {
+  let error = ecma(
+    "declare const inject: any;\nclass A {\n  constructor(@inject x: number) {}\n}\n",
+  )
+  .unwrap_err()
+  .to_string();
+  assert!(error.contains("Decorators are not valid here"), "{error}");
+  assert!(error.contains(&format!("{SPEC}:3:15")), "{error}");
 }
 
 #[test]

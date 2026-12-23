@@ -154,8 +154,7 @@ fn transpile(
 ) -> Result<de_transpile::Transpiled, ModuleLoaderError> {
   // Decorators get TC39 (`Ecma`) semantics, as upstream gives them when no
   // tsconfig asks for the legacy TypeScript ones; left as they are, V8 would
-  // reject them. On this branch `Ecma` is an error until oxc can lower them
-  // (oxc-project/oxc#9170).
+  // reject them.
   let options = de_transpile::Options {
     decorators: de_transpile::Decorators::Ecma,
     source_map: true,

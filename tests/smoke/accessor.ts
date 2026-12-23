@@ -1,6 +1,5 @@
 // Auto-accessors come from the TC39 decorators proposal; V8 does not parse
-// them. On the oxc pioneer branch they are rejected like decorators until oxc
-// can lower them (oxc-project/oxc#9170).
+// them, so they are lowered to a private field with a getter and a setter.
 class Counter {
   accessor count = 0;
 }

@@ -154,6 +154,6 @@ tools/js_coverage_report.js <dir> [out.lcov]      # V8 coverage of the runtime's
   passed to `load` is source-mapped (a module's source map can claim any file) and only gives the position for messages.
 - Add a smoke test in `tests/smoke/` for behaviour changes.
 - Commit messages: imperative, descriptive subject. No force pushes.
-- **`oxc` pioneer branch:** not to be merged until oxc releases standard-decorator lowering (oxc-project/oxc#9170).
-  Until then TC39 decorators in user modules are an error. The merge checklist is in `docs/swc-oxc-spike.md`
-  ("Pioneer branch").
+- **`oxc` pioneer branch:** not merged yet. The merge checklist is in `docs/records/swc-oxc-spike.md` ("Pioneer branch").
+- oxc's lowered decorators call helpers that `libs/transpile/helpers.rs` appends to the module from the copies of
+  `@oxc-project/runtime` in `libs/transpile/helpers/`; refresh them when bumping oxc.

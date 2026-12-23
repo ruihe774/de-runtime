@@ -8,8 +8,6 @@
 use std::path::Path;
 
 use oxc_allocator::Allocator;
-use oxc_ast::ast::AccessorProperty;
-use oxc_ast::ast::Decorator;
 use oxc_ast::ast::Expression;
 use oxc_ast::ast::ImportExpression;
 use oxc_ast::ast::Program;
@@ -24,11 +22,14 @@ use oxc_parser::Parser;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::GetSpan;
 use oxc_span::SourceType;
+use oxc_transformer::HelperLoaderMode;
 use oxc_transformer::JsxRuntime;
 use oxc_transformer::TransformOptions;
 use oxc_transformer::Transformer;
 
 pub use deno_media_type::MediaType;
+
+mod helpers;
 
 /// What to do with decorators (`@dec class C {}`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -37,10 +38,8 @@ pub enum Decorators {
   /// for sources known to have none.
   #[default]
   Preserve,
-  /// TC39 decorators (proposal-decorators). Lowering them needs oxc's
-  /// standard-decorator transform (oxc-project/oxc#9170), which has not been
-  /// released: until it is, a module with decorators is rejected with an
-  /// error naming the first one.
+  /// TC39 decorators (proposal-decorators, 2023-11), including
+  /// auto-accessors: lowered, with the helpers inlined into the module.
   Ecma,
 }
 
@@ -199,30 +198,13 @@ fn parse<'a>(
   Ok(ret.program)
 }
 
-/// Literal dynamic imports, and the first decorator and auto-accessor of a
-/// program (lowest offsets).
+/// The literal dynamic imports of a program.
 #[derive(Default)]
 struct Scan {
   dynamic_imports: Vec<String>,
-  first_decorator: Option<u32>,
-  first_accessor: Option<u32>,
-}
-
-fn keep_lowest(slot: &mut Option<u32>, offset: u32) {
-  *slot = Some(slot.map_or(offset, |o| o.min(offset)));
 }
 
 impl<'a> Visit<'a> for Scan {
-  fn visit_decorator(&mut self, it: &Decorator<'a>) {
-    keep_lowest(&mut self.first_decorator, it.span.start);
-    walk::walk_decorator(self, it);
-  }
-
-  fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
-    keep_lowest(&mut self.first_accessor, it.span.start);
-    walk::walk_accessor_property(self, it);
-  }
-
   fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
     let specifier = match &it.source {
       Expression::StringLiteral(s) => s.value.as_str(),
@@ -316,28 +298,6 @@ pub fn transpile(
 
   let mut scan = Scan::default();
   scan.visit_program(&program);
-  if options.decorators == Decorators::Ecma {
-    // Auto-accessors (`accessor x = 1`) belong to the same proposal and V8
-    // does not parse them either.
-    let unsupported = match (scan.first_decorator, scan.first_accessor) {
-      (Some(d), a) if a.is_none_or(|a| d <= a) => Some((
-        "TC39 decorators are not supported by this build (waiting for \
-         standard-decorator lowering in oxc, oxc-project/oxc#9170)",
-        d,
-      )),
-      (_, Some(a)) => Some((
-        "Auto-accessors (`accessor` fields of the TC39 decorators proposal) \
-         are not supported by this build (waiting for their lowering in oxc, \
-         oxc-project/oxc#9170)",
-        a,
-      )),
-      _ => None,
-    };
-    if let Some((message, offset)) = unsupported {
-      return Err(TranspileError::at(message, specifier, text, Some(offset)));
-    }
-  }
-
   let scoping = SemanticBuilder::new()
     .with_enum_eval(true)
     .build(&program)
@@ -345,6 +305,9 @@ pub fn transpile(
     .into_scoping();
   let mut transform = TransformOptions::default();
   transform.typescript.only_remove_type_imports = options.verbatim_imports;
+  transform.decorator.lower = Some(options.decorators == Decorators::Ecma);
+  transform.helper_loader.mode = HelperLoaderMode::Runtime;
+  transform.helper_loader.module_name = helpers::MODULE.into();
   transform.jsx.runtime =
     jsx_runtime(&program, text).map_err(|(message, offset)| {
       TranspileError::at_position(message, specifier, text, offset)
@@ -360,6 +323,11 @@ pub fn transpile(
     return Err(TranspileError::from_diagnostic(error, specifier, text));
   }
 
+  let missing = |name| TranspileError {
+    message: format!("{specifier}: no runtime helper `{name}`"),
+  };
+  let helper_imports = helpers::take_imports(&mut program).map_err(missing)?;
+
   let ret = Codegen::new()
     .with_options(CodegenOptions {
       source_map_path: options.source_map.then(|| path.to_path_buf()),
@@ -370,8 +338,10 @@ pub fn transpile(
       ..Default::default()
     })
     .build(&program);
+  let mut code = ret.code;
+  helpers::append(&mut code, text, &helper_imports).map_err(missing)?;
   Ok(Transpiled {
-    code: ret.code,
+    code,
     source_map: ret.map.map(|map| map.to_json_string()),
     dynamic_imports: scan.dynamic_imports,
   })

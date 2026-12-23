@@ -361,17 +361,18 @@ lockfile, 0 `oxc_*`); clean release build time was a wash (18.8 s vs 16.5 s).
 The migration is implemented ahead of the gate on the `oxc` branch, which is
 **not to be merged** until oxc releases standard-decorator lowering.
 
-- `libs/transpile` (`de_transpile`, oxc 0.161.0) replaces `deno_ast`;
+- `libs/transpile` (`de_transpile`, oxc 0.164.0) replaces `deno_ast`;
   `vendor/deno_ast` and all `swc_*` crates are gone from the tree.
-- `Decorators::Ecma` (the CLI's mode) rejects any module containing a
-  decorator with "TC39 decorators are not supported by this build …" at the
-  first one; `Decorators::Preserve` (extension sources) leaves them.
-  `LegacyTypeScript` is left out.
-- Auto-accessors (`accessor x = 1`, same proposal, also not parsed by V8;
-  swc lowered them) are rejected the same way under `Ecma`.
+- oxc 0.164.0 (2026-12-21) lowers standard decorators (2023-11) and
+  auto-accessors (the #9170 stack; the issue was still open on 2026-12-23).
+  `Decorators::Ecma` (the CLI's mode) lowers them; `Decorators::Preserve`
+  (extension sources) leaves them. `LegacyTypeScript` is left out, so
+  parameter decorators are an error.
+- The lowering imports helpers from `@oxc-project/runtime`.
+  `libs/transpile/helpers.rs` removes those imports and appends vendored
+  copies of the helpers (`libs/transpile/helpers/`) as hoisted functions.
 - `tests/smoke/transpile/` is a behaviour corpus validated against the last
-  swc build; `tests/smoke/run.sh` expects the decorator and auto-accessor
-  errors for now.
+  swc build; `tests/smoke/decorators*` cover decorators.
 
 Behaviour changes vs the swc pipeline found in review (2026-12-02; for the
 `CHANGES.md` entry at merge time):
@@ -395,17 +396,10 @@ Behaviour changes vs the swc pipeline found in review (2026-12-02; for the
 
 Before merging:
 
-1. Bump oxc to a release with the #9170 stack; set `Ecma` to lower
-   (`decorator.lower`) instead of erroring, and remove the decorator check.
-2. Deliver the decorator helpers without an `@oxc-project/runtime` import
-   (inline them or map the specifier to an internal module).
-3. Restore the `loader: decorators (TC39)` smoke expectation and turn the
-   auto-accessor check into a passing one (`tests/smoke/run.sh`), re-run the
-   decorator probes above, and record the 2022-03 → 2023-11 change and the
-   behaviour changes listed above in `CHANGES.md`.
-4. Decide on `LegacyTypeScript` decorators (Blocker 2).
-5. Restore `global-min-publish-age = "3 days"` in `.cargo/config.toml`.
-6. Remove the pioneer-branch note from `CLAUDE.md`.
+1. Record in `CHANGES.md` the behaviour changes listed above, and the move
+   from swc's decorator lowering to 2023-11.
+2. Decide on `LegacyTypeScript` decorators (Blocker 2).
+3. Remove the pioneer-branch note from `CLAUDE.md`.
 
 The Spike A/B scripts below build against `vendor/deno_ast`: run them from
 commit `f32b1bf7a7` (or any commit before the branch removed it).
